@@ -86,8 +86,8 @@ func TestOrgResolver_ResolvesOrgAsTenant(t *testing.T) {
 	if ten.Name != "hanzo" {
 		t.Errorf("org name = %q, want hanzo", ten.Name)
 	}
-	if ten.IAM.Issuer != "https://hanzo.id" || ten.IAM.ClientID != "hanzo-app" {
-		t.Errorf("org IAM = %+v, want hanzo.id/hanzo-app", ten.IAM)
+	if ten.IAM.Issuer != "https://hanzo.ai" || ten.IAM.ClientID != "hanzo-app" {
+		t.Errorf("org IAM = %+v, want hanzo.ai/hanzo-app", ten.IAM)
 	}
 	if ten.Square.ApplicationID != "sandbox-sq0idb-TESTAPP" || ten.Square.LocationID != "TESTLOC" {
 		t.Errorf("org Square = %+v, want the env's sandbox app/location", ten.Square)
@@ -153,9 +153,9 @@ func TestOrgResolver_ReturnAllowlistCarriesAppHosts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Resolve err = %v", err)
 	}
-	// hanzo.id's onboarding sends a new customer to checkout and completes only
-	// when pay returns them to /onboarding paid.
-	for _, want := range []string{"https://playground.hanzo.bot", "https://hanzo.id"} {
+	// Onboarding sends a new customer to checkout and completes only
+	// when pay returns them to /onboarding paid (hanzo.ai primary, hanzo.id passive).
+	for _, want := range []string{"https://playground.hanzo.bot", "https://hanzo.ai", "https://hanzo.id"} {
 		found := false
 		for _, h := range ten.ReturnURLAllowlist {
 			if h == want {

@@ -23,23 +23,23 @@ var (
 	ErrOAuthNotConfigured = errors.New("oauth: provider not configured")
 )
 
-// HanzoIDConfig holds configuration for hanzo.id OAuth2
+// HanzoIDConfig holds configuration for Hanzo IAM (hanzo.ai) OAuth2
 type HanzoIDConfig struct {
 	ClientID     string
 	ClientSecret string
 	RedirectURI  string
-	AuthURL      string // Default: https://hanzo.id/v1/iam/oauth/authorize
-	TokenURL     string // Default: https://hanzo.id/v1/iam/oauth/access_token
-	UserInfoURL  string // Default: https://hanzo.id/v1/iam/userinfo
+	AuthURL      string // Default: https://hanzo.ai/v1/iam/oauth/authorize
+	TokenURL     string // Default: https://hanzo.ai/v1/iam/oauth/access_token
+	UserInfoURL  string // Default: https://hanzo.ai/v1/iam/userinfo
 	Scopes       []string
 }
 
-// DefaultHanzoIDConfig returns default hanzo.id configuration
+// DefaultHanzoIDConfig returns default Hanzo IAM (hanzo.ai) configuration
 func DefaultHanzoIDConfig() *HanzoIDConfig {
 	return &HanzoIDConfig{
-		AuthURL:     "https://hanzo.id/v1/iam/oauth/authorize",
-		TokenURL:    "https://hanzo.id/v1/iam/oauth/access_token",
-		UserInfoURL: "https://hanzo.id/v1/iam/userinfo",
+		AuthURL:     "https://hanzo.ai/v1/iam/oauth/authorize",
+		TokenURL:    "https://hanzo.ai/v1/iam/oauth/access_token",
+		UserInfoURL: "https://hanzo.ai/v1/iam/userinfo",
 		Scopes:      []string{"openid", "profile", "email"},
 	}
 }
@@ -54,13 +54,13 @@ type OAuthService struct {
 // NewOAuthService creates a new OAuth service
 func NewOAuthService(config *HanzoIDConfig, service *Service) *OAuthService {
 	if config.AuthURL == "" {
-		config.AuthURL = "https://hanzo.id/v1/iam/oauth/authorize"
+		config.AuthURL = "https://hanzo.ai/v1/iam/oauth/authorize"
 	}
 	if config.TokenURL == "" {
-		config.TokenURL = "https://hanzo.id/v1/iam/oauth/access_token"
+		config.TokenURL = "https://hanzo.ai/v1/iam/oauth/access_token"
 	}
 	if config.UserInfoURL == "" {
-		config.UserInfoURL = "https://hanzo.id/v1/iam/userinfo"
+		config.UserInfoURL = "https://hanzo.ai/v1/iam/userinfo"
 	}
 	if len(config.Scopes) == 0 {
 		config.Scopes = []string{"openid", "profile", "email"}
@@ -96,7 +96,7 @@ func GenerateState() (string, error) {
 	return base64.URLEncoding.EncodeToString(b), nil
 }
 
-// HanzoIDUserInfo represents the user info response from hanzo.id
+// HanzoIDUserInfo represents the user info response from Hanzo IAM (hanzo.ai)
 type HanzoIDUserInfo struct {
 	Sub           string `json:"sub"`
 	Email         string `json:"email"`
@@ -107,7 +107,7 @@ type HanzoIDUserInfo struct {
 	Picture       string `json:"picture"`
 	Locale        string `json:"locale"`
 
-	// Extended hanzo.id fields
+	// Extended Hanzo IAM fields
 	WalletAddress string   `json:"wallet_address,omitempty"`
 	Organizations []string `json:"organizations,omitempty"`
 	Permissions   []string `json:"permissions,omitempty"`
@@ -190,7 +190,7 @@ func (o *OAuthService) RefreshToken(ctx context.Context, refreshToken string) (*
 	return &tokenResp, nil
 }
 
-// GetUserInfo fetches user info from hanzo.id
+// GetUserInfo fetches user info from Hanzo IAM (hanzo.ai)
 func (o *OAuthService) GetUserInfo(ctx context.Context, accessToken string) (*HanzoIDUserInfo, error) {
 	req, err := http.NewRequestWithContext(ctx, "GET", o.config.UserInfoURL, nil)
 	if err != nil {
@@ -225,19 +225,19 @@ func (o *OAuthService) AuthenticateWithCode(ctx context.Context, code string) (*
 		return nil, err
 	}
 
-	// Get user info from hanzo.id
+	// Get user info from Hanzo IAM
 	userInfo, err := o.GetUserInfo(ctx, tokenResp.AccessToken)
 	if err != nil {
 		return nil, err
 	}
 
-	// Try to find existing user by hanzo.id
+	// Try to find existing user by Hanzo IAM ID
 	sysDB, err := o.service.manager.User("_system")
 	if err != nil {
 		return nil, err
 	}
 
-	// Look up user by hanzo.id
+	// Look up user by Hanzo IAM ID
 	index := &HanzoIDIndex{}
 	_, err = sysDB.Query("hanzo_id_index").Filter("HanzoID=", userInfo.Sub).First(ctx, index)
 
@@ -254,7 +254,7 @@ func (o *OAuthService) AuthenticateWithCode(ctx context.Context, code string) (*
 		_, err = sysDB.Query("user_email_index").Filter("Email=", userInfo.Email).First(ctx, emailIndex)
 
 		if err == nil {
-			// User exists with this email, link to hanzo.id
+			// User exists with this email, link to Hanzo IAM
 			user, err = o.service.Get(ctx, emailIndex.UserID)
 			if err != nil {
 				return nil, err
@@ -270,7 +270,7 @@ func (o *OAuthService) AuthenticateWithCode(ctx context.Context, code string) (*
 			}
 		}
 
-		// Create hanzo.id index
+		// Create Hanzo IAM ID index
 		hanzoIndex := &HanzoIDIndex{
 			HanzoID: userInfo.Sub,
 			UserID:  user.ID,
@@ -281,7 +281,7 @@ func (o *OAuthService) AuthenticateWithCode(ctx context.Context, code string) (*
 		}
 	}
 
-	// Update user with latest info from hanzo.id
+	// Update user with latest info from Hanzo IAM
 	user.HanzoID = userInfo.Sub
 	user.HanzoIDVerified = true
 	if userInfo.Email != "" && userInfo.EmailVerified {
@@ -308,7 +308,7 @@ func (o *OAuthService) AuthenticateWithCode(ctx context.Context, code string) (*
 		ProviderUID:  userInfo.Sub,
 	})
 
-	// Add organizations from hanzo.id
+	// Add organizations from Hanzo IAM
 	for _, org := range userInfo.Organizations {
 		user.AddOrganization(org)
 	}
@@ -321,7 +321,7 @@ func (o *OAuthService) AuthenticateWithCode(ctx context.Context, code string) (*
 	return user, nil
 }
 
-// HanzoIDIndex maps hanzo.id to user ID
+// HanzoIDIndex maps Hanzo IAM ID to user ID
 type HanzoIDIndex struct {
 	HanzoID string `json:"hanzoId"`
 	UserID  string `json:"userId"`
@@ -332,7 +332,7 @@ func (i *HanzoIDIndex) Kind() string {
 	return "hanzo_id_index"
 }
 
-// ValidateToken checks if a user's hanzo.id token is still valid
+// ValidateToken checks if a user's Hanzo IAM token is still valid
 func (o *OAuthService) ValidateToken(ctx context.Context, user *User) error {
 	token := user.GetOAuthToken(OAuthProviderHanzo)
 	if token == nil {
@@ -368,14 +368,14 @@ func (o *OAuthService) ValidateToken(ctx context.Context, user *User) error {
 	return nil
 }
 
-// Logout revokes the user's hanzo.id token
+// Logout revokes the user's Hanzo IAM token
 func (o *OAuthService) Logout(ctx context.Context, user *User) error {
 	token := user.GetOAuthToken(OAuthProviderHanzo)
 	if token == nil {
 		return nil // No token to revoke
 	}
 
-	// Revoke token at hanzo.id (if revocation endpoint exists)
+	// Revoke token at Hanzo IAM (if revocation endpoint exists)
 	// For now, just remove the token from the user
 	user.RemoveOAuthToken(OAuthProviderHanzo)
 

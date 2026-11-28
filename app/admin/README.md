@@ -31,7 +31,7 @@ the client bundle. Point them at a local or staging backend during development:
 | Var | Purpose | Prod default |
 |-----|---------|--------------|
 | `NEXT_PUBLIC_COMMERCE_API_URL` | Commerce API origin | `https://commerce.hanzo.ai` |
-| `NEXT_PUBLIC_IAM_SERVER_URL` | OIDC issuer | `https://hanzo.id` |
+| `NEXT_PUBLIC_IAM_SERVER_URL` | OIDC issuer | `https://hanzo.ai` |
 | `NEXT_PUBLIC_IAM_CLIENT_ID` | PKCE client id | `hanzo-commerce` |
 | `NEXT_PUBLIC_HANZO_AI_URL` | AI dock chat-completions gateway | `https://api.hanzo.ai/v1/chat/completions` |
 | `NEXT_PUBLIC_HANZO_AI_MODEL` | AI dock model | `best` |
@@ -87,7 +87,7 @@ API (`commerce.hanzo.svc:8001`) and everything else to this static tree.
 - Integrations read/toggle `/v1/c/:org/integrations`.
 - Catalog (platform products) is `/v1/commerce/catalog`.
 
-Identity is **native IAM PKCE** through `@hanzo/iam` against `hanzo.id`. The active
+Identity is **native IAM PKCE** through `@hanzo/iam` against `hanzo.ai`. The active
 organization (the org switcher) scopes every request; it is the sole tenant
 selector. The browser never holds provider secrets — those live in KMS and only
 become toggleable once their credentials exist.

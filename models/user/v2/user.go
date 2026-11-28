@@ -1,7 +1,7 @@
 // Package user provides the User model using the new db.DB interface.
 // This modernized implementation supports:
 // - Per-user SQLite databases (data/users/{userID}/data.db)
-// - OAuth2 tokens from hanzo.id (IAM)
+// - OAuth2 tokens from Hanzo IAM (hanzo.ai)
 // - Profile and settings management
 // - Wallet integration via Lux blockchain
 package user
@@ -145,7 +145,7 @@ type User struct {
 	OAuthTokens []OAuthToken `json:"-"`
 	Facebook    Facebook     `json:"-"`
 
-	// Hanzo.id IAM integration
+	// Hanzo IAM (hanzo.ai) integration
 	HanzoID         string `json:"hanzoId,omitempty"`
 	HanzoIDVerified bool   `json:"hanzoIdVerified,omitempty"`
 
@@ -314,7 +314,7 @@ func (u *User) IsKYCRequired() bool {
 	return u.KYC.Status == KYCStatusInitiated || u.KYC.Status == KYCStatusPending
 }
 
-// HasHanzoID returns true if the user is linked to hanzo.id
+// HasHanzoID returns true if the user is linked to Hanzo IAM (hanzo.ai)
 func (u *User) HasHanzoID() bool {
 	return u.HanzoID != "" && u.HanzoIDVerified
 }
@@ -558,7 +558,7 @@ func (r *Repository) GetByUsername(ctx context.Context, username string) (*User,
 	return user, nil
 }
 
-// GetByHanzoID retrieves a user by their hanzo.id
+// GetByHanzoID retrieves a user by their Hanzo IAM ID
 func (r *Repository) GetByHanzoID(ctx context.Context, hanzoID string) (*User, error) {
 	user := &User{}
 	_, err := r.db.Query(Kind).Filter("HanzoID=", hanzoID).First(ctx, user)

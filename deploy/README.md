@@ -104,7 +104,7 @@ See `.env.example` for all available configuration options.
 | Variable | Description |
 |----------|-------------|
 | `COMMERCE_SECRET` | Encryption key (generate with `openssl rand -hex 32`) |
-| `IAM_URL` | IAM service URL (hanzo.id) |
+| `IAM_URL` | IAM service URL (hanzo.ai) |
 | `IAM_API_KEY` | IAM API key for service auth |
 
 ### Payment Processing

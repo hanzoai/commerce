@@ -34,9 +34,9 @@ var (
 	ErrInvalidConfig    = errors.New("iam: invalid configuration")
 )
 
-// IAMConfig holds the OAuth2/OIDC configuration for Hanzo IAM (hanzo.id).
+// IAMConfig holds the OAuth2/OIDC configuration for Hanzo IAM (hanzo.ai).
 type IAMConfig struct {
-	// Issuer is the IAM server URL (e.g., "https://id.hanzo.ai")
+	// Issuer is the IAM server URL (e.g., "https://hanzo.ai")
 	Issuer string
 
 	// ClientID is the OAuth2 client identifier
@@ -52,7 +52,7 @@ type IAMConfig struct {
 
 	// AcceptedIssuers is a list of additional issuer URLs to accept.
 	// Useful when the IAM server is reachable under multiple domains
-	// (e.g., "https://hanzo.id" and "https://iam.hanzo.ai").
+	// (e.g., "https://hanzo.ai", "https://iam.hanzo.ai", and legacy "https://hanzo.id").
 	AcceptedIssuers []string
 
 	// JwksURI overrides the JWKS endpoint URL.

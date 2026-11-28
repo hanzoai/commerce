@@ -13,7 +13,7 @@
 import { BASE_PATH } from './basepath'
 
 export const iamConfig = () => ({
-  serverUrl: process.env.NEXT_PUBLIC_IAM_SERVER_URL || 'https://hanzo.id',
+  serverUrl: process.env.NEXT_PUBLIC_IAM_SERVER_URL || 'https://hanzo.ai',
   clientId: process.env.NEXT_PUBLIC_IAM_CLIENT_ID || 'hanzo-commerce',
   redirectUri: typeof window === 'undefined' ? '' : `${window.location.origin}${BASE_PATH}/callback`,
 })

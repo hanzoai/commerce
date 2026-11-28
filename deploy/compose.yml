@@ -67,8 +67,8 @@ services:
       TEMPORAL_HOST: temporal:7233
       TEMPORAL_NAMESPACE: ${TEMPORAL_NAMESPACE:-commerce}
 
-      # External IAM (hanzo.id)
-      IAM_URL: ${IAM_URL:-https://api.hanzo.id}
+      # External IAM (hanzo.ai)
+      IAM_URL: ${IAM_URL:-https://hanzo.ai}
       IAM_API_KEY: ${IAM_API_KEY:-}
 
       # Payment processors

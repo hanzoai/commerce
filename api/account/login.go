@@ -10,7 +10,7 @@ import (
 
 // login is intentionally a 410 Gone redirect to Hanzo IAM.
 //
-// All commerce auth flows are now unified at hanzo.id. Clients that POST to
+// All commerce auth flows are now unified at hanzo.ai. Clients that POST to
 // /v1/commerce/account/login receive a 410 + Location header pointing at the
 // IAM OAuth authorize endpoint. There is no commerce-local password store.
 //
@@ -20,12 +20,12 @@ import (
 func login(c *zip.Ctx) error {
 	iam := os.Getenv("IAM_ISSUER")
 	if iam == "" {
-		iam = "https://hanzo.id"
+		iam = "https://hanzo.ai"
 	}
 	c.SetHeader("Location", iam+"/v1/iam/oauth/authorize")
 	return c.JSON(http.StatusGone, map[string]any{
 		"error":      "endpoint_deprecated",
-		"message":    "Commerce no longer issues passwords. Use Hanzo IAM (hanzo.id) and pass a Bearer token.",
+		"message":    "Commerce no longer issues passwords. Use Hanzo IAM (hanzo.ai) and pass a Bearer token.",
 		"redirectTo": iam + "/v1/iam/oauth/authorize",
 		"docs":       "https://docs.hanzo.ai/iam/oauth",
 	})

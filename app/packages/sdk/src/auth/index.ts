@@ -4,11 +4,11 @@ import { ClientHeaders, Config } from "../types"
 
 /**
  * Hanzo IAM (Identity and Access Management) configuration constants.
- * Authentication is handled via Hanzo ID (https://hanzo.id), an OIDC
+ * Authentication is handled via Hanzo IAM (https://hanzo.ai), an OIDC
  * provider.
  */
-const HANZO_IAM_ISSUER = "https://hanzo.id"
-const HANZO_IAM_TOKEN_ENDPOINT = "https://hanzo.id/v1/iam/oauth/token"
+const HANZO_IAM_ISSUER = "https://hanzo.ai"
+const HANZO_IAM_TOKEN_ENDPOINT = "https://hanzo.ai/v1/iam/oauth/token"
 const HANZO_IAM_DEFAULT_CLIENT_ID = "app-hanzo"
 
 /**
@@ -125,7 +125,7 @@ export class Auth {
    * ### Hanzo IAM (OIDC/PKCE)
    *
    * When the `method` is `hanzo`, this initiates an OIDC Authorization Code flow with PKCE.
-   * A `location` URL will be returned pointing to https://hanzo.id for the user to authenticate.
+   * A `location` URL will be returned pointing to https://hanzo.ai for the user to authenticate.
    * After the user authenticates, they will be redirected back to your application with an
    * authorization code. Use the `callback()` method to exchange the code for a token.
    *

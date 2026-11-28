@@ -124,7 +124,7 @@ is a migration that needs that capability first — not a cleanup.
 - Namespace-based: `Organization.Name` IS the namespace
 - `middleware.Namespace()` sets context namespace for downstream datastore
 - `rest.New()` auto-applies namespace middleware unless `DefaultNamespace = true`
-- Dual auth: legacy access token (org-bound) + IAM JWT (OIDC/JWKS via hanzo.id)
+- Dual auth: legacy access token (org-bound) + IAM JWT (OIDC/JWKS via hanzo.ai)
 - Every org (incl. `"platform"`) is STRICTLY scoped to its own name. The legacy
   `"platform" -> "" (cross-org) namespace` bypass was REMOVED (1.42.40, Red M1):
   it keyed cross-org datastore on an org-NAME string, not real platform-admin
@@ -2837,7 +2837,7 @@ is a migration that needs that capability first — not a cleanup.
 - Namespace-based: `Organization.Name` IS the namespace
 - `middleware.Namespace()` sets context namespace for downstream datastore
 - `rest.New()` auto-applies namespace middleware unless `DefaultNamespace = true`
-- Dual auth: legacy access token (org-bound) + IAM JWT (OIDC/JWKS via hanzo.id)
+- Dual auth: legacy access token (org-bound) + IAM JWT (OIDC/JWKS via hanzo.ai)
 - Every org (incl. `"platform"`) is STRICTLY scoped to its own name. The legacy
   `"platform" -> "" (cross-org) namespace` bypass was REMOVED (1.42.40, Red M1):
   it keyed cross-org datastore on an org-NAME string, not real platform-admin

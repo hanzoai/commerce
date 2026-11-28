@@ -1,7 +1,7 @@
 /**
  * Minimal IAM auth module for the commerce portal.
  *
- * Handles OIDC/PKCE login via Hanzo IAM (hanzo.id) and token storage.
+ * Handles OIDC/PKCE login via Hanzo IAM (hanzo.ai) and token storage.
  * Self-contained — no external auth package dependency.
  */
 
@@ -21,7 +21,7 @@ export interface IamAuthConfig {
 
 // ── Defaults ──────────────────────────────────────────────────────────
 
-const DEFAULT_IAM_SERVER = 'https://hanzo.id'
+const DEFAULT_IAM_SERVER = 'https://hanzo.ai'
 const DEFAULT_CLIENT_ID = 'hanzo-commerce'
 
 export function getDefaultConfig(): IamAuthConfig {

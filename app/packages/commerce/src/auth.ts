@@ -1,7 +1,7 @@
 /**
  * IAM auth module for Hanzo Commerce.
  *
- * Handles OIDC/PKCE login via Hanzo IAM (hanzo.id) and token storage.
+ * Handles OIDC/PKCE login via Hanzo IAM (hanzo.ai) and token storage.
  * Uses IAM-specific endpoints.
  * Self-contained -- no external auth package dependency.
  *

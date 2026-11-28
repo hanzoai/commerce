@@ -31,7 +31,7 @@ function CallbackHandler() {
 
   async function exchangeToken(code: string, state: string | null) {
     try {
-      const response = await fetch('https://hanzo.id/v1/iam/oauth/token', {
+      const response = await fetch('https://hanzo.ai/v1/iam/oauth/token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -149,7 +149,7 @@ type Config struct {
 	// Query timeout
 	QueryTimeout time.Duration
 
-	// IAM configuration for hanzo.id JWT validation
+	// IAM configuration for Hanzo IAM (hanzo.ai) JWT validation
 	IAM struct {
 		Enabled           bool     `json:"enabled"`
 		Issuer            string   `json:"issuer"`
@@ -177,7 +177,7 @@ func DefaultConfig() *Config {
 	}
 
 	cfg.IAM.Enabled = getEnv("IAM_ENABLED", "true") == "true"
-	cfg.IAM.Issuer = getEnv("IAM_ISSUER", "https://hanzo.id")
+	cfg.IAM.Issuer = getEnv("IAM_ISSUER", "https://hanzo.ai")
 	cfg.IAM.ClientID = getEnv("IAM_CLIENT_ID", "")
 	cfg.IAM.ClientSecret = getEnv("IAM_CLIENT_SECRET", "")
 	if accepted := getEnv("IAM_ACCEPTED_AUDIENCES", ""); accepted != "" {
@@ -185,6 +185,8 @@ func DefaultConfig() *Config {
 	}
 	if issuers := getEnv("IAM_ACCEPTED_ISSUERS", ""); issuers != "" {
 		cfg.IAM.AcceptedIssuers = strings.Split(issuers, ",")
+	} else if cfg.IAM.Issuer == "https://hanzo.ai" {
+		cfg.IAM.AcceptedIssuers = []string{"https://iam.hanzo.ai", "https://hanzo.id"}
 	}
 	cfg.IAM.JwksURI = getEnv("IAM_JWKS_URI", "")
 
@@ -830,7 +832,7 @@ func (app *App) Bootstrap() error {
 		}
 	}
 
-	// Initialize IAM middleware for hanzo.id JWT validation
+	// Initialize IAM middleware for Hanzo IAM (hanzo.ai) JWT validation
 	if app.config.IAM.Enabled && app.config.IAM.Issuer != "" && app.config.IAM.ClientID != "" {
 		iamCfg := &auth.IAMConfig{
 			Issuer:            app.config.IAM.Issuer,

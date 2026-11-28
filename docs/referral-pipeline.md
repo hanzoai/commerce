@@ -34,7 +34,7 @@ and OSS contributor payout pipeline across IAM, Commerce, Analytics, and Console
 
 ### What Does NOT Exist
 
-1. **No `ref` query param handling** anywhere in the signup flow. `hanzo.id/signup` ignores `?ref=CODE`.
+1. **No `ref` query param handling** anywhere in the signup flow. `hanzo.ai/signup` ignores `?ref=CODE`.
 2. **No referral code lookup endpoint**. Cannot resolve `CODE` to a `Referrer` by code.
 3. **No IAM-to-Commerce webhook** on user creation. IAM creates the user; Commerce never learns about it in the referral context.
 4. **No credit grant on referral**. `SaveReferral()` only creates transaction deposits (old system). The newer `CreditGrant` model is not wired to referrals.
@@ -56,12 +56,12 @@ Commerce is the single source of truth for all monetary operations. IAM handles 
 ```
                     hanzo.ai/signup?ref=CODE
                            |
-                    [hanzo.id/signup]
+                    [hanzo.ai/signup]
                       |           |
                stores ref in     calls IAM
                sessionStorage    /v1/iam/signup
                       |           |
-               [hanzo.id/callback]
+               [hanzo.ai/callback]
                       |
               POST Commerce /v1/referral/claim
               {referralCode, refereeUserId}
@@ -98,10 +98,10 @@ The correct design: the frontend stores the `ref` param in `sessionStorage` befo
    - Commerce generates unique code, returns Referrer with code
 3. Referrer shares link: hanzo.ai/signup?ref={code}
 
-4. Referee clicks link, lands on hanzo.id/signup?ref={code}
+4. Referee clicks link, lands on hanzo.ai/signup?ref={code}
 5. SignUpForm reads ?ref param, stores in sessionStorage as hanzo_referral_code
 6. User fills form, submits to IAM /v1/iam/signup
-7. IAM creates user, redirects to hanzo.id/callback
+7. IAM creates user, redirects to hanzo.ai/callback
 8. Callback page:
    a. Exchanges code for tokens (existing flow)
    b. Reads hanzo_referral_code from sessionStorage
@@ -333,7 +333,7 @@ SubjectContributorPayout = "commerce.contributor.payout"
 | Event | Where | When |
 |-------|-------|------|
 | `referral.clicked` | hanzo.ai landing page (client-side analytics) | User visits `?ref=CODE` |
-| `referral.signup` | hanzo.id callback page (client-side analytics) | Signup completes with ref code present |
+| `referral.signup` | hanzo.ai callback page (client-side analytics) | Signup completes with ref code present |
 | `referral.completed` | Commerce `/v1/referral/claim` handler | Claim succeeds, credits granted |
 | `credit.granted` | Commerce `CreateCreditGrant` handler | Any credit grant created |
 | `commission.earned` | Commerce `RecordUsage` handler (after fee creation) | Affiliate fee created |
@@ -379,13 +379,13 @@ Changes by repo:
 6. Add referral event subjects to `events/schema.go`
 7. Add fraud checks: self-referral, cooldown, IP dedup, daily limit per referrer
 
-**hanzo.id** (`~/work/hanzo/id/`):
+**Hanzo IAM (`hanzo.ai`)** (`~/work/hanzo/iam/`):
 1. `SignUpForm.tsx`: read `?ref` param from URL, store in `sessionStorage`
 2. `callback/page.tsx`: after token exchange, if `sessionStorage` has ref code,
    call `POST commerce.hanzo.ai/v1/referral/claim` with IAM bearer token
 
 **hanzo.ai** (landing/marketing site):
-1. Ensure `?ref=CODE` param is preserved through any redirects to `hanzo.id/signup`
+1. Ensure `?ref=CODE` param is preserved through any redirects to `hanzo.ai/signup`
 2. Fire `referral_clicked` analytics event when `?ref` is in URL
 
 ### Phase 2: Revenue Share (1 week)

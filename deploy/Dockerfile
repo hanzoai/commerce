@@ -113,7 +113,7 @@ ENV DATASTORE_URL=""
 ENV DATASTORE_USER=default
 ENV DATASTORE_PASSWORD=""
 
-# IAM connection (hanzo.id)
+# IAM connection (hanzo.ai)
 ENV IAM_URL=""
 ENV IAM_API_KEY=""
 

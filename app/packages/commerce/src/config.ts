@@ -18,7 +18,7 @@ export interface CommerceOrgConfig {
 const hanzo: CommerceOrgConfig = {
   id: 'hanzo',
   displayName: 'Hanzo',
-  iamServerUrl: 'https://hanzo.id',
+  iamServerUrl: 'https://hanzo.ai',
   iamClientId: 'hanzo-commerce',
   commerceUrl: 'https://api.hanzo.ai',
   logo: '/logos/hanzo.svg',
@@ -54,7 +54,7 @@ export function isAdminUser(email: string): boolean {
 export const DEFAULT_COMMERCE_URL = 'https://api.hanzo.ai'
 
 /** Default IAM server URL. */
-export const DEFAULT_IAM_SERVER_URL = 'https://hanzo.id'
+export const DEFAULT_IAM_SERVER_URL = 'https://hanzo.ai'
 
 /** Default IAM client ID. */
 export const DEFAULT_IAM_CLIENT_ID = 'hanzo-commerce'

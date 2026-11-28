@@ -154,7 +154,7 @@ func NewWithEmail(email string) *User {
 	return user
 }
 
-// NewFromHanzoID creates a new User linked to a hanzo.id account
+// NewFromHanzoID creates a new User linked to a Hanzo IAM (hanzo.ai) account
 func NewFromHanzoID(hanzoID string, email string) *User {
 	user := NewWithEmail(email)
 	user.HanzoID = hanzoID

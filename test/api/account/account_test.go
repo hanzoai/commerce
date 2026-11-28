@@ -287,7 +287,7 @@ var _ = Describe("account", func() {
 	})
 
 	// Login is now unified through Hanzo IAM. /account/login returns
-	// 410 Gone with a Location header pointing at hanzo.id OAuth.
+	// 410 Gone with a Location header pointing at hanzo.ai OAuth.
 	// All cases below assert the deprecation contract — there is no
 	// commerce-local password store anymore.
 	Context("Login (deprecated → IAM 410)", func() {

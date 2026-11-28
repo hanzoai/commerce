@@ -35,7 +35,7 @@ func secretReader() (commerce.SecretReader, error) {
 	}
 	iam := strings.TrimSpace(os.Getenv("HANZO_IAM_URL"))
 	if iam == "" {
-		iam = "https://hanzo.id"
+		iam = "https://hanzo.ai"
 	}
 	c, err := kmsclient.New(kmsclient.Config{
 		Endpoint:     endpoint,

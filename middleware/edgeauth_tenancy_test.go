@@ -41,12 +41,12 @@ func signer(t *testing.T) func(jwt.MapClaims) string {
 		_ = json.NewEncoder(w).Encode(jwks)
 	}))
 	t.Cleanup(srv.Close)
-	if err := iammiddleware.Init(&auth.IAMConfig{Issuer: "https://hanzo.id", ClientID: "hanzo-commerce", JwksURI: srv.URL}); err != nil {
+	if err := iammiddleware.Init(&auth.IAMConfig{Issuer: "https://hanzo.ai", AcceptedIssuers: []string{"https://hanzo.id"}, ClientID: "hanzo-commerce", JwksURI: srv.URL}); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = iammiddleware.Init(nil) })
 	return func(c jwt.MapClaims) string {
-		c["iss"] = "https://hanzo.id"
+		c["iss"] = "https://hanzo.ai"
 		c["aud"] = "hanzo-commerce"
 		c["exp"] = time.Now().Add(time.Hour).Unix()
 		tok := jwt.NewWithClaims(jwt.SigningMethodRS256, c)

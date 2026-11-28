@@ -194,7 +194,7 @@ func TokenRequired(masks ...bit.Mask) zip.Handler {
 	}
 
 	return func(c *zip.Ctx) error {
-		// IAM tokens represent authenticated Hanzo users (hanzo.id). The IAM
+		// IAM tokens represent authenticated Hanzo users (hanzo.ai). The IAM
 		// permission model differs from legacy bit-mask org keys, but a masked
 		// gate must STILL enforce its masks against the gateway-minted perms —
 		// mirroring middleware.TokenRequired (v1.46.5). A bare c.Next() here would

@@ -29,7 +29,7 @@ services:
       ENV: ${ENV:-staging}
       REDIS_URL: redis://redis:6379
       DATASTORE_URL: datastore://${DATASTORE_USER:-default}:${DATASTORE_PASSWORD:-}@datastore:9000/commerce
-      IAM_URL: ${IAM_URL:-https://api.hanzo.id}
+      IAM_URL: ${IAM_URL:-https://hanzo.ai}
       IAM_API_KEY: ${IAM_API_KEY:-}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       DEPLOY_COLOR: blue
@@ -78,7 +78,7 @@ services:
       ENV: ${ENV:-staging}
       REDIS_URL: redis://redis:6379
       DATASTORE_URL: datastore://${DATASTORE_USER:-default}:${DATASTORE_PASSWORD:-}@datastore:9000/commerce
-      IAM_URL: ${IAM_URL:-https://api.hanzo.id}
+      IAM_URL: ${IAM_URL:-https://hanzo.ai}
       IAM_API_KEY: ${IAM_API_KEY:-}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       DEPLOY_COLOR: green

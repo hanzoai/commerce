@@ -196,7 +196,7 @@ func (s *Service) handleLink(c *zip.Ctx) error {
 	}
 	authURL := s.Config.IAMAuthorizeURL
 	if authURL == "" {
-		authURL = "https://hanzo.id/login/oauth/authorize"
+		authURL = "https://hanzo.ai/login/oauth/authorize"
 	}
 	iamClient := s.Config.IAMClientID
 	if iamClient == "" {

@@ -43,7 +43,7 @@ type FraudChecker struct {
 func NewFraudChecker(db *datastore.Datastore) *FraudChecker {
 	issuer := os.Getenv("IAM_ENDPOINT")
 	if issuer == "" {
-		issuer = "https://hanzo.id"
+		issuer = "https://hanzo.ai"
 	}
 	return &FraudChecker{
 		cfg:       loadProgramConfig(),
