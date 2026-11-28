@@ -220,6 +220,45 @@ func idempKey(tenantID, key string) string {
 	return tenantID + ":" + key
 }
 
+// The in-memory implementation exposes snapshots at its read boundaries. This
+// keeps callers from racing with a later ledger update to the stored value.
+func cloneAccount(a *Account) *Account {
+	if a == nil {
+		return nil
+	}
+	c := *a
+	if a.Metadata != nil {
+		c.Metadata = make(map[string]interface{}, len(a.Metadata))
+		for k, v := range a.Metadata {
+			c.Metadata[k] = v
+		}
+	}
+	return &c
+}
+
+func cloneEntry(e *Entry) *Entry {
+	if e == nil {
+		return nil
+	}
+	c := *e
+	c.Postings = append([]Posting(nil), e.Postings...)
+	if e.Metadata != nil {
+		c.Metadata = make(map[string]interface{}, len(e.Metadata))
+		for k, v := range e.Metadata {
+			c.Metadata[k] = v
+		}
+	}
+	return &c
+}
+
+func cloneBalance(b *Balance) *Balance {
+	if b == nil {
+		return nil
+	}
+	c := *b
+	return &c
+}
+
 func acctNameKey(tenantID, name string) string {
 	return tenantID + ":" + name
 }
@@ -270,7 +309,7 @@ func (m *MemLedger) getAccountByName(tenantID, name string) (*Account, error) {
 	if !ok {
 		return nil, ErrAccountNotFound
 	}
-	return m.accounts[id], nil
+	return cloneAccount(m.accounts[id]), nil
 }
 
 // EnsureAccount finds or creates a named account within a tenant.
@@ -330,7 +369,7 @@ func (m *MemLedger) PostEntry(_ context.Context, e *Entry) error {
 	if existingID, ok := m.idemp[ik]; ok {
 		// Return the existing entry (idempotent replay)
 		existing := m.entries[existingID]
-		*e = *existing
+		*e = *cloneEntry(existing)
 		return ErrDuplicateEntry
 	}
 
@@ -350,9 +389,10 @@ func (m *MemLedger) PostEntry(_ context.Context, e *Entry) error {
 		e.Postings[i].CreatedAt = now
 	}
 
-	m.entries[e.ID] = e
+	stored := cloneEntry(e)
+	m.entries[e.ID] = stored
 	m.idemp[ik] = e.ID
-	m.postings[e.ID] = e.Postings
+	m.postings[e.ID] = append([]Posting(nil), stored.Postings...)
 
 	// Update balances
 	for _, p := range e.Postings {
@@ -386,7 +426,7 @@ func (m *MemLedger) GetEntry(_ context.Context, id string) (*Entry, error) {
 	if !ok {
 		return nil, ErrEntryNotFound
 	}
-	return e, nil
+	return cloneEntry(e), nil
 }
 
 func (m *MemLedger) ListEntries(_ context.Context, f EntryFilter) ([]*Entry, error) {
@@ -416,7 +456,7 @@ func (m *MemLedger) ListEntries(_ context.Context, f EntryFilter) ([]*Entry, err
 		if !f.CreatedBefore.IsZero() && !e.CreatedAt.Before(f.CreatedBefore) {
 			continue
 		}
-		result = append(result, e)
+		result = append(result, cloneEntry(e))
 		if f.Limit > 0 && len(result) >= f.Limit {
 			break
 		}
@@ -485,12 +525,19 @@ func (m *MemLedger) CaptureHold(ctx context.Context, holdID string, amount int64
 		m.mu.Unlock()
 		return nil, ErrCaptureExceedsHold
 	}
+	// Snapshot all hold fields needed after unlocking. The map and the hold
+	// pointer are shared state, and PostEntry may run concurrently.
+	tenantID := h.TenantID
+	accountID := h.AccountID
+	currency := h.Currency
+	paymentIntentID := h.PaymentIntentID
+	holdAmount := h.Amount
 
 	// Release the hold
 	h.Status = HoldCaptured
 	h.UpdatedAt = time.Now()
 
-	bk := balKey(h.AccountID, h.Currency)
+	bk := balKey(accountID, currency)
 	if b, ok := m.balances[bk]; ok {
 		b.HeldBalance -= h.Amount
 		b.AvailableBalance = b.PostedBalance - b.HeldBalance
@@ -502,9 +549,6 @@ func (m *MemLedger) CaptureHold(ctx context.Context, holdID string, amount int64
 	// Create a journal entry for the captured amount.
 	// Debit the held account, credit platform cash.
 	// The caller should have set up platform:cash; we look it up by tenant.
-	acct := m.holds[holdID]
-	tenantID := acct.TenantID
-
 	// Find platform:cash for this tenant
 	cashAcct, err := m.findOrFailAccount(tenantID, "platform:cash")
 	if err != nil {
@@ -515,10 +559,10 @@ func (m *MemLedger) CaptureHold(ctx context.Context, holdID string, amount int64
 		TenantID:        tenantID,
 		IdempotencyKey:  "capture:" + holdID,
 		Description:     fmt.Sprintf("Capture hold %s for %d", holdID, amount),
-		PaymentIntentID: h.PaymentIntentID,
+		PaymentIntentID: paymentIntentID,
 		Postings: []Posting{
-			{AccountID: h.AccountID, Amount: -amount, Currency: h.Currency}, // credit source
-			{AccountID: cashAcct.ID, Amount: amount, Currency: h.Currency},  // debit platform cash
+			{AccountID: accountID, Amount: -amount, Currency: currency}, // credit source
+			{AccountID: cashAcct.ID, Amount: amount, Currency: currency},  // debit platform cash
 		},
 	}
 
@@ -527,7 +571,10 @@ func (m *MemLedger) CaptureHold(ctx context.Context, holdID string, amount int64
 	}
 
 	m.mu.Lock()
-	h.CapturedEntryID = entry.ID
+	// Re-fetch under the lock: the stored hold may only be mutated while locked.
+	if current, ok := m.holds[holdID]; ok && current.Amount == holdAmount {
+		current.CapturedEntryID = entry.ID
+	}
 	m.mu.Unlock()
 
 	return entry, nil
@@ -592,7 +639,7 @@ func (m *MemLedger) GetBalance(_ context.Context, accountID string, currency str
 			UpdatedAt:        time.Now(),
 		}, nil
 	}
-	return b, nil
+	return cloneBalance(b), nil
 }
 
 // ---------------------------------------------------------------------------
