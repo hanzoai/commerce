@@ -63,8 +63,17 @@ type HeroConfig = {
   imageUrl?: string
   cta?: BrandLink
 }
-const isHero = (v: unknown): v is HeroConfig =>
-  !!v && typeof v === "object" && !Array.isArray(v)
+const optText = (v: unknown) => v === undefined || typeof v === "string"
+const isHero = (v: unknown): v is HeroConfig => {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return false
+  const h = v as Record<string, unknown>
+  return (
+    optText(h.title) &&
+    optText(h.subtitle) &&
+    optText(h.imageUrl) &&
+    (h.cta === undefined || isLink(h.cta))
+  )
+}
 
 const DEFAULT_NAV: BrandLink[] = [{ label: "Store", href: "/store" }]
 
