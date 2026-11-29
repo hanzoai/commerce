@@ -41,6 +41,7 @@ import (
 	deployApi "github.com/hanzoai/commerce/api/deploy"
 	draftorderApi "github.com/hanzoai/commerce/api/draftorder"
 	exchangeApi "github.com/hanzoai/commerce/api/exchange"
+	fitmentApi "github.com/hanzoai/commerce/api/fitment"
 	fulfillmentApi "github.com/hanzoai/commerce/api/fulfillment"
 	giftcardApi "github.com/hanzoai/commerce/api/giftcard"
 	inventoryApi "github.com/hanzoai/commerce/api/inventory"
@@ -179,6 +180,7 @@ func Route(api *zip.Group) {
 	claimApi.Route(api, tokenRequired)                     // order claims (damaged/wrong/missing → refund or replacement)
 	draftorderApi.Route(api, tokenRequired, requireAccess) // admin order builder: draft orders + line items → complete into a real order
 	producttaxonomyApi.Route(api, tokenRequired)           // product options/values, categories, tags, types, return/refund reasons
+	fitmentApi.Route(api, tokenRequired)                   // automotive vehicles + evidence-based fitment verdicts + /fitment/eligible
 	catalogApi.AdminRoute(api, adminRequired)              // platform product catalog CMS (SuperAdmin gated inside)
 	// Public catalog projection GET /v1/commerce/catalog is wired on the
 	// commerce public group (commerce.go) so it serves that exact path.

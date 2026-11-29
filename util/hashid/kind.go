@@ -213,6 +213,12 @@ var kinds = map[string]int{
 
 	// limit — a bound a person set on one org or one plan (models/limit).
 	"limit": 294,
+
+	// vehicle, fitment — the automotive reference and the evidence-based verdict of
+	// whether a product fits it (models/vehicle, models/fitment). String-keyed by
+	// their deterministic ids, in the org's own namespace.
+	"vehicle": 295,
+	"fitment": 296,
 }
 
 var kindsReversed = make(map[int]string)
