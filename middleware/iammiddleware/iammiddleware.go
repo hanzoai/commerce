@@ -38,7 +38,8 @@ import (
 )
 
 // orgAdminGrant is the org-SCOPED merchant-management authority an edge-verified
-// ORG admin (X-User-IsOrgAdmin=="true") carries for its OWN org — the catalog
+// ORG admin (X-User-IsOrgAdmin=="true") carries in the org the request acts in,
+// home or not — the catalog
 // primitives self-serve onboarding needs (create a store, then its products,
 // collections and variants). IAMTokenRequired ORs it into the request permissions
 // ONLY for the caller's resolved namespace (X-Org-Id), so it never crosses tenants.

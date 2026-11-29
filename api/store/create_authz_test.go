@@ -52,7 +52,7 @@ func TestCreateStore_OrgAdminOwnOrg(t *testing.T) {
 	w := postStore(cl, map[string]string{
 		iammiddleware.HeaderUserIsOrgAdmin: "true",
 		iammiddleware.HeaderUserOwner:      "acme", // HOME org
-		"X-Org-Id":                         "acme", // EFFECTIVE org — equal, so the grant applies
+		"X-Org-Id":                         "acme", // the org acted in, which the edge says they administer
 		"X-User-Id":                        "user-acme-owner",
 	})
 	if w.Code != http.StatusCreated {

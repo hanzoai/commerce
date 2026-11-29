@@ -249,3 +249,27 @@ func TestEdgeAuth_OrgAdminIsForTheEffectiveOrgOnly(t *testing.T) {
 		})
 	}
 }
+
+// A token's isAdmin claim never carries the org-admin bit into a selected org.
+// The edge decides from IAMClaims.Authz(), which does not pass the claim on, and
+// authz itself reads it for the home org only (Claims.OrgAdmin). So a person
+// claiming isAdmin who selects an org where they are a member carries none.
+// (A SuperAdmin selecting a tenant is pinned by
+// TestEdgeAuth_TheOrgIsTheSignedSetsSelection: IsAdmin, never IsOrgAdmin.)
+func TestEdgeAuth_IsAdminClaimNeverFollowsASelection(t *testing.T) {
+	t.Setenv("COMMERCE_EDGE_AUTH", "true")
+	sign := signer(t)
+	claims := person("hanzo", [2]string{"personal", "owner"}, [2]string{"acme", "member"})
+	claims["isAdmin"] = true
+
+	req := httptest.NewRequest("GET", "/v1/store", nil)
+	req.Header.Set("Authorization", "Bearer "+sign(claims))
+	req.Header.Set("X-Org-Id", "acme")
+	_, h := runEdgeAuth(t, req, tenancyHeaders...)
+	want := map[string]string{"X-Org-Id": "acme", "X-User-Owner": "personal"}
+	for _, k := range tenancyHeaders {
+		if h[k] != want[k] {
+			t.Errorf("%s = %q, want %q", k, h[k], want[k])
+		}
+	}
+}
