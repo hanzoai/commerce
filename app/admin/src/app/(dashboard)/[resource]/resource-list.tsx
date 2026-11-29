@@ -28,7 +28,8 @@ export function ResourceList({ slug }: { slug: string }) {
   const act = spec?.act
   const columns = useMemo(() => {
     const cols = (spec?.columns ?? []).map(toColumn)
-    return act ? [...cols, actionColumn(act, { org: currentOrgId, onChanged: () => setRev((n) => n + 1) })] : cols
+    // Second column, not last: a narrow table clips its right edge, and an action nobody can reach is no action.
+    return act ? [cols[0], actionColumn(act, { org: currentOrgId, onChanged: () => setRev((n) => n + 1) }), ...cols.slice(1)] : cols
   }, [spec, act, currentOrgId])
   if (!spec) return null
 

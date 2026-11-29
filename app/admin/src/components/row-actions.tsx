@@ -51,6 +51,7 @@ const Outcome = ({ o }: { o: Outcome }) => (
 /** A dialog that runs one request and then shows its outcome. Closing after a call reloads the list. */
 function ActionDialog({
   trigger,
+  label,
   title,
   description,
   confirmLabel,
@@ -61,6 +62,8 @@ function ActionDialog({
   children,
 }: {
   trigger: string
+  /** The trigger's accessible name: which row it acts on. */
+  label: string
   title: string
   description: string
   confirmLabel: string
@@ -88,7 +91,7 @@ function ActionDialog({
   }
   return (
     <Dialog open={open} onOpenChange={change}>
-      <Button size="$2" onPress={() => setOpen(true)} aria-label={`${trigger} ${title}`}>
+      <Button size="$2" onPress={() => setOpen(true)} aria-label={label}>
         {trigger}
       </Button>
       <DialogTemplate title={title} description={description} busy={busy} confirm={settled ? undefined : { label: confirmLabel, tone, onPress: run }} cancelLabel={settled ? 'Close' : 'Cancel'}>
@@ -110,6 +113,7 @@ function AdjustCell({ row, ctx }: { row: Row; ctx: Ctx }) {
     <ActionDialog
       ctx={ctx}
       trigger="Adjust"
+      label={`Adjust stock of ${String(row.inventoryItemId ?? row.id)} at ${String(row.locationName || row.locationId || 'its location')}`}
       title="Adjust stock"
       description={`Currently ${level.stockedQuantity ?? '?'} in stock, ${level.reservedQuantity ?? '?'} reserved${a === null ? '' : `, ${a} available`}. Enter a change: positive adds, negative removes.`}
       confirmLabel="Apply"
@@ -146,6 +150,7 @@ function FulfilCell({ row, ctx }: { row: Row; ctx: Ctx }) {
         <ActionDialog
           ctx={ctx}
           trigger="Ship"
+          label={`Ship order ${f.orderId ?? id}`}
           title="Ship fulfilment"
           description={`Records this fulfilment for order ${f.orderId ?? id} as shipped, now. It does not book a carrier or look up tracking.`}
           confirmLabel="Mark shipped"
@@ -161,6 +166,7 @@ function FulfilCell({ row, ctx }: { row: Row; ctx: Ctx }) {
         <ActionDialog
           ctx={ctx}
           trigger="Cancel"
+          label={`Cancel fulfilment of order ${f.orderId ?? id}`}
           title="Cancel fulfilment"
           description={`Cancels this fulfilment for order ${f.orderId ?? id}. The order itself is not changed.`}
           confirmLabel="Cancel fulfilment"
