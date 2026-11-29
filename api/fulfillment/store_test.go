@@ -111,6 +111,13 @@ func TestHandlersUseThePerOrgStore(t *testing.T) {
 	if err := f.Create(); err != nil {
 		t.Fatalf("seed fulfillment: %v", err)
 	}
+	// A shipped parcel cannot be canceled (CheckCancel), so cancel reaches the
+	// org store through a second, unshipped one.
+	g := fulfillmentmodel.New(orgStore)
+	g.OrderId = o.Id()
+	if err := g.Create(); err != nil {
+		t.Fatalf("seed fulfillment: %v", err)
+	}
 
 	app := shipmentApp("acme", true)
 	if code, b := send(t, app, "/orders/"+o.Id()+"/shipments", parcel("p", item("0", 1))); code != 201 {
@@ -119,7 +126,7 @@ func TestHandlersUseThePerOrgStore(t *testing.T) {
 	if code, b := send(t, app, "/"+f.Id()+"/ship", nil); code != 200 {
 		t.Fatalf("ship of a fulfillment in the org store = %d: %s", code, b)
 	}
-	if code, b := send(t, app, "/"+f.Id()+"/cancel", nil); code != 200 {
+	if code, b := send(t, app, "/"+g.Id()+"/cancel", nil); code != 200 {
 		t.Fatalf("cancel of a fulfillment in the org store = %d: %s", code, b)
 	}
 
@@ -130,7 +137,7 @@ func TestHandlersUseThePerOrgStore(t *testing.T) {
 	if _, err := fulfillmentmodel.Query(sharedStore).Filter("OrderId=", o.Id()).GetAll(&inShared); err != nil {
 		t.Fatal(err)
 	}
-	if len(inOrg) != 2 || len(inShared) != 0 {
-		t.Fatalf("parcels: %d in the org store, %d in the shared store, want 2 and 0", len(inOrg), len(inShared))
+	if len(inOrg) != 3 || len(inShared) != 0 {
+		t.Fatalf("parcels: %d in the org store, %d in the shared store, want 3 and 0", len(inOrg), len(inShared))
 	}
 }
