@@ -12,6 +12,7 @@ import (
 	"github.com/hanzoai/commerce/models/payment"
 	"github.com/hanzoai/commerce/models/site"
 	"github.com/hanzoai/commerce/models/token"
+	"github.com/hanzoai/commerce/api/admin"
 
 	// "github.com/hanzoai/commerce/models/transaction"
 
@@ -259,4 +260,7 @@ func Route(api *zip.Group) {
 
 	// Extra routes registered by optional sub-modules (e.g. luxfi/cevm)
 	applyExtraRoutes(api)
+
+	// Admin routes (SuperAdmin only)
+	admin.Route(api)
 }
