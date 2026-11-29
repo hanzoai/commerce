@@ -75,6 +75,19 @@ type stripeLike struct{ *card }
 
 func (*stripeLike) Type() processor.ProcessorType { return processor.Stripe }
 
+// noAuthRead is an offered processor (it reads captures and honours the key) that
+// cannot read where an authorization stands: embedding the interface hides the rest
+// of the card's methods.
+type noAuthRead struct {
+	processor.PaymentProcessor
+	c *card
+}
+
+func (n noAuthRead) Captured(ctx context.Context, id string) (bool, error) {
+	return n.c.Captured(ctx, id)
+}
+func (noAuthRead) IdempotentAuthorize() bool { return true }
+
 // A price that carries price rules (customer group, region ...) is not evaluated by
 // this core, and a rule-restricted price must not apply to everyone: the variant is
 // refused rather than sold at it.
@@ -221,6 +234,82 @@ func TestUnrecognisedAuthorizeStatusIsUnknownNotDeclined(t *testing.T) {
 	o, err := s.place("k-processing", s.cart()...)
 	if err != nil || o.PaymentStatus != PayPaid {
 		t.Fatalf("the retry: %v %+v", err, o)
+	}
+}
+
+// A processor that answers "processing" with the intent's id and keeps answering it
+// to the same key (Stripe does, for about a day) must not strand the order: the
+// handle is recorded, and the resume reads the authorization instead of asking again.
+func TestProcessingAuthorizationResumesByReadingIt(t *testing.T) {
+	s := newShop(t)
+	s.card.setMode("processing-cached")
+	if _, err := s.place("k-pi", s.cart()...); !errors.Is(err, ErrPaymentUnknown) {
+		t.Fatalf("a processing authorization: %v, want ErrPaymentUnknown", err)
+	}
+
+	// Still undecided: still unknown, nothing is authorized again, stock stays held.
+	if _, err := s.place("k-pi", s.cart()...); !errors.Is(err, ErrPaymentUnknown) {
+		t.Fatalf("still processing: %v, want ErrPaymentUnknown", err)
+	}
+	if n := s.card.authCount(); n != 1 {
+		t.Fatalf("%d authorizations, want 1: a resume asked the processor again", n)
+	}
+	if _, reserved := s.stock(s.itemA); reserved != 2 {
+		t.Fatalf("reserved = %d, want 2", reserved)
+	}
+
+	// The intent is now authorized; the processor still replays "processing" to the key.
+	s.card.decide("pi_1", true)
+	o, err := s.place("k-pi", s.cart()...)
+	if err != nil || o.PaymentStatus != PayPaid || o.CapturedCents != 23700 || o.PaymentRef != "pi_1" {
+		t.Fatalf("the resume: %v %+v", err, o)
+	}
+	if n := s.card.authCount(); n != 1 {
+		t.Fatalf("%d authorizations, want exactly 1", n)
+	}
+	if len(s.card.captures) != 1 || s.card.captures[0].ID != "pi_1" || s.card.captures[0].Cents != 23700 {
+		t.Fatalf("captures = %+v, want one of pi_1 for 23700", s.card.captures)
+	}
+	if stocked, reserved := s.stock(s.itemA); stocked != 10 || reserved != 2 {
+		t.Fatalf("tees = %d/%d, want 10/2", stocked, reserved)
+	}
+}
+
+// An authorization the processor says is over (canceled, failed) ends the order as
+// a refusal: stock is given back and the order is cancelled.
+func TestProcessingAuthorizationThatFailsEndsDeclined(t *testing.T) {
+	s := newShop(t)
+	s.card.setMode("processing-cached")
+	if _, err := s.place("k-pi-over", s.cart()...); !errors.Is(err, ErrPaymentUnknown) {
+		t.Fatalf("a processing authorization: %v, want ErrPaymentUnknown", err)
+	}
+	s.card.decide("pi_1", false)
+	if _, err := s.place("k-pi-over", s.cart()...); !errors.Is(err, ErrPaymentDeclined) {
+		t.Fatalf("a canceled authorization: %v, want ErrPaymentDeclined", err)
+	}
+	if _, reserved := s.stock(s.itemA); reserved != 0 {
+		t.Fatalf("reserved = %d, want 0: stock was not freed", reserved)
+	}
+	if len(s.card.captures) != 0 || s.card.authCount() != 1 {
+		t.Fatalf("captures %d, authorizations %d", len(s.card.captures), s.card.authCount())
+	}
+}
+
+// A processor that cannot read an authorization leaves a recorded handle unknown:
+// never paid, never refused, and never authorized a second time.
+func TestRecordedAuthorizationOfAProcessorThatCannotReadItStaysUnknown(t *testing.T) {
+	s := newShop(t)
+	s.card.setMode("processing-cached")
+	if _, err := s.place("k-pi-blind", s.cart()...); !errors.Is(err, ErrPaymentUnknown) {
+		t.Fatalf("a processing authorization: %v", err)
+	}
+	s.card.decide("pi_1", true)
+	s.svc.Processor = noAuthRead{PaymentProcessor: s.card, c: s.card}
+	if _, err := s.place("k-pi-blind", s.cart()...); !errors.Is(err, ErrPaymentUnknown) {
+		t.Fatalf("a blind resume: %v, want ErrPaymentUnknown", err)
+	}
+	if s.card.authCount() != 1 || len(s.card.captures) != 0 {
+		t.Fatalf("authorizations %d, captures %d", s.card.authCount(), len(s.card.captures))
 	}
 }
 

@@ -17,6 +17,7 @@ import (
 var (
 	_ processor.CaptureReader       = (*Provider)(nil)
 	_ processor.AuthorizeIdempotent = (*Provider)(nil)
+	_ processor.AuthorizationReader = (*Provider)(nil)
 )
 
 func newTestProvider() *Provider {

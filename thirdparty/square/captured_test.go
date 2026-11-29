@@ -19,7 +19,10 @@ import (
 	"github.com/hanzoai/commerce/payment/processor"
 )
 
-var _ processor.CaptureReader = (*SquareProcessor)(nil)
+var (
+	_ processor.CaptureReader       = (*SquareProcessor)(nil)
+	_ processor.AuthorizationReader = (*SquareProcessor)(nil)
+)
 
 func squareAPI(url string) *SquareProcessor {
 	opts := core.NewRequestOptions(option.WithToken("t"), option.WithBaseURL(url))
@@ -81,5 +84,40 @@ func TestSquareRefusalsAreAnswered(t *testing.T) {
 			t.Fatalf("refund, HTTP %d: err = %v, answered = %v, want %v", c.status, err, answeredErr(err), c.want)
 		}
 		srv.Close()
+	}
+}
+
+// Authorization says where a payment stands from Square's own status: APPROVED is an
+// authorization held, COMPLETED is captured, CANCELED and FAILED are over, and
+// PENDING (or anything new) is not decided yet.
+func TestAuthorizationReadsThePayment(t *testing.T) {
+	for _, c := range []struct {
+		status string
+		want   processor.AuthState
+	}{
+		{"APPROVED", processor.AuthHeld},
+		{"COMPLETED", processor.AuthCaptured},
+		{"CANCELED", processor.AuthOver},
+		{"FAILED", processor.AuthOver},
+		{"PENDING", processor.AuthPending},
+		{"SOMETHING_NEW", processor.AuthPending},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"payment":{"id":"p_1","status":"` + c.status + `","amount_money":{"amount":1000,"currency":"EUR"}}}`))
+		}))
+		got, err := squareAPI(srv.URL).Authorization(context.Background(), "p_1")
+		srv.Close()
+		if err != nil || got != c.want {
+			t.Fatalf("%s: state = %v, %v; want %v", c.status, got, err, c.want)
+		}
+	}
+}
+
+func TestAuthorizationReadFailureIsAnError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusInternalServerError) }))
+	defer srv.Close()
+	if _, err := squareAPI(srv.URL).Authorization(context.Background(), "p_1"); err == nil {
+		t.Fatal("a failed read answered a state")
 	}
 }

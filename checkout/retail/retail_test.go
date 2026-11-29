@@ -48,7 +48,7 @@ type card struct {
 	processor.PaymentProcessor
 
 	mu       sync.Mutex
-	mode     string // Authorize: "", "decline", "action", "down", "empty", "processing"
+	mode     string // Authorize: "", "decline", "action", "down", "empty", "processing", "processing-cached"
 	capMode  string // Capture: "", "lost" (taken, answer lost), "refused"
 	refMode  string // Refund: "", "decline", "down", "empty"
 	delay    time.Duration
@@ -66,6 +66,8 @@ type card struct {
 	voids     []string
 	txDown    int // Captured fails this many more times
 	voided    map[string]bool
+	cached    map[string]*processor.PaymentResult // "processing-cached": the answer a key got first
+	pending   map[string]bool                     // authorizations the processor has not decided
 }
 
 type capture struct {
@@ -102,6 +104,21 @@ func (c *card) Authorize(_ context.Context, r processor.PaymentRequest) (*proces
 	case "processing":
 		// Stripe's unfinished intent: not a success, not an answered refusal.
 		return &processor.PaymentResult{Success: false, Status: "processing"}, nil
+	case "processing-cached":
+		// Stripe's unfinished intent, with its id, answered the same way to the same
+		// key for as long as the key lives, whatever became of the intent since.
+		if prior, ok := c.cached[r.IdempotencyKey]; ok {
+			cp := *prior
+			return &cp, nil
+		}
+		if c.cached == nil {
+			c.cached, c.pending = map[string]*processor.PaymentResult{}, map[string]bool{}
+		}
+		id := fmt.Sprintf("pi_%d", len(c.cached)+1)
+		c.pending[id] = true
+		c.cached[r.IdempotencyKey] = &processor.PaymentResult{Success: false, TransactionID: id, ProcessorRef: id, Status: "processing"}
+		cp := *c.cached[r.IdempotencyKey]
+		return &cp, nil
 	}
 	// A processor honours the idempotency key: the same key is the same payment.
 	if c.authByKey == nil {
@@ -136,6 +153,11 @@ func (c *card) Capture(_ context.Context, id string, amount money.Amount) (*proc
 	}
 	if c.capMode == "processing" {
 		return &processor.PaymentResult{Success: false, Status: "processing"}, nil
+	}
+	if c.pending[id] {
+		// An authorization still being decided cannot be captured.
+		err := &processor.Answer{Err: errors.New("the intent is not capturable yet")}
+		return &processor.PaymentResult{Success: false, Error: err}, err
 	}
 	if c.captured[id] {
 		// A second capture of one authorization is refused, and the refusal is an
@@ -183,6 +205,36 @@ func (c *card) Captured(_ context.Context, id string) (bool, error) {
 		return false, errors.New("lookup failed")
 	}
 	return c.captured[id], nil
+}
+
+// Authorization is the AuthorizationReader contract: where the authorization
+// stands, from the processor's own state.
+func (c *card) Authorization(_ context.Context, id string) (processor.AuthState, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	switch {
+	case c.voided[id]:
+		return processor.AuthOver, nil
+	case c.captured[id]:
+		return processor.AuthCaptured, nil
+	case c.pending[id]:
+		return processor.AuthPending, nil
+	}
+	return processor.AuthHeld, nil
+}
+
+// decide ends the processor's undecided state of an authorization: it is held
+// (capturable) or, when over, canceled.
+func (c *card) decide(id string, held bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.pending, id)
+	if !held {
+		if c.voided == nil {
+			c.voided = map[string]bool{}
+		}
+		c.voided[id] = true
+	}
 }
 
 func (c *card) CancelAuthorization(_ context.Context, id string) error {
@@ -1086,5 +1138,100 @@ func TestOrdersLiveInTheOrganizationsOwnStore(t *testing.T) {
 	}
 	if n := count(name + "-other"); n != 0 {
 		t.Fatalf("the other store holds %d orders, want 0", n)
+	}
+}
+
+// One multi-item euro order through the whole core, each step asserted against the
+// one before it: quote, place (authorize), capture, a partial shipment, a refund.
+// Totals are the server's (tax-inclusive market, shipping taxed), and stock moves
+// only when it should: reserved at placement, stocked when shipped.
+func TestEndToEndMultiItemEUROrder(t *testing.T) {
+	s := newShop(t)
+	stockIs := func(step string, tees, teesHeld, caps, capsHeld int) {
+		t.Helper()
+		if st, r := s.stock(s.itemA); st != tees || r != teesHeld {
+			t.Fatalf("%s: tees = %d/%d, want %d/%d", step, st, r, tees, teesHeld)
+		}
+		if st, r := s.stock(s.itemB); st != caps || r != capsHeld {
+			t.Fatalf("%s: caps = %d/%d, want %d/%d", step, st, r, caps, capsHeld)
+		}
+	}
+
+	// Quote: nothing is reserved by asking.
+	q, err := s.svc.Quote(s.ctx, s.org, s.quoteIn(s.cart()...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q.Currency != "EUR" || q.SubtotalCents != 22500 || q.ShippingCents != 1200 || q.TaxCents != 3950 || q.TotalCents != 23700 {
+		t.Fatalf("quote = %+v", q)
+	}
+	stockIs("after the quote", 10, 0, 5, 0)
+
+	// Place: authorized for the quoted total, captured, stock held.
+	in := s.placeIn("k-e2e", s.cart()...)
+	in.ExpectedTotalCents = i64(q.TotalCents)
+	o, err := s.svc.PlaceOrder(s.ctx, s.org, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.Currency != "EUR" || o.SubtotalCents != 22500 || o.ShippingCents != 1200 || o.TaxCents != 3950 || o.TotalCents != 23700 || !o.TaxInclusive {
+		t.Fatalf("order totals = %+v", o)
+	}
+	if o.PaymentStatus != PayPaid || o.CapturedCents != 23700 || o.RefundableCents != 23700 || o.FulfilmentStatus != FulfilNone || o.Status != StatusOpen {
+		t.Fatalf("order after payment = %+v", o)
+	}
+	if len(s.card.auths) != 1 || int64(s.card.auths[0].Amount) != 23700 || s.card.auths[0].Currency != currency.EUR {
+		t.Fatalf("authorizations = %+v", s.card.auths)
+	}
+	if len(s.card.captures) != 1 || s.card.captures[0].Cents != 23700 || s.card.captures[0].Currency != "EUR" {
+		t.Fatalf("captures = %+v", s.card.captures)
+	}
+	stockIs("after placing", 10, 2, 5, 1)
+
+	// Ship part: one tee. Stock leaves for that unit alone.
+	la, lb := o.Lines[0].LineID, o.Lines[1].LineID
+	part, err := s.svc.Fulfil(s.ctx, s.org, FulfilIn{OrderID: o.ID, Key: "e2e-ship-1", Items: []FulfilItem{{LineID: la, Quantity: 1}}, TrackingNumber: "TRK-E2E"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if part.FulfilmentStatus != FulfilPartial || part.Status != StatusOpen || part.TotalCents != 23700 || part.TaxCents != 3950 {
+		t.Fatalf("after a partial shipment = %+v", part)
+	}
+	stockIs("after the partial shipment", 9, 1, 5, 1)
+
+	// Refund part of it: the processor is told the amount and currency, and stock does
+	// not move (nothing is restocked by a refund).
+	ref, err := s.svc.Refund(s.ctx, s.org, RefundIn{OrderID: o.ID, Key: "e2e-ref-1", AmountCents: 10000, Reason: "damaged"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ref.PaymentStatus != PayPartiallyRefunded || ref.RefundedCents != 10000 || ref.RefundableCents != 13700 || ref.CapturedCents != 23700 {
+		t.Fatalf("after the refund = %+v", ref)
+	}
+	if len(s.card.refunds) != 1 || s.card.refunds[0].Amount.Minor().Int64() != 10000 || s.card.refunds[0].Amount.Currency().Code != "EUR" || s.card.refunds[0].TransactionID != "auth_1" {
+		t.Fatalf("processor refunds = %+v", s.card.refunds)
+	}
+	stockIs("after the refund", 9, 1, 5, 1)
+
+	// The rest ships; the order completes and the held stock is gone.
+	done, err := s.svc.Fulfil(s.ctx, s.org, FulfilIn{OrderID: o.ID, Key: "e2e-ship-2", Items: []FulfilItem{{LineID: la, Quantity: 1}, {LineID: lb, Quantity: 1}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done.FulfilmentStatus != FulfilAll || done.Status != StatusCompleted || done.PaymentStatus != PayPartiallyRefunded || len(done.Fulfilments) != 2 {
+		t.Fatalf("after everything shipped = %+v", done)
+	}
+	stockIs("after everything shipped", 8, 0, 4, 0)
+
+	// One cent over what is left is refused; the exact remainder is not.
+	if _, err := s.svc.Refund(s.ctx, s.org, RefundIn{OrderID: o.ID, Key: "e2e-ref-2", AmountCents: 13701}); !errors.Is(err, ErrRefundCap) {
+		t.Fatalf("over the cap: %v, want ErrRefundCap", err)
+	}
+	last, err := s.svc.Refund(s.ctx, s.org, RefundIn{OrderID: o.ID, Key: "e2e-ref-3", AmountCents: 13700})
+	if err != nil || last.PaymentStatus != PayRefunded || last.RefundedCents != 23700 || last.RefundableCents != 0 {
+		t.Fatalf("the remainder: %v %+v", err, last)
+	}
+	if s.card.capCount() != 1 || s.card.authCount() != 1 {
+		t.Fatalf("captures %d, authorizations %d, want 1 and 1", s.card.capCount(), s.card.authCount())
 	}
 }
