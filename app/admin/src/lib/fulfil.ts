@@ -1,14 +1,18 @@
 /**
- * Inventory adjust and fulfilment ship/cancel — request building and answer
+ * Inventory adjust and parcel ship/cancel — request building and answer
  * mapping, as pure functions.
  *
  * The wire is commerce's own (api/inventory, api/fulfillment):
  *
- *   POST <inventorylevel>/:id/adjust   {stockedQuantity?, reservedQuantity?, incomingQuantity?}
- *        DELTAS, not new totals. 409 "insufficient available stock" when
+ *   POST <inventorylevel>/:id/adjust   {stockedQuantity?, incomingQuantity?}
+ *        DELTAS, not new totals. The admin changes stocked and incoming only:
+ *        reserved is explained by the holds orders record on the level, so no
+ *        request here carries it. 409 "insufficient available stock" when
  *        stocked - reserved would go negative. No reason field exists.
  *   POST <fulfillment>/:id/ship        {labels?: [{trackingNumber, trackingUrl, labelUrl}]}
- *        sets shippedAt = now. 400 when canceled. Nothing stops a second ship.
+ *        marks THIS parcel shipped (shippedAt = now) and records tracking. It
+ *        does not change stock levels. 400 when canceled; repeating it is
+ *        idempotent. No generic fulfillment create/update route is called.
  *   POST <fulfillment>/:id/cancel      sets canceledAt = now. 400 when already canceled.
  *
  * Nothing here is optimistic: a row is shipped/canceled only because the server's
@@ -37,7 +41,7 @@ export type FulfilmentRow = {
 /** A POST against `<kind>/<suffix>`; the client resolves `kind` to its address. */
 export type ActionRequest = { kind: string; suffix: string; body?: Record<string, unknown> }
 
-export type Deltas = { stocked?: number; reserved?: number; incoming?: number }
+export type Deltas = { stocked?: number; incoming?: number }
 
 export type Built = { ok: true; request: ActionRequest } | { ok: false; message: string }
 
@@ -48,18 +52,17 @@ const whole = (n: number | undefined): n is number => typeof n === 'number' && N
 /** The adjust request for one level. Refuses a change of nothing, or of a fraction, before any call. */
 export function adjustRequest(levelId: string, d: Deltas): Built {
   if (!levelId) return { ok: false, message: 'No inventory level selected.' }
-  for (const v of [d.stocked, d.reserved, d.incoming]) {
+  for (const v of [d.stocked, d.incoming]) {
     if (v !== undefined && !Number.isInteger(v)) return { ok: false, message: 'Quantities are whole numbers.' }
   }
   const body: Record<string, unknown> = {}
   if (whole(d.stocked)) body.stockedQuantity = d.stocked
-  if (whole(d.reserved)) body.reservedQuantity = d.reserved
   if (whole(d.incoming)) body.incomingQuantity = d.incoming
   if (Object.keys(body).length === 0) return { ok: false, message: 'Enter a change to apply.' }
   return { ok: true, request: { kind: 'inventorylevel', suffix: `${seg(levelId)}/adjust`, body } }
 }
 
-/** The ship request. A tracking number is the one thing the endpoint takes; blank sends none. */
+/** The ship request: marks the parcel shipped; no stock moves. A tracking number is the one thing the endpoint takes; blank sends none. */
 export function shipRequest(id: string, trackingNumber?: string): Built {
   if (!id) return { ok: false, message: 'No fulfilment selected.' }
   const t = (trackingNumber ?? '').trim()

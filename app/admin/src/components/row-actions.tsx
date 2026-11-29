@@ -105,7 +105,6 @@ function ActionDialog({
 function AdjustCell({ row, ctx }: { row: Row; ctx: Ctx }) {
   const level = row as Level
   const [stocked, setStocked] = useState('')
-  const [reserved, setReserved] = useState('')
   const [incoming, setIncoming] = useState('')
   const num = (v: string) => (v.trim() === '' ? undefined : Number(v))
   const a = available(level)
@@ -115,17 +114,14 @@ function AdjustCell({ row, ctx }: { row: Row; ctx: Ctx }) {
       trigger="Adjust"
       label={`Adjust stock of ${String(row.inventoryItemId ?? row.id)} at ${String(row.locationName || row.locationId || 'its location')}`}
       title="Adjust stock"
-      description={`Currently ${level.stockedQuantity ?? '?'} in stock, ${level.reservedQuantity ?? '?'} reserved${a === null ? '' : `, ${a} available`}. Enter a change: positive adds, negative removes.`}
+      description={`Currently ${level.stockedQuantity ?? '?'} in stock, ${level.reservedQuantity ?? '?'} reserved${a === null ? '' : `, ${a} available`}. Enter a change to stock on hand: positive adds, negative removes. Reserved stock is held by orders and is not changed here.`}
       confirmLabel="Apply"
-      build={() => adjustRequest(String(row.id ?? ''), { stocked: num(stocked), reserved: num(reserved), incoming: num(incoming) })}
+      build={() => adjustRequest(String(row.id ?? ''), { stocked: num(stocked), incoming: num(incoming) })}
       say={(answer) => adjustOutcome(answer as Level | null)}
     >
       <YStack gap="$2">
         <FieldRow label="Change in stock">
           <FieldText value={stocked} onChange={setStocked} placeholder="e.g. 5 or -2" />
-        </FieldRow>
-        <FieldRow label="Change in reserved">
-          <FieldText value={reserved} onChange={setReserved} placeholder="0" />
         </FieldRow>
         <FieldRow label="Change in incoming">
           <FieldText value={incoming} onChange={setIncoming} placeholder="0" />
@@ -151,8 +147,8 @@ function FulfilCell({ row, ctx }: { row: Row; ctx: Ctx }) {
           ctx={ctx}
           trigger="Ship"
           label={`Ship order ${f.orderId ?? id}`}
-          title="Ship fulfilment"
-          description={`Records this fulfilment for order ${f.orderId ?? id} as shipped, now. It does not book a carrier or look up tracking.`}
+          title="Mark parcel shipped"
+          description={`Marks this parcel for order ${f.orderId ?? id} as shipped, now, and records the tracking number if given. It does not change stock levels or book a carrier.`}
           confirmLabel="Mark shipped"
           build={() => shipRequest(id, tracking)}
           say={(answer) => fulfilOutcome('ship', answer as FulfilmentRow | null)}
