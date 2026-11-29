@@ -3,12 +3,16 @@
    `import './styles.css'` so that it is inlined into this sheet before Tailwind
    runs; see next.config.js. */
 @import "@hanzo/ui/styles.css";
-@import "tailwindcss/base";
-@import "tailwindcss/components";
-/* The kit sits between components and utilities, so a caller's className still
-   overrides a kit default. */
-@import "@hanzo/commerce-ui/kit.css";
-@import "tailwindcss/utilities";
+/* Tailwind 4, one layer per stage. The kit is imported INTO the components layer
+   so a caller's className (utilities layer) still overrides a kit default; an
+   unlayered sheet would beat every layer. The v3-shaped theme (preset, plugin,
+   content) is read through @config. */
+@layer theme, base, components, utilities;
+@config "../../tailwind.config.js";
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "@hanzo/commerce-ui/kit.css" layer(components);
+@import "tailwindcss/utilities.css" layer(utilities);
 
 /* Zen, from @hanzo/font — one variable file, declared twice because the
    storefront was drawn in two Basel Grotesk cuts and neither sits at its
@@ -104,64 +108,64 @@
   }
 }
 
-@layer components {
-  .content-container {
-    @apply max-w-[1440px] w-full mx-auto px-6;
-  }
+/* Tailwind 4 only lets @apply (and variants) reach a class declared with
+   @utility; the same rules under `@layer components` are invisible to it. */
+@utility content-container {
+  @apply max-w-[1440px] w-full mx-auto px-6;
+}
 
-  .contrast-btn {
-    @apply px-4 py-2 border border-black rounded-full hover:bg-black hover:text-white transition-colors duration-200 ease-in;
-  }
+@utility contrast-btn {
+  @apply px-4 py-2 border border-black rounded-full hover:bg-black hover:text-white transition-colors duration-200 ease-in;
+}
 
-  .text-xsmall-regular {
-    @apply text-[10px] leading-4 font-normal;
-  }
+@utility text-xsmall-regular {
+  @apply text-[10px] leading-4 font-normal;
+}
 
-  .text-small-regular {
-    @apply text-xs leading-5 font-normal;
-  }
+@utility text-small-regular {
+  @apply text-xs leading-5 font-normal;
+}
 
-  .text-small-semi {
-    @apply text-xs leading-5 font-semibold;
-  }
+@utility text-small-semi {
+  @apply text-xs leading-5 font-semibold;
+}
 
-  .text-base-regular {
-    @apply text-sm leading-6 font-normal;
-  }
+@utility text-base-regular {
+  @apply text-sm leading-6 font-normal;
+}
 
-  .text-base-semi {
-    @apply text-sm leading-6 font-semibold;
-  }
+@utility text-base-semi {
+  @apply text-sm leading-6 font-semibold;
+}
 
-  .text-large-regular {
-    @apply text-base leading-6 font-normal;
-  }
+@utility text-large-regular {
+  @apply text-base leading-6 font-normal;
+}
 
-  .text-large-semi {
-    @apply text-base leading-6 font-semibold;
-  }
+@utility text-large-semi {
+  @apply text-base leading-6 font-semibold;
+}
 
-  .text-xl-regular {
-    @apply text-2xl leading-[36px] font-normal;
-  }
+@utility text-xl-regular {
+  @apply text-2xl leading-[36px] font-normal;
+}
 
-  .text-xl-semi {
-    @apply text-2xl leading-[36px] font-semibold;
-  }
+@utility text-xl-semi {
+  @apply text-2xl leading-[36px] font-semibold;
+}
 
-  .text-2xl-regular {
-    @apply text-[30px] leading-[48px] font-normal;
-  }
+@utility text-2xl-regular {
+  @apply text-[30px] leading-[48px] font-normal;
+}
 
-  .text-2xl-semi {
-    @apply text-[30px] leading-[48px] font-semibold;
-  }
+@utility text-2xl-semi {
+  @apply text-[30px] leading-[48px] font-semibold;
+}
 
-  .text-3xl-regular {
-    @apply text-[32px] leading-[44px] font-normal;
-  }
+@utility text-3xl-regular {
+  @apply text-[32px] leading-[44px] font-normal;
+}
 
-  .text-3xl-semi {
-    @apply text-[32px] leading-[44px] font-semibold;
-  }
+@utility text-3xl-semi {
+  @apply text-[32px] leading-[44px] font-semibold;
 }
