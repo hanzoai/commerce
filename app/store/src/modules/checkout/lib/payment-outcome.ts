@@ -68,3 +68,18 @@ export function outcomeOf(result: ConfirmResult): Outcome {
 }
 
 const FAILED = "Your payment could not be completed. Please try another card."
+
+export type Recovery = {
+  action: "place" | "fail" | "uncertain"
+  message: string | null
+}
+
+/**
+ * What a re-read of the payment intent (`stripe.retrievePaymentIntent`, with
+ * the secret the client already holds) says about an outcome that was unknown.
+ * Stripe's intent is the authority: the cart's payment session stays pending
+ * until completion, so it cannot answer "was the card authorized".
+ */
+export function recoveryOf(_intent: PaymentIntentLike | undefined): Recovery {
+  return { action: "uncertain", message: null }
+}

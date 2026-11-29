@@ -48,3 +48,26 @@ test("an intent still processing is uncertain", () => {
 test("an empty answer is uncertain, never a success", () => {
   assert.equal(outcomeOf({}).action, "recover")
 })
+
+import { recoveryOf } from "./payment-outcome.ts"
+
+test("recovery: an authorized intent places the order", () => {
+  for (const status of ["requires_capture", "succeeded"]) {
+    assert.equal(recoveryOf({ status }).action, "place")
+  }
+})
+
+test("recovery: a definite no fails with a reason and frees the form", () => {
+  for (const status of ["requires_payment_method", "canceled"]) {
+    const r = recoveryOf({ status })
+    assert.equal(r.action, "fail")
+    assert.ok(r.message)
+  }
+})
+
+test("recovery: processing, requires_action and no answer stay uncertain", () => {
+  for (const status of ["processing", "requires_action", "requires_confirmation"]) {
+    assert.equal(recoveryOf({ status }).action, "uncertain")
+  }
+  assert.equal(recoveryOf(undefined).action, "uncertain")
+})

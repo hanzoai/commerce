@@ -40,3 +40,21 @@ test("a failure releases the lock so the person can retry", async () => {
   await place()
   assert.equal(calls, 2)
 })
+
+test("the lock survives a re-render: a rebuilt wrapper sharing it still blocks", async () => {
+  // A component rebuilds its handler on every render; the lock lives in a ref.
+  const lock = { busy: false }
+  let calls = 0
+  let release!: () => void
+  const gate = new Promise<void>((r) => (release = r))
+  const body = async () => {
+    calls++
+    await gate
+  }
+  const first = singleFlight(body, lock)()
+  const second = singleFlight(body, lock)() // after a re-render
+  release()
+  await first
+  await second
+  assert.equal(calls, 1)
+})

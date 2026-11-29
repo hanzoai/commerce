@@ -4,7 +4,8 @@
  * action settles, failure included, so the person can retry.
  */
 export function singleFlight<A extends unknown[], R>(
-  fn: (...args: A) => Promise<R>
+  fn: (...args: A) => Promise<R>,
+  _lock: { busy: boolean } = { busy: false }
 ): (...args: A) => Promise<R | undefined> {
   let inFlight = false
   return async (...args) => {

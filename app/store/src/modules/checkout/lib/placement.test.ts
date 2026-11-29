@@ -32,3 +32,8 @@ test("a completion that answers a cart with no reason still says something", () 
   assert.equal(p.kind, "incomplete")
   assert.notEqual((p as { message: string }).message, "")
 })
+
+test("the fallback message makes no claim about money", () => {
+  const p = placementOf({ type: "cart", cart: {} })
+  assert.doesNotMatch((p as { message: string }).message, /charg|account|paid/i)
+})
