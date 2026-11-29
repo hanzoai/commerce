@@ -196,6 +196,16 @@ func resolve(db *datastore.Datastore, productId, variantId string) (string, stri
 	return "", "", val.Invalid(val.NewFieldError("variantId", "no variant of this product with this id"))
 }
 
+// canonicalProduct is the product's canonical id (it may be sent as its slug),
+// or id itself when no product of this org resolves.
+func canonicalProduct(db *datastore.Datastore, id string) string {
+	p := product.New(db)
+	if p.GetById(id) == nil {
+		return p.Id()
+	}
+	return id
+}
+
 // subjectExists resolves the product and variant (see resolve) and checks the
 // vehicle is this org's.
 func subjectExists(db *datastore.Datastore, productId, variantId, vehicleId string) (string, string, error) {
@@ -254,6 +264,9 @@ func ListFitment(c *zip.Ctx) error {
 		return http.Fail(c, 400, "verdict must be one of "+strings.Join(fitment.Verdicts, ", "), errors.New("bad verdict"))
 	}
 	db := store(c)
+	if productId != "" {
+		productId = canonicalProduct(db, productId)
+	}
 	var rows []*fitment.Fitment
 	var err error
 	if vehicleId != "" {
@@ -395,8 +408,10 @@ func Verdict(c *zip.Ctx) error {
 	for i, f := range fits {
 		rows[i] = f.Row()
 	}
-	// Ask under the canonical ids when they resolve; an id nothing resolves has no
-	// rows and answers unknown.
+	// Ask under the canonical ids. The product resolves on its own, so a variant
+	// that does not resolve still falls back to the product's row; an id nothing
+	// resolves has no rows and answers unknown.
+	productId = canonicalProduct(db, productId)
 	if pid, vid, err := resolve(db, productId, variantId); err == nil {
 		productId, variantId = pid, vid
 	}

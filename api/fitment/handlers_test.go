@@ -552,3 +552,47 @@ func TestValidationErrorsNameEachField(t *testing.T) {
 		t.Fatalf("a valid field is named in the refusal: %s", body)
 	}
 }
+
+// A slug resolves on its own: an unresolvable variant falls back to the
+// product's row, and the list filter accepts the slug.
+func TestSlugResolvesForVerdictFallbackAndListFilter(t *testing.T) {
+	tc := ae.NewContext()
+	defer tc.Close()
+	app := wire(t, "fit-api-slug", "alice", true)
+	prod, _ := seedProduct(t, "fit-api-slug")
+	if st, _ := do(t, app, "POST", "/vehicle", g80); st != 201 {
+		t.Fatal("vehicle")
+	}
+	st, body := do(t, app, "POST", "/fitment", fitBody(prod.Id(), "", "verified", specEvidence))
+	if st != 201 {
+		t.Fatalf("record = %d %s", st, body)
+	}
+	var f struct {
+		ID string `json:"id"`
+	}
+	decode(t, body, &f)
+
+	var vr struct {
+		FitmentId string `json:"fitmentId"`
+		Verdict   string `json:"verdict"`
+	}
+	_, body = do(t, app, "GET", "/fitment/verdict?vehicle="+g80ID+"&product="+prod.Slug+"&variant=no-such-variant", "")
+	decode(t, body, &vr)
+	if vr.Verdict != "verified" || vr.FitmentId != f.ID {
+		t.Fatalf("slug + unresolvable variant = %s, want the product's verified row", body)
+	}
+
+	var list []struct {
+		ID string `json:"id"`
+	}
+	st, body = do(t, app, "GET", "/fitment?productId="+prod.Slug, "")
+	decode(t, body, &list)
+	if st != 200 || len(list) != 1 || list[0].ID != f.ID {
+		t.Fatalf("list by slug = %d %s", st, body)
+	}
+	_, body = do(t, app, "GET", "/fitment?productId="+prod.Id(), "")
+	decode(t, body, &list)
+	if len(list) != 1 {
+		t.Fatalf("list by id = %s", body)
+	}
+}
