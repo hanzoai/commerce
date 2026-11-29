@@ -19,11 +19,25 @@ var ErrParcelInvalid = errors.New("fulfillment: invalid parcel")
 // order holds.
 var ErrOverShipment = errors.New("fulfillment: shipment exceeds ordered quantity")
 
+// ErrShippedParcel is returned when a parcel that has shipped is asked to be
+// canceled: it left, and canceling it would free its units to ship twice.
+var ErrShippedParcel = errors.New("fulfillment: parcel already shipped")
+
+// CheckCancel reports whether f may be canceled. It is a pure function of the
+// parcel as read, so the caller decides inside its swap's read.
+func CheckCancel(f *Fulfillment) error {
+	if f.ShippedAt != nil {
+		return ErrShippedParcel
+	}
+	return nil
+}
+
 // LineKey is the LineItemId a parcel uses for the order's index-th line.
 func LineKey(index int) string { return strconv.Itoa(index) }
 
 // Shipped totals, per line, the units on the fulfillments that are not
-// canceled. A canceled parcel never left, so its units are shippable again.
+// canceled. A canceled parcel never left (CheckCancel refuses one that did), so
+// its units are shippable again.
 func Shipped(fulfs []*Fulfillment) map[string]int {
 	out := make(map[string]int)
 	for _, f := range fulfs {

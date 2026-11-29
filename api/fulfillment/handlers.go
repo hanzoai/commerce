@@ -38,6 +38,11 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	rest.New(fulfillmentprovider.FulfillmentProvider{}).Route(router, args...)
 
 	fApi := rest.New(fulfillmentmodel.Fulfillment{})
+	// A parcel is made by CreateShipment and moved by Ship and Cancel, which hold
+	// the order's shipment lease and check the ordered quantity. The generic
+	// writes would skip both, so reads are all the CRUD serves.
+	fApi.Create, fApi.Update, fApi.Patch, fApi.Delete, fApi.MethodOverride =
+		readOnly, readOnly, readOnly, readOnly, readOnly
 	// Every custom route is mounted behind the same token and paywall handlers as
 	// the CRUD routes and is admin-gated in the handler, which is the gate that
 	// holds on the IAM path.
@@ -327,7 +332,16 @@ func sameParcel(a, b []fulfillmentmodel.FulfillmentItem) bool {
 	return true
 }
 
-// Cancel marks a fulfillment as canceled by setting CanceledAt to now.
+// readOnly refuses a direct write to a parcel.
+func readOnly(c *zip.Ctx) error {
+	return http.Fail(c, 405, "A parcel is made by a shipment and moved by ship and cancel, never written directly",
+		errors.New("fulfillment is read-only"))
+}
+
+// Cancel marks a fulfillment as canceled by setting CanceledAt to now. A parcel
+// that has shipped is refused (409): it left, and its units would ship again.
+// It writes by swap and decides shipped-or-not on the row the swap read, so a
+// Ship landing meanwhile is never overwritten.
 func Cancel(c *zip.Ctx) error {
 	if !middleware.RequireAdmin(c) {
 		return nil
@@ -337,21 +351,29 @@ func Cancel(c *zip.Ctx) error {
 
 	id := c.Param("fulfillmentid")
 
-	f := fulfillmentmodel.New(db)
-	if err := f.GetById(id); err != nil {
-		return http.Fail(c, 404, "No fulfillment found with id: "+id, err)
+	for range mixin.Rounds() {
+		f := fulfillmentmodel.New(db)
+		if err := f.GetById(id); err != nil {
+			return http.Fail(c, 404, "No fulfillment found with id: "+id, err)
+		}
+
+		if f.CanceledAt != nil {
+			return http.Fail(c, 400, "Fulfillment is already canceled", errors.New("already canceled"))
+		}
+		if err := fulfillmentmodel.CheckCancel(f); err != nil {
+			return http.Fail(c, 409, "Fulfillment has shipped and cannot be canceled", err)
+		}
+
+		now := time.Now()
+		f.CanceledAt = &now
+
+		ok, err := f.Swap()
+		if err != nil {
+			return http.Fail(c, 500, "Failed to cancel fulfillment", err)
+		}
+		if ok {
+			return http.Render(c, 200, f)
+		}
 	}
-
-	if f.CanceledAt != nil {
-		return http.Fail(c, 400, "Fulfillment is already canceled", errors.New("already canceled"))
-	}
-
-	now := time.Now()
-	f.CanceledAt = &now
-
-	if err := f.Update(); err != nil {
-		return http.Fail(c, 500, "Failed to cancel fulfillment", err)
-	}
-
-	return http.Render(c, 200, f)
+	return http.Fail(c, 409, "Fulfillment changed while canceling; retry", errors.New("fulfillment contended"))
 }
