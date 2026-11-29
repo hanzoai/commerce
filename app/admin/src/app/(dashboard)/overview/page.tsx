@@ -130,7 +130,7 @@ export default function OverviewPage() {
           ) : null}
           {state.phase === 'ready' ? <TodayCard view={state.today} onOpen={() => router.push('/orders')} /> : null}
           <XStack gap="$3" flexWrap="wrap">
-            <YStack minW={200} flex={1} cursor="pointer" onPress={() => router.push('/ledger')}>
+            <YStack minW={200} flex={1} shrink={0} cursor="pointer" onPress={() => router.push('/ledger')}>
               <MetricCard
                 icon={<Wallet size={15} color="$color10" />}
                 label="Available Balance"
@@ -142,7 +142,7 @@ export default function OverviewPage() {
               />
             </YStack>
             {TILES.map((t, i) => (
-              <YStack key={t.slug} minW={200} flex={1} cursor="pointer" onPress={() => router.push(`/${t.slug}`)}>
+              <YStack key={t.slug} minW={200} flex={1} shrink={0} cursor="pointer" onPress={() => router.push(`/${t.slug}`)}>
                 <MetricCard
                   icon={<t.icon size={15} color="$color10" />}
                   label={t.label}
@@ -169,7 +169,7 @@ function TodayCard({ view, onOpen }: { view: Today | Failure; onOpen: () => void
         ? ['—', 'This organization has no orders yet.']
         : ['—', `${view.total} orders exist; today is counted only when they fit one page (showing ${view.shown}).`]
   return (
-    <YStack cursor="pointer" onPress={onOpen} maxW={420}>
+    <YStack cursor="pointer" onPress={onOpen} maxW={420} shrink={0}>
       <MetricCard icon={<ShoppingBag size={15} color="$color10" />} label="Orders today" value={value} caption={caption} />
     </YStack>
   )

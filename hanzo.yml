@@ -161,6 +161,8 @@ test:
       cd app
       pnpm install --frozen-lockfile
       node_modules/.bin/turbo run typecheck --filter=@hanzo/commerce-dashboard
+      # The state mapping (API answer -> screen), org selection, role nav, Today.
+      pnpm --filter @hanzo/commerce-dashboard test
 
 # NO deploy: block by design. commerce is an operator-MANAGED system service —
 # `services.hanzo.ai/commerce` (+ -admin/-site) owns `.spec.image.tag`, and the
