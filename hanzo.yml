@@ -79,9 +79,12 @@ test:
         -skip 'TestLiveStripe_|TestRed_SaleWebhook|TestExistingSquareCard|TestRenewalsMove' \
         ./api/billing/... \
         ./api/fitment/... \
+        ./api/inventory/... \
         ./api/store/... \
         ./api/subscription/... \
+        ./api/tax/... \
         ./billing/... \
+        ./checkout/retail/... \
         ./delay/... \
         ./middleware/... \
         ./models/creditgrant/... \
@@ -91,8 +94,10 @@ test:
         ./models/cryptopaymentintent/... \
         ./models/networktoken/... \
         ./models/product/... \
+        ./models/taxrate/... \
         ./models/vehicle/... \
         ./payment/... \
+        ./thirdparty/square/... \
         ./util/json/http/... \
         ./util/val/...
   # Commerce's money paths against STRIPE'S OWN TEST MODE, with Stripe's test cards
