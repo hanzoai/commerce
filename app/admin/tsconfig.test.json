@@ -1,0 +1,28 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "incremental": false,
+    "allowImportingTsExtensions": false,
+    "rewriteRelativeImportExtensions": true,
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "rootDir": "src/lib",
+    "outDir": ".test-out",
+    "plugins": [],
+    "paths": {},
+    "types": [
+      "node"
+    ]
+  },
+  "include": [
+    "src/lib/fulfil.ts",
+    "src/lib/fulfil.test.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    ".next",
+    "out",
+    ".test-out"
+  ]
+}

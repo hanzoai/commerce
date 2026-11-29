@@ -1,0 +1,136 @@
+/**
+ * Inventory adjust and fulfilment ship/cancel — request building and answer
+ * mapping, as pure functions.
+ *
+ * The wire is commerce's own (api/inventory, api/fulfillment):
+ *
+ *   POST <inventorylevel>/:id/adjust   {stockedQuantity?, reservedQuantity?, incomingQuantity?}
+ *        DELTAS, not new totals. 409 "insufficient available stock" when
+ *        stocked - reserved would go negative. No reason field exists.
+ *   POST <fulfillment>/:id/ship        {labels?: [{trackingNumber, trackingUrl, labelUrl}]}
+ *        sets shippedAt = now. 400 when canceled. Nothing stops a second ship.
+ *   POST <fulfillment>/:id/cancel      sets canceledAt = now. 400 when already canceled.
+ *
+ * Nothing here is optimistic: a row is shipped/canceled only because the server's
+ * answer carries `shippedAt` / `canceledAt`. Component-free so Node runs it.
+ */
+
+export type Level = {
+  id?: string
+  inventoryItemId?: string
+  locationId?: string
+  stockedQuantity?: number
+  reservedQuantity?: number
+  incomingQuantity?: number
+}
+
+export type FulfilmentRow = {
+  id?: string
+  orderId?: string
+  shippedAt?: string | null
+  canceledAt?: string | null
+  packedAt?: string | null
+  deliveredAt?: string | null
+  labels?: { trackingNumber?: string }[] | null
+}
+
+/** A POST against `<kind>/<suffix>`; the client resolves `kind` to its address. */
+export type ActionRequest = { kind: string; suffix: string; body?: Record<string, unknown> }
+
+export type Deltas = { stocked?: number; reserved?: number; incoming?: number }
+
+export type Built = { ok: true; request: ActionRequest } | { ok: false; message: string }
+
+const seg = (id: string) => encodeURIComponent(id)
+
+const whole = (n: number | undefined): n is number => typeof n === 'number' && Number.isInteger(n) && n !== 0
+
+/** The adjust request for one level. Refuses a change of nothing, or of a fraction, before any call. */
+export function adjustRequest(levelId: string, d: Deltas): Built {
+  if (!levelId) return { ok: false, message: 'No inventory level selected.' }
+  for (const v of [d.stocked, d.reserved, d.incoming]) {
+    if (v !== undefined && !Number.isInteger(v)) return { ok: false, message: 'Quantities are whole numbers.' }
+  }
+  const body: Record<string, unknown> = {}
+  if (whole(d.stocked)) body.stockedQuantity = d.stocked
+  if (whole(d.reserved)) body.reservedQuantity = d.reserved
+  if (whole(d.incoming)) body.incomingQuantity = d.incoming
+  if (Object.keys(body).length === 0) return { ok: false, message: 'Enter a change to apply.' }
+  return { ok: true, request: { kind: 'inventorylevel', suffix: `${seg(levelId)}/adjust`, body } }
+}
+
+/** The ship request. A tracking number is the one thing the endpoint takes; blank sends none. */
+export function shipRequest(id: string, trackingNumber?: string): Built {
+  if (!id) return { ok: false, message: 'No fulfilment selected.' }
+  const t = (trackingNumber ?? '').trim()
+  const body = t ? { labels: [{ trackingNumber: t, trackingUrl: '', labelUrl: '' }] } : undefined
+  return { ok: true, request: { kind: 'fulfillment', suffix: `${seg(id)}/ship`, body } }
+}
+
+export function cancelRequest(id: string): Built {
+  if (!id) return { ok: false, message: 'No fulfilment selected.' }
+  return { ok: true, request: { kind: 'fulfillment', suffix: `${seg(id)}/cancel` } }
+}
+
+export type FulfilState = 'canceled' | 'delivered' | 'shipped' | 'packed' | 'pending'
+
+/** What a fulfilment IS, read from its own timestamps and nothing else. A cancel outranks the rest. */
+export function fulfilState(r: FulfilmentRow): FulfilState {
+  if (r.canceledAt) return 'canceled'
+  if (r.deliveredAt) return 'delivered'
+  if (r.shippedAt) return 'shipped'
+  if (r.packedAt) return 'packed'
+  return 'pending'
+}
+
+/** Which actions the row offers. The server would let a shipped one ship again; the screen does not offer it. */
+export function fulfilActions(r: FulfilmentRow): { ship: boolean; cancel: boolean } {
+  const s = fulfilState(r)
+  return { ship: s === 'pending' || s === 'packed', cancel: s !== 'canceled' }
+}
+
+/** The tracking numbers the server holds for a row, in order. */
+export function trackingOf(r: FulfilmentRow): string[] {
+  return (r.labels ?? []).map((l) => (l.trackingNumber ?? '').trim()).filter(Boolean)
+}
+
+/** Stock on hand less reserved — the figure commerce's oversell guard holds at or above zero. */
+export function available(l: Level): number | null {
+  return typeof l.stockedQuantity === 'number' && typeof l.reservedQuantity === 'number' ? l.stockedQuantity - l.reservedQuantity : null
+}
+
+/** The server's own words from a failed call's body (`{"error":{"message"}}`), else the raw text, else the status. */
+export function serverMessage(raw: string, status: number): string {
+  try {
+    const m = (JSON.parse(raw) as { error?: { message?: unknown } | string })?.error
+    if (typeof m === 'string' && m) return m
+    if (m && typeof m === 'object' && typeof m.message === 'string' && m.message) return m.message
+  } catch {
+    /* not JSON */
+  }
+  return raw.trim() || `Request failed (${status}).`
+}
+
+export type Outcome =
+  | { state: 'done'; message: string }
+  | { state: 'refused'; message: string }
+  | { state: 'unconfirmed'; message: string }
+
+/** What the answer to a ship/cancel says happened. Done only when the returned row carries the timestamp. */
+export function fulfilOutcome(action: 'ship' | 'cancel', answer: FulfilmentRow | null): Outcome {
+  const stamp = action === 'ship' ? answer?.shippedAt : answer?.canceledAt
+  if (stamp) return { state: 'done', message: action === 'ship' ? `Shipped ${stamp}.` : `Canceled ${stamp}.` }
+  return { state: 'unconfirmed', message: `The server answered without a ${action === 'ship' ? 'shipped' : 'canceled'} time, so nothing is marked ${action === 'ship' ? 'shipped' : 'canceled'}. Refresh to see the record.` }
+}
+
+/** What the answer to an adjust says: the level the server now holds. */
+export function adjustOutcome(answer: Level | null): Outcome {
+  const a = answer ? available(answer) : null
+  if (!answer || a === null) return { state: 'unconfirmed', message: 'The server answered without the new quantities. Refresh to see the level.' }
+  return { state: 'done', message: `Now ${answer.stockedQuantity} in stock, ${answer.reservedQuantity} reserved, ${a} available${typeof answer.incomingQuantity === 'number' ? `, ${answer.incomingQuantity} incoming` : ''}.` }
+}
+
+/** A failed call, said as the server said it; 409 and 400 are the server's refusals, not outages. */
+export function refusal(status: number, message: string): Outcome {
+  return { state: 'refused', message: status === 409 || status === 400 ? message : status === 404 ? `Not found: ${message}` : `${message} (HTTP ${status})` }
+}
