@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -167,6 +168,9 @@ func (s *Service) handleSession(c *zip.Ctx) error {
 			secretsList := s.Config.clientSecrets(ctx)
 			if cid := s.Config.clientID(ctx); cid != "" && len(secretsList) > 0 {
 				if tok, exErr := s.Driver.ExchangeOfflineToken(ctx, claims.Shop, src.EndpointURL, cid, secretsList[0], rawJWT); exErr == nil && tok != "" {
+					if err := s.checkReadOnlyToken(ctx, src, tok); err != nil {
+						return s.refuseToken(c, err)
+					}
 					src, _ = hub.RegisterSource(ctx, hub.RegisterInput{
 						OrgId:       src.OrgId,
 						SourceId:    src.SourceId,
@@ -244,8 +248,22 @@ func (s *Service) handleCallback(c *zip.Ctx) error {
 		return c.JSON(http.StatusUnauthorized, map[string]any{"message": "Sign in to a Hanzo organization to complete store linking."})
 	}
 
+	// The IAM redirect that completes linking carries no body, so no mode. A
+	// store linked without one is read, never written: it keeps the mode it
+	// was connected with, or is connected ingest-only.
+	mode := bodyReq.SyncMode
+	if mode == "" {
+		mode = hub.SyncIngestOnly
+		if prior, err := hub.LookupByShop(ctx, hub.ProviderShopify, shop); err == nil && prior.OrgId == orgID && hub.ValidSyncMode(prior.SyncMode) {
+			mode = prior.SyncMode
+		}
+	}
 	var creds *hub.SourceCredentials
 	if bodyReq.AccessToken != "" {
+		probe := &hub.StoreSource{Shop: shop, EndpointURL: bodyReq.EndpointURL, SyncMode: mode}
+		if err := s.checkReadOnlyToken(ctx, probe, bodyReq.AccessToken); err != nil {
+			return s.refuseToken(c, err)
+		}
 		creds = &hub.SourceCredentials{AccessToken: bodyReq.AccessToken}
 	}
 	src, err := hub.RegisterSource(ctx, hub.RegisterInput{
@@ -253,7 +271,7 @@ func (s *Service) handleCallback(c *zip.Ctx) error {
 		SourceId:           bodyReq.SourceId,
 		Provider:           hub.ProviderShopify,
 		Shop:               shop,
-		SyncMode:           bodyReq.SyncMode,
+		SyncMode:           mode,
 		StockLocationId:    bodyReq.StockLocationId,
 		ExternalLocationId: bodyReq.ExternalLocationId,
 		Currency:           bodyReq.Currency,
@@ -298,6 +316,10 @@ func (s *Service) handlePixel(c *zip.Ctx) error {
 	if err != nil || src.OrgId == "" {
 		return c.JSON(http.StatusConflict, map[string]any{"message": "Connect this store to a Hanzo account first."})
 	}
+	// Installing the pixel writes to the store (webPixelCreate/Update).
+	if !hub.CanPublish(src) {
+		return c.JSON(http.StatusForbidden, map[string]any{"message": "This store is connected read-only (" + src.SyncMode + "), so Hanzo does not install the pixel on it."})
+	}
 	creds, _ := hub.OpenCredentials(ctx, src.OrgId, src.SourceId, src.SealedCredential)
 	pixelID, err := s.Driver.ActivatePixel(ctx, src, creds, pk)
 	if err != nil {
@@ -309,6 +331,66 @@ func (s *Service) handlePixel(c *zip.Ctx) error {
 	_ = src.Put()
 
 	return c.JSON(http.StatusOK, s.sessionStatusJSON(ctx, claims.Shop, src))
+}
+
+// errWriteScopes refuses a token that can write to a store connected ingest-only.
+type errWriteScopes []string
+
+func (e errWriteScopes) Error() string {
+	return "this store is connected ingest-only, but the access token can write to it (" + strings.Join(e, ", ") + "); reconnect with a read-only token"
+}
+
+// grantedScopes reads the access scopes Shopify actually granted the token,
+// which can differ from the scopes the app asked for.
+func (s *Service) grantedScopes(ctx context.Context, src *hub.StoreSource, token string) ([]string, error) {
+	const q = `query grantedScopes { currentAppInstallation { accessScopes { handle } } }`
+	var res struct {
+		CurrentAppInstallation struct {
+			AccessScopes []struct {
+				Handle string `json:"handle"`
+			} `json:"accessScopes"`
+		} `json:"currentAppInstallation"`
+	}
+	if err := s.Driver.GraphQL(ctx, src, token, q, nil, &res); err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(res.CurrentAppInstallation.AccessScopes))
+	for _, sc := range res.CurrentAppInstallation.AccessScopes {
+		out = append(out, sc.Handle)
+	}
+	return out, nil
+}
+
+// checkReadOnlyToken refuses, for an ingest-only source, a token whose granted
+// scopes include any write: write_*, and unauthenticated_write_* (Storefront
+// API). A token whose scopes cannot be read is refused too. Sources that may
+// publish need write scopes, and are not checked.
+func (s *Service) checkReadOnlyToken(ctx context.Context, src *hub.StoreSource, token string) error {
+	if src.SyncMode != hub.SyncIngestOnly {
+		return nil
+	}
+	scopes, err := s.grantedScopes(ctx, src, token)
+	if err != nil {
+		return fmt.Errorf("could not read the access token's granted scopes: %w", err)
+	}
+	var writes errWriteScopes
+	for _, sc := range scopes {
+		if strings.HasPrefix(sc, "write_") || strings.HasPrefix(sc, "unauthenticated_write_") {
+			writes = append(writes, sc)
+		}
+	}
+	if len(writes) > 0 {
+		return writes
+	}
+	return nil
+}
+
+func (s *Service) refuseToken(c *zip.Ctx, err error) error {
+	var writes errWriteScopes
+	if errors.As(err, &writes) {
+		return c.JSON(http.StatusForbidden, map[string]any{"message": err.Error(), "writeScopes": []string(writes)})
+	}
+	return c.JSON(http.StatusBadGateway, map[string]any{"message": err.Error()})
 }
 
 func (s *Service) candidateWebhookSecrets(ctx context.Context, src *hub.StoreSource) []string {

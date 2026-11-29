@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -54,7 +55,7 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 	if in.Provider == "" || in.Shop == "" {
 		return nil, errors.New("source: provider and shop are required")
 	}
-	if !ValidSyncMode(in.SyncMode) {
+	if in.SyncMode != "" && !ValidSyncMode(in.SyncMode) {
 		return nil, ErrBadSyncMode
 	}
 	if in.SourceId == "" {
@@ -80,6 +81,14 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 	getErr := src.Get(orgDB.NewKey(src.Kind(), srcID, 0, nil))
 	if getErr != nil && !errors.Is(getErr, datastore.ErrNoSuchEntity) {
 		return nil, getErr
+	}
+	// The direction is stated, or kept from the stored source; never assumed.
+	mode := in.SyncMode
+	if mode == "" && getErr == nil {
+		mode = src.SyncMode
+	}
+	if !ValidSyncMode(mode) {
+		return nil, fmt.Errorf("%w: syncMode is required (%s, %s or %s)", ErrBadSyncMode, SyncIngestOnly, SyncPublishOnly, SyncBidirectional)
 	}
 
 	src.SetId(srcID)
@@ -117,9 +126,7 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 	if in.Timezone != "" {
 		src.Timezone = in.Timezone
 	}
-	if in.SyncMode != "" || src.SyncMode == "" {
-		src.SyncMode = NormalizeSyncMode(in.SyncMode)
-	}
+	src.SyncMode = mode
 	if in.Status != "" {
 		src.Status = in.Status
 	} else if src.Status == "" || src.Status == StatusDisconnected || src.Status == StatusUninstalled {
