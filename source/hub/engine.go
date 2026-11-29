@@ -81,14 +81,6 @@ func makeSlug(s string) string {
 	return s
 }
 
-func canIngest(s *StoreSource) bool {
-	return s != nil && s.Status == StatusActive && (s.SyncMode == SyncBidirectional || s.SyncMode == SyncIngestOnly)
-}
-
-func canPublish(s *StoreSource) bool {
-	return s != nil && s.Status == StatusActive && (s.SyncMode == SyncBidirectional || s.SyncMode == SyncPublishOnly)
-}
-
 // IngestProduct normalizes an inbound product into Hanzo Commerce with echo suppression,
 // syncs its variants & master SKU inventory, and fans out to sibling stores in the org.
 func (e *Engine) IngestProduct(ctx context.Context, orgId, originSourceId string, in CanonicalProduct) (*product.Product, bool, error) {
@@ -99,7 +91,7 @@ func (e *Engine) IngestProduct(ctx context.Context, orgId, originSourceId string
 		if err != nil {
 			return nil, false, err
 		}
-		if !canIngest(origin) {
+		if !CanIngest(origin) {
 			return nil, true, nil
 		}
 	}
@@ -336,7 +328,7 @@ func (e *Engine) FanOutProduct(ctx context.Context, orgId, originSourceId string
 	}
 	hash := HashProduct(cp)
 	for _, dst := range sources {
-		if dst.SourceId == originSourceId || !canPublish(dst) {
+		if dst.SourceId == originSourceId || !CanPublish(dst) {
 			continue
 		}
 		ledger, _ := GetLedger(orgDB, dst.SourceId, EntityProduct, cp.CanonicalId)
@@ -427,7 +419,7 @@ func (e *Engine) IngestCustomer(ctx context.Context, orgId, originSourceId strin
 		if err != nil {
 			return nil, false, err
 		}
-		if !canIngest(origin) {
+		if !CanIngest(origin) {
 			return nil, true, nil
 		}
 	}
@@ -522,7 +514,7 @@ func (e *Engine) FanOutCustomerConsent(ctx context.Context, orgId, originSourceI
 	}{strings.ToLower(strings.TrimSpace(cc.Email)), cc.MarketingConsent})
 
 	for _, dst := range sources {
-		if dst.SourceId == originSourceId || !canPublish(dst) {
+		if dst.SourceId == originSourceId || !CanPublish(dst) {
 			continue
 		}
 		extID := ""
