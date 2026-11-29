@@ -112,3 +112,14 @@ export function catalogListParams(
     ...(filters.categoryId ? { category_id: [filters.categoryId] } : {}),
   }
 }
+
+/** The canonical URL of a listing view, or undefined when none should be emitted. */
+export function canonicalUrl(_: {
+  baseUrl: string | undefined
+  path: string
+  state: CatalogState
+  count: number
+  perPage: number
+}): string | undefined {
+  return undefined
+}

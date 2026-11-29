@@ -3,6 +3,7 @@ import { test } from "node:test"
 
 import {
   catalogHref,
+  canonicalUrl,
   catalogListParams,
   catalogQuery,
   isRefined,
@@ -98,4 +99,32 @@ test("newest first is the API's descending order, with filters passed through", 
   assert.equal(p.q, "pad")
   assert.equal(p.limit, 12)
   assert.equal("category_id" in catalogListParams({ q: "" }, { limit: 12 }), false)
+})
+
+test("canonical is absolute, only with a configured base URL", () => {
+  const state = parseCatalogState({ q: " pad ", page: "1", junk: "x" })
+  const base = { path: "/us/store", state, count: 5, perPage: 12 }
+  assert.equal(
+    canonicalUrl({ ...base, baseUrl: "https://shop.example/" }),
+    "https://shop.example/us/store?q=pad"
+  )
+  assert.equal(canonicalUrl({ ...base, baseUrl: undefined }), undefined)
+  assert.equal(canonicalUrl({ ...base, baseUrl: "" }), undefined)
+})
+
+test("no canonical on a page past the end or an empty result", () => {
+  const url = "https://shop.example"
+  const at = (q: Record<string, string>, count: number) =>
+    canonicalUrl({
+      baseUrl: url,
+      path: "/us/store",
+      state: parseCatalogState(q),
+      count,
+      perPage: 12,
+    })
+  assert.equal(at({ page: "99" }, 30), undefined) // past the end
+  assert.equal(at({ page: "2" }, 0), undefined)
+  assert.equal(at({ q: "zzz" }, 0), undefined) // search miss
+  assert.equal(at({ page: "3" }, 30), "https://shop.example/us/store?page=3")
+  assert.equal(at({}, 0), "https://shop.example/us/store") // empty catalogue page 1 stays
 })
