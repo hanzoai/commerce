@@ -96,6 +96,7 @@ test:
         ./models/taxrate/... \
         ./models/vehicle/... \
         ./payment/... \
+        ./thirdparty/square/... \
         ./util/json/http/... \
         ./util/val/...
   # Commerce's money paths against STRIPE'S OWN TEST MODE, with Stripe's test cards
