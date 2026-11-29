@@ -67,6 +67,9 @@ func (s *Service) PlaceOrder(ctx context.Context, org *organization.Organization
 	if s.Processor == nil {
 		return nil, fmt.Errorf("%w: no payment processor", ErrInvalid)
 	}
+	if !offered(s.Processor) {
+		return nil, fmt.Errorf("%w: %s", ErrProcessorNotOffered, s.Processor.Type())
+	}
 	key := strings.TrimSpace(in.IdempotencyKey)
 	if err := validatePlace(in, key); err != nil {
 		return nil, err
@@ -285,6 +288,23 @@ func (s *Service) create(db *datastore.Datastore, in PlaceIn, key, holdID string
 	}
 	return o, nil
 }
+
+// offered reports whether the core sells through the processor. PayPal is not
+// offered. Two things the core needs of a processor cannot be had from PayPal's
+// documented API without guessing:
+//
+//   - which CAPTURE an authorization became. A refund is made against the capture
+//     id (POST /v2/payments/captures/{id}/refund), but the authorization does not
+//     document a link to its captures: they are found only through the order's
+//     payments, and a capture whose reply was lost, then reconciled, would be
+//     refunded against the authorization id and stay pending for ever;
+//   - whether the capture is COMPLETED. An authorization reads CAPTURED while its
+//     capture may still be PENDING, so "taken" cannot be read from it.
+//
+// Until PayPal's capture can be read by a documented call (and confirmed against a
+// live account), a PayPal order would risk money taken and never recorded or
+// refunded, so none is placed.
+func offered(p processor.PaymentProcessor) bool { return p.Type() != processor.PayPal }
 
 // supports reports whether the processor takes cur. A processor that lists no
 // currencies is taken to take any.

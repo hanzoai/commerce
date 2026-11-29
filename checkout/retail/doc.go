@@ -104,26 +104,40 @@
 // the processor saying no, and every other error is a call whose outcome is not
 // known. A decline, a challenge and a refused capture end the order cancelled with
 // its stock released; an authorization the order holds is voided first, through the
-// optional CancelAuthorization the Square and PayPal providers implement. A
+// optional CancelAuthorization the Square provider implements. A
 // processor that cannot be reached leaves the order open (ErrPaymentUnknown) and
 // the same request resumes it.
 //
 // A capture carries no idempotency key, so it is made safe here: the order is
 // recorded as capturing before the processor is asked, and on resume and after any
 // answer that is not a clean success the processor is asked, through the optional
-// processor.CaptureReader (Square, Stripe and PayPal implement it from their own
+// processor.CaptureReader (Square and Stripe implement it from their own
 // statuses), whether the authorization was captured. Money already taken is
 // recorded, never captured twice. A processor with no CaptureReader, or a read that
 // fails, leaves the outcome unknown: never paid and never refused. An order is
 // cancelled only on a refusal the processor answered, for an authorization seen not
 // to be captured; a capture still processing is not a refusal. The handle the core
 // stores for an authorization is what Authorize returned in ProcessorRef, else
-// TransactionID (PayPal's TransactionID is the order, whose status reads COMPLETED
+// TransactionID (a processor whose TransactionID is an order, whose status reads COMPLETED
 // at authorization).
 //
 // A refund the processor answered with a refusal is failed and frees its amount; one
 // whose outcome is not known, or that got no answer at all, stays pending and keeps
 // holding its amount until the same key settles it.
+//
+// # PayPal is not offered
+//
+// PlaceOrder and Refund refuse a PayPal processor with ErrProcessorNotOffered,
+// before anything is written. The gap: PayPal's documented API gives no way to read
+// which capture an authorization became. A refund is made against the CAPTURE id,
+// while the authorization carries no documented link to its captures (they sit in
+// the order's payments), and an authorization reads CAPTURED while its capture may
+// still be PENDING. After a capture whose reply was lost, the core could neither
+// settle with the right reference nor tell a pending capture from a taken one, and
+// would leave money taken and unrefundable. The PayPal provider therefore does not
+// implement processor.CaptureReader. Its Capture and CancelAuthorization do report
+// PayPal's refusals as answered, send final_capture and a deterministic
+// PayPal-Request-Id, so the provider is ready the day a documented read exists.
 //
 // # Not done
 //
@@ -135,7 +149,8 @@
 //     for an authorization still live leaves the order as it is.
 //   - A refund after a capture that was reconciled rather than answered is made
 //     against the authorization's id, not the capture's, which the processor may not
-//     accept (PayPal refunds a capture id).
+//     accept (Stripe refunds by the PaymentIntent id and Square by the payment id,
+//     which is what the reader's handle is for those two).
 //   - Automatic promotions, usage limits and campaign budgets; rules on shipping
 //     options; calculated shipping; tax rules by product and tax providers.
 //   - Restocking on refund, returns and exchanges, order cancellation after

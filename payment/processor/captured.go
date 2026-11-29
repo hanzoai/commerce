@@ -17,8 +17,9 @@ import "context"
 // leaves a capture whose answer was lost unknown.
 //
 // Statuses are each provider's own, not Settled's vocabulary: Stripe's
-// PaymentIntent is captured at "succeeded", PayPal's authorization at "CAPTURED",
-// Square's payment at "COMPLETED".
+// PaymentIntent is captured at "succeeded", Square's payment at "COMPLETED".
+// PayPal does not implement it: its documented API does not say which capture an
+// authorization became, nor whether that capture is COMPLETED rather than PENDING.
 type CaptureReader interface {
 	Captured(ctx context.Context, authID string) (bool, error)
 }

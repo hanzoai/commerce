@@ -74,6 +74,10 @@ var (
 	// ErrCaptureRefused is an authorization the processor refused to capture.
 	ErrCaptureRefused = errors.New("retail: capture refused")
 
+	// ErrProcessorNotOffered is a payment processor the retail core does not sell
+	// through. PayPal is one: see offered in place.go and the package doc.
+	ErrProcessorNotOffered = errors.New("retail: this payment processor is not offered for retail orders")
+
 	// ErrNotFound is an order this organization does not hold.
 	ErrNotFound = errors.New("retail: order not found")
 
