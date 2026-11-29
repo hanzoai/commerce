@@ -16,6 +16,7 @@ package commerce
 import (
 	"context"
 	"fmt"
+	"github.com/hanzoai/commerce/billing/paywall"
 	"log/slog"
 	"strings"
 	"time"
@@ -130,6 +131,11 @@ type EmbedConfig struct {
 	// nil reads nothing: every credential is then absent.
 	Secrets SecretReader
 
+	// PlanLink answers whether an org holds a plan the HOST sells and bills,
+	// which writes no subscription row in commerce. The commerce admin paywall
+	// (paywall.Allowed) opens such an org. nil: no host link (standalone).
+	PlanLink paywall.PlanLink
+
 	// Mail delivers commerce's outbound mail — the sale notice to the operator
 	// (BILLING_SALE_NOTIFY_TO). The cloud binary passes its notify rail, whose
 	// provider credentials are in KMS, so commerce holds no mail credential of
@@ -204,6 +210,10 @@ func Embed(ctx context.Context, cfg EmbedConfig) (*Embedded, error) {
 	// registered, so the billing credit + balance handlers resolve it. nil is a
 	// no-op: commerce keeps its datastore path (standalone-safe).
 	creditledger.Set(cfg.Ledger)
+
+	// The host's plan links, installed like the ledger. nil clears any an
+	// earlier embed in the process set.
+	paywall.SetPlanLink(cfg.PlanLink)
 
 	// The host's secret plane, installed before routes register — same shape as
 	// the ledger above, and for the same reason: a plugin asks its host.

@@ -36,8 +36,7 @@ func newDB(t *testing.T) (*datastore.Datastore, func()) {
 }
 
 // allow drives the decision over ONE store (subscriptions, trial credit and
-// invites share the test db), mirroring how api/store's access_test creates and
-// reads through the same handle.
+// invites share the test db), creating and reading through the same handle.
 func allow(db *datastore.Datastore, at time.Time) (bool, string, error) {
 	return decide(context.Background(), []*datastore.Datastore{db}, db, db, org, at)
 }

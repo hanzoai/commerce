@@ -17,6 +17,8 @@ import (
 	"github.com/hanzoai/commerce/datastore"
 	"github.com/hanzoai/commerce/models/organization"
 	"github.com/hanzoai/commerce/models/subscription"
+	"github.com/hanzoai/commerce/util/bit"
+	"github.com/hanzoai/commerce/util/permission"
 	"github.com/hanzoai/commerce/util/test/ae"
 )
 
@@ -35,6 +37,9 @@ func newGate(t *testing.T, ctx context.Context, org *organization.Organization) 
 		if org != nil {
 			c.Locals("organization", org)
 		}
+		// TokenRequired also resolves the caller's permissions; the rest list
+		// handler reads them.
+		c.Locals("permissions", bit.Field(permission.All))
 		c.SetContext(ctx)
 		return c.Next()
 	}
@@ -158,8 +163,8 @@ func TestNoOrgIsRefused(t *testing.T) {
 	linkTo("acme", true, nil)
 	g := newGate(t, ctx, nil)
 
-	if code := g.products(nil); code != http.StatusPaymentRequired {
-		t.Fatalf("product list with no org = %d, want 402", code)
+	if code := g.products(nil); code != http.StatusForbidden {
+		t.Fatalf("product list with no org = %d, want 403", code)
 	}
 	code, st := g.access(nil)
 	if code != http.StatusOK || st.Allowed || st.Status != paywall.OrgRequired {
@@ -179,6 +184,7 @@ func TestRequireAndAccessAlwaysAgree(t *testing.T) {
 		header  map[string]string
 		allowed bool
 		down    bool
+		refusal int // the refused product list's status; 0 is 402
 	}{
 		{name: "nothing", org: true, setup: func(*testing.T, context.Context, *organization.Organization) {}},
 		{name: "own paid plan", org: true, allowed: true, setup: func(t *testing.T, ctx context.Context, o *organization.Organization) {
@@ -193,8 +199,8 @@ func TestRequireAndAccessAlwaysAgree(t *testing.T) {
 		{name: "plan link unanswered", org: true, down: true, setup: func(*testing.T, context.Context, *organization.Organization) {
 			linkTo("acme", false, errors.New("host billing down"))
 		}},
-		{name: "no org", setup: func(*testing.T, context.Context, *organization.Organization) {}},
-		{name: "superadmin, no org", header: superadmin, allowed: true, setup: func(*testing.T, context.Context, *organization.Organization) {}},
+		{name: "no org", refusal: http.StatusForbidden, setup: func(*testing.T, context.Context, *organization.Organization) {}},
+		{name: "superadmin, no plan", org: true, header: superadmin, allowed: true, setup: func(*testing.T, context.Context, *organization.Organization) {}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := seeded(t)
@@ -223,8 +229,12 @@ func TestRequireAndAccessAlwaysAgree(t *testing.T) {
 				if (products == http.StatusOK) != st.Allowed {
 					t.Fatalf("disagree: product list %d but /store/access allowed=%v (%s)", products, st.Allowed, st.Status)
 				}
-				if !st.Allowed && products != http.StatusPaymentRequired {
-					t.Fatalf("refused product list = %d, want 402", products)
+				want := tc.refusal
+				if want == 0 {
+					want = http.StatusPaymentRequired
+				}
+				if !st.Allowed && products != want {
+					t.Fatalf("refused product list = %d, want %d", products, want)
 				}
 			}
 		})

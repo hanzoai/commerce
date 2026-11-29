@@ -28,7 +28,8 @@
 // mounted on /healthz, /v1/billing/*, the subscribe/invite endpoints, or
 // the public catalog (those are how an org acquires access, or are unauthenticated
 // probes/reads), and it passes platform-admin callers straight through. A request
-// that reaches it with no org is refused: there is no one to entitle.
+// that reaches it with no org is refused (403 org_required): there is no one to
+// entitle.
 package paywall
 
 import (
@@ -60,9 +61,11 @@ const (
 	reasonTrialCredit = "trial_credit"
 	reasonInvite      = "invite"
 	reasonPlanLink    = "plan_link"
+	reasonSuperAdmin  = "superadmin"
 )
 
-// OrgRequired is the denial reason when no org is in hand: refused, never let
+// OrgRequired is the denial when no org is in hand: refused (403, its own code,
+// so a caller whose org failed to resolve is not told to subscribe), never let
 // through. Before, Require passed such a request on, so a route mounted without
 // the org resolver in front of it was open to anyone.
 const OrgRequired = "org_required"
@@ -74,8 +77,11 @@ type PlanLink func(ctx context.Context, org string) (bool, error)
 
 var planLink atomic.Pointer[PlanLink]
 
-// SetPlanLink installs the host's plan-link source, once, at boot, before the
-// server takes requests. nil removes it (standalone has none).
+// SetPlanLink installs the host's plan-link source. Embed calls it at boot with
+// EmbedConfig.PlanLink, before the server takes requests; nil removes it
+// (standalone has none). The link is asked only when no local entitlement
+// (own plan, trial credit, invite) answers, on each such request: a host that
+// reaches a remote store for it should cache.
 func SetPlanLink(link PlanLink) {
 	if link == nil {
 		planLink.Store(nil)
@@ -115,7 +121,7 @@ func Allowed(ctx context.Context, org *organization.Organization) (bool, string,
 // Require and GET /store/access both answer through it, so they cannot disagree.
 func Decide(c *zip.Ctx) (bool, string, error) {
 	if claims := iammiddleware.GetIAMClaims(c); claims != nil && claims.IsSuperAdmin() {
-		return true, reasonActive, nil
+		return true, reasonSuperAdmin, nil
 	}
 	org, _ := middleware.GetOrganizationOK(c)
 	return Allowed(c.Context(), org)
@@ -124,9 +130,10 @@ func Decide(c *zip.Ctx) (bool, string, error) {
 // decide is the rule Allowed applies. It ALLOWS when the org has, in order:
 //
 //  1. a paid plan in ANY of subDBs (billing.Unlocks), OR
-//  2. a plan the host links it to (PlanLink), OR
-//  3. a trial credit still running (txDB, org namespace), OR
-//  4. a redeemed invite (invDB, the system-namespace invite directory).
+//  2. a trial credit still running (txDB, org namespace), OR
+//  3. a redeemed invite (invDB, the system-namespace invite directory), OR
+//  4. a plan the host links it to (PlanLink) — last, so a host outage never
+//     closes an org entitled here, and the host is asked only when needed.
 //
 // Otherwise it returns (false, DeniedCode, nil). A backing-store error is
 // surfaced so the gate can fail closed with 503 rather than silently allow.
@@ -148,12 +155,6 @@ func decide(ctx context.Context, subDBs []*datastore.Datastore, txDB, invDB *dat
 		}
 	}
 
-	if ok, err := linked(ctx, org); err != nil {
-		return false, "", err
-	} else if ok {
-		return true, reasonPlanLink, nil
-	}
-
 	if ok, err := hasTrialCredit(txDB, at); err != nil {
 		return false, "", err
 	} else if ok {
@@ -164,6 +165,12 @@ func decide(ctx context.Context, subDBs []*datastore.Datastore, txDB, invDB *dat
 		return false, "", err
 	} else if ok {
 		return true, reasonInvite, nil
+	}
+
+	if ok, err := linked(ctx, org); err != nil {
+		return false, "", err
+	} else if ok {
+		return true, reasonPlanLink, nil
 	}
 
 	return false, DeniedCode, nil
@@ -229,6 +236,9 @@ func Require(c *zip.Ctx) error {
 		return unavailable(c)
 	}
 	if !allowed {
+		if reason == OrgRequired {
+			return noOrg(c)
+		}
 		return deny(c, reason)
 	}
 	return c.Next()
@@ -247,6 +257,18 @@ func deny(c *zip.Ctx, reason string) error {
 			"code":    DeniedCode,
 			"reason":  reason,
 			"message": "This store needs an active subscription. Subscribe to a plan, or redeem an invite code.",
+		},
+	})
+}
+
+// noOrg renders the refusal of a request with no org: 403 org_required, not a
+// subscribe prompt — paying would not open it.
+func noOrg(c *zip.Ctx) error {
+	return c.JSON(403, map[string]any{
+		"code": OrgRequired,
+		"error": map[string]string{
+			"code":    OrgRequired,
+			"message": "No organization is selected for this request.",
 		},
 	})
 }
