@@ -81,7 +81,7 @@ createServer((req, res) => {
   if (path === "/store/products") {
     // honours q, collection_id, order, limit and offset like the real list
     const needle = (q.get("q") || "").toLowerCase()
-    const cols = q.getAll("collection_id[]").concat(q.getAll("collection_id"))
+    const cols = [...q.entries()].filter(([k]) => k.startsWith("collection_id")).map(([, v]) => v)
     let list = products.filter(
       (p) =>
         (!needle || p.title.toLowerCase().includes(needle)) &&
