@@ -216,3 +216,36 @@ func runEdgeAuthWith(t *testing.T, req *http.Request, see func(query, body strin
 	}
 	return reached, headers
 }
+
+// X-User-IsOrgAdmin names the org the request ACTS in, and only that one. A
+// person whose home is their personal org and who administers carbon carries it
+// when they select carbon; selecting an org where they are only a member carries
+// none, even when the client sends the header itself. Commerce honours the bit in
+// whatever org it is written for (iammiddleware.ActsAsOrgAdmin), so this is the
+// property that keeps it from crossing tenants.
+func TestEdgeAuth_OrgAdminIsForTheEffectiveOrgOnly(t *testing.T) {
+	t.Setenv("COMMERCE_EDGE_AUTH", "true")
+	sign := signer(t)
+	tok := sign(person("hanzo", [2]string{"personal", "owner"}, [2]string{"carbon", "admin"}, [2]string{"acme", "member"}))
+
+	for _, tc := range []struct {
+		sel  string
+		want map[string]string
+	}{
+		{"carbon", map[string]string{"X-Org-Id": "carbon", "X-User-Owner": "personal", "X-User-IsOrgAdmin": "true"}},
+		{"acme", map[string]string{"X-Org-Id": "acme", "X-User-Owner": "personal"}},
+	} {
+		t.Run(tc.sel, func(t *testing.T) {
+			req := httptest.NewRequest("GET", "/v1/store", nil)
+			req.Header.Set("Authorization", "Bearer "+tok)
+			req.Header.Set("X-Org-Id", tc.sel)
+			req.Header.Set("X-User-IsOrgAdmin", "true") // forged; the edge decides
+			_, h := runEdgeAuth(t, req, tenancyHeaders...)
+			for _, k := range tenancyHeaders {
+				if h[k] != tc.want[k] {
+					t.Errorf("selecting %s: %s = %q, want %q", tc.sel, k, h[k], tc.want[k])
+				}
+			}
+		})
+	}
+}
