@@ -83,6 +83,7 @@ test:
         ./api/subscription/... \
         ./billing/... \
         ./delay/... \
+        ./middleware/... \
         ./models/creditgrant/... \
         ./models/fitment/... \
         ./models/pricingrule/... \
