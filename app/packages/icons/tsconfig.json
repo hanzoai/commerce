@@ -18,6 +18,7 @@
     "module": "ESNext",
     "target": "es6",
     "resolveJsonModule": true,
+    "rootDir": "src",
     "outDir": "dist",
     "esModuleInterop": true,
     "declarationDir": "dist",

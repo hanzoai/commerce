@@ -56,11 +56,14 @@ type calcResponse struct {
 	Items []calcItemResult `json:"items"`
 }
 
-// Calculate resolves the effective price for items given context (currency,
-// quantity, customer group, region).
+// Calculate resolves a catalog price for each item: the org's price rows for the
+// price set in the requested currency, the one with the highest minimum quantity
+// the item's quantity reaches.
 //
-// It finds matching PriceSets, applies PriceRules by priority, and checks
-// PriceLists for overrides/sales.
+// It does NOT evaluate PriceRules (customer group, region) or PriceLists, and it
+// does not use the request's customer group or region: a rule-bound or list price
+// is chosen like any other. The order core (checkout/retail) is the stricter
+// resolver and refuses what it cannot evaluate.
 func Calculate(c *zip.Ctx) error {
 	var req calcRequest
 	if err := json.DecodeBytes(c.Body(), &req); err != nil {
@@ -74,7 +77,8 @@ func Calculate(c *zip.Ctx) error {
 	ctx := c.Context()
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	db := datastore.New(ctx)
+	// The organization's own store, as the order core and the REST CRUD open it.
+	db := datastore.NewNamespaced(ctx)
 
 	results := make([]calcItemResult, 0, len(req.Items))
 

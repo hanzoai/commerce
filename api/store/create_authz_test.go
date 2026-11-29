@@ -9,8 +9,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/zap-proto/zip"
+
 	"github.com/hanzoai/commerce/middleware"
 	"github.com/hanzoai/commerce/middleware/iammiddleware"
+	"github.com/hanzoai/commerce/util/bit"
+	"github.com/hanzoai/commerce/util/permission"
 	"github.com/hanzoai/commerce/util/test/ae"
 	"github.com/hanzoai/commerce/util/test/zipclient"
 )
@@ -52,7 +56,7 @@ func TestCreateStore_OrgAdminOwnOrg(t *testing.T) {
 	w := postStore(cl, map[string]string{
 		iammiddleware.HeaderUserIsOrgAdmin: "true",
 		iammiddleware.HeaderUserOwner:      "acme", // HOME org
-		"X-Org-Id":                         "acme", // EFFECTIVE org — equal, so the grant applies
+		"X-Org-Id":                         "acme", // the org acted in, which the edge says they administer
 		"X-User-Id":                        "user-acme-owner",
 	})
 	if w.Code != http.StatusCreated {
@@ -77,25 +81,84 @@ func TestCreateStore_NonAdminRefused(t *testing.T) {
 	}
 }
 
-// TestCreateStore_CrossOrgRefused proves the grant can never cross tenants — the
-// ADVERSARIAL case: the caller carries X-User-IsOrgAdmin=="true" AND a HOME org
-// (X-User-Owner="acme") but the EFFECTIVE org (X-Org-Id="other") is a DIFFERENT
-// tenant. Commerce must NOT apply orgAdminGrant when home != effective (it enforces
-// the coupling itself via orgAdminHomeMatches, rather than trusting the gateway's
-// binding by comment), so the create is refused — an org-switched principal can
-// never gain merchant authority over a foreign org.
-func TestCreateStore_CrossOrgRefused(t *testing.T) {
+// The org-admin bit is the edge's verdict on the org the request ACTS in: both
+// edges (middleware.EdgeAuth here, authz/edge behind cloud) strip
+// X-User-IsOrgAdmin from every request and write it back only when the signed
+// membership set makes the caller an admin of that effective org
+// (authz.Claims.OrgAdmin(effective)). So it is honoured in any org it names, home
+// or not. Commerce used to also require home == effective, which refused every
+// org admin of an org that is not their first one — Carbon District's admin, whose
+// home is their personal org, got 403 on their own store list.
+
+func getStores(cl *zipclient.Client, headers map[string]string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet, "/store", nil)
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	return cl.Do(req)
+}
+
+// An admin of carbon, whose home org is their personal org, lists carbon's stores.
+func TestListStores_OrgAdminOfANonHomeOrg(t *testing.T) {
 	ctx := ae.NewContext()
 	defer ctx.Close()
 	cl := newStoreAPI(ctx)
 
-	w := postStore(cl, map[string]string{
-		iammiddleware.HeaderUserIsOrgAdmin: "true",  // org-admin flag present…
-		iammiddleware.HeaderUserOwner:      "acme",  // …of the HOME org acme…
-		"X-Org-Id":                         "other", // …but acting in a DIFFERENT (victim) org
-		"X-User-Id":                        "user-acme-owner",
+	w := getStores(cl, map[string]string{
+		iammiddleware.HeaderUserIsOrgAdmin: "true",
+		iammiddleware.HeaderUserOwner:      "personal", // HOME org
+		"X-Org-Id":                         "carbon",   // the org acted in, where they are admin
+		"X-User-Id":                        "user-carbon-admin",
+	})
+	if w.Code != http.StatusOK {
+		t.Fatalf("org admin of a non-home org lists its stores: got %d, want 200\nbody: %s", w.Code, w.Body.String())
+	}
+}
+
+// The same caller without the edge's org-admin verdict for carbon (a plain member
+// of it) is refused: the selection alone confers nothing.
+func TestListStores_MemberOfANonHomeOrgRefused(t *testing.T) {
+	ctx := ae.NewContext()
+	defer ctx.Close()
+	cl := newStoreAPI(ctx)
+
+	w := getStores(cl, map[string]string{
+		iammiddleware.HeaderUserOwner: "personal",
+		"X-Org-Id":                    "carbon",
+		"X-User-Id":                   "user-carbon-member",
 	})
 	if w.Code != http.StatusForbidden {
-		t.Fatalf("cross-org create store (home!=effective): got %d, want 403\nbody: %s", w.Code, w.Body.String())
+		t.Fatalf("member of a non-home org lists its stores: got %d, want 403\nbody: %s", w.Code, w.Body.String())
+	}
+}
+
+// The org-admin verdict grants the org-scoped merchant bits and never
+// permission.Admin, the money/platform authority, in a home or a non-home org.
+func TestOrgAdminVerdictNeverGrantsAdmin(t *testing.T) {
+	ctx := ae.NewContext()
+	defer ctx.Close()
+	cl := zipclient.New(ctx)
+	cl.Use(iammiddleware.IAMTokenRequired())
+	cl.Router.Raw(http.MethodGet, "/perms", func(c *zip.Ctx) error {
+		p, _ := c.Locals("permissions").(bit.Field)
+		if p.Has(permission.Admin) {
+			return c.String(http.StatusOK, "admin")
+		}
+		if !p.Has(permission.ReadStore) {
+			return c.String(http.StatusOK, "no-store")
+		}
+		return c.String(http.StatusOK, "merchant")
+	})
+
+	for _, home := range []string{"carbon", "personal"} {
+		req := httptest.NewRequest(http.MethodGet, "/perms", nil)
+		req.Header.Set(iammiddleware.HeaderUserIsOrgAdmin, "true")
+		req.Header.Set(iammiddleware.HeaderUserOwner, home)
+		req.Header.Set("X-Org-Id", "carbon")
+		req.Header.Set("X-User-Id", "user-carbon-admin")
+		w := cl.Do(req)
+		if got := w.Body.String(); got != "merchant" {
+			t.Fatalf("org admin of carbon (home %q): permissions read %q, want merchant bits without Admin", home, got)
+		}
 	}
 }

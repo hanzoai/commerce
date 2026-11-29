@@ -10,11 +10,12 @@
   ],
   "scripts": {
     "dev": "next dev --turbopack -p 8000",
-    "build": "next build",
+    "build": "next build --webpack",
     "start": "next start -p 8000",
     "lint": "next lint",
     "analyze": "ANALYZE=true next build",
     "e2e:css": "node e2e/css-check.mjs",
+    "test": "node --test \"src/**/*.test.ts\"",
     "typecheck": "../node_modules/tsgo/bin/tsc --noEmit --incremental false"
   },
   "dependencies": {
@@ -42,6 +43,7 @@
     "react": "catalog:",
     "react-country-flag": "catalog:",
     "react-dom": "catalog:",
+    "react-hook-form": "catalog:",
     "react-native-web": "catalog:",
     "server-only": "catalog:",
     "webpack": "catalog:"
@@ -51,6 +53,7 @@
     "@hanzo/commerce-types": "workspace:*",
     "@hanzo/commerce-ui-preset": "workspace:*",
     "@playwright/test": "catalog:",
+    "@tailwindcss/postcss": "catalog:",
     "@types/lodash": "catalog:",
     "@types/node": "catalog:",
     "@types/pg": "catalog:",
@@ -58,12 +61,10 @@
     "@types/react-dom": "catalog:",
     "@types/react-instantsearch-dom": "catalog:",
     "ansi-colors": "catalog:",
-    "autoprefixer": "catalog:",
     "babel-loader": "catalog:",
     "eslint": "catalog:",
     "eslint-config-next": "catalog:",
     "postcss": "catalog:",
-    "postcss-import": "catalog:",
     "prettier": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:"

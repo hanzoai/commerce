@@ -29,3 +29,14 @@ func Settled(status string) bool {
 	}
 	return false
 }
+
+// Voided reports whether a gateway payment status means an authorization is over
+// and holds nothing: voided, canceled or failed. It is how a caller whose void
+// was refused learns the void is, in effect, done.
+func Voided(status string) bool {
+	switch strings.ToUpper(strings.TrimSpace(status)) {
+	case "CANCELED", "CANCELLED", "VOIDED", "FAILED", "EXPIRED", "DENIED":
+		return true
+	}
+	return false
+}
