@@ -47,11 +47,13 @@ import (
 type card struct {
 	processor.PaymentProcessor
 
-	mu      sync.Mutex
-	mode    string // Authorize: "", "decline", "action", "down", "empty"
-	capMode string // Capture: "", "lost" (taken, answer lost), "refused"
-	refMode string // Refund: "", "decline", "down", "empty"
-	delay   time.Duration
+	mu       sync.Mutex
+	mode     string // Authorize: "", "decline", "action", "down", "empty"
+	capMode  string // Capture: "", "lost" (taken, answer lost), "refused"
+	refMode  string // Refund: "", "decline", "down", "empty"
+	delay    time.Duration
+	shape    string // "", "paypal" (order id vs authorization id), "stripe" (raw intent statuses)
+	voidMode string // CancelAuthorization: "", "refuse" (answered), "down" (unanswered)
 
 	auths     []processor.PaymentRequest
 	authByKey map[string]string
@@ -62,7 +64,8 @@ type card struct {
 	refunds   []processor.RefundRequest
 	refunded  map[string]*processor.RefundResult
 	voids     []string
-	txDown    int // GetTransaction fails this many more times
+	txDown    int // Captured fails this many more times
+	voided    map[string]bool
 }
 
 type capture struct {
@@ -100,7 +103,15 @@ func (c *card) Authorize(_ context.Context, r processor.PaymentRequest) (*proces
 	id, ok := c.authByKey[r.IdempotencyKey]
 	if !ok {
 		id = fmt.Sprintf("auth_%d", len(c.authByKey)+1)
+		if c.shape == "paypal" {
+			id = fmt.Sprintf("%d", len(c.authByKey)+1)
+		}
 		c.authByKey[r.IdempotencyKey] = id
+	}
+	if c.shape == "paypal" {
+		// PayPal: TransactionID is the ORDER id, ProcessorRef the authorization id,
+		// which is what Capture takes.
+		return &processor.PaymentResult{Success: true, TransactionID: "ORDER-" + id, ProcessorRef: "AUTH-" + id, Status: "COMPLETED"}, nil
 	}
 	return &processor.PaymentResult{Success: true, TransactionID: id, Status: "authorized"}, nil
 }
@@ -111,6 +122,13 @@ func (c *card) Capture(_ context.Context, id string, amount money.Amount) (*proc
 	c.capCalls++
 	if c.captured == nil {
 		c.captured = map[string]bool{}
+	}
+	if c.shape == "paypal" && !strings.HasPrefix(id, "AUTH-") {
+		err := &processor.Answer{Err: errors.New("INVALID_RESOURCE_ID: capture takes the authorization id")}
+		return &processor.PaymentResult{Success: false, Error: err}, err
+	}
+	if c.capMode == "processing" {
+		return &processor.PaymentResult{Success: false, Status: "processing"}, nil
 	}
 	if c.captured[id] {
 		// A second capture of one authorization is refused, and the refusal is an
@@ -133,21 +151,47 @@ func (c *card) Capture(_ context.Context, id string, amount money.Amount) (*proc
 func (c *card) GetTransaction(_ context.Context, id string) (*processor.Transaction, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.txDown > 0 {
-		c.txDown--
-		return nil, errors.New("lookup failed")
-	}
 	st := "APPROVED"
-	if c.captured[id] {
+	switch {
+	case c.shape == "paypal" && strings.HasPrefix(id, "ORDER-"):
+		st = "COMPLETED" // an authorized PayPal order reads COMPLETED
+	case c.voided[id]:
+		st = "CANCELED"
+	case c.shape == "stripe" && c.captured[id]:
+		st = "succeeded"
+	case c.shape == "stripe":
+		st = "requires_capture"
+	case c.captured[id]:
 		st = "COMPLETED"
 	}
 	return &processor.Transaction{ID: id, Status: st}, nil
+}
+
+// Captured is the CaptureReader contract: from the processor's own statuses.
+func (c *card) Captured(_ context.Context, id string) (bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.txDown > 0 {
+		c.txDown--
+		return false, errors.New("lookup failed")
+	}
+	return c.captured[id], nil
 }
 
 func (c *card) CancelAuthorization(_ context.Context, id string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.voids = append(c.voids, id)
+	switch c.voidMode {
+	case "refuse":
+		return &processor.Answer{Err: errors.New("authorization cannot be voided")}
+	case "down":
+		return errors.New("connection reset")
+	}
+	if c.voided == nil {
+		c.voided = map[string]bool{}
+	}
+	c.voided[id] = true
 	return nil
 }
 

@@ -424,6 +424,33 @@ func (p *Provider) Refund(ctx context.Context, req processor.RefundRequest) (*pr
 	return result, nil
 }
 
+// Captured reports whether a PayPal AUTHORIZATION (the id Authorize returns in
+// ProcessorRef, which Capture takes) has been captured, from the authorization's
+// own status: CAPTURED, or PARTIALLY_CAPTURED. The ORDER reads COMPLETED as soon
+// as it is authorized, so it says nothing about capture and is not read here.
+func (p *Provider) Captured(ctx context.Context, authID string) (bool, error) {
+	if err := p.checkAvailable(); err != nil {
+		return false, err
+	}
+	authID = strings.TrimSpace(authID)
+	if authID == "" {
+		return false, processor.ErrInvalidPaymentRequest
+	}
+	resp, err := p.doRequest(ctx, http.MethodGet, fmt.Sprintf("%s/%s", authCapture, authID), nil)
+	if err != nil {
+		return false, err
+	}
+	var auth paypalAuthorizationDetail
+	if err := json.Unmarshal(resp, &auth); err != nil {
+		return false, p.payErr("PARSE_ERROR", "failed to parse authorization response", err)
+	}
+	switch strings.ToUpper(strings.TrimSpace(auth.Status)) {
+	case "CAPTURED", "PARTIALLY_CAPTURED":
+		return true, nil
+	}
+	return false, nil
+}
+
 // GetTransaction retrieves order details by order ID, falling back to a payment
 // authorization lookup when txID is a PayPal authorization ID (e.g. during
 // walletSale settlement recovery).

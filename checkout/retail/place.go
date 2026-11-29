@@ -342,7 +342,7 @@ func (s *Service) fail(ctx context.Context, db *datastore.Datastore, id string, 
 		if v, ok := s.Processor.(interface {
 			CancelAuthorization(ctx context.Context, id string) error
 		}); ok {
-			if err := v.CancelAuthorization(ctx, st.AuthID); err != nil && !answered(err) {
+			if err := v.CancelAuthorization(ctx, st.AuthID); err != nil && !answered(err) && !s.gone(ctx, st.AuthID) {
 				return fmt.Errorf("%w: void of %s: %v", ErrPaymentUnknown, st.AuthID, err)
 			}
 		}
@@ -366,6 +366,13 @@ func (s *Service) fail(ctx context.Context, db *datastore.Datastore, id string, 
 		return nil
 	})
 	return err
+}
+
+// gone reports that the processor says an authorization is over (voided, canceled,
+// failed, expired): a void that failed against it has nothing left to do.
+func (s *Service) gone(ctx context.Context, authID string) bool {
+	tx, err := s.Processor.GetTransaction(ctx, authID)
+	return err == nil && tx != nil && processor.Voided(tx.Status)
 }
 
 // reserve holds the stock.
@@ -434,7 +441,9 @@ func (s *Service) authorize(ctx context.Context, db *datastore.Datastore, id str
 		}
 		return s.fail(ctx, db, id, st, failDeclined)
 	}
-	txn := firstOf(res.TransactionID, res.ProcessorRef)
+	// The handle Capture takes: ProcessorRef (PayPal's authorization id, where
+	// TransactionID is the order's), else TransactionID.
+	txn := firstOf(res.ProcessorRef, res.TransactionID)
 	if txn == "" {
 		return fmt.Errorf("%w: the processor authorized with no transaction id", ErrPaymentUnknown)
 	}
@@ -456,11 +465,14 @@ func (s *Service) authorize(ctx context.Context, db *datastore.Datastore, id str
 //   - the order is recorded as capturing BEFORE the processor is asked, so a crash
 //     leaves a record that money may have moved;
 //   - on that record, and after any answer that is not a clean success, the
-//     processor is asked what became of the authorization (GetTransaction,
-//     processor.Settled) before anything else is decided: taken money is recorded
-//     as taken and never captured twice;
-//   - only a refusal the processor itself answered, with the authorization seen to
-//     be not taken, cancels the order (and voids the authorization).
+//     processor is asked whether the authorization was captured, through its
+//     CaptureReader (the provider's own statuses; GetTransaction's are not a
+//     contract). Money already taken is recorded as taken and never captured twice;
+//   - a processor that cannot say, or a read that fails, leaves the outcome UNKNOWN:
+//     never paid and never refused;
+//   - only a refusal the processor itself answered, for an authorization seen NOT to
+//     be captured, cancels the order (and voids the authorization). A capture that
+//     is merely not done yet (processing, pending) is not a refusal.
 func (s *Service) capture(ctx context.Context, db *datastore.Datastore, id string, st *state) error {
 	if st.Stage == stageAuthorized {
 		_, _, err := mutate(db, id, func(_ *order.Order, cur *state) error {
@@ -484,29 +496,39 @@ func (s *Service) capture(ctx context.Context, db *datastore.Datastore, id strin
 		return s.settle(db, id, st.AuthID, firstOf(res.TransactionID, st.AuthID), total)
 	}
 
-	// Not a clean success. Ask before deciding anything.
+	// Not a clean success. Ask before deciding anything: an "already captured"
+	// refusal, a lost reply and a timeout all come here and are settled by what the
+	// processor says became of the authorization.
 	taken, known := s.taken(ctx, st.AuthID)
 	switch {
 	case taken:
 		return s.settle(db, id, st.AuthID, st.AuthID, total)
 	case !known:
 		return fmt.Errorf("%w: capture of %s, and its state could not be read: %v", ErrPaymentUnknown, st.AuthID, err)
-	case (err != nil && answered(err)) || (err == nil && res != nil && !res.Success):
+	case (err != nil && answered(err)) || (err == nil && res != nil && res.Error != nil && answered(res.Error)):
 		return s.fail(ctx, db, id, st, failCaptureDenied)
 	case err != nil:
 		return fmt.Errorf("%w: capture: %v", ErrPaymentUnknown, err)
 	}
-	return fmt.Errorf("%w: the processor answered nothing to the capture", ErrPaymentUnknown)
+	status := ""
+	if res != nil {
+		status = res.Status
+	}
+	return fmt.Errorf("%w: the capture is not done (status %q)", ErrPaymentUnknown, status)
 }
 
 // taken asks the processor whether the authorization has been captured. known is
-// false when it could not say.
+// false when it could not say: it holds no CaptureReader, or the read failed.
 func (s *Service) taken(ctx context.Context, authID string) (taken, known bool) {
-	tx, err := s.Processor.GetTransaction(ctx, authID)
-	if err != nil || tx == nil {
+	r, ok := s.Processor.(processor.CaptureReader)
+	if !ok {
 		return false, false
 	}
-	return processor.Settled(tx.Status), true
+	taken, err := r.Captured(ctx, authID)
+	if err != nil {
+		return false, false
+	}
+	return taken, true
 }
 
 // settle records a captured payment and ends the order paid.

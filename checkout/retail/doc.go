@@ -110,10 +110,16 @@
 //
 // A capture carries no idempotency key, so it is made safe here: the order is
 // recorded as capturing before the processor is asked, and on resume and after any
-// answer that is not a clean success the processor's GetTransaction is read
-// (processor.Settled) before anything is decided. Money already taken is recorded,
-// never captured twice; an order is cancelled only on a refusal the processor
-// answered, for an authorization seen not to be taken.
+// answer that is not a clean success the processor is asked, through the optional
+// processor.CaptureReader (Square, Stripe and PayPal implement it from their own
+// statuses), whether the authorization was captured. Money already taken is
+// recorded, never captured twice. A processor with no CaptureReader, or a read that
+// fails, leaves the outcome unknown: never paid and never refused. An order is
+// cancelled only on a refusal the processor answered, for an authorization seen not
+// to be captured; a capture still processing is not a refusal. The handle the core
+// stores for an authorization is what Authorize returned in ProcessorRef, else
+// TransactionID (PayPal's TransactionID is the order, whose status reads COMPLETED
+// at authorization).
 //
 // A refund the processor answered with a refusal is failed and frees its amount; one
 // whose outcome is not known, or that got no answer at all, stays pending and keeps
@@ -124,8 +130,12 @@
 //   - SCA/3-D Secure. A payment that needs the buyer to act is refused
 //     (ErrPaymentActionRequired); completing one needs the processor's own
 //     buyer-facing flow.
-//   - Voiding on a processor that has no CancelAuthorization: its authorization is
-//     left to lapse.
+//   - Voiding on a processor that has no CancelAuthorization (Stripe has none): its
+//     authorization is left to lapse. A void the processor refuses, or cannot answer,
+//     for an authorization still live leaves the order as it is.
+//   - A refund after a capture that was reconciled rather than answered is made
+//     against the authorization's id, not the capture's, which the processor may not
+//     accept (PayPal refunds a capture id).
 //   - Automatic promotions, usage limits and campaign budgets; rules on shipping
 //     options; calculated shipping; tax rules by product and tax providers.
 //   - Restocking on refund, returns and exchanges, order cancellation after
@@ -133,4 +143,17 @@
 //   - A sweep of orders abandoned before payment (an unknown payment outcome nobody
 //     retries): their stock stays held until the same key is sent again.
 //   - Persisting carts (models/cart): the caller's cart is the input.
+//   - A lease holder that hangs past idempotencykey.MaxHold can overlap a second
+//     driver of the same order; the capture's CaptureReader read is what makes that
+//     safe, and the stock and refund steps state end results.
+//   - A holder that crashes leaves its lease for idempotencykey.StartedTTL: Refund
+//     and Fulfil with that key answer ErrInProgress for those five minutes rather
+//     than replaying.
+//   - recordReservation is check-then-write, so a racing pair can overstate a
+//     reservation row; the stock itself (the level's holds) is exact.
+//   - A retail order carries its idempotency hold id in CartId. The legacy
+//     api/checkout flow must never be pointed at a retail order.
+//   - api/inventory AdjustStock now reads the body before the level, so a bad body
+//     to a missing level answers 400 rather than 404, and answers 409 when its
+//     retries run out.
 package retail

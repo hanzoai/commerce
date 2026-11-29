@@ -182,13 +182,21 @@ func setRefund(st *state, key, status, ref string) error {
 // It writes the row once per (order, key): a row the key already made, left by an
 // attempt that died before noting its id, is the row.
 func writeRefund(db *datastore.Datastore, orderID string, st *state, rec RefundRecord) (string, error) {
-	prior := refund.New(db)
-	found, err := prior.Query().Filter("Metadata.orderId=", orderID).Filter("Metadata.key=", rec.Key).Get()
+	// The order's refund rows share its payment reference, a top-level field every
+	// store can filter on; the key is matched in Go on the row's own metadata.
+	var rows []*refund.Refund
+	keys, err := refund.Query(db).Filter("PaymentIntentId=", st.PaymentRef).GetAll(&rows)
 	if err != nil {
 		return "", err
 	}
-	if found {
-		return prior.Id(), nil
+	for i, row := range rows {
+		if row.Metadata["orderId"] == orderID && row.Metadata["key"] == rec.Key {
+			prior := refund.New(db)
+			if err := prior.SetKey(keys[i]); err != nil {
+				return "", err
+			}
+			return prior.Id(), nil
+		}
 	}
 	r := refund.New(db)
 	r.Amount = rec.Cents

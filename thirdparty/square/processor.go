@@ -357,6 +357,7 @@ func (sp *SquareProcessor) Refund(ctx context.Context, req processor.RefundReque
 
 	resp, err := sp.refundsClient.RefundPayment(ctx, refundReq)
 	if err != nil {
+		err = said(err)
 		return &processor.RefundResult{
 			Success:      false,
 			Error:        err,
@@ -417,6 +418,20 @@ func (sp *SquareProcessor) GetTransaction(ctx context.Context, txID string) (*pr
 	}, nil
 }
 
+// Captured reports whether the payment has been captured: Square's COMPLETED. An
+// APPROVED payment is an authorization only, and a CANCELED or FAILED one holds
+// nothing.
+func (sp *SquareProcessor) Captured(ctx context.Context, paymentID string) (bool, error) {
+	resp, err := sp.paymentsClient.Get(ctx, &square.GetPaymentsRequest{PaymentID: paymentID})
+	if err != nil {
+		return false, err
+	}
+	if resp == nil || resp.Payment == nil || resp.Payment.Status == nil {
+		return false, fmt.Errorf("payment %s: no status", paymentID)
+	}
+	return processor.Settled(*resp.Payment.Status), nil
+}
+
 // CancelAuthorization voids a previously authorized (uncaptured) payment.
 // Call this immediately after a successful pre-auth to release the hold.
 func (sp *SquareProcessor) CancelAuthorization(ctx context.Context, paymentID string) error {
@@ -424,7 +439,8 @@ func (sp *SquareProcessor) CancelAuthorization(ctx context.Context, paymentID st
 		PaymentID: paymentID,
 	})
 	if err != nil {
-		return fmt.Errorf("cancel authorization %s: %w", paymentID, err)
+		// Square's refusal is an answer (processor.Answer): the void was not done.
+		return fmt.Errorf("cancel authorization %s: %w", paymentID, said(err))
 	}
 	return nil
 }

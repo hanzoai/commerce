@@ -43,6 +43,14 @@ func (p *Provider) GetTransaction(ctx context.Context, txID string) (*processor.
 	return p.inner.GetTransaction(ctx, txID)
 }
 
+// Captured reports whether the payment has been captured (its status is COMPLETED).
+func (p *Provider) Captured(ctx context.Context, paymentID string) (bool, error) {
+	if err := p.checkAvailable(); err != nil {
+		return false, err
+	}
+	return p.inner.Captured(ctx, paymentID)
+}
+
 // CancelAuthorization voids an uncaptured authorization.
 func (p *Provider) CancelAuthorization(ctx context.Context, paymentID string) error {
 	if err := p.checkAvailable(); err != nil {

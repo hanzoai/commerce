@@ -180,12 +180,18 @@ func summary(st *state) *Order {
 		v.TotalCents += v.TaxCents
 	}
 
+	// Refunded is what has been refunded. A pending refund is not yet one, but it
+	// holds its amount against what may still be refunded.
+	var pending int64
 	for _, r := range st.Refunds {
-		if r.Status == "pending" || r.Status == "succeeded" {
+		switch r.Status {
+		case "succeeded":
 			v.RefundedCents += r.Cents
+		case "pending":
+			pending += r.Cents
 		}
 	}
-	v.RefundableCents = max(st.CapturedCents-v.RefundedCents, 0)
+	v.RefundableCents = max(st.CapturedCents-v.RefundedCents-pending, 0)
 
 	switch {
 	case shipped == 0:

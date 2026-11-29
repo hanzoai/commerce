@@ -438,6 +438,20 @@ func (p *Provider) GetTransaction(ctx context.Context, txID string) (*processor.
 	}, nil
 }
 
+// Captured reports whether the PaymentIntent authorized for capture has been
+// captured: it is "succeeded" (Stripe reports raw statuses, which is why
+// processor.Settled does not apply) or money has been received on it.
+func (p *Provider) Captured(ctx context.Context, authID string) (bool, error) {
+	if authID == "" {
+		return false, processor.ErrInvalidPaymentRequest
+	}
+	var pi paymentIntent
+	if err := p.get(ctx, "/payment_intents/"+authID, nil, &pi); err != nil {
+		return false, err
+	}
+	return pi.Status == "succeeded" || pi.AmountReceived > 0, nil
+}
+
 // ValidateWebhook verifies a Stripe webhook signature and parses the event.
 func (p *Provider) ValidateWebhook(ctx context.Context, payload []byte, signature string) (*processor.WebhookEvent, error) {
 	if p.hook() == "" {
@@ -773,6 +787,7 @@ type paymentIntent struct {
 	ID                 string                 `json:"id"`
 	Status             string                 `json:"status"`
 	Amount             int64                  `json:"amount"`
+	AmountReceived     int64                  `json:"amount_received"`
 	Currency           string                 `json:"currency"`
 	Customer           string                 `json:"customer"`
 	LatestCharge       string                 `json:"latest_charge"`

@@ -245,8 +245,8 @@ type Order struct {
 	TotalCents    int64 `json:"totalCents"`
 
 	// CapturedCents is what the processor captured; RefundedCents what has been
-	// refunded (pending refunds included, because they hold their amount);
-	// RefundableCents is what may still be refunded.
+	// refunded (a pending refund is not counted until it succeeds); RefundableCents
+	// is what may still be refunded, which a pending refund's amount is held out of.
 	CapturedCents   int64 `json:"capturedCents"`
 	RefundedCents   int64 `json:"refundedCents"`
 	RefundableCents int64 `json:"refundableCents"`
