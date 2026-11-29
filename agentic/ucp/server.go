@@ -17,6 +17,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/hanzoai/commerce/agentic/seller"
 )
 
 // Config is what a host states to serve the business side of UCP.
@@ -67,6 +69,13 @@ type Config struct {
 	// Fault is told of failures the server answers with 500, and of webhook
 	// deliveries that were not acknowledged, for the host's log.
 	Fault func(op string, err error)
+	// Host says which host a request addressed. Nil is the authority the platform signs
+	// (the Verifier's Authority override for a gateway that rewrites Host, else the
+	// request's own Host): one source. It is the host a retail backend finds its store
+	// by, so it comes from the gateway or the TLS terminator, never from a header a
+	// caller can set; and with a Verifier it must equal the signed @authority of a signed
+	// request, or the request is refused.
+	Host func(*http.Request) string
 }
 
 // Server serves the REST binding of the Checkout capability, and Get Order when
@@ -141,26 +150,52 @@ func New(cfg Config) (*Server, error) {
 // public and a max-age of at least 60 seconds, and an ETag so consumers can
 // revalidate.
 func (s *Server) Profile() http.Handler {
+	bare, bareTag := s.bareProfile()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
+		body, tag := s.profile, s.etag
 		h := w.Header()
+		if g, ok := s.cfg.Backend.(HostGate); ok {
+			// Each host is its own store: the handlers it lists are the ones it can take.
+			h.Set("Vary", "Host")
+			host := s.authority(r)
+			if s.cfg.Host != nil {
+				host = s.cfg.Host(r)
+			}
+			if !g.OffersAtHost(WithHost(r.Context(), host)) {
+				body, tag = bare, bareTag
+			}
+		}
 		h.Set("Content-Type", "application/json")
 		h.Set("Cache-Control", "public, max-age=60")
-		h.Set("ETag", s.etag)
-		if match := r.Header.Get("If-None-Match"); match != "" && etagMatch(match, s.etag) {
+		h.Set("ETag", tag)
+		if match := r.Header.Get("If-None-Match"); match != "" && etagMatch(match, tag) {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}
-		h.Set("Content-Length", strconv.Itoa(len(s.profile)))
+		h.Set("Content-Length", strconv.Itoa(len(body)))
 		w.WriteHeader(http.StatusOK)
 		if r.Method == http.MethodGet {
-			w.Write(s.profile)
+			w.Write(body)
 		}
 	})
+}
+
+// bareProfile is the business profile with no payment handler, which a host whose store
+// cannot take payment serves.
+func (s *Server) bareProfile() ([]byte, string) {
+	p := *s.cfg.Profile
+	p.UCP.PaymentHandlers = map[string][]Handler{}
+	b, err := json.Marshal(&p)
+	if err != nil {
+		return s.profile, s.etag
+	}
+	sum := sha256.Sum256(b)
+	return b, `"` + hex.EncodeToString(sum[:16]) + `"`
 }
 
 func etagMatch(header, etag string) bool {
@@ -250,6 +285,11 @@ func (s *Server) route(r *http.Request) (o op, id string, e *Error) {
 
 // ServeHTTP implements http.Handler.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	host := s.authority(r)
+	if s.cfg.Host != nil {
+		host = s.cfg.Host(r)
+	}
+	r = r.WithContext(WithHost(r.Context(), host))
 	rep := s.handle(r)
 	s.write(w, r, rep)
 }
@@ -324,6 +364,12 @@ func (s *Server) handle(r *http.Request) reply {
 			return s.protocol(err)
 		}
 		who.Platform = signed.Identity
+		// One source for the host: what a signature binds as @authority is the host the
+		// store is found by. A server told another host than the one the platform signed
+		// refuses, so a request signed for one store is never served as another.
+		if _, ok := s.cfg.Backend.(HostScoped); ok && seller.Canonical(HostOf(r.Context())) != seller.Canonical(s.authority(r)) {
+			return errorReply(fail(CodeSignatureInvalid, "the signed @authority is not the host this store was addressed at"))
+		}
 	}
 	peer, err := s.cfg.Profiles.Platform(r.Context(), agent, false)
 	if err != nil {
@@ -408,6 +454,9 @@ func (s *Server) idempotent(q *request) reply {
 	sum := sha256.Sum256(q.body)
 	digest := hex.EncodeToString(sum[:])
 	scope := q.who.key() + "\x00" + q.op.String() + "\x00" + q.id
+	if _, ok := s.cfg.Backend.(HostScoped); ok {
+		scope += "\x00host\x00" + seller.Canonical(HostOf(q.r.Context()))
+	}
 	ctx := context.WithoutCancel(q.r.Context())
 	seen, err := s.cfg.Store.Begin(ctx, scope, key, digest)
 	if err != nil {
@@ -432,4 +481,13 @@ func (s *Server) idempotent(q *request) reply {
 		s.fault("idempotency", err)
 	}
 	return rep
+}
+
+// authority is the authority a platform signed: the verifier's override for a gateway
+// that rewrites Host, else the request's own Host.
+func (s *Server) authority(r *http.Request) string {
+	if s.cfg.Verifier != nil && s.cfg.Verifier.Authority != nil {
+		return s.cfg.Verifier.Authority(r)
+	}
+	return r.Host
 }

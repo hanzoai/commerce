@@ -67,7 +67,7 @@ func (s *Service) PlaceOrder(ctx context.Context, org *organization.Organization
 	if s.Processor == nil {
 		return nil, fmt.Errorf("%w: no payment processor", ErrInvalid)
 	}
-	if !offered(s.Processor) {
+	if !Offered(s.Processor) {
 		return nil, fmt.Errorf("%w: %s", ErrProcessorNotOffered, s.Processor.Type())
 	}
 	key := strings.TrimSpace(in.IdempotencyKey)
@@ -289,7 +289,7 @@ func (s *Service) create(db *datastore.Datastore, in PlaceIn, key, holdID string
 	return o, nil
 }
 
-// offered reports whether the core sells through the processor. A processor is
+// Offered reports whether the core sells through the processor. A processor is
 // offered by what it can do, not by its name. The core's no-double-charge argument
 // needs two things of it:
 //
@@ -305,10 +305,9 @@ func (s *Service) create(db *datastore.Datastore, in PlaceIn, key, holdID string
 //
 // Of the repository's processors only Square and Stripe declare both. A processor
 // that declares neither is refused, whatever it is called.
-func offered(p processor.PaymentProcessor) bool { return Offered(p) }
-
-// Offered is the rule above, exported so that code outside the core which sells
-// through a processor applies the same one.
+//
+// Offered is the ONE predicate: PlaceOrder and Refund refuse by it and a protocol layer
+// advertises by it, so what is offered and what is accepted cannot differ.
 func Offered(p processor.PaymentProcessor) bool {
 	if _, ok := p.(processor.CaptureReader); !ok {
 		return false
@@ -448,6 +447,19 @@ func (s *Service) authorize(ctx context.Context, db *datastore.Datastore, id str
 		// the processor replays that answer to the same key, so ask it where the
 		// authorization stands instead.
 		return s.resume(ctx, db, id, st)
+	}
+	// Record that the processor is about to be asked, before it is: an answer that is
+	// lost leaves this behind, and it is how a caller tells an order the processor may
+	// hold a payment for from one it never heard of. The first request's time stays.
+	at := s.now()
+	if _, _, err := mutate(db, id, func(_ *order.Order, cur *state) error {
+		if cur.Stage != stageReserved || !cur.AuthAskedAt.IsZero() {
+			return errNoChange
+		}
+		cur.AuthAskedAt = at
+		return nil
+	}); err != nil {
+		return err
 	}
 	cur := currency.Type(strings.ToLower(st.Currency))
 	res, err := s.Processor.Authorize(ctx, processor.PaymentRequest{

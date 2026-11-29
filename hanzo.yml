@@ -77,6 +77,7 @@ test:
       # The tests that need Stripe's test keys run in stripe-test-mode, below.
       go test -count=1 -timeout=10m \
         -skip 'TestLiveStripe_|TestRed_SaleWebhook|TestExistingSquareCard|TestRenewalsMove' \
+        ./agentic/... \
         ./api/billing/... \
         ./api/fitment/... \
         ./api/inventory/... \

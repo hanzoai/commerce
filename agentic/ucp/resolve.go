@@ -162,3 +162,12 @@ func sameJSON(a, b json.RawMessage) bool {
 	by, _ := json.Marshal(y)
 	return string(ax) == string(by)
 }
+
+// advertised is the payment handlers a checkout response carries: none when the
+// backend cannot take payment for this caller (HandlerGate).
+func (s *Server) advertised(q *request) map[string][]Handler {
+	if g, ok := s.cfg.Backend.(HandlerGate); ok && !g.OffersPayment(q.r.Context(), q.who) {
+		return map[string][]Handler{}
+	}
+	return s.handlers(q.peer)
+}

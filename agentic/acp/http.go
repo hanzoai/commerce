@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/hanzoai/commerce/agentic/seller"
 )
 
 // Signed is a request as the agent sent it. The spec says the client signs the canonical JSON
@@ -30,6 +32,12 @@ type Signed struct {
 	Timestamp string
 	Signature string
 	Body      []byte
+	// Host is the canonical host the store was addressed at, set only for a retail
+	// (Cart) backend, whose stores are found by host: a Verifier that binds it refuses a
+	// signed request captured at one store and replayed at another. The specification
+	// fixes no algorithm and no keys, so what a Verifier binds is its own; this is one
+	// more thing it is shown. A billing backend leaves it empty.
+	Host string
 }
 
 // Verifier checks the Signature of a request.
@@ -61,6 +69,11 @@ const (
 func (s *Service) API() http.Handler { return http.HandlerFunc(s.serve) }
 
 func (s *Service) serve(w http.ResponseWriter, r *http.Request) {
+	host := r.Host
+	if s.cfg.Host != nil {
+		host = s.cfg.Host(r)
+	}
+	r = r.WithContext(WithHost(r.Context(), host))
 	h := w.Header()
 	h.Set("Content-Type", "application/json")
 	if id := r.Header.Get("Request-Id"); id != "" {
@@ -137,6 +150,13 @@ func (s *Service) post(w http.ResponseWriter, r *http.Request, rt route, id stri
 
 	ctx := r.Context()
 	scope := who.Org + "\x00" + who.Subject + "\x00" + r.Method + " " + r.URL.Path
+	if who.Customer != "" {
+		scope = who.Customer + "\x00" + scope
+	}
+	if _, retail := s.cfg.Backend.(Cart); retail {
+		// Each host is its own store: one key and body sent to two are two requests.
+		scope += "\x00host\x00" + seller.Canonical(HostOf(ctx))
+	}
 	verdict, stored, lease, err := s.cfg.Ledger.Begin(ctx, scope, key, digest)
 	if err != nil {
 		s.cfg.Report(err)
@@ -296,7 +316,16 @@ func (s *Service) identify(r *http.Request) (Caller, *Fault) {
 		return Caller{}, unauthorized("Authorization: Bearer <token> is required.")
 	}
 	who, err := s.cfg.Identify(r)
-	if err != nil || who.Org == "" || who.Subject == "" {
+	if err != nil {
+		return Caller{}, unauthorized("The bearer token is not valid.")
+	}
+	if _, retail := s.cfg.Backend.(Cart); retail {
+		// A retail seller is found by host, not by the caller's organization: the caller
+		// must be bound to a customer or to a client.
+		if who.Customer == "" && who.Subject == "" {
+			return Caller{}, unauthorized("The bearer token is not valid.")
+		}
+	} else if who.Org == "" || who.Subject == "" {
 		return Caller{}, unauthorized("The bearer token is not valid.")
 	}
 	return who, nil
@@ -329,6 +358,9 @@ func (s *Service) signed(r *http.Request, who Caller, key string, body []byte) *
 		return invalidSignature("Timestamp outside allowed window.")
 	}
 	req := Signed{Method: r.Method, Path: requested(r), Key: key, Timestamp: ts, Signature: sig, Body: body}
+	if _, retail := s.cfg.Backend.(Cart); retail {
+		req.Host = seller.Canonical(HostOf(r.Context()))
+	}
 	if err := s.cfg.Verify.Verify(r.Context(), who, req); err != nil {
 		return invalidSignature("Signature verification failed.")
 	}
@@ -411,7 +443,7 @@ func (s *Service) Discover(base, docs string, locales []string) (http.Handler, e
 		Transports: []string{"rest"},
 		Capabilities: DiscoveryCapabilities{
 			Services:            []string{"checkout"},
-			SupportedCurrencies: []string{s.cfg.Backend.Currency()},
+			SupportedCurrencies: s.currencies(),
 			SupportedLocales:    locales,
 		},
 	})
@@ -426,4 +458,12 @@ func (s *Service) Discover(base, docs string, locales []string) (http.Handler, e
 		h.Set("Cache-Control", "public, max-age=3600")
 		w.Write(doc)
 	}), nil
+}
+
+// currencies are the lowercase ISO 4217 codes the seller settles in.
+func (s *Service) currencies() []string {
+	if m, ok := s.cfg.Backend.(Markets); ok {
+		return m.Currencies()
+	}
+	return []string{s.cfg.Backend.Currency()}
 }
