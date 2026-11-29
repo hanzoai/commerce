@@ -72,7 +72,8 @@ func Evaluate(c *zip.Ctx) error {
 	ctx := c.Context()
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	db := datastore.New(ctx)
+	// The organization's own store, as the order core and the REST CRUD open it.
+	db := datastore.NewNamespaced(ctx)
 
 	now := time.Now()
 	var promotions []*promotionModel.Promotion

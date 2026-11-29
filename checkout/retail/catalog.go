@@ -150,6 +150,7 @@ func priceOf(db *datastore.Datastore, owner string, cur currency.Type, qty int, 
 		min      int
 	}
 	var best *pick
+	ruleBound := 0
 	for _, r := range rows {
 		if !strings.EqualFold(strings.TrimSpace(r.CurrencyCode), string(cur)) {
 			continue
@@ -176,7 +177,10 @@ func priceOf(db *datastore.Datastore, owner string, cur currency.Type, qty int, 
 			return 0, false, err
 		}
 		if len(rules) > 0 {
-			return 0, false, fmt.Errorf("%w: price %s of %s has rules, which this core does not evaluate", ErrNoPrice, r.Id(), owner)
+			// A rule-restricted price must not apply to everyone, and this core does
+			// not evaluate rules: skip it and choose among the unrestricted ones.
+			ruleBound++
+			continue
 		}
 		switch {
 		case best == nil,
@@ -188,6 +192,9 @@ func priceOf(db *datastore.Datastore, owner string, cur currency.Type, qty int, 
 		}
 	}
 	if best == nil {
+		if ruleBound > 0 {
+			return 0, false, fmt.Errorf("%w: every price of %s has rules, which this core does not evaluate", ErrNoPrice, owner)
+		}
 		return 0, false, nil
 	}
 	return best.cents, true, nil

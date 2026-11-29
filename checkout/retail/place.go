@@ -305,7 +305,11 @@ func (s *Service) create(db *datastore.Datastore, in PlaceIn, key, holdID string
 //
 // Of the repository's processors only Square and Stripe declare both. A processor
 // that declares neither is refused, whatever it is called.
-func offered(p processor.PaymentProcessor) bool {
+func offered(p processor.PaymentProcessor) bool { return Offered(p) }
+
+// Offered is the rule above, exported so that code outside the core which sells
+// through a processor applies the same one.
+func Offered(p processor.PaymentProcessor) bool {
 	if _, ok := p.(processor.CaptureReader); !ok {
 		return false
 	}
@@ -466,7 +470,11 @@ func (s *Service) authorize(ctx context.Context, db *datastore.Datastore, id str
 		if strings.EqualFold(res.Status, "requires_action") {
 			return s.fail(ctx, db, id, st, failActionNeeded)
 		}
-		return s.fail(ctx, db, id, st, failDeclined)
+		// Only an answered refusal (processor.Answered, ErrPaymentDeclined) is a
+		// decline, and those arrive as the error above. A result that is not a
+		// success and says nothing recognisable (Stripe's "processing") is an
+		// unknown outcome: the order stays open and the same key resumes it.
+		return fmt.Errorf("%w: the processor answered %q without success", ErrPaymentUnknown, res.Status)
 	}
 	// The handle Capture takes: ProcessorRef (PayPal's authorization id, where
 	// TransactionID is the order's), else TransactionID.
