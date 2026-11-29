@@ -106,23 +106,22 @@ func TestProcessingCaptureDoesNotCancel(t *testing.T) {
 	}
 }
 
-// A processor that cannot say whether an authorization was captured leaves a lost
-// capture unknown: never paid, never cancelled.
-func TestNoCaptureReaderMeansUnknown(t *testing.T) {
+// A processor that cannot say whether an authorization was captured is not offered
+// (Offered): a lost capture on it could be neither settled nor safely retried, so it
+// is refused before anything is reserved or authorized.
+func TestNoCaptureReaderIsNotOffered(t *testing.T) {
 	s := newShop(t)
 	s.svc.Processor = blind{s.card}
-	s.card.setCap("lost")
 	for i := 0; i < 2; i++ {
-		o, err := s.place("k-blind", s.cart()...)
-		if !errors.Is(err, ErrPaymentUnknown) {
-			t.Fatalf("attempt %d: %+v %v, want ErrPaymentUnknown", i, o, err)
+		if _, err := s.place("k-blind", s.cart()...); !errors.Is(err, ErrProcessorNotOffered) {
+			t.Fatalf("attempt %d: %v, want ErrProcessorNotOffered", i, err)
 		}
 	}
-	if s.card.voidCount() != 0 {
-		t.Fatal("an authorization whose capture may have landed was voided")
+	if n := s.card.authCount(); n != 0 {
+		t.Fatalf("authorizations = %d, want 0", n)
 	}
-	if _, reserved := s.stock(s.itemA); reserved != 2 {
-		t.Fatalf("reserved = %d", reserved)
+	if _, reserved := s.stock(s.itemA); reserved != 0 {
+		t.Fatalf("reserved = %d, want 0", reserved)
 	}
 }
 
