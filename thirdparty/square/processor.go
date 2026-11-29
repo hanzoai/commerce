@@ -436,6 +436,28 @@ func (sp *SquareProcessor) Captured(ctx context.Context, paymentID string) (bool
 	return processor.Settled(*resp.Payment.Status), nil
 }
 
+// Authorization is processor.AuthorizationReader, from the payment's status:
+// APPROVED is an authorization held, COMPLETED is captured, CANCELED and FAILED are
+// over, and PENDING (or a status Square adds) is not decided.
+func (sp *SquareProcessor) Authorization(ctx context.Context, paymentID string) (processor.AuthState, error) {
+	resp, err := sp.paymentsClient.Get(ctx, &square.GetPaymentsRequest{PaymentID: paymentID})
+	if err != nil {
+		return processor.AuthPending, err
+	}
+	if resp == nil || resp.Payment == nil || resp.Payment.Status == nil {
+		return processor.AuthPending, fmt.Errorf("payment %s: no status", paymentID)
+	}
+	switch status := strings.ToUpper(*resp.Payment.Status); {
+	case status == "APPROVED":
+		return processor.AuthHeld, nil
+	case processor.Settled(status):
+		return processor.AuthCaptured, nil
+	case status == "CANCELED" || status == "FAILED":
+		return processor.AuthOver, nil
+	}
+	return processor.AuthPending, nil
+}
+
 // CancelAuthorization voids a previously authorized (uncaptured) payment.
 // Call this immediately after a successful pre-auth to release the hold.
 func (sp *SquareProcessor) CancelAuthorization(ctx context.Context, paymentID string) error {

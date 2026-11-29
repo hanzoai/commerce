@@ -121,6 +121,14 @@
 // TransactionID (a processor whose TransactionID is an order, whose status reads COMPLETED
 // at authorization).
 //
+// An Authorize answer that is not a success and not a refusal but names the
+// authorization (Stripe's "processing") is an unknown outcome, and the handle is kept
+// on the order. The processor replays that answer to the same idempotency key, so a
+// resume does not authorize again: it reads where the authorization stands through
+// processor.AuthorizationReader (Square and Stripe implement it): held goes on to
+// capture, over is a refusal, and undecided, or a processor that cannot be asked,
+// stays unknown.
+//
 // A refund the processor answered with a refusal is failed and frees its amount; one
 // whose outcome is not known, or that got no answer at all, stays pending and keeps
 // holding its amount until the same key settles it.

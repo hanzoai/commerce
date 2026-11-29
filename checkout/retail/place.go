@@ -443,6 +443,12 @@ func (s *Service) authorize(ctx context.Context, db *datastore.Datastore, id str
 		// A fully discounted order owes nothing: there is nothing to authorize.
 		return s.settle(db, id, "", "", 0)
 	}
+	if st.AuthID != "" {
+		// An earlier answer carried the authorization's handle and was not a success:
+		// the processor replays that answer to the same key, so ask it where the
+		// authorization stands instead.
+		return s.resume(ctx, db, id, st)
+	}
 	cur := currency.Type(strings.ToLower(st.Currency))
 	res, err := s.Processor.Authorize(ctx, processor.PaymentRequest{
 		Amount:         currency.Cents(total),
@@ -473,7 +479,20 @@ func (s *Service) authorize(ctx context.Context, db *datastore.Datastore, id str
 		// Only an answered refusal (processor.Answered, ErrPaymentDeclined) is a
 		// decline, and those arrive as the error above. A result that is not a
 		// success and says nothing recognisable (Stripe's "processing") is an
-		// unknown outcome: the order stays open and the same key resumes it.
+		// unknown outcome: the order stays open. When the answer names the
+		// authorization, the handle is kept, so the resume reads it from the
+		// processor (resume) rather than sending the key again.
+		if handle := firstOf(res.ProcessorRef, res.TransactionID); handle != "" {
+			if _, _, err := mutate(db, id, func(_ *order.Order, cur *state) error {
+				if cur.Stage != stageReserved || cur.AuthID != "" {
+					return errNoChange
+				}
+				cur.AuthID = handle
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
 		return fmt.Errorf("%w: the processor answered %q without success", ErrPaymentUnknown, res.Status)
 	}
 	// The handle Capture takes: ProcessorRef (PayPal's authorization id, where
@@ -492,6 +511,38 @@ func (s *Service) authorize(ctx context.Context, db *datastore.Datastore, id str
 		return nil
 	})
 	return err
+}
+
+// resume continues an order whose authorization the processor answered without a
+// success but with its handle (st.AuthID, stage reserved). It reads where the
+// authorization stands: held goes on to capture, as an authorization that succeeded
+// at once does; captured goes on to capture too, which settles it by what the
+// processor says without capturing again; over is an answered refusal; and one
+// still undecided, or one the processor cannot be asked about, stays unknown.
+func (s *Service) resume(ctx context.Context, db *datastore.Datastore, id string, st *state) error {
+	r, ok := s.Processor.(processor.AuthorizationReader)
+	if !ok {
+		return fmt.Errorf("%w: authorization %s is not decided, and the processor cannot be asked", ErrPaymentUnknown, st.AuthID)
+	}
+	where, err := r.Authorization(ctx, st.AuthID)
+	if err != nil {
+		return fmt.Errorf("%w: authorization %s could not be read: %v", ErrPaymentUnknown, st.AuthID, err)
+	}
+	switch where {
+	case processor.AuthHeld, processor.AuthCaptured:
+		_, _, err := mutate(db, id, func(_ *order.Order, cur *state) error {
+			if cur.Stage != stageReserved {
+				return errNoChange
+			}
+			cur.Stage = stageAuthorized
+			cur.PaymentRef = cur.AuthID
+			return nil
+		})
+		return err
+	case processor.AuthOver:
+		return s.fail(ctx, db, id, st, failDeclined)
+	}
+	return fmt.Errorf("%w: authorization %s is not decided yet", ErrPaymentUnknown, st.AuthID)
 }
 
 // capture takes the authorized money. It is the one step whose repeat is not safe

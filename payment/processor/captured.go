@@ -35,3 +35,33 @@ type CaptureReader interface {
 type AuthorizeIdempotent interface {
 	IdempotentAuthorize() bool
 }
+
+// AuthState is where an authorization stands. The zero value is AuthPending: a
+// state that is not known to be anything else is not decided.
+type AuthState int
+
+const (
+	// AuthPending: the processor has not decided (Stripe's processing, Square's
+	// PENDING). Neither held nor refused; a caller waits.
+	AuthPending AuthState = iota
+	// AuthHeld: the funds are held and nothing is captured (Stripe's
+	// requires_capture, Square's APPROVED). It can be captured or voided.
+	AuthHeld
+	// AuthCaptured: money was taken.
+	AuthCaptured
+	// AuthOver: the authorization holds nothing and never will (voided, canceled,
+	// failed, expired).
+	AuthOver
+)
+
+// AuthorizationReader is a processor that can say where an authorization stands,
+// from its own statuses. It is what a caller whose Authorize answered "not done
+// yet" (a result with an id and no success) resumes from: the same idempotency key
+// replays the first answer for as long as the processor keeps it, so asking again
+// can never learn that the authorization has since been made.
+//
+// authID is the handle Capture takes, as for CaptureReader. A read that fails
+// returns the error, and the caller must treat the outcome as unknown.
+type AuthorizationReader interface {
+	Authorization(ctx context.Context, authID string) (AuthState, error)
+}

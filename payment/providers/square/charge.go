@@ -55,6 +55,15 @@ func (p *Provider) Captured(ctx context.Context, paymentID string) (bool, error)
 	return p.inner.Captured(ctx, paymentID)
 }
 
+// Authorization says where the payment stands: held (APPROVED), captured, over or
+// not decided.
+func (p *Provider) Authorization(ctx context.Context, paymentID string) (processor.AuthState, error) {
+	if err := p.checkAvailable(); err != nil {
+		return processor.AuthPending, err
+	}
+	return p.inner.Authorization(ctx, paymentID)
+}
+
 // CancelAuthorization voids an uncaptured authorization.
 func (p *Provider) CancelAuthorization(ctx context.Context, paymentID string) error {
 	if err := p.checkAvailable(); err != nil {
