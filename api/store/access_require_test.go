@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -10,221 +12,231 @@ import (
 	"github.com/zap-proto/zip"
 
 	billing "github.com/hanzoai/commerce/api/billing"
+	"github.com/hanzoai/commerce/api/resources"
+	"github.com/hanzoai/commerce/billing/paywall"
 	"github.com/hanzoai/commerce/datastore"
 	"github.com/hanzoai/commerce/models/organization"
-	storemodel "github.com/hanzoai/commerce/models/store"
 	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/models/transaction"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"github.com/hanzoai/commerce/util/bit"
+	"github.com/hanzoai/commerce/util/permission"
 	"github.com/hanzoai/commerce/util/test/ae"
 )
 
-// callRequireAccess drives the real RequireAccess gate for org `ns`, with the
-// given X-Store-Id, in front of a sentinel that returns 200. It returns the
-// final status so the test can assert 402 (blocked) vs 200 (allowed).
-func callRequireAccess(t *testing.T, ns, storeID string) int {
+// gate mounts the real merchant product routes behind the real paywall.Require,
+// and the real GET /store/access, as api.Route does. The org resolver is a stand-in
+// for TokenRequired that puts `org` (or none, when nil) on the request.
+type gate struct {
+	t   *testing.T
+	app *zip.App
+}
+
+func newGate(t *testing.T, ctx context.Context, org *organization.Organization) *gate {
 	t.Helper()
 	app := zip.New(zip.Config{DisableStartupMessage: true})
-	seed := func(c *zip.Ctx) error {
-		org := &organization.Organization{}
-		org.Name = ns
-		c.Locals("organization", org)
-		c.SetContext(nscontext.WithNamespace(context.Background(), ns))
+	resolve := func(c *zip.Ctx) error {
+		if org != nil {
+			c.Locals("organization", org)
+		}
+		// TokenRequired also resolves the caller's permissions; the rest list
+		// handler reads them.
+		c.Locals("permissions", bit.Field(permission.All))
+		c.SetContext(ctx)
 		return c.Next()
 	}
-	sentinel := func(c *zip.Ctx) error { return c.String(http.StatusOK, "ok") }
-	app.Raw(http.MethodGet, "/protected", seed, RequireAccess, sentinel)
+	group := app.Group("")
+	resources.Route(group, resolve, resolve, paywall.Require, nil)
+	Route(group, resolve)
+	return &gate{t: t, app: app}
+}
 
-	req := httptest.NewRequest(http.MethodGet, "/protected", nil)
-	if storeID != "" {
-		req.Header.Set("X-Store-Id", storeID)
+func (g *gate) get(path string, header map[string]string) (int, []byte) {
+	g.t.Helper()
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	for k, v := range header {
+		req.Header.Set(k, v)
 	}
-	resp, err := app.Test(req)
+	resp, err := g.app.Test(req)
 	if err != nil {
-		t.Fatalf("test request: %v", err)
+		g.t.Fatalf("GET %s: %v", path, err)
 	}
 	defer resp.Body.Close()
-	return resp.StatusCode
+	var body json.RawMessage
+	_ = json.NewDecoder(resp.Body).Decode(&body)
+	return resp.StatusCode, body
 }
 
-func seedStore(t *testing.T, ns string) *storemodel.Store {
-	t.Helper()
-	db := datastore.New(nscontext.WithNamespace(context.Background(), ns))
-	s := storemodel.New(db)
-	s.Name = "Acme Shop"
-	if err := s.Create(); err != nil {
-		t.Fatalf("create store: %v", err)
+// products is the status of the merchant product list.
+func (g *gate) products(header map[string]string) int {
+	code, _ := g.get("/product", header)
+	return code
+}
+
+// access is GET /store/access: its status code and its answer.
+func (g *gate) access(header map[string]string) (int, accessState) {
+	code, body := g.get("/store/access", header)
+	var st accessState
+	if code == http.StatusOK || code == http.StatusServiceUnavailable {
+		if err := json.Unmarshal(body, &st); err != nil {
+			g.t.Fatalf("/store/access body %s: %v", body, err)
+		}
 	}
-	return s
+	return code, st
 }
 
-func seedProSub(t *testing.T, ns, storeID string, status subscription.Status, periodEnd, trialEnd time.Time) {
+func seeded(t *testing.T) context.Context {
 	t.Helper()
-	db := datastore.New(nscontext.WithNamespace(context.Background(), ns))
-	sub := subscription.New(db)
-	sub.StoreId = storeID
+	ctx := ae.NewContext()
+	t.Cleanup(ctx.Close)
+	if _, _, err := billing.SeedPlans(ctx); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	t.Cleanup(func() { paywall.SetPlanLink(nil) })
+	return ctx
+}
+
+func acme() *organization.Organization {
+	org := &organization.Organization{}
+	org.Name = "acme"
+	return org
+}
+
+// linkTo installs a host plan link that answers `answer` for exactly `org`.
+func linkTo(org string, answer bool, err error) {
+	paywall.SetPlanLink(func(_ context.Context, asked string) (bool, error) {
+		if err != nil {
+			return false, err
+		}
+		return answer && asked == org, nil
+	})
+}
+
+func subscribe(t *testing.T, ctx context.Context, org *organization.Organization, periodEnd time.Time) {
+	t.Helper()
+	sub := subscription.New(datastore.New(org.Namespaced(ctx)))
+	sub.UserId = org.Name
 	sub.PlanId = "go"
 	sub.Plan.Slug, sub.Plan.Category, sub.Plan.Price = "go", "personal", 800
 	sub.ProviderType = "square"
-	sub.Status = status
+	sub.Status = subscription.Active
 	sub.PeriodStart = time.Now().Add(-time.Hour)
 	sub.PeriodEnd = periodEnd
-	sub.TrialEnd = trialEnd
-	if !trialEnd.IsZero() {
-		sub.TrialStart = time.Now().Add(-time.Hour)
-	}
 	if err := sub.Create(); err != nil {
-		t.Fatalf("create sub: %v", err)
+		t.Fatalf("create subscription: %v", err)
 	}
 }
 
-// TestRequireAccess_NoStore402 proves the gate refuses (402) when no store can be
-// resolved for the org.
-func TestRequireAccess_NoStore402(t *testing.T) {
-	tc := ae.NewContext()
-	defer tc.Close()
-	if _, _, err := billing.SeedPlans(tc); err != nil {
-		t.Fatalf("seed: %v", err)
-	}
+// An org on a plan the host links it to, with no subscription row of its own,
+// is a paying customer: the product list answers 200 and /store/access says
+// allowed. Before, Require read only the org's own rows and answered 402.
+func TestPlanLinkedOrgWithNoSubscriptionIsAllowed(t *testing.T) {
+	ctx := seeded(t)
+	linkTo("acme", true, nil)
+	g := newGate(t, ctx, acme())
 
-	if code := callRequireAccess(t, "acme", "no-such-store"); code != http.StatusPaymentRequired {
-		t.Fatalf("no-store access = %d, want 402", code)
+	if code := g.products(nil); code != http.StatusOK {
+		t.Fatalf("product list for a plan-linked org = %d, want 200", code)
 	}
-}
-
-// TestRequireAccess_UnpaidStore402 proves a resolvable store with no current plan
-// subscription is blocked with 402 (payment_required) — the authoritative paywall.
-func TestRequireAccess_UnpaidStore402(t *testing.T) {
-	tc := ae.NewContext()
-	defer tc.Close()
-	if _, _, err := billing.SeedPlans(tc); err != nil {
-		t.Fatalf("seed: %v", err)
-	}
-
-	s := seedStore(t, "acme")
-	if code := callRequireAccess(t, "acme", s.Id()); code != http.StatusPaymentRequired {
-		t.Fatalf("unpaid store access = %d, want 402", code)
+	code, st := g.access(nil)
+	if code != http.StatusOK || !st.Allowed || st.Status != "plan_link" {
+		t.Fatalf("/store/access for a plan-linked org = %d %+v, want 200 allowed plan_link", code, st)
 	}
 }
 
-// TestRequireAccess_ActivePlanAllows proves a store with a current active pro
-// subscription passes the gate through to the protected handler (200).
-func TestRequireAccess_ActivePlanAllows(t *testing.T) {
-	tc := ae.NewContext()
-	defer tc.Close()
-	if _, _, err := billing.SeedPlans(tc); err != nil {
-		t.Fatalf("seed: %v", err)
+// A link the host keeps for another org opens nothing here.
+func TestPlanLinkIsTheOrgsOwn(t *testing.T) {
+	ctx := seeded(t)
+	linkTo("someone-else", true, nil)
+	g := newGate(t, ctx, acme())
+
+	if code := g.products(nil); code != http.StatusPaymentRequired {
+		t.Fatalf("product list with another org's link = %d, want 402", code)
 	}
-
-	s := seedStore(t, "acme")
-	seedProSub(t, "acme", s.Id(), subscription.Active, time.Now().Add(time.Hour), time.Time{})
-
-	if code := callRequireAccess(t, "acme", s.Id()); code != http.StatusOK {
-		t.Fatalf("active-plan access = %d, want 200 (gate lets it through)", code)
+	if _, st := g.access(nil); st.Allowed {
+		t.Fatalf("/store/access with another org's link = %+v, want refused", st)
 	}
 }
 
-// TestRequireAccess_ExpiredActiveBlocked proves an active subscription whose
-// period has already ended does NOT unlock — the gate re-checks period end and
-// returns 402.
-func TestRequireAccess_ExpiredActiveBlocked(t *testing.T) {
-	tc := ae.NewContext()
-	defer tc.Close()
-	if _, _, err := billing.SeedPlans(tc); err != nil {
-		t.Fatalf("seed: %v", err)
+// No org resolved is refused by both, never let through. Before, Require passed
+// such a request on and GET /store/access panicked on the missing org.
+func TestNoOrgIsRefused(t *testing.T) {
+	ctx := seeded(t)
+	linkTo("acme", true, nil)
+	g := newGate(t, ctx, nil)
+
+	if code := g.products(nil); code != http.StatusForbidden {
+		t.Fatalf("product list with no org = %d, want 403", code)
 	}
-
-	s := seedStore(t, "acme")
-	seedProSub(t, "acme", s.Id(), subscription.Active, time.Now().Add(-time.Hour), time.Time{})
-
-	if code := callRequireAccess(t, "acme", s.Id()); code != http.StatusPaymentRequired {
-		t.Fatalf("expired-active access = %d, want 402", code)
+	code, st := g.access(nil)
+	if code != http.StatusOK || st.Allowed || st.Status != paywall.OrgRequired {
+		t.Fatalf("/store/access with no org = %d %+v, want refused %s", code, st, paywall.OrgRequired)
 	}
 }
 
-// TestRequireAccess_TrialingAllows proves a trial opened before commerce stopped
-// selling them unlocks the gate until its end.
-func TestRequireAccess_TrialingAllows(t *testing.T) {
-	tc := ae.NewContext()
-	defer tc.Close()
-	if _, _, err := billing.SeedPlans(tc); err != nil {
-		t.Fatalf("seed: %v", err)
-	}
+// The gate and the read agree in every state: the product list is 200 exactly
+// when /store/access says allowed, and both fail closed (503) together when the
+// question cannot be answered.
+func TestRequireAndAccessAlwaysAgree(t *testing.T) {
+	superadmin := map[string]string{"X-User-IsAdmin": "true"}
+	for _, tc := range []struct {
+		name    string
+		org     bool
+		setup   func(t *testing.T, ctx context.Context, org *organization.Organization)
+		header  map[string]string
+		allowed bool
+		down    bool
+		refusal int // the refused product list's status; 0 is 402
+	}{
+		{name: "nothing", org: true, setup: func(*testing.T, context.Context, *organization.Organization) {}},
+		{name: "own paid plan", org: true, allowed: true, setup: func(t *testing.T, ctx context.Context, o *organization.Organization) {
+			subscribe(t, ctx, o, time.Now().Add(time.Hour))
+		}},
+		{name: "own plan ended", org: true, setup: func(t *testing.T, ctx context.Context, o *organization.Organization) {
+			subscribe(t, ctx, o, time.Now().Add(-time.Hour))
+		}},
+		{name: "plan link", org: true, allowed: true, setup: func(*testing.T, context.Context, *organization.Organization) {
+			linkTo("acme", true, nil)
+		}},
+		{name: "plan link unanswered", org: true, down: true, setup: func(*testing.T, context.Context, *organization.Organization) {
+			linkTo("acme", false, errors.New("host billing down"))
+		}},
+		{name: "no org", refusal: http.StatusForbidden, setup: func(*testing.T, context.Context, *organization.Organization) {}},
+		{name: "superadmin, no plan", org: true, header: superadmin, allowed: true, setup: func(*testing.T, context.Context, *organization.Organization) {}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := seeded(t)
+			var org *organization.Organization
+			if tc.org {
+				org = acme()
+			}
+			tc.setup(t, ctx, org)
+			g := newGate(t, ctx, org)
 
-	s := seedStore(t, "acme")
-	seedProSub(t, "acme", s.Id(), subscription.Trialing, time.Time{}, time.Now().Add(48*time.Hour))
+			products := g.products(tc.header)
+			code, st := g.access(tc.header)
 
-	if code := callRequireAccess(t, "acme", s.Id()); code != http.StatusOK {
-		t.Fatalf("trialing access = %d, want 200", code)
-	}
-}
-
-// TestRequireAccess_StoreBound proves the store-bound rule at the gate: a plan on
-// store A does not unlock store B.
-func TestRequireAccess_StoreBound(t *testing.T) {
-	tc := ae.NewContext()
-	defer tc.Close()
-	if _, _, err := billing.SeedPlans(tc); err != nil {
-		t.Fatalf("seed: %v", err)
-	}
-
-	a := seedStore(t, "acme")
-	b := seedStore(t, "acme")
-	seedProSub(t, "acme", a.Id(), subscription.Active, time.Now().Add(time.Hour), time.Time{})
-
-	if code := callRequireAccess(t, "acme", a.Id()); code != http.StatusOK {
-		t.Fatalf("store A (subscribed) = %d, want 200", code)
-	}
-	if code := callRequireAccess(t, "acme", b.Id()); code != http.StatusPaymentRequired {
-		t.Fatalf("store B (no plan) = %d, want 402 (A's plan must not unlock B)", code)
-	}
-}
-
-// Store access end to end on a real store, with no trial anywhere: the
-// @hanzo/plans catalog is seeded into the test database as a boot does; a new
-// store with no plan is refused (there is no trial to start, and a trial credit
-// opens nothing); a store whose plan its card pays for — a rung on sale, or a
-// retired rung a holder still pays for — passes the gate.
-func TestE2E_StoreAccessOpensOnAPaidPlanAndNoTrial(t *testing.T) {
-	tc := ae.NewContext()
-	defer tc.Close()
-	if _, _, err := billing.SeedPlans(tc); err != nil {
-		t.Fatalf("seed: %v", err)
-	}
-
-	fresh := seedStore(t, "acme")
-	if code := callRequireAccess(t, "acme", fresh.Id()); code != http.StatusPaymentRequired {
-		t.Fatalf("a new store with no plan: %d, want 402", code)
-	}
-	db := datastore.New(nscontext.WithNamespace(context.Background(), "acme"))
-	credit := transaction.New(db)
-	credit.Type, credit.DestinationId, credit.DestinationKind = transaction.Deposit, "acme", "iam-user"
-	credit.Currency, credit.Amount, credit.Tags = "usd", currency.Cents(2000), "trial-credit:"+fresh.Id()
-	credit.ExpiresAt = time.Now().Add(7 * 24 * time.Hour)
-	if err := credit.Create(); err != nil {
-		t.Fatalf("trial credit: %v", err)
-	}
-	if code := callRequireAccess(t, "acme", fresh.Id()); code != http.StatusPaymentRequired {
-		t.Fatalf("a store with a trial credit and no plan: %d, want 402", code)
-	}
-
-	for _, slug := range []string{"go", "ultimate", "dev"} {
-		s := seedStore(t, "acme")
-		p := billing.LookupStaticPlan(slug)
-		if p == nil {
-			t.Fatalf("the catalog has no %s", slug)
-		}
-		sub := subscription.New(db)
-		sub.UserId, sub.StoreId, sub.PlanId = "acme", s.Id(), slug
-		sub.Plan.Slug, sub.Plan.Category, sub.Plan.Price = slug, p.Category, currency.Cents(p.PriceMonth)
-		sub.ProviderType, sub.Status = "square", subscription.Active
-		sub.PeriodStart, sub.PeriodEnd = time.Now().Add(-time.Hour), time.Now().AddDate(0, 1, 0)
-		if err := sub.Create(); err != nil {
-			t.Fatalf("%s subscription: %v", slug, err)
-		}
-		if code := callRequireAccess(t, "acme", s.Id()); code != http.StatusOK {
-			t.Fatalf("a store on %s paid by card: %d, want 200", slug, code)
-		}
+			switch {
+			case tc.down:
+				if products != http.StatusServiceUnavailable || code != http.StatusServiceUnavailable {
+					t.Fatalf("unanswered: products %d, access %d; want both 503", products, code)
+				}
+			default:
+				if code != http.StatusOK {
+					t.Fatalf("/store/access = %d, want 200", code)
+				}
+				if st.Allowed != tc.allowed {
+					t.Fatalf("/store/access allowed = %v (%s), want %v", st.Allowed, st.Status, tc.allowed)
+				}
+				if (products == http.StatusOK) != st.Allowed {
+					t.Fatalf("disagree: product list %d but /store/access allowed=%v (%s)", products, st.Allowed, st.Status)
+				}
+				want := tc.refusal
+				if want == 0 {
+					want = http.StatusPaymentRequired
+				}
+				if !st.Allowed && products != want {
+					t.Fatalf("refused product list = %d, want %d", products, want)
+				}
+			}
+		})
 	}
 }

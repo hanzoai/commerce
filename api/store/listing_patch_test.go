@@ -15,6 +15,7 @@ import (
 	"github.com/hanzoai/commerce/datastore"
 	"github.com/hanzoai/commerce/models/organization"
 	commercestore "github.com/hanzoai/commerce/models/store"
+	"github.com/hanzoai/commerce/models/types/currency"
 )
 
 // PATCH on a listing applies the body to the stored listing: a plain field it names
@@ -24,7 +25,7 @@ func TestPatchListingAppliesTheBody(t *testing.T) {
 
 	org := &organization.Organization{Name: "karma"}
 	db := datastore.NewNamespaced(org.Namespaced(context.Background()))
-	stor, err := commercestore.EnsureDefault(db)
+	stor, err := commercestore.EnsureDefault(db, currency.EUR)
 	if err != nil {
 		t.Fatal(err)
 	}

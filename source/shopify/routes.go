@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/zap-proto/zip"
 
+	"github.com/hanzoai/commerce/log"
 	"github.com/hanzoai/commerce/middleware"
 	"github.com/hanzoai/commerce/middleware/iammiddleware"
 	"github.com/hanzoai/commerce/models/idempotencykey"
@@ -38,12 +40,14 @@ func NewService(cfg Config, engine *hub.Engine, httpClient *http.Client) *Servic
 	}
 	drv := NewDriver(httpClient)
 	engine.RegisterDriver(drv)
-	return &Service{
+	svc := &Service{
 		Config: cfg,
 		Engine: engine,
 		Driver: drv,
 		Now:    time.Now,
 	}
+	hub.SetReadOnlyGuard(hub.ProviderShopify, svc.checkReadOnlyToken)
+	return svc
 }
 
 func (s *Service) now() time.Time {
@@ -161,19 +165,29 @@ func (s *Service) handleSession(c *zip.Ctx) error {
 	}
 	ctx := c.Context()
 	src, _ := hub.LookupByShop(ctx, hub.ProviderShopify, claims.Shop)
-	if src != nil && src.OrgId != "" {
+	// Only a connected store takes a token here: a disconnected or uninstalled
+	// one is reconnected through /link, which states its mode again.
+	if src != nil && src.OrgId != "" && src.Status == hub.StatusActive {
 		creds, _ := hub.OpenCredentials(ctx, src.OrgId, src.SourceId, src.SealedCredential)
 		if creds.AccessToken == "" {
 			secretsList := s.Config.clientSecrets(ctx)
 			if cid := s.Config.clientID(ctx); cid != "" && len(secretsList) > 0 {
 				if tok, exErr := s.Driver.ExchangeOfflineToken(ctx, claims.Shop, src.EndpointURL, cid, secretsList[0], rawJWT); exErr == nil && tok != "" {
-					src, _ = hub.RegisterSource(ctx, hub.RegisterInput{
+					updated, err := hub.RegisterSource(ctx, hub.RegisterInput{
 						OrgId:       src.OrgId,
 						SourceId:    src.SourceId,
 						Provider:    hub.ProviderShopify,
 						Shop:        claims.Shop,
 						Credentials: &hub.SourceCredentials{AccessToken: tok},
 					})
+					if err != nil {
+						if errors.Is(err, hub.ErrTokenNotReadOnly) || errors.Is(err, hub.ErrTokenUnverified) {
+							return s.refuseToken(c, err)
+						}
+						log.Warn("shopify: storing the offline token for %s: %v", claims.Shop, err)
+					} else {
+						src = updated
+					}
 				}
 			}
 		}
@@ -244,16 +258,32 @@ func (s *Service) handleCallback(c *zip.Ctx) error {
 		return c.JSON(http.StatusUnauthorized, map[string]any{"message": "Sign in to a Hanzo organization to complete store linking."})
 	}
 
+	// The IAM redirect that completes linking carries no body, so no mode. A
+	// store linked without one is read, never written: it keeps the mode it
+	// was connected with while still connected; otherwise it is connected
+	// ingest-only. A relink keeps the shop's one source.
+	mode, sourceID := bodyReq.SyncMode, bodyReq.SourceId
+	if prior, err := hub.LookupByShop(ctx, hub.ProviderShopify, shop); err == nil && prior.OrgId == orgID {
+		if sourceID == "" {
+			sourceID = prior.SourceId
+		}
+		if mode == "" && prior.Status == hub.StatusActive && hub.ValidSyncMode(prior.SyncMode) {
+			mode = prior.SyncMode
+		}
+	}
+	if mode == "" {
+		mode = hub.SyncIngestOnly
+	}
 	var creds *hub.SourceCredentials
 	if bodyReq.AccessToken != "" {
 		creds = &hub.SourceCredentials{AccessToken: bodyReq.AccessToken}
 	}
 	src, err := hub.RegisterSource(ctx, hub.RegisterInput{
 		OrgId:              orgID,
-		SourceId:           bodyReq.SourceId,
+		SourceId:           sourceID,
 		Provider:           hub.ProviderShopify,
 		Shop:               shop,
-		SyncMode:           bodyReq.SyncMode,
+		SyncMode:           mode,
 		StockLocationId:    bodyReq.StockLocationId,
 		ExternalLocationId: bodyReq.ExternalLocationId,
 		Currency:           bodyReq.Currency,
@@ -263,6 +293,9 @@ func (s *Service) handleCallback(c *zip.Ctx) error {
 	if err != nil {
 		if errors.Is(err, hub.ErrSourceConflict) {
 			return c.JSON(http.StatusConflict, map[string]any{"message": "This Shopify store is already connected to another Hanzo organization."})
+		}
+		if errors.Is(err, hub.ErrTokenNotReadOnly) || errors.Is(err, hub.ErrTokenUnverified) {
+			return s.refuseToken(c, err)
 		}
 		return c.JSON(http.StatusBadRequest, map[string]any{"message": err.Error()})
 	}
@@ -298,6 +331,10 @@ func (s *Service) handlePixel(c *zip.Ctx) error {
 	if err != nil || src.OrgId == "" {
 		return c.JSON(http.StatusConflict, map[string]any{"message": "Connect this store to a Hanzo account first."})
 	}
+	// Installing the pixel writes to the store (webPixelCreate/Update).
+	if !hub.CanPublish(src) {
+		return c.JSON(http.StatusForbidden, map[string]any{"message": "This store is connected read-only (" + src.SyncMode + "), so Hanzo does not install the pixel on it."})
+	}
 	creds, _ := hub.OpenCredentials(ctx, src.OrgId, src.SourceId, src.SealedCredential)
 	pixelID, err := s.Driver.ActivatePixel(ctx, src, creds, pk)
 	if err != nil {
@@ -309,6 +346,65 @@ func (s *Service) handlePixel(c *zip.Ctx) error {
 	_ = src.Put()
 
 	return c.JSON(http.StatusOK, s.sessionStatusJSON(ctx, claims.Shop, src))
+}
+
+// readOnlyScope reports whether a granted Shopify scope only reads. It is an
+// allow-list: a scope not known to read (write_*, customer_write_*,
+// unauthenticated_write_*, or one Shopify adds later) is not read-only.
+func readOnlyScope(sc string) bool {
+	for _, p := range []string{"read_", "unauthenticated_read_", "customer_read_"} {
+		if strings.HasPrefix(sc, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// grantedScopes reads the access scopes Shopify actually granted the token,
+// which can differ from the scopes the app asked for.
+func (s *Service) grantedScopes(ctx context.Context, src *hub.StoreSource, token string) ([]string, error) {
+	const q = `query grantedScopes { currentAppInstallation { accessScopes { handle } } }`
+	var res struct {
+		CurrentAppInstallation struct {
+			AccessScopes []struct {
+				Handle string `json:"handle"`
+			} `json:"accessScopes"`
+		} `json:"currentAppInstallation"`
+	}
+	if err := s.Driver.GraphQL(ctx, src, token, q, nil, &res); err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(res.CurrentAppInstallation.AccessScopes))
+	for _, sc := range res.CurrentAppInstallation.AccessScopes {
+		out = append(out, sc.Handle)
+	}
+	return out, nil
+}
+
+// checkReadOnlyToken is Shopify's hub.ReadOnlyGuard: it reads the token's
+// granted scopes from the store and refuses any that is not read-only.
+func (s *Service) checkReadOnlyToken(ctx context.Context, src *hub.StoreSource, token string) error {
+	scopes, err := s.grantedScopes(ctx, src, token)
+	if err != nil {
+		return fmt.Errorf("%w: reading the granted Shopify scopes: %v", hub.ErrTokenUnverified, err)
+	}
+	var extra []string
+	for _, sc := range scopes {
+		if !readOnlyScope(sc) {
+			extra = append(extra, sc)
+		}
+	}
+	if len(extra) > 0 {
+		return fmt.Errorf("%w: this store is connected ingest-only, but the token was granted %s; reconnect with a read-only token", hub.ErrTokenNotReadOnly, strings.Join(extra, ", "))
+	}
+	return nil
+}
+
+func (s *Service) refuseToken(c *zip.Ctx, err error) error {
+	if errors.Is(err, hub.ErrTokenNotReadOnly) {
+		return c.JSON(http.StatusForbidden, map[string]any{"message": err.Error()})
+	}
+	return c.JSON(http.StatusBadGateway, map[string]any{"message": err.Error()})
 }
 
 func (s *Service) candidateWebhookSecrets(ctx context.Context, src *hub.StoreSource) []string {

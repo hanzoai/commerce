@@ -101,7 +101,7 @@ func (e *Engine) FanOutCoupon(ctx context.Context, orgId, originSourceId string,
 	}
 	hash := HashCoupon(cc)
 	for _, dst := range sources {
-		if dst.SourceId == originSourceId || !canPublish(dst) {
+		if dst.SourceId == originSourceId || !CanPublish(dst) {
 			continue
 		}
 		extID := ""
@@ -130,7 +130,7 @@ func (e *Engine) IngestOrder(ctx context.Context, orgId, originSourceId string, 
 		if err != nil {
 			return nil, false, err
 		}
-		if !canIngest(origin) {
+		if !CanIngest(origin) {
 			return nil, true, nil
 		}
 	}
@@ -449,7 +449,7 @@ func (e *Engine) fanOutSKU(ctx context.Context, orgDB *datastore.Datastore, orgI
 	}
 	invHash := HashInventory(sku, qty)
 	for _, dst := range sources {
-		if dst.SourceId == originSourceId || !canPublish(dst) {
+		if dst.SourceId == originSourceId || !CanPublish(dst) {
 			continue
 		}
 		extVarID := ""
@@ -507,7 +507,7 @@ func (e *Engine) PublishFulfillment(ctx context.Context, orgId, originSourceId s
 	}
 	hash := HashValue(in)
 	for _, dst := range sources {
-		if dst.SourceId == originSourceId || !canPublish(dst) {
+		if dst.SourceId == originSourceId || !CanPublish(dst) {
 			continue
 		}
 		extOrderID := in.OrderExternalId
@@ -545,7 +545,7 @@ func (e *Engine) PublishRefund(ctx context.Context, orgId, originSourceId string
 	}
 	hash := HashValue(in)
 	for _, dst := range sources {
-		if dst.SourceId == originSourceId || !canPublish(dst) {
+		if dst.SourceId == originSourceId || !CanPublish(dst) {
 			continue
 		}
 		extOrderID := in.OrderExternalId

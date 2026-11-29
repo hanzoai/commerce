@@ -78,6 +78,7 @@ test:
       go test -count=1 -timeout=10m \
         -skip 'TestLiveStripe_|TestRed_SaleWebhook|TestExistingSquareCard|TestRenewalsMove' \
         ./api/billing/... \
+        ./api/fitment/... \
         ./api/inventory/... \
         ./api/store/... \
         ./api/subscription/... \
@@ -86,13 +87,17 @@ test:
         ./checkout/retail/... \
         ./delay/... \
         ./models/creditgrant/... \
+        ./models/fitment/... \
         ./models/pricingrule/... \
         ./models/cryptobalance/... \
         ./models/cryptopaymentintent/... \
         ./models/networktoken/... \
         ./models/product/... \
         ./models/taxrate/... \
-        ./payment/...
+        ./models/vehicle/... \
+        ./payment/... \
+        ./util/json/http/... \
+        ./util/val/...
   # Commerce's money paths against STRIPE'S OWN TEST MODE, with Stripe's test cards
   # (api/billing/stripe_live_test.go). The tests read STRIPE_TEST_SECRET_KEY and
   # STRIPE_TEST_PUBLISHABLE_KEY from the environment and FAIL without them: a money

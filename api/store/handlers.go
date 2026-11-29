@@ -15,6 +15,9 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	namespaced := middleware.Namespace()
 
 	api := rest.New(store.Store{})
+	api.Create = createStore(api)
+	api.Update = updateStore(api)
+	api.Patch = patchStore(api)
 
 	// Admin dashboard + the content storefront edge expect /store/current to return
 	// the caller org's store. getCurrent resolves the org FROM CONTEXT, so /current

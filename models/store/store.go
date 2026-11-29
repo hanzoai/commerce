@@ -1,6 +1,8 @@
 package store
 
 import (
+	"errors"
+
 	"github.com/hanzoai/commerce/datastore"
 	"github.com/hanzoai/commerce/log"
 	"github.com/hanzoai/commerce/models/mixin"
@@ -106,10 +108,11 @@ type Store struct {
 }
 
 // Defaults sets runtime defaults that cannot be expressed as orm tags.
+//
+// It sets no currency. A store's currency is the org's, chosen when the store is
+// provisioned (EnsureDefault); an empty one used to become USD here, so a euro
+// shop provisioned without one priced in dollars and nothing said so.
 func (s *Store) Defaults() {
-	if s.Currency == "" {
-		s.Currency = currency.USD
-	}
 	// A nil map is writable NOWHERE: the first listing upsert on a brand-new store
 	// panicked into 500 "assignment to entry in nil map", so a store could be created
 	// and then never receive its first listing — the one write that makes a storefront
@@ -226,6 +229,10 @@ func New(db *datastore.Datastore) *Store {
 // namespaced store (datastore.NewNamespaced), so the slug never collides.
 const DefaultSlug = "default"
 
+// ErrNoCurrency refuses a store with no currency: one provisioned for an org that
+// has none configured, or one written without it.
+var ErrNoCurrency = errors.New("store: a store needs a currency, and the organization has none configured")
+
 // EnsureDefault returns the org's default store, creating it on first use. This is
 // the ONE canonical way an org gets its commerce store: idempotent (keyed by the
 // stable DefaultSlug), org-scoped (db MUST be a per-org datastore.NewNamespaced),
@@ -233,8 +240,16 @@ const DefaultSlug = "default"
 // business step. It replaces the long-dead commented-out provisioning in
 // util/provision: a store is lazily provisioned at the first authenticated
 // GET /v1/store/current instead of eagerly at org creation.
-func EnsureDefault(db *datastore.Datastore) (*Store, error) {
+//
+// cur is the org's configured currency and becomes the store's. With none, the
+// store is refused (ErrNoCurrency) before anything is written: there is no
+// currency a store could honestly be given instead.
+func EnsureDefault(db *datastore.Datastore, cur currency.Type) (*Store, error) {
+	if cur == "" {
+		return nil, ErrNoCurrency
+	}
 	s := New(db)
+	s.Currency = cur
 	s.Name = "Default Store"
 	s.Slug = DefaultSlug
 	if err := s.GetOrCreate("Slug=", DefaultSlug); err != nil {
