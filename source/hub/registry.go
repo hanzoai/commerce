@@ -59,7 +59,8 @@ var (
 	readOnlyGuards   = map[string]ReadOnlyGuard{}
 )
 
-// SetReadOnlyGuard installs provider's ReadOnlyGuard; nil removes it.
+// SetReadOnlyGuard installs provider's ReadOnlyGuard for the whole process
+// (not per Bundle); nil removes it.
 func SetReadOnlyGuard(provider string, g ReadOnlyGuard) {
 	readOnlyGuardsMu.Lock()
 	defer readOnlyGuardsMu.Unlock()
@@ -70,10 +71,10 @@ func SetReadOnlyGuard(provider string, g ReadOnlyGuard) {
 	readOnlyGuards[provider] = g
 }
 
-// checkReadOnly runs on every register of an ingest-only source that holds an
-// access token, whichever route registered it, so a token that can write never
-// sits on a source that says it is only read. A provider with no guard cannot
-// prove a token read-only, so the token is refused.
+// checkReadOnly asks src's provider whether token is read-only, for an
+// ingest-only source. RegisterSource calls it whichever route registered the
+// source, so a token that can write never sits on a source that says it is
+// only read. A provider with no guard cannot prove a token read-only.
 func checkReadOnly(ctx context.Context, src *StoreSource, token string) error {
 	if src.SyncMode != SyncIngestOnly || token == "" {
 		return nil
@@ -176,6 +177,8 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 	if in.Timezone != "" {
 		src.Timezone = in.Timezone
 	}
+	wasReadOnly := getErr == nil && src.Status == StatusActive && src.SyncMode == SyncIngestOnly
+	wasEndpoint := src.EndpointURL
 	src.SyncMode = mode
 	if in.Status != "" {
 		src.Status = in.Status
@@ -189,17 +192,27 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 		src.EndpointURL = in.EndpointURL
 	}
 
-	// The token the source will hold, checked against the endpoint it will use.
-	token := ""
+	// A new token on an ingest-only source must be read-only, at the endpoint
+	// the source will use, or the register is refused. A held token is never
+	// a reason to refuse: when a source becomes ingest-only, or its endpoint
+	// moves, a held token that is not proved read-only is dropped and the
+	// change still applies, so moving toward less access always succeeds.
 	if in.Credentials != nil && in.Credentials.AccessToken != "" {
-		token = in.Credentials.AccessToken
-	} else if src.SealedCredential != "" {
-		if held, err := OpenCredentials(ctx, src.OrgId, src.SourceId, src.SealedCredential); err == nil {
-			token = held.AccessToken
+		if err := checkReadOnly(ctx, src, in.Credentials.AccessToken); err != nil {
+			return nil, err
 		}
-	}
-	if err := checkReadOnly(ctx, src, token); err != nil {
-		return nil, err
+	} else if src.SyncMode == SyncIngestOnly && src.SealedCredential != "" && (!wasReadOnly || wasEndpoint != src.EndpointURL) {
+		held, err := OpenCredentials(ctx, src.OrgId, src.SourceId, src.SealedCredential)
+		if err != nil {
+			src.SealedCredential = "" // unreadable: nothing in it can be used
+		} else if held.AccessToken != "" && checkReadOnly(ctx, src, held.AccessToken) != nil {
+			held.AccessToken = ""
+			sealed, err := SealCredentials(ctx, src.OrgId, src.SourceId, held)
+			if err != nil {
+				return nil, err
+			}
+			src.SealedCredential = sealed
+		}
 	}
 
 	// Ensure every connected store is bound to a canonical StockLocation in the org.

@@ -189,19 +189,47 @@ func TestIngestOnlyTokenIsCheckedOnEveryRegister(t *testing.T) {
 		t.Fatalf("a bidirectional connect ran the read-only guard: %v", seen)
 	}
 
-	// Switching it to ingest-only checks the token it already holds.
+	// Switching it to ingest-only is never refused: the held token, which
+	// can write, is checked at the stored endpoint and dropped.
 	src, err := hub.RegisterSource(ctx, hub.RegisterInput{
 		OrgId: org, Provider: hub.ProviderShopify, Shop: shop, SyncMode: hub.SyncIngestOnly,
 	})
-	if !errors.Is(err, hub.ErrTokenNotReadOnly) {
-		t.Fatalf("switching a write token to ingest-only = %v (%v), want ErrTokenNotReadOnly", err, src)
+	if err != nil {
+		t.Fatalf("switching to ingest-only = %v, want it applied", err)
+	}
+	if src.SyncMode != hub.SyncIngestOnly {
+		t.Fatalf("switch left syncMode %q", src.SyncMode)
 	}
 	if len(seen) != 1 || seen[0] != "shpat_can_write@https://shop.test" {
-		t.Fatalf("guard saw %v, want the stored token at the stored endpoint", seen)
+		t.Fatalf("guard saw %v, want the held token at the stored endpoint", seen)
+	}
+	if creds, _ := hub.OpenCredentials(ctx, org, src.SourceId, src.SealedCredential); creds.AccessToken != "" {
+		t.Fatal("an ingest-only source kept a token that can write")
+	}
+
+	// An unrelated edit of an ingest-only source does not ask the store again.
+	if _, err := hub.RegisterSource(ctx, hub.RegisterInput{
+		OrgId: org, Provider: hub.ProviderShopify, Shop: shop, Name: "Carbon District",
+	}); err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	if len(seen) != 1 {
+		t.Fatalf("a rename ran the guard: %v", seen)
+	}
+
+	// A new token that can write is refused, and nothing changes.
+	if _, err := hub.RegisterSource(ctx, hub.RegisterInput{
+		OrgId: org, Provider: hub.ProviderShopify, Shop: shop,
+		Credentials: &hub.SourceCredentials{AccessToken: "shpat_can_write"},
+	}); !errors.Is(err, hub.ErrTokenNotReadOnly) {
+		t.Fatalf("a write token on an ingest-only source = %v, want ErrTokenNotReadOnly", err)
 	}
 	stored, err := hub.LookupByShop(ctx, hub.ProviderShopify, shop)
-	if err != nil || stored.SyncMode != hub.SyncBidirectional {
-		t.Fatalf("a refused update changed the source: %v %v", stored, err)
+	if err != nil {
+		t.Fatalf("LookupByShop: %v", err)
+	}
+	if creds, _ := hub.OpenCredentials(ctx, org, stored.SourceId, stored.SealedCredential); creds.AccessToken != "" {
+		t.Fatal("a refused token was stored")
 	}
 
 	// A read-only token is accepted.
