@@ -7,9 +7,9 @@ import { mergeOrgs, pickOrg } from './orgs.ts'
 const org = (name: string, displayName = name) => ({ owner: 'admin', name, displayName })
 
 test('mergeOrgs lists the token memberships and IAM directory only', () => {
-  const merged = mergeOrgs([org('carbon', 'Carbon District')], [org('carbon'), org('acme')])
-  assert.deepEqual(merged.map((o) => o.name).sort(), ['acme', 'carbon'])
-  assert.equal(merged.find((o) => o.name === 'carbon')?.displayName, 'Carbon District')
+  const merged = mergeOrgs([org('acme-shop', 'Acme Shop')], [org('acme-shop'), org('globex')])
+  assert.deepEqual(merged.map((o) => o.name).sort(), ['acme-shop', 'globex'])
+  assert.equal(merged.find((o) => o.name === 'acme-shop')?.displayName, 'Acme Shop')
 })
 
 test('mergeOrgs does not add the reserved platform orgs for anyone', () => {
@@ -17,9 +17,9 @@ test('mergeOrgs does not add the reserved platform orgs for anyone', () => {
 })
 
 test('pickOrg takes a selection only when the caller can see that org', () => {
-  const orgs = [org('carbon'), org('acme')]
-  assert.equal(pickOrg('acme', orgs, 'carbon'), 'acme')
-  assert.equal(pickOrg('not-mine', orgs, 'carbon'), 'carbon')
+  const orgs = [org('acme-shop'), org('globex')]
+  assert.equal(pickOrg('globex', orgs, 'acme-shop'), 'globex')
+  assert.equal(pickOrg('not-mine', orgs, 'acme-shop'), 'acme-shop')
 })
 
 test('pickOrg with nothing to choose is null, never a default org', () => {
@@ -28,7 +28,7 @@ test('pickOrg with nothing to choose is null, never a default org', () => {
 })
 
 test('pickOrg falls to the identity org, then the only org, then null', () => {
-  assert.equal(pickOrg(null, [org('carbon')], null), 'carbon')
-  assert.equal(pickOrg(null, [org('carbon'), org('acme')], null), null)
-  assert.equal(pickOrg(null, [org('carbon'), org('acme')], 'acme'), 'acme')
+  assert.equal(pickOrg(null, [org('acme-shop')], null), 'acme-shop')
+  assert.equal(pickOrg(null, [org('acme-shop'), org('globex')], null), null)
+  assert.equal(pickOrg(null, [org('acme-shop'), org('globex')], 'globex'), 'globex')
 })

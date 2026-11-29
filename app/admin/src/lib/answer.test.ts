@@ -64,3 +64,10 @@ test('GET /store/access: allowed shows nothing; a refusal names its reason', () 
   // A reason this build does not know is still a refusal, not a pass.
   assert.deepEqual(answerForAccess({ allowed: false, status: 'something_new' }), { kind: 'subscription_required' })
 })
+
+test('store_required (main) is "no store yet", never an upsell', () => {
+  assert.deepEqual(answerForAccess({ allowed: false, status: 'store_required' }), { kind: 'no_store' })
+  assert.deepEqual(answerFor(402, '{"status":"store_required"}'), { kind: 'no_store' })
+  // The post-#95 refusals keep their meaning.
+  assert.deepEqual(answerFor(402, '{"status":"payment_required"}'), { kind: 'subscription_required' })
+})
