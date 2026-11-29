@@ -2,13 +2,13 @@ import { Metadata } from "next"
 
 import FeaturedProducts from "@modules/home/components/featured-products"
 import Hero from "@modules/home/components/hero"
+import { getBrand } from "@lib/brand"
 import { listCollections } from "@lib/data/collections"
 import { getRegion } from "@lib/data/regions"
 
-export const metadata: Metadata = {
-  title: "Hanzo Commerce",
-  description:
-    "AI-powered commerce platform by Hanzo AI.",
+export const generateMetadata = (): Metadata => {
+  const brand = getBrand()
+  return { title: brand.name, description: brand.description }
 }
 
 export default async function Home(props: {

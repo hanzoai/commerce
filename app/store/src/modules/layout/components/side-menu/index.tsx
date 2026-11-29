@@ -2,7 +2,7 @@
 
 import { Dialog, DialogContent, DialogTitle } from "@hanzo/ui"
 import { ArrowRightMini, XMark } from "@hanzo/commerce-icons"
-import { Text, clx, useToggleState } from "@hanzo/commerce-ui"
+import { clx, useToggleState } from "@hanzo/commerce-ui"
 import { useState } from "react"
 
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
@@ -10,21 +10,32 @@ import CountrySelect from "../country-select"
 import LanguageSelect from "../language-select"
 import { HttpTypes } from "@hanzo/commerce-types"
 import { Locale } from "@lib/data/locales"
+import type { BrandLink } from "@lib/brand"
+import BrandLinkView from "../brand-link"
+import type { MenuCollection } from "../mega-menu"
 
-const SideMenuItems = {
-  Home: "/",
-  Store: "/store",
-  Account: "/account",
-  Cart: "/cart",
-}
+const FixedItems: BrandLink[] = [
+  { label: "Account", href: "/account" },
+  { label: "Cart", href: "/cart" },
+]
 
 type SideMenuProps = {
   regions: HttpTypes.StoreRegion[] | null
   locales: Locale[] | null
   currentLocale: string | null
+  collections: MenuCollection[] | null
+  nav: BrandLink[]
+  menuLabel: string
 }
 
-const SideMenu = ({ regions, locales, currentLocale }: SideMenuProps) => {
+const SideMenu = ({
+  regions,
+  locales,
+  currentLocale,
+  collections,
+  nav,
+  menuLabel,
+}: SideMenuProps) => {
   const [open, setOpen] = useState(false)
   const close = () => setOpen(false)
   const countryToggleState = useToggleState()
@@ -41,6 +52,8 @@ const SideMenu = ({ regions, locales, currentLocale }: SideMenuProps) => {
         <button
           data-testid="nav-menu-button"
           onClick={() => setOpen(true)}
+          aria-haspopup="dialog"
+          aria-expanded={open}
           className="relative h-full flex items-center transition-all ease-out duration-200 focus:outline-none hover:text-ui-fg-base"
         >
           Menu
@@ -65,24 +78,55 @@ const SideMenu = ({ regions, locales, currentLocale }: SideMenuProps) => {
             </DialogTitle>
             <div className="grid h-full bg-[rgba(3,7,18,0.5)] rounded-rounded p-6 text-sm text-ui-fg-on-color backdrop-blur-2xl" style={{ gridTemplateRows: "auto 1fr auto" }}>
               <div className="flex justify-end" id="xmark">
-                <button data-testid="close-menu-button" onClick={close}>
+                <button
+                  data-testid="close-menu-button"
+                  aria-label="Close menu"
+                  onClick={close}
+                >
                   <XMark />
                 </button>
               </div>
-              <ul className="grid gap-6 justify-items-start content-start">
-                {Object.entries(SideMenuItems).map(([name, href]) => (
-                  <li key={name}>
-                    <LocalizedClientLink
-                      href={href}
-                      className="text-3xl leading-10 hover:text-ui-fg-disabled"
-                      onClick={close}
-                      data-testid={`${name.toLowerCase()}-link`}
-                    >
-                      {name}
-                    </LocalizedClientLink>
-                  </li>
-                ))}
-              </ul>
+              <nav aria-label="Mobile" className="overflow-y-auto">
+                <ul className="grid gap-4 justify-items-start content-start">
+                  {[{ label: "Home", href: "/" }, ...nav, ...FixedItems].map(
+                    (link) => (
+                      <li key={link.href + link.label}>
+                        <BrandLinkView
+                          link={link}
+                          className="text-3xl leading-10 hover:text-ui-fg-disabled"
+                          onClick={close}
+                          data-testid={`${link.label.toLowerCase()}-link`}
+                        />
+                      </li>
+                    )
+                  )}
+                </ul>
+                <p className="mt-6 txt-small-plus uppercase text-ui-fg-on-color">
+                  {menuLabel}
+                </p>
+                {collections && collections.length ? (
+                  <ul className="mt-2 grid gap-2 justify-items-start">
+                    {collections.map((c) => (
+                      <li key={c.id}>
+                        <BrandLinkView
+                          link={{
+                            label: c.title,
+                            href: `/collections/${c.handle}`,
+                          }}
+                          className="text-xl hover:text-ui-fg-disabled"
+                          onClick={close}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-2 text-ui-fg-disabled">
+                    {collections
+                      ? "No collections have been published yet."
+                      : "Collections are unavailable right now."}
+                  </p>
+                )}
+              </nav>
               <div className="grid gap-y-6">
                 {!!locales?.length && (
                   <div
@@ -121,9 +165,6 @@ const SideMenu = ({ regions, locales, currentLocale }: SideMenuProps) => {
                     )}
                   />
                 </div>
-                <Text className="flex justify-between txt-compact-small">
-                  © 2026 Hanzo AI. All rights reserved.
-                </Text>
               </div>
             </div>
           </DialogContent>

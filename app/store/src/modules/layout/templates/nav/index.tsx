@@ -1,54 +1,101 @@
 import { Suspense } from "react"
 
+import { getBrand } from "@lib/brand"
+import { listCollections } from "@lib/data/collections"
 import { listRegions } from "@lib/data/regions"
 import { listLocales } from "@lib/data/locales"
 import { getLocale } from "@lib/data/locale-actions"
 import { StoreRegion } from "@hanzo/commerce-types"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
+import BrandLinkView from "@modules/layout/components/brand-link"
+import BrandMark from "@modules/layout/components/brand-mark"
 import CartButton from "@modules/layout/components/cart-button"
+import MegaMenu, { MenuCollection } from "@modules/layout/components/mega-menu"
 import SideMenu from "@modules/layout/components/side-menu"
 
+/** The menu is built from the store's real collections. A read that fails is
+ *  `null` (the menu says it is unavailable), never a made-up list. */
+const menuCollections = async (): Promise<MenuCollection[] | null> =>
+  listCollections({ fields: "id, handle, title" })
+    .then(({ collections }) =>
+      collections.map(({ id, handle, title }) => ({ id, handle, title }))
+    )
+    .catch(() => null)
+
 export default async function Nav() {
-  const [regions, locales, currentLocale] = await Promise.all([
+  const brand = getBrand()
+  const [regions, locales, currentLocale, collections] = await Promise.all([
     listRegions().then((regions: StoreRegion[]) => regions),
     listLocales(),
     getLocale(),
+    menuCollections(),
   ])
 
   return (
     <div className="sticky top-0 inset-x-0 z-50 group">
-      <header className="relative h-16 mx-auto border-b duration-200 bg-white border-ui-border-base">
-        <nav className="content-container txt-xsmall-plus text-ui-fg-subtle flex items-center justify-between w-full h-full text-small-regular">
-          <div className="flex-1 basis-0 h-full flex items-center">
-            <div className="h-full">
-              <SideMenu regions={regions} locales={locales} currentLocale={currentLocale} />
+      <header
+        className="relative h-16 mx-auto border-b duration-200 border-ui-border-base"
+        style={{ background: "var(--brand-bg)", color: "var(--brand-fg)" }}
+      >
+        <nav
+          aria-label="Primary"
+          className="content-container txt-xsmall-plus flex items-center justify-between w-full h-full text-small-regular"
+        >
+          <div className="flex-1 basis-0 h-full flex items-center gap-x-6">
+            <div className="h-full small:hidden">
+              <SideMenu
+                regions={regions}
+                locales={locales}
+                currentLocale={currentLocale}
+                collections={collections}
+                nav={brand.nav}
+                menuLabel={brand.menuLabel}
+              />
+            </div>
+            <div className="hidden small:flex items-center gap-x-6 h-full">
+              <MegaMenu label={brand.menuLabel} collections={collections} />
+              {brand.nav.map((link) => (
+                <BrandLinkView
+                  key={link.href + link.label}
+                  link={link}
+                  className="hover:text-[var(--brand-accent)]"
+                />
+              ))}
             </div>
           </div>
 
           <div className="flex items-center h-full">
             <LocalizedClientLink
               href="/"
-              className="txt-compact-xlarge-plus hover:text-ui-fg-base uppercase"
+              aria-label={`${brand.name} home`}
+              className="hover:text-[var(--brand-accent)]"
               data-testid="nav-store-link"
             >
-              Hanzo Commerce
+              <BrandMark />
             </LocalizedClientLink>
           </div>
 
           <div className="flex items-center gap-x-6 h-full flex-1 basis-0 justify-end">
-            <div className="hidden small:flex items-center gap-x-6 h-full">
+            {brand.searchPath && (
               <LocalizedClientLink
-                className="hover:text-ui-fg-base"
-                href="/account"
-                data-testid="nav-account-link"
+                className="hover:text-[var(--brand-accent)]"
+                href={brand.searchPath}
+                data-testid="nav-search-link"
               >
-                Account
+                Search
               </LocalizedClientLink>
-            </div>
+            )}
+            <LocalizedClientLink
+              className="hover:text-[var(--brand-accent)]"
+              href="/account"
+              data-testid="nav-account-link"
+            >
+              Account
+            </LocalizedClientLink>
             <Suspense
               fallback={
                 <LocalizedClientLink
-                  className="hover:text-ui-fg-base flex gap-2"
+                  className="hover:text-[var(--brand-accent)] flex gap-2"
                   href="/cart"
                   data-testid="nav-cart-link"
                 >
