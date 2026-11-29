@@ -4,12 +4,14 @@
 package store
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/zap-proto/zip"
 
 	"github.com/hanzoai/commerce/datastore"
 	"github.com/hanzoai/commerce/middleware"
+	"github.com/hanzoai/commerce/models/store"
 )
 
 // getCurrent returns the authenticated org's default store. It resolves the store
@@ -18,13 +20,15 @@ import (
 // both call GET /store/current to resolve the active store id; reading the shared
 // system DB always returned the phantom "default", which the storefront edge treats
 // as unconfigured — so it skipped publishing every org's product Listing.headerImage.
+//
+// Every answer is the truth about this org's store: 401 with no org, 409
+// currency_required when there is no currency to provision one in, 503
+// {"status":"unavailable"} when it cannot be read or provisioned. It used to
+// answer 200 with a made-up USD store, id "default", in each of those cases.
 func getCurrent(c *zip.Ctx) error {
 	org, ok := middleware.GetOrganizationOK(c)
 	if !ok {
-		// No authenticated org in context: return a minimal default so the dashboard
-		// still renders, exactly as before. The route now runs behind tokenRequired,
-		// so real callers (dashboard IAM, storefront service token) always have an org.
-		return c.JSON(http.StatusOK, defaultStorePayload())
+		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 	}
 
 	// A selected store is explicit. Resolve it only inside this org's namespace;
@@ -39,24 +43,16 @@ func getCurrent(c *zip.Ctx) error {
 	}
 
 	// The org's own store, resolved-or-provisioned by the one core the plane op
-	// also asks. A failure here keeps the minimal fallback: the dashboard still
-	// renders, exactly as it did before.
+	// also asks.
 	s, err := Current(c.Context(), org)
-	if err != nil {
-		return c.JSON(http.StatusOK, defaultStorePayload())
+	switch {
+	case errors.Is(err, store.ErrNoCurrency):
+		return c.JSON(http.StatusConflict, map[string]string{
+			"error":   "currency_required",
+			"message": "set the organization's currency before its store is created",
+		})
+	case err != nil:
+		return c.JSON(http.StatusServiceUnavailable, map[string]string{"status": "unavailable"})
 	}
 	return c.JSON(http.StatusOK, map[string]any{"store": s})
-}
-
-// defaultStorePayload is the minimal fallback used only when no org context is
-// present or provisioning fails — never the normal path for an authenticated org.
-func defaultStorePayload() map[string]any {
-	return map[string]any{
-		"store": map[string]any{
-			"id":               "default",
-			"name":             "Default Store",
-			"default_currency": "usd",
-			"currencies":       []string{"usd"},
-		},
-	}
 }
