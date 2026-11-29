@@ -77,7 +77,7 @@ export default async function Nav() {
             </div>
             {brand.searchPath && (
               <LocalizedClientLink
-                className="hover:text-[var(--brand-accent)]"
+                className="hidden small:inline hover:text-[var(--brand-accent)]"
                 href={brand.searchPath}
                 data-testid="nav-search-link"
               >
@@ -85,7 +85,7 @@ export default async function Nav() {
               </LocalizedClientLink>
             )}
             <LocalizedClientLink
-              className="hover:text-[var(--brand-accent)]"
+              className="hidden small:inline hover:text-[var(--brand-accent)]"
               href="/account"
               data-testid="nav-account-link"
             >
