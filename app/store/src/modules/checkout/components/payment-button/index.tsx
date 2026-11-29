@@ -1,14 +1,13 @@
 "use client"
 
 import { isManual, isStripeLike } from "@lib/constants"
-import { placeOrder, reconcilePayment } from "@lib/data/cart"
+import { placeOrder } from "@lib/data/cart"
 import { HttpTypes } from "@hanzo/commerce-types"
 import { Button } from "@hanzo/commerce-ui"
 import { useElements, useStripe } from "@stripe/react-stripe-js"
-import { isRedirectError } from "next/dist/client/components/redirect-error"
-import { useParams } from "next/navigation"
-import React, { useState } from "react"
-import { outcomeOf } from "../../lib/payment-outcome"
+import { unstable_rethrow, useParams } from "next/navigation"
+import React, { useRef, useState } from "react"
+import { outcomeOf, recoveryOf } from "../../lib/payment-outcome"
 import { singleFlight } from "../../lib/single-flight"
 import ErrorMessage from "../error-message"
 
@@ -63,6 +62,7 @@ const StripePaymentButton = ({
   // from the server and never confirms the card again.
   const [uncertain, setUncertain] = useState(false)
   const countryCode = useParams<{ countryCode?: string }>()?.countryCode
+  const lock = useRef({ busy: false })
 
   const stripe = useStripe()
   const elements = useElements()
@@ -78,9 +78,23 @@ const StripePaymentButton = ({
     setErrorMessage((await placeOrder(undefined, countryCode)) ?? null)
   }
 
+  // Ask Stripe, not the cart: the cart's payment session stays pending until
+  // completion, so only the intent says whether the card was authorized.
   const reconcile = async () => {
-    const message = await reconcilePayment(countryCode)
-    setErrorMessage(message ?? null)
+    const clientSecret = session?.data?.client_secret as string | undefined
+    if (!stripe || !clientSecret) {
+      setErrorMessage("The payment form is not ready. Please reload the page.")
+      return
+    }
+    const { paymentIntent } = await stripe.retrievePaymentIntent(clientSecret)
+    const recovery = recoveryOf(paymentIntent)
+    if (recovery.action === "place") return place()
+    setUncertain(recovery.action === "uncertain")
+    setErrorMessage(
+      recovery.action === "fail"
+        ? recovery.message
+        : "Your payment is still being confirmed. Check again in a moment and do not pay again."
+    )
   }
 
   const confirm = async () => {
@@ -118,6 +132,7 @@ const StripePaymentButton = ({
       setUncertain(true)
       return reconcile()
     }
+    setUncertain(false)
     setErrorMessage(outcome.message)
   }
 
@@ -128,7 +143,7 @@ const StripePaymentButton = ({
       await (uncertain ? reconcile() : confirm())
     } catch (err: any) {
       // Next's redirect() is not a failure.
-      if (isRedirectError(err)) throw err
+      unstable_rethrow(err)
       // Thrown after the card was submitted (a dropped connection): unknown,
       // so the next click asks the server what happened.
       setUncertain(true)
@@ -138,7 +153,7 @@ const StripePaymentButton = ({
     } finally {
       setSubmitting(false)
     }
-  })
+  }, lock.current)
 
   return (
     <>
@@ -163,6 +178,7 @@ const ManualTestPaymentButton = ({ notReady }: { notReady: boolean }) => {
   const [submitting, setSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const countryCode = useParams<{ countryCode?: string }>()?.countryCode
+  const lock = useRef({ busy: false })
 
   const handlePayment = singleFlight(async () => {
     setSubmitting(true)
@@ -170,12 +186,12 @@ const ManualTestPaymentButton = ({ notReady }: { notReady: boolean }) => {
     try {
       setErrorMessage((await placeOrder(undefined, countryCode)) ?? null)
     } catch (err: any) {
-      if (isRedirectError(err)) throw err
+      unstable_rethrow(err)
       setErrorMessage(err.message)
     } finally {
       setSubmitting(false)
     }
-  })
+  }, lock.current)
 
   return (
     <>

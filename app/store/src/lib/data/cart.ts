@@ -16,10 +16,6 @@ import {
 import { getRegion } from "./regions"
 import { getLocale } from "@lib/data/locale-actions"
 import {
-  paymentStateMessage,
-  paymentStateOf,
-} from "@modules/checkout/lib/payment-state"
-import {
   placementOf,
   type CompleteResponse,
 } from "@modules/checkout/lib/placement"
@@ -392,9 +388,7 @@ export async function setAddresses(currentState: unknown, formData: FormData) {
  *
  * Redirects to the confirmation when the server answers an order. Anything
  * else is returned as the reason the order was not placed, so the person is
- * told rather than left on a spinner. A thrown error means the outcome is
- * unknown: the caller re-reads the payment (`reconcilePayment`) instead of
- * trying again.
+ * told rather than left on a spinner.
  */
 export async function placeOrder(
   cartId?: string,
@@ -427,31 +421,6 @@ export async function placeOrder(
   // checkout completes a cart that already became an order.
   await removeCartId()
   redirect(placement.path)
-}
-
-/**
- * Re-reads the payment from the server after an uncertain outcome (a dropped
- * connection, a return from the bank's 3DS page) and acts on what it says:
- * authorized means place the order (redirecting), anything else is returned as
- * the message to show. It never confirms the card again.
- */
-export async function reconcilePayment(
-  countryCode?: string
-): Promise<string | undefined> {
-  const cart = await retrieveCart(
-    undefined,
-    "id,completed_at,*payment_collection.payment_sessions"
-  )
-
-  if (!cart) {
-    return "We could not find your cart. If you were charged, your order will appear in your account."
-  }
-
-  const state = paymentStateOf(cart)
-  if (state === "authorized") {
-    return placeOrder(cart.id, countryCode)
-  }
-  return paymentStateMessage(state)
 }
 
 /**

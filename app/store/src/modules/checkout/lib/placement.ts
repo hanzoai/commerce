@@ -13,7 +13,7 @@ export type Placement =
   | { kind: "incomplete"; message: string }
 
 const NOT_PLACED =
-  "Your order was not placed yet. If you were asked to authenticate with your bank, finish that and check again; you have not been charged twice."
+  "Your order was not placed. If your bank asked you to authenticate, finish that step and check again."
 
 /**
  * Where the person goes once the server answers a cart completion. A cart

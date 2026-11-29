@@ -80,6 +80,15 @@ export type Recovery = {
  * Stripe's intent is the authority: the cart's payment session stays pending
  * until completion, so it cannot answer "was the card authorized".
  */
-export function recoveryOf(_intent: PaymentIntentLike | undefined): Recovery {
+export function recoveryOf(intent: PaymentIntentLike | undefined): Recovery {
+  if (intent && AUTHORIZED.has(intent.status)) {
+    return { action: "place", message: null }
+  }
+  if (
+    intent &&
+    (intent.status === "requires_payment_method" || intent.status === "canceled")
+  ) {
+    return { action: "fail", message: FAILED }
+  }
   return { action: "uncertain", message: null }
 }
