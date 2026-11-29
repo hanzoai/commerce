@@ -88,30 +88,15 @@ func Calculate(c *zip.Ctx) error {
 
 	db := datastore.New(ctx)
 
-	// Find matching tax region by country + province.
-	region := taxregion.New(db)
-	ok, err := region.Query().
-		Filter("CountryCode=", req.ShippingAddress.CountryCode).
-		Filter("ProvinceCode=", req.ShippingAddress.ProvinceCode).
-		Get()
+	// The effective rate for the destination: province-level region, else the
+	// country-level one. One rule, shared with the retail order core.
+	effectiveRate, found, err := taxrate.EffectiveRate(db, req.ShippingAddress.CountryCode, req.ShippingAddress.ProvinceCode)
 	if err != nil {
-		return jsonhttp.Fail(c, 500, "Failed to query tax region", err)
-	}
-
-	// If no province-level region, try country-level (empty province).
-	if !ok {
-		region = taxregion.New(db)
-		ok, err = region.Query().
-			Filter("CountryCode=", req.ShippingAddress.CountryCode).
-			Filter("ProvinceCode=", "").
-			Get()
-		if err != nil {
-			return jsonhttp.Fail(c, 500, "Failed to query tax region", err)
-		}
+		return jsonhttp.Fail(c, 500, "Failed to query tax rates", err)
 	}
 
 	// No region found -- zero tax.
-	if !ok {
+	if !found {
 		items := make([]calcItemResult, len(req.Items))
 		for i, item := range req.Items {
 			items[i] = calcItemResult{
@@ -122,39 +107,6 @@ func Calculate(c *zip.Ctx) error {
 			}
 		}
 		return jsonhttp.Render(c, 200, calcResponse{Items: items, TotalTax: 0})
-	}
-
-	// Fetch tax rates for this region.
-	regionId := region.Id()
-	var rates []*taxrate.TaxRate
-	q := taxrate.Query(db).Filter("TaxRegionId=", regionId)
-	if _, err := q.GetAll(&rates); err != nil {
-		return jsonhttp.Fail(c, 500, "Failed to query tax rates", err)
-	}
-
-	// Compute effective rate: sum all combinable rates, or fall back to
-	// the first default rate.
-	effectiveRate := 0.0
-	hasCombined := false
-
-	for _, r := range rates {
-		if r.IsCombinable {
-			effectiveRate += r.Rate
-			hasCombined = true
-		}
-	}
-
-	if !hasCombined {
-		for _, r := range rates {
-			if r.IsDefault {
-				effectiveRate = r.Rate
-				break
-			}
-		}
-		// If still zero and rates exist, use the first one.
-		if effectiveRate == 0 && len(rates) > 0 {
-			effectiveRate = rates[0].Rate
-		}
 	}
 
 	// Calculate per-item tax.
