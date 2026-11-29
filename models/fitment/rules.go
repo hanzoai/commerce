@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/hanzoai/commerce/util/val"
 )
 
 // This file is the fitment's PURE rules: what a verdict means, what evidence
@@ -120,58 +122,42 @@ type Revision struct {
 	RecordedAt time.Time `json:"recordedAt"`
 }
 
-// Problem is one reason an input was refused.
-type Problem struct {
-	Field   string `json:"field"`
-	Message string `json:"message"`
+// problems collects the field errors of one validation; err turns them into the
+// one error type the API answers 400 with, a *val.Error naming every field.
+type problems []*val.FieldError
+
+func (p problems) add(field, message string) problems {
+	return append(p, val.NewFieldError(field, message))
 }
 
-// Problems is every reason an input was refused, and an error.
-type Problems []Problem
-
-func (p Problems) Error() string {
-	parts := make([]string, len(p))
-	for i, x := range p {
-		parts[i] = x.Field + ": " + x.Message
-	}
-	return strings.Join(parts, "; ")
-}
-
-func (p Problems) err() error {
+func (p problems) err() error {
 	if len(p) == 0 {
 		return nil
 	}
-	sort.SliceStable(p, func(i, j int) bool { return p[i].Field < p[j].Field })
-	return p
+	return val.Invalid(p...)
 }
 
-func ref(field, v string, required bool) *Problem {
+func ref(out problems, field, v string, required bool) problems {
 	switch {
 	case v == "":
 		if required {
-			return &Problem{field, "is required"}
+			return out.add(field, "is required")
 		}
 	case len(v) > MaxRef:
-		return &Problem{field, fmt.Sprintf("must be at most %d characters", MaxRef)}
-	case strings.ContainsAny(v, ": /?#\t\r\n") || strings.TrimSpace(v) != v:
-		return &Problem{field, "must not contain whitespace or any of : / ? #"}
+		return out.add(field, fmt.Sprintf("must be at most %d characters", MaxRef))
+	case strings.ContainsAny(v, ":*/?# \t\r\n") || strings.TrimSpace(v) != v:
+		return out.add(field, "must not contain whitespace or any of : * / ? #")
 	}
-	return nil
+	return out
 }
 
 // ValidateSubject refuses a fitment that does not name a product and a vehicle.
 // variantId may be empty: the verdict is then about the product as a whole.
 func ValidateSubject(productId, variantId, vehicleId string) error {
-	var out Problems
-	for _, p := range []*Problem{
-		ref("productId", productId, true),
-		ref("variantId", variantId, false),
-		ref("vehicleId", vehicleId, true),
-	} {
-		if p != nil {
-			out = append(out, *p)
-		}
-	}
+	var out problems
+	out = ref(out, "productId", productId, true)
+	out = ref(out, "variantId", variantId, false)
+	out = ref(out, "vehicleId", vehicleId, true)
 	return out.err()
 }
 
@@ -190,21 +176,21 @@ func ID(productId, variantId, vehicleId string) string {
 // no source or is oversized. RecordedBy is the server's, not the client's, and
 // is required here so a lineage item can never be anonymous.
 func ValidateEvidence(e Evidence) error {
-	var out Problems
+	var out problems
 	if !ValidKind(e.Kind) {
-		out = append(out, Problem{"kind", "must be one of " + strings.Join(EvidenceKinds, ", ")})
+		out = out.add("kind", "must be one of "+strings.Join(EvidenceKinds, ", "))
 	}
 	switch s := strings.TrimSpace(e.Source); {
 	case s == "":
-		out = append(out, Problem{"source", "is required: say where the evidence is"})
+		out = out.add("source", "is required: say where the evidence is")
 	case len(s) > MaxSource:
-		out = append(out, Problem{"source", fmt.Sprintf("must be at most %d characters", MaxSource)})
+		out = out.add("source", fmt.Sprintf("must be at most %d characters", MaxSource))
 	}
 	if len(e.Note) > MaxText {
-		out = append(out, Problem{"note", fmt.Sprintf("must be at most %d characters", MaxText)})
+		out = out.add("note", fmt.Sprintf("must be at most %d characters", MaxText))
 	}
 	if strings.TrimSpace(e.RecordedBy) == "" {
-		out = append(out, Problem{"recordedBy", "is required"})
+		out = out.add("recordedBy", "is required")
 	}
 	return out.err()
 }
@@ -219,36 +205,40 @@ func ValidateEvidence(e Evidence) error {
 //     without saying why);
 //   - unknown needs nothing.
 func ValidateAssessment(verdict, conditions string, evidence []Evidence) error {
-	var out Problems
+	return assessment(verdict, conditions, evidence).err()
+}
+
+func assessment(verdict, conditions string, evidence []Evidence) problems {
+	var out problems
 	conditions = strings.TrimSpace(conditions)
 	if !ValidVerdict(verdict) {
-		out = append(out, Problem{"verdict", "must be one of " + strings.Join(Verdicts, ", ")})
-		return out.err()
+		out = out.add("verdict", "must be one of "+strings.Join(Verdicts, ", "))
+		return out
 	}
 	if len(conditions) > MaxText {
-		out = append(out, Problem{"conditions", fmt.Sprintf("must be at most %d characters", MaxText)})
+		out = out.add("conditions", fmt.Sprintf("must be at most %d characters", MaxText))
 	}
 	switch verdict {
 	case Conditional:
 		if conditions == "" {
-			out = append(out, Problem{"conditions", "are required for a conditional fit: say under what conditions it fits"})
+			out = out.add("conditions", "are required for a conditional fit: say under what conditions it fits")
 		}
 	default:
 		if conditions != "" {
-			out = append(out, Problem{"conditions", "are only allowed on a conditional fit"})
+			out = out.add("conditions", "are only allowed on a conditional fit")
 		}
 	}
 	switch verdict {
 	case Verified:
 		if !hasVerifying(evidence) {
-			out = append(out, Problem{"evidence", "a verified fit needs at least one item of kind " + strings.Join(verifyingKinds(), ", ")})
+			out = out.add("evidence", "a verified fit needs at least one item of kind "+strings.Join(verifyingKinds(), ", "))
 		}
 	case Incompatible:
 		if len(evidence) == 0 {
-			out = append(out, Problem{"evidence", "an incompatible verdict needs at least one evidence item saying why"})
+			out = out.add("evidence", "an incompatible verdict needs at least one evidence item saying why")
 		}
 	}
-	return out.err()
+	return out
 }
 
 func hasVerifying(evidence []Evidence) bool {
@@ -275,8 +265,9 @@ func verifyingKinds() []string {
 // exactly as it was, so adding evidence never rewrites what was recorded.
 func AppendEvidence(evidence []Evidence, e Evidence, now time.Time) ([]Evidence, error) {
 	if len(evidence) >= MaxEvidence {
-		return nil, Problems{{"evidence", fmt.Sprintf("a fitment keeps at most %d items", MaxEvidence)}}
+		return nil, problems{}.add("evidence", fmt.Sprintf("a fitment keeps at most %d items", MaxEvidence)).err()
 	}
+	e.Source = strings.TrimSpace(e.Source)
 	e.Seq = len(evidence) + 1
 	e.RecordedAt = now.UTC()
 	if err := ValidateEvidence(e); err != nil {
@@ -291,18 +282,15 @@ func AppendEvidence(evidence []Evidence, e Evidence, now time.Time) ([]Evidence,
 // returns the history with it added as the latest revision. Like AppendEvidence
 // it copies, never edits.
 func AppendRevision(revisions []Revision, evidence []Evidence, verdict, conditions, note, by string, now time.Time) ([]Revision, error) {
-	if len(revisions) >= MaxRevisions {
-		return nil, Problems{{"revisions", fmt.Sprintf("a fitment keeps at most %d revisions", MaxRevisions)}}
+	if len(revisions) >= MaxRevisions && !retracts(revisions, verdict) {
+		return nil, problems{}.add("revisions", fmt.Sprintf("a fitment keeps at most %d revisions; only a revision that withdraws a fit (verified or conditional to incompatible or unknown) is still accepted", MaxRevisions)).err()
 	}
-	var out Problems
+	out := assessment(verdict, conditions, evidence)
 	if strings.TrimSpace(by) == "" {
-		out = append(out, Problem{"recordedBy", "is required"})
+		out = out.add("recordedBy", "is required")
 	}
 	if len(note) > MaxText {
-		out = append(out, Problem{"note", fmt.Sprintf("must be at most %d characters", MaxText)})
-	}
-	if err := ValidateAssessment(verdict, conditions, evidence); err != nil {
-		out = append(out, err.(Problems)...)
+		out = out.add("note", fmt.Sprintf("must be at most %d characters", MaxText))
 	}
 	if err := out.err(); err != nil {
 		return nil, err
@@ -313,6 +301,22 @@ func AppendRevision(revisions []Revision, evidence []Evidence, verdict, conditio
 		Seq: len(revisions) + 1, Verdict: verdict, Conditions: strings.TrimSpace(conditions),
 		Note: note, RecordedBy: by, RecordedAt: now.UTC(),
 	}), nil
+}
+
+// retracts reports whether verdict withdraws the fit the latest revision grants:
+// from verified or conditional to incompatible or unknown. A wrong "fits" is the
+// harmful error, so it stays correctable at the revision cap; since the verdict
+// it leaves is then not a fit, the history grows by at most one past the cap this
+// way.
+func retracts(revisions []Revision, verdict string) bool {
+	if len(revisions) == 0 {
+		return false
+	}
+	switch revisions[len(revisions)-1].Verdict {
+	case Verified, Conditional:
+		return verdict == Incompatible || verdict == Unknown
+	}
+	return false
 }
 
 // CheckAppendOnly reports whether next only adds to prev: every item of prev is

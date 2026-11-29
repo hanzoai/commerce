@@ -9,6 +9,7 @@ import (
 	"github.com/hanzoai/commerce/datastore"
 	"github.com/hanzoai/commerce/util/nscontext"
 	"github.com/hanzoai/commerce/util/test/ae"
+	"github.com/hanzoai/commerce/util/val"
 )
 
 // dbFor builds the datastore from a namespaced CONTEXT, as production does
@@ -63,8 +64,8 @@ func TestCreateRefusesAnInvalidSpecAndStoresNothing(t *testing.T) {
 	s.Generation = ""
 	if _, err := Create(db, s, now); err == nil {
 		t.Fatalf("a vehicle with no generation was created")
-	} else if _, ok := err.(Problems); !ok {
-		t.Fatalf("err = %v (%T), want Problems", err, err)
+	} else if _, ok := err.(*val.Error); !ok {
+		t.Fatalf("err = %v (%T), want *val.Error", err, err)
 	}
 	if rows, _ := List(db); len(rows) != 0 {
 		t.Fatalf("%d rows stored after a refused create", len(rows))

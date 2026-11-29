@@ -314,7 +314,10 @@ func TestFitmentLifecycleEligibilityAndLineage(t *testing.T) {
 		t.Fatalf("splitter variant verdict = %s", body)
 	}
 	_, body = do(t, app, "GET", "/fitment/verdict?vehicle="+g80ID+"&product=never-recorded", "")
-	vr.FitmentId = "x"
+	vr = struct {
+		Verdict   string `json:"verdict"`
+		FitmentId string `json:"fitmentId"`
+	}{}
 	decode(t, body, &vr)
 	if vr.Verdict != "unknown" || vr.FitmentId != "" {
 		t.Fatalf("unrecorded verdict = %s", body)
@@ -481,5 +484,71 @@ func TestTenantBoundaryOverHTTP(t *testing.T) {
 	decode(t, body, &e)
 	if e.Count != 1 {
 		t.Errorf("A eligibility = %s, want 1 item", body)
+	}
+}
+
+// A product is also found by its slug. The fitment is stored under the product's
+// canonical id whichever spelling was sent, so one triple is one row.
+func TestFitmentIsStoredUnderTheCanonicalProductId(t *testing.T) {
+	tc := ae.NewContext()
+	defer tc.Close()
+	app := wire(t, "fit-api-canon", "alice", true)
+	prod, _ := seedProduct(t, "fit-api-canon")
+	if prod.Slug == "" || prod.Slug == prod.Id() {
+		t.Fatalf("setup: product slug %q", prod.Slug)
+	}
+	if st, _ := do(t, app, "POST", "/vehicle", g80); st != 201 {
+		t.Fatal("vehicle")
+	}
+
+	st, body := do(t, app, "POST", "/fitment", fitBody(prod.Slug, "", "verified", specEvidence))
+	if st != 201 {
+		t.Fatalf("by slug = %d %s", st, body)
+	}
+	var f struct {
+		ID        string `json:"id"`
+		ProductId string `json:"productId"`
+	}
+	decode(t, body, &f)
+	if f.ProductId != prod.Id() || f.ID != prod.Id()+":*:"+g80ID {
+		t.Fatalf("stored under %+v, want the canonical id %s", f, prod.Id())
+	}
+	if st, body := do(t, app, "POST", "/fitment", fitBody(prod.Id(), "", "verified", specEvidence)); st != 409 {
+		t.Fatalf("by id after by slug = %d %s, want 409", st, body)
+	}
+	var vr struct {
+		FitmentId string `json:"fitmentId"`
+		Verdict   string `json:"verdict"`
+	}
+	_, body = do(t, app, "GET", "/fitment/verdict?vehicle="+g80ID+"&product="+prod.Slug, "")
+	decode(t, body, &vr)
+	if vr.Verdict != "verified" || vr.FitmentId != f.ID {
+		t.Fatalf("verdict by slug = %s", body)
+	}
+}
+
+// A refusal carries the reason per field, not one flattened string.
+func TestValidationErrorsNameEachField(t *testing.T) {
+	tc := ae.NewContext()
+	defer tc.Close()
+	app := wire(t, "fit-api-fields", "alice", true)
+
+	st, body := do(t, app, "POST", "/vehicle", `{"make":"Examplar","yearFrom":1801}`)
+	if st != 400 {
+		t.Fatalf("status = %d %s", st, body)
+	}
+	var out struct {
+		Error struct {
+			Type    string            `json:"type"`
+			Message string            `json:"message"`
+			Fields  map[string]string `json:"fields"`
+		} `json:"error"`
+	}
+	decode(t, body, &out)
+	if out.Error.Type != "validation" || out.Error.Fields["model"] == "" || out.Error.Fields["generation"] == "" || out.Error.Fields["yearFrom"] == "" {
+		t.Fatalf("error = %s", body)
+	}
+	if _, ok := out.Error.Fields["make"]; ok {
+		t.Fatalf("a valid field is named in the refusal: %s", body)
 	}
 }

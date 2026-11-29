@@ -11,6 +11,7 @@ import (
 	"github.com/hanzoai/commerce/datastore"
 	"github.com/hanzoai/commerce/util/nscontext"
 	"github.com/hanzoai/commerce/util/test/ae"
+	"github.com/hanzoai/commerce/util/val"
 )
 
 // dbFor builds the datastore from a namespaced CONTEXT, as production does.
@@ -70,8 +71,8 @@ func TestRecordRefusesWhatTheRulesRefuseAndStoresNothing(t *testing.T) {
 	} {
 		if _, err := Record(db, in, "alice", now); err == nil {
 			t.Errorf("%s: accepted", name)
-		} else if _, ok := err.(Problems); !ok {
-			t.Errorf("%s: err = %v (%T), want Problems", name, err, err)
+		} else if _, ok := err.(*val.Error); !ok {
+			t.Errorf("%s: err = %v (%T), want *val.Error", name, err, err)
 		}
 	}
 	if rows, _ := ForProduct(db, "p"); len(rows) != 0 {

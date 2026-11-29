@@ -2,10 +2,11 @@ package vehicle
 
 import (
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/hanzoai/commerce/util/val"
 )
 
 // This file is the vehicle's PURE rules: no datastore, no HTTP, no clock but the
@@ -39,23 +40,6 @@ type Spec struct {
 	YearTo int `json:"yearTo,omitempty"`
 }
 
-// Problem is one reason a Spec was refused.
-type Problem struct {
-	Field   string `json:"field"`
-	Message string `json:"message"`
-}
-
-// Problems is every reason a Spec was refused, and an error.
-type Problems []Problem
-
-func (p Problems) Error() string {
-	parts := make([]string, len(p))
-	for i, x := range p {
-		parts[i] = x.Field + ": " + x.Message
-	}
-	return strings.Join(parts, "; ")
-}
-
 // Normalize trims every text part and collapses its inner whitespace, so
 // "  M  Sport " and "M Sport" are one value before they are validated or turned
 // into an id.
@@ -72,19 +56,20 @@ func Normalize(s Spec) Spec {
 
 func clean(v string) string { return strings.Join(strings.Fields(v), " ") }
 
-// Validate reports every rule the (normalized) spec breaks, or nil. now fixes
-// the newest model year that is still sane.
+// Validate reports every rule the (normalized) spec breaks as a *val.Error whose
+// Fields name each offending field, or nil. now fixes the newest model year that
+// is still sane.
 func Validate(s Spec, now time.Time) error {
 	s = Normalize(s)
-	var out Problems
+	var out []*val.FieldError
 	text := func(field, v string, required bool) {
 		switch {
 		case v == "" && required:
-			out = append(out, Problem{field, "is required"})
+			out = append(out, val.NewFieldError(field, "is required"))
 		case v != "" && Slugify(v) == "":
-			out = append(out, Problem{field, "must contain a letter or digit"})
+			out = append(out, val.NewFieldError(field, "must contain a letter or digit"))
 		case len([]rune(v)) > MaxPart:
-			out = append(out, Problem{field, fmt.Sprintf("must be at most %d characters", MaxPart)})
+			out = append(out, val.NewFieldError(field, fmt.Sprintf("must be at most %d characters", MaxPart)))
 		}
 	}
 	text("make", s.Make, true)
@@ -98,24 +83,23 @@ func Validate(s Spec, now time.Time) error {
 	newest := now.UTC().Year() + FutureYears
 	switch {
 	case s.YearFrom == 0:
-		out = append(out, Problem{"yearFrom", "is required"})
+		out = append(out, val.NewFieldError("yearFrom", "is required"))
 	case s.YearFrom < MinYear || s.YearFrom > newest:
-		out = append(out, Problem{"yearFrom", fmt.Sprintf("must be between %d and %d", MinYear, newest)})
+		out = append(out, val.NewFieldError("yearFrom", fmt.Sprintf("must be between %d and %d", MinYear, newest)))
 	}
 	if s.YearTo != 0 {
 		switch {
 		case s.YearTo < MinYear || s.YearTo > newest:
-			out = append(out, Problem{"yearTo", fmt.Sprintf("must be 0 (still in production) or between %d and %d", MinYear, newest)})
+			out = append(out, val.NewFieldError("yearTo", fmt.Sprintf("must be 0 (still in production) or between %d and %d", MinYear, newest)))
 		case s.YearFrom != 0 && s.YearTo < s.YearFrom:
-			out = append(out, Problem{"yearTo", "must not be before yearFrom"})
+			out = append(out, val.NewFieldError("yearTo", "must not be before yearFrom"))
 		}
 	}
 
 	if len(out) == 0 {
 		return nil
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Field < out[j].Field })
-	return out
+	return val.Invalid(out...)
 }
 
 // Slugify lowercases v and folds every run of characters that are not letters or

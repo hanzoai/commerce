@@ -29,6 +29,7 @@ import (
 	"github.com/hanzoai/commerce/models/vehicle"
 	"github.com/hanzoai/commerce/util/json"
 	"github.com/hanzoai/commerce/util/json/http"
+	"github.com/hanzoai/commerce/util/val"
 )
 
 // Route mounts /vehicle and /fitment on router. args are the token gate the
@@ -75,14 +76,15 @@ func recorder(c *zip.Ctx) string {
 	return "service"
 }
 
-// refuse answers a rule violation 400 with its reasons, an existing row 409, a
-// missing one 404, and anything else 500.
+// refuse answers a rule violation 400 with its reasons per field, an existing
+// row 409, a missing one 404, and anything else 500.
 func refuse(c *zip.Ctx, what string, err error) error {
-	var problems vehicle.Problems
-	var fitProblems fitment.Problems
+	var invalid *val.Error
 	switch {
-	case errors.As(err, &problems), errors.As(err, &fitProblems):
-		return http.Fail(c, 400, what+": "+err.Error(), err)
+	case errors.As(err, &invalid):
+		return http.Fail(c, 400, http.Error{
+			Type: "validation", Message: what + ": " + invalid.Message, Fields: invalid.Messages(),
+		}, err)
 	case errors.Is(err, vehicle.ErrExists), errors.Is(err, fitment.ErrExists):
 		return http.Fail(c, 409, what+": already exists", err)
 	case errors.Is(err, vehicle.ErrNotFound), errors.Is(err, fitment.ErrNotFound):
@@ -168,37 +170,46 @@ func SetVehicleYears(c *zip.Ctx) error {
 
 // --- fitment ---
 
-// subjectExists checks the product, its variant and the vehicle are this org's.
-// A product from another org does not resolve in this namespace, so a fitment
-// can never point across the tenant boundary.
-func subjectExists(db *datastore.Datastore, productId, variantId, vehicleId string) error {
+// resolve returns the canonical ids of a product and (optionally) one of its
+// variants. A product is also found by its slug and a variant by its SKU, so the
+// ids the caller sent may be spellings: the row is stored and looked up under the
+// canonical ones, which makes one (product, variant, vehicle) one row. A product
+// from another org does not resolve in this namespace, so a fitment can never
+// point across the tenant boundary.
+func resolve(db *datastore.Datastore, productId, variantId string) (string, string, error) {
 	p := product.New(db)
 	if err := p.GetById(productId); err != nil {
-		return fitment.Problems{{Field: "productId", Message: "no product with this id"}}
+		return "", "", val.Invalid(val.NewFieldError("productId", "no product with this id"))
 	}
-	if variantId != "" {
-		found := false
-		for _, v := range p.Variants {
-			if v != nil && v.Id() == variantId {
-				found = true
-				break
-			}
+	if variantId == "" {
+		return p.Id(), "", nil
+	}
+	for _, v := range p.Variants {
+		if v != nil && v.Id() == variantId {
+			return p.Id(), v.Id(), nil
 		}
-		if !found {
-			v := variant.New(db)
-			found = v.GetById(variantId) == nil && v.ProductId == p.Id()
-		}
-		if !found {
-			return fitment.Problems{{Field: "variantId", Message: "no variant of this product with this id"}}
-		}
+	}
+	v := variant.New(db)
+	if v.GetById(variantId) == nil && v.ProductId == p.Id() {
+		return p.Id(), v.Id(), nil
+	}
+	return "", "", val.Invalid(val.NewFieldError("variantId", "no variant of this product with this id"))
+}
+
+// subjectExists resolves the product and variant (see resolve) and checks the
+// vehicle is this org's.
+func subjectExists(db *datastore.Datastore, productId, variantId, vehicleId string) (string, string, error) {
+	pid, vid, err := resolve(db, productId, variantId)
+	if err != nil {
+		return "", "", err
 	}
 	if _, err := vehicle.Get(db, vehicleId); err != nil {
 		if errors.Is(err, vehicle.ErrNotFound) {
-			return fitment.Problems{{Field: "vehicleId", Message: "no vehicle with this id"}}
+			return "", "", val.Invalid(val.NewFieldError("vehicleId", "no vehicle with this id"))
 		}
-		return err
+		return "", "", err
 	}
-	return nil
+	return pid, vid, nil
 }
 
 // RecordFitment: POST /v1/fitment
@@ -220,7 +231,8 @@ func RecordFitment(c *zip.Ctx) error {
 	if err := fitment.ValidateSubject(in.ProductId, in.VariantId, in.VehicleId); err != nil {
 		return refuse(c, "Record fitment", err)
 	}
-	if err := subjectExists(db, in.ProductId, in.VariantId, in.VehicleId); err != nil {
+	var err error
+	if in.ProductId, in.VariantId, err = subjectExists(db, in.ProductId, in.VariantId, in.VehicleId); err != nil {
 		return refuse(c, "Record fitment", err)
 	}
 	f, err := fitment.Record(db, in, recorder(c), time.Now())
@@ -382,6 +394,11 @@ func Verdict(c *zip.Ctx) error {
 	rows := make([]fitment.Row, len(fits))
 	for i, f := range fits {
 		rows[i] = f.Row()
+	}
+	// Ask under the canonical ids when they resolve; an id nothing resolves has no
+	// rows and answers unknown.
+	if pid, vid, err := resolve(db, productId, variantId); err == nil {
+		productId, variantId = pid, vid
 	}
 	r, found := fitment.Resolve(rows, productId, variantId)
 	out := VerdictResponse{

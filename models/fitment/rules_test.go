@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/hanzoai/commerce/util/val"
 )
 
 var now = time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
@@ -15,13 +17,13 @@ func ev(kind string) Evidence {
 
 func problemFields(t *testing.T, err error) string {
 	t.Helper()
-	p, ok := err.(Problems)
+	e, ok := err.(*val.Error)
 	if !ok {
-		t.Fatalf("err = %v (%T), want Problems", err, err)
+		t.Fatalf("err = %v (%T), want *val.Error", err, err)
 	}
-	f := make([]string, len(p))
-	for i, x := range p {
-		f[i] = x.Field
+	f := make([]string, len(e.Fields))
+	for i, x := range e.Fields {
+		f[i] = x.(*val.FieldError).Field
 	}
 	return strings.Join(f, ",")
 }
@@ -125,7 +127,7 @@ func TestValidateSubject(t *testing.T) {
 	if got := problemFields(t, ValidateSubject("", "", "")); got != "productId,vehicleId" {
 		t.Fatalf("problems on %s, want productId,vehicleId", got)
 	}
-	for _, bad := range []string{"a:b", "a b", "a/b", " a", "a?"} {
+	for _, bad := range []string{"a:b", "a*b", "*", "a b", "a/b", " a", "a?"} {
 		if err := ValidateSubject(bad, "", "v"); err == nil {
 			t.Errorf("productId %q accepted", bad)
 		}
@@ -353,5 +355,54 @@ func TestResolve(t *testing.T) {
 		if r.Verdict != c.verdict || r.ID != c.id || found != c.found {
 			t.Errorf("Resolve(%s,%s) = %s %q found=%v, want %s %q found=%v", c.product, c.variant, r.Verdict, r.ID, found, c.verdict, c.id, c.found)
 		}
+	}
+}
+
+func TestAppendEvidenceTrimsTheSource(t *testing.T) {
+	got, err := AppendEvidence(nil, Evidence{Kind: SupplierSpec, Source: "  spec-A \n", RecordedBy: "alice"}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[0].Source != "spec-A" {
+		t.Fatalf("source = %q, want it trimmed", got[0].Source)
+	}
+}
+
+// At the revision cap a wrong "fits" must still be withdrawable; nothing else is
+// accepted, so the history grows by at most one past the cap.
+func TestAppendRevisionAtTheCapStillWithdrawsAFit(t *testing.T) {
+	spec, _ := AppendEvidence(nil, ev(SupplierSpec), now)
+	var revs []Revision
+	for i := 0; i < MaxRevisions; i++ {
+		verdict, cond := Verified, ""
+		if i%2 == 1 {
+			verdict, cond = Conditional, "c"
+		}
+		var err error
+		if revs, err = AppendRevision(revs, spec, verdict, cond, "", "alice", now); err != nil {
+			t.Fatalf("revision %d: %v", i, err)
+		}
+	}
+	if len(revs) != MaxRevisions {
+		t.Fatalf("setup: %d revisions", len(revs))
+	}
+	// Latest is Conditional. Another fit is refused at the cap...
+	if _, err := AppendRevision(revs, spec, Verified, "", "", "alice", now); err == nil {
+		t.Fatalf("a new fit accepted at the cap")
+	}
+	// ...but withdrawing it is not.
+	out, err := AppendRevision(revs, spec, Incompatible, "", "wrong: it does not fit", "bob", now)
+	if err != nil {
+		t.Fatalf("withdrawing a fit at the cap refused: %v", err)
+	}
+	if len(out) != MaxRevisions+1 || out[MaxRevisions].Verdict != Incompatible || out[0] != revs[0] {
+		t.Fatalf("revisions = %d, last %+v", len(out), out[len(out)-1])
+	}
+	// Once withdrawn, nothing more is accepted at the cap.
+	if _, err := AppendRevision(out, spec, Unknown, "", "", "bob", now); err == nil {
+		t.Fatalf("a further revision accepted past the cap")
+	}
+	if _, err := AppendRevision(out, spec, Verified, "", "", "bob", now); err == nil {
+		t.Fatalf("a fit accepted past the cap")
 	}
 }

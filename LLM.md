@@ -2416,11 +2416,11 @@ commerce/v1/* strip`) rather than re-prefixing the backend bundle.
 
 ## Automotive fitment (CBE-02)
 
-Does this part fit MY car — answered from evidence, in the org's own namespace
-(hanzo-inc/cloud#1119; Carbon District sells made-to-order carbon-fibre parts).
-Modelled like `models/producttag`, routed through `util/rest`'s group but with its
-own handlers (`api/fitment`, wired in `api/api.go` with the SAME `tokenRequired` the
-product taxonomy takes; no new permission bits).
+Does this part fit MY car — answered from evidence, in the org's own namespace, for
+a made-to-order automotive parts merchant. Modelled like `models/producttag`; its
+routes are plain `zip.Group.Raw` chains in `api/fitment` (not `util/rest`: the
+generic CRUD cannot validate or keep lineage), wired in `api/api.go` with the SAME
+`tokenRequired` the product taxonomy takes; no new permission bits.
 
 - **`models/vehicle`** (kind 295, string-keyed): make, model, generation (REQUIRED:
   "G80"), bodyStyle, trim, bumperVariant ("M Sport"), market, yearFrom, yearTo (0 =
@@ -2459,6 +2459,19 @@ product taxonomy takes; no new permission bits).
   never the other way round. Unknown means a STORED unknown row; a product with no
   row is not listed even with the flag. `GET /v1/fitment/verdict?vehicle=&product=
   [&variant=]` answers one part (no row = `unknown`).
+- **One triple, one row.** A product is also found by its slug and a variant by its
+  SKU, so `POST /fitment` stores the RESOLVED ids (`resolve` in `handlers.go`), and
+  `/verdict` resolves before it looks up.
+- **Revision cap.** A fitment keeps 100 evidence items and 100 revisions; past the
+  revision cap only a revision that WITHDRAWS a fit (verified/conditional to
+  incompatible/unknown) is accepted, once, so a wrong "fits" stays correctable.
+- **Bounds not yet enforced:** `GET /vehicle` and a vehicle's fitment reads are
+  in-memory over the org's whole namespace (no pagination), and eligibility does
+  not check that a listed product is still published or exists: a deleted or
+  unpublished product's row is still listed, so the caller filters against the
+  catalog.
+- **Errors** are `*val.Error` (util/val) rendered as
+  `{"error":{"type":"validation","message":…,"fields":{"field":"reason"}}}`.
 - **Writes need an admin** (`middleware.RequireAdmin`, in-handler, as b2b/giftcard);
   reads need only the token the storefront BFF holds.
 - Tests: `models/vehicle`, `models/fitment` (rules, append-only, concurrency, tenant

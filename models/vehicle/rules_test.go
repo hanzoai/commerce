@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/hanzoai/commerce/util/val"
 )
 
 var now = time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
@@ -15,13 +17,13 @@ func g80() Spec {
 
 func fields(t *testing.T, err error) []string {
 	t.Helper()
-	p, ok := err.(Problems)
+	e, ok := err.(*val.Error)
 	if !ok {
-		t.Fatalf("err = %v (%T), want Problems", err, err)
+		t.Fatalf("err = %v (%T), want *val.Error", err, err)
 	}
-	out := make([]string, len(p))
-	for i, x := range p {
-		out[i] = x.Field
+	out := make([]string, len(e.Fields))
+	for i, x := range e.Fields {
+		out[i] = x.(*val.FieldError).Field
 	}
 	return out
 }
