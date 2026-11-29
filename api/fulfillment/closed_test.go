@@ -15,7 +15,9 @@ import (
 	"github.com/hanzoai/commerce/auth"
 	"github.com/hanzoai/commerce/models/fulfillmentmodel"
 	"github.com/hanzoai/commerce/models/organization"
+	"github.com/hanzoai/commerce/util/bit"
 	"github.com/hanzoai/commerce/util/nscontext"
+	"github.com/hanzoai/commerce/util/permission"
 	"github.com/hanzoai/commerce/util/test/ae"
 )
 
@@ -29,6 +31,7 @@ func routedApp(ns string) *zip.App {
 		c.SetContext(nscontext.WithNamespace(context.Background(), ns))
 		c.Locals("iam_authenticated", true)
 		c.Locals("iam_claims", &auth.IAMClaims{Owner: ns, IsAdmin: true})
+		c.Locals("permissions", bit.Field(permission.Admin|permission.Live))
 		return c.Next()
 	}
 	Route(app.Group("/v1"), seed)
