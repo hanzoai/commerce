@@ -42,6 +42,7 @@
     "react": "catalog:",
     "react-country-flag": "catalog:",
     "react-dom": "catalog:",
+    "react-hook-form": "catalog:",
     "react-native-web": "catalog:",
     "server-only": "catalog:",
     "webpack": "catalog:"
