@@ -11,17 +11,18 @@ import (
 	"github.com/hanzoai/commerce/datastore"
 	"github.com/hanzoai/commerce/middleware"
 	"github.com/hanzoai/commerce/models/store"
-	"github.com/hanzoai/commerce/models/types/currency"
 	"github.com/hanzoai/commerce/util/json"
 	"github.com/hanzoai/commerce/util/rest"
 )
 
 // The store kind's REST writes are the generic ones (util/rest create, update,
 // patch), except that a store's currency is decided here and never left to a
-// default: the request's currency is kept; with none, the org's configured
-// currency is the store's; with neither, the write is refused (409
-// currency_required), as provisioning refuses one (store.EnsureDefault). The
-// generic writes built the store through Defaults(), which used to make it USD.
+// default. A create keeps the request's currency, else takes the org's
+// configured one, else is refused (409 currency_required), as provisioning
+// refuses one (store.EnsureDefault). An update or patch never picks a currency:
+// the store it writes must name one, or it is refused, so a write that leaves
+// the currency out cannot reprice a store in the org's. The generic writes built
+// the store through Defaults(), which used to make it USD.
 
 // createStore is POST /store.
 func createStore(api *rest.Rest) zip.Handler {
@@ -64,8 +65,7 @@ func patchStore(api *rest.Rest) zip.Handler {
 		if !api.CheckPermissions(c, "patch") {
 			return nil
 		}
-		org, ok := middleware.GetOrganizationOK(c)
-		if !ok {
+		if _, ok := middleware.GetOrganizationOK(c); !ok {
 			return unauthorized(c)
 		}
 		id := c.Param(api.ParamId)
@@ -76,7 +76,7 @@ func patchStore(api *rest.Rest) zip.Handler {
 		if err := json.DecodeBytes(c.Body(), s); err != nil {
 			return api.Fail(c, http.StatusBadRequest, "Failed decode request body", err)
 		}
-		if !decideCurrency(s, org.Currency) {
+		if s.Currency == "" {
 			return currencyRequired(c)
 		}
 		if err := s.Update(); err != nil {
@@ -88,8 +88,9 @@ func patchStore(api *rest.Rest) zip.Handler {
 
 // decodeStore builds the request's store in the caller org's own store (the
 // binding rest.newEntity gives the generic writes) with its currency decided.
-// id, when set, names the existing store a PUT replaces. A nil store means the
-// answer has been written and err is what to return.
+// id, when set, names the existing store a PUT replaces, and then the request
+// must name the currency itself. A nil store means the answer has been written
+// and err is what to return.
 func decodeStore(c *zip.Ctx, api *rest.Rest, id string) (*store.Store, error) {
 	org, ok := middleware.GetOrganizationOK(c)
 	if !ok {
@@ -109,19 +110,13 @@ func decodeStore(c *zip.Ctx, api *rest.Rest, id string) (*store.Store, error) {
 	if err := json.DecodeBytes(c.Body(), s); err != nil {
 		return nil, api.Fail(c, http.StatusBadRequest, "Failed decode request body", err)
 	}
-	if !decideCurrency(s, org.Currency) {
+	if s.Currency == "" && id == "" {
+		s.Currency = org.Currency
+	}
+	if s.Currency == "" {
 		return nil, currencyRequired(c)
 	}
 	return s, nil
-}
-
-// decideCurrency gives a store with no currency the org's, and reports whether
-// the store now has one.
-func decideCurrency(s *store.Store, org currency.Type) bool {
-	if s.Currency == "" {
-		s.Currency = org
-	}
-	return s.Currency != ""
 }
 
 func unauthorized(c *zip.Ctx) error {

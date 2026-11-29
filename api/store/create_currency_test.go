@@ -140,17 +140,15 @@ func TestUpdateStore_NoCurrencyIsRefused(t *testing.T) {
 	}
 
 	// The store still prices in what it was created with.
-	req := httptest.NewRequest(http.MethodGet, "/store/"+id, nil)
-	for k, v := range orgAdmin("putshop") {
-		req.Header.Set(k, v)
-	}
-	if got := createdCurrency(t, cl.Do(req).Body.Bytes()); got != currency.EUR {
+	if got := readCurrency(t, cl, id, "putshop"); got != currency.EUR {
 		t.Fatalf("store currency after refused writes = %q, want %q", got, currency.EUR)
 	}
 }
 
-// A PUT that names no currency takes the org's configured one.
-func TestUpdateStore_TakesTheOrgCurrency(t *testing.T) {
+// An update never picks a currency for the store: a PUT that leaves it out is
+// refused even in an org that has one, so it cannot reprice a GBP store in the
+// org's EUR, and the store keeps the currency it was created with.
+func TestUpdateStore_NeverTakesTheOrgCurrency(t *testing.T) {
 	ctx := ae.NewContext()
 	defer ctx.Close()
 
@@ -169,11 +167,40 @@ func TestUpdateStore_TakesTheOrgCurrency(t *testing.T) {
 	}
 	id := createdID(t, w.Body.Bytes())
 
-	w = sendStore(cl, http.MethodPut, "/store/"+id, `{"name":"s"}`, "eurputshop")
+	for _, tc := range []struct{ method, body string }{
+		{http.MethodPut, `{"name":"s"}`},
+		{http.MethodPatch, `{"currency":""}`},
+	} {
+		w := sendStore(cl, tc.method, "/store/"+id, tc.body, "eurputshop")
+		if w.Code != http.StatusConflict {
+			t.Fatalf("%s %s: got %d, want 409\nbody: %s", tc.method, tc.body, w.Code, w.Body.String())
+		}
+	}
+	if got := readCurrency(t, cl, id, "eurputshop"); got != currency.GBP {
+		t.Fatalf("store currency = %q, want %q", got, currency.GBP)
+	}
+
+	// A PUT naming its currency is kept.
+	w = sendStore(cl, http.MethodPut, "/store/"+id, `{"name":"s","currency":"eur"}`, "eurputshop")
 	if w.Code != http.StatusOK {
 		t.Fatalf("put: got %d, want 200\nbody: %s", w.Code, w.Body.String())
 	}
 	if got := createdCurrency(t, w.Body.Bytes()); got != currency.EUR {
 		t.Fatalf("store currency = %q, want %q", got, currency.EUR)
 	}
+}
+
+// readCurrency reads a store back as the org admin, refusing anything but a 200
+// so a failed read is never mistaken for an empty currency.
+func readCurrency(t *testing.T, cl *zipclient.Client, id, org string) currency.Type {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, "/store/"+id, nil)
+	for k, v := range orgAdmin(org) {
+		req.Header.Set(k, v)
+	}
+	w := cl.Do(req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("get store: got %d, want 200\nbody: %s", w.Code, w.Body.String())
+	}
+	return createdCurrency(t, w.Body.Bytes())
 }
