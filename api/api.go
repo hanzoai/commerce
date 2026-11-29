@@ -86,11 +86,10 @@ func Route(api *zip.Group) {
 	tokenRequired := middleware.TokenRequired()
 	adminRequired := middleware.TokenRequired(permission.Admin)
 
-	// Subscription paywall — the org-level admin gate ($20/mo pro plan OR live
-	// trial OR redeemed invite). Mounted as a sibling to tokenRequired, AFTER it
-	// so the org is resolved, on the merchant admin surface. It supersedes the
-	// store-bound requireAccess (a strict superset: same subscription
-	// check across both money stores, plus trial-credit and invite paths).
+	// Subscription paywall — the org-level admin gate (paywall.Allowed: a paid
+	// plan, a plan the host links the org to, a live trial, or a redeemed
+	// invite). Mounted AFTER tokenRequired so the org is resolved, on the
+	// merchant admin surface; GET /store/access answers through the same rule.
 	// billing/subscribe/trial/invite/catalog routes are NOT behind it — those are
 	// how an org acquires access, or are public reads.
 	requireAccess := paywall.Require

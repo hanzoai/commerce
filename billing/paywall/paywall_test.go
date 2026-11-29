@@ -1,7 +1,9 @@
 package paywall
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -13,6 +15,7 @@ import (
 	"github.com/hanzoai/commerce/billing/invite"
 	"github.com/hanzoai/commerce/datastore"
 	"github.com/hanzoai/commerce/models/organization"
+	"github.com/hanzoai/commerce/models/plan"
 	"github.com/hanzoai/commerce/models/subscription"
 	"github.com/hanzoai/commerce/models/transaction"
 	"github.com/hanzoai/commerce/models/types/currency"
@@ -36,7 +39,7 @@ func newDB(t *testing.T) (*datastore.Datastore, func()) {
 // invites share the test db), mirroring how api/store's access_test creates and
 // reads through the same handle.
 func allow(db *datastore.Datastore, at time.Time) (bool, string, error) {
-	return Allowed([]*datastore.Datastore{db}, db, db, org, at)
+	return decide(context.Background(), []*datastore.Datastore{db}, db, db, org, at)
 }
 
 func seedSubscription(t *testing.T, db *datastore.Datastore, status subscription.Status, at time.Time) {
@@ -251,5 +254,84 @@ func TestRequire_Denies402Shape(t *testing.T) {
 	}
 	if body.Code != DeniedCode {
 		t.Fatalf("deny code = %q, want %q", body.Code, DeniedCode)
+	}
+}
+
+// A merchant's own plan, in its namespace, is not a Hanzo plan even when it wears
+// a Hanzo slug: a customer of the merchant paying for it opens nothing.
+func TestAllowed_IgnoresAMerchantsOwnPlan(t *testing.T) {
+	db, done := newDB(t)
+	defer done()
+	now := time.Now()
+	own := plan.New(db)
+	own.Slug, own.Name, own.Category, own.Price = "go", "Merchant's Go box", "personal", 800
+	if err := own.Create(); err != nil {
+		t.Fatalf("merchant plan: %v", err)
+	}
+	sub := subscription.New(db)
+	sub.UserId, sub.PlanId, sub.ProviderType, sub.Status = org, own.Id(), "square", subscription.Active
+	sub.Plan.Slug, sub.Plan.Category, sub.Plan.Price = "go", "personal", 800
+	sub.PeriodStart, sub.PeriodEnd = now.Add(-time.Hour), now.Add(time.Hour)
+	if err := sub.Create(); err != nil {
+		t.Fatalf("create subscription: %v", err)
+	}
+	if ok, _, err := allow(db, now); err != nil || ok {
+		t.Fatalf("a merchant's own go plan: allowed=%v err=%v, want refused", ok, err)
+	}
+}
+
+// A staff gift is written as billing/grant writes it: the Hanzo plan copied into
+// the org's namespace, the row naming that copy's id. It opens the admin for its
+// period, as the plan it was copied from would.
+func TestAllowed_OpensOnAStaffGiftOfAPlanCopy(t *testing.T) {
+	db, done := newDB(t)
+	defer done()
+	now := time.Now()
+	copied := plan.New(db)
+	copied.Slug, copied.Name, copied.Price = "dev", "Pro", 2000
+	if err := copied.Create(); err != nil {
+		t.Fatalf("plan copy: %v", err)
+	}
+	sub := subscription.New(db)
+	sub.UserId, sub.PlanId, sub.ProviderType, sub.Status = org, copied.Id(), "manual_gift", subscription.Active
+	sub.Plan.Slug, sub.Plan.Category, sub.Plan.Price = "dev", "personal", 2000
+	sub.PeriodStart, sub.PeriodEnd = now.Add(-time.Hour), now.AddDate(0, 6, 0)
+	if err := sub.Create(); err != nil {
+		t.Fatalf("create subscription: %v", err)
+	}
+	if ok, _, err := allow(db, now); err != nil || !ok {
+		t.Fatalf("a staff gift on a plan copy: allowed=%v err=%v, want open", ok, err)
+	}
+}
+
+// Allowed with no org refuses, and never reaches a store.
+func TestAllowed_NoOrgRefused(t *testing.T) {
+	for _, o := range []*organization.Organization{nil, {}} {
+		ok, reason, err := Allowed(context.Background(), o)
+		if err != nil || ok || reason != OrgRequired {
+			t.Fatalf("no org %+v: %v %q err=%v, want refused %s", o, ok, reason, err, OrgRequired)
+		}
+	}
+}
+
+// A host plan link opens an org with no subscription; an unanswered link fails
+// closed with its error rather than reading as "no link".
+func TestAllowed_PlanLink(t *testing.T) {
+	db, done := newDB(t)
+	defer done()
+	defer SetPlanLink(nil)
+	now := time.Now()
+
+	if ok, _, err := allow(db, now); err != nil || ok {
+		t.Fatalf("no link installed: allowed=%v err=%v, want refused", ok, err)
+	}
+	SetPlanLink(func(_ context.Context, asked string) (bool, error) { return asked == org, nil })
+	if ok, reason, err := allow(db, now); err != nil || !ok || reason != reasonPlanLink {
+		t.Fatalf("linked: %v %q err=%v, want allowed plan_link", ok, reason, err)
+	}
+	down := errors.New("host billing down")
+	SetPlanLink(func(context.Context, string) (bool, error) { return true, down })
+	if ok, _, err := allow(db, now); !errors.Is(err, down) || ok {
+		t.Fatalf("unanswered link: allowed=%v err=%v, want refused with the error", ok, err)
 	}
 }
