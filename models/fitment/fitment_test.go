@@ -166,6 +166,9 @@ func TestConcurrentEvidenceAllLands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Id() lazily writes the model's key, so read it once here: the writers share
+	// the id, never the model.
+	id := f.Id()
 	const n = 8
 	var wg sync.WaitGroup
 	for i := range n {
@@ -173,14 +176,14 @@ func TestConcurrentEvidenceAllLands(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			e := Evidence{Kind: CustomerConfirmedInstall, Source: "order-" + string(rune('A'+i))}
-			if _, err := AddEvidence(db, f.Id(), e, "bob", now); err != nil {
+			if _, err := AddEvidence(db, id, e, "bob", now); err != nil {
 				t.Errorf("AddEvidence %d: %v", i, err)
 			}
 		}()
 	}
 	wg.Wait()
 
-	got, _ := Get(db, f.Id())
+	got, _ := Get(db, id)
 	if len(got.Evidence) != n+1 {
 		t.Fatalf("%d evidence items, want %d", len(got.Evidence), n+1)
 	}
