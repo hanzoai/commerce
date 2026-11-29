@@ -5,7 +5,12 @@ import { getCollectionByHandle, listCollections } from "@lib/data/collections"
 import { listRegions } from "@lib/data/regions"
 import { StoreCollection, StoreRegion } from "@hanzo/commerce-types"
 import CollectionTemplate from "@modules/collections/templates"
-import { catalogHref, parseCatalogState } from "@lib/util/catalog-url"
+import { listProducts } from "@lib/data/products"
+import {
+  canonicalUrl,
+  catalogListParams,
+  parseCatalogState,
+} from "@lib/util/catalog-url"
 
 type Props = {
   params: Promise<{ handle: string; countryCode: string }>
@@ -61,16 +66,32 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
     notFound()
   }
 
+  const state = parseCatalogState(await props.searchParams)
+  const count = await listProducts({
+    pageParam: state.page,
+    queryParams: catalogListParams(state, {
+      collectionId: collection.id,
+      limit: PRODUCT_LIMIT,
+    }),
+    countryCode: params.countryCode,
+  })
+    .then(({ response }) => response.count)
+    .catch(() => undefined)
+  const canonical =
+    count === undefined
+      ? undefined
+      : canonicalUrl({
+          baseUrl: process.env.NEXT_PUBLIC_BASE_URL,
+          path: `/${params.countryCode}/collections/${params.handle}`,
+          state,
+          count,
+          perPage: PRODUCT_LIMIT,
+        })
+
   const metadata = {
     title: `${collection.title} | Hanzo Commerce`,
     description: `${collection.title} collection`,
-    alternates: {
-      canonical: catalogHref(
-        `/${params.countryCode}/collections/${params.handle}`,
-        parseCatalogState(await props.searchParams),
-        { page: parseCatalogState(await props.searchParams).page }
-      ),
-    },
+    ...(canonical ? { alternates: { canonical } } : {}),
   } as Metadata
 
   return metadata

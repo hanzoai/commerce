@@ -113,13 +113,27 @@ export function catalogListParams(
   }
 }
 
-/** The canonical URL of a listing view, or undefined when none should be emitted. */
-export function canonicalUrl(_: {
+/**
+ * The canonical URL of a listing view, or undefined when none should be
+ * emitted. Absolute, and only when the deployment states its public base URL
+ * (a guessed host such as localhost would be wrong). Withheld on views that
+ * are soft 404s: a page past the end, or an empty result for a search or page.
+ */
+export function canonicalUrl({
+  baseUrl,
+  path,
+  state,
+  count,
+  perPage,
+}: {
   baseUrl: string | undefined
   path: string
   state: CatalogState
   count: number
   perPage: number
 }): string | undefined {
-  return undefined
+  if (!baseUrl) return undefined
+  if (count === 0 && (state.page > 1 || isRefined(state))) return undefined
+  if (count > 0 && state.page > totalPages(count, perPage)) return undefined
+  return `${baseUrl.replace(/\/+$/, "")}${catalogHref(path, state, { page: state.page })}`
 }

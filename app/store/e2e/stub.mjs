@@ -82,8 +82,10 @@ createServer((req, res) => {
     // honours q, collection_id, order, limit and offset like the real list
     const needle = (q.get("q") || "").toLowerCase()
     const cols = [...q.entries()].filter(([k]) => k.startsWith("collection_id")).map(([, v]) => v)
+    const handles = [...q.entries()].filter(([k]) => k.startsWith("handle")).map(([, v]) => v)
     let list = products.filter(
       (p) =>
+        (!handles.length || handles.includes(p.handle)) &&
         (!needle || p.title.toLowerCase().includes(needle)) &&
         (!cols.length || cols.includes(p.collection_id))
     )
@@ -95,7 +97,12 @@ createServer((req, res) => {
   }
   const body =
     routes[path] ??
-    (path.startsWith("/store/products/") ? { product: products[0] } : undefined)
+    (path.startsWith("/store/products/")
+      ? (() => {
+          const hit = products.find((p) => p.id === path.split("/").pop())
+          return hit ? { product: hit } : undefined
+        })()
+      : undefined)
   if (path === "/store/customers/me") {
     res.writeHead(401, { "content-type": "application/json" })
     return res.end(JSON.stringify({ message: "unauthorized" }))
