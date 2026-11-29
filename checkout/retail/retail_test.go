@@ -1235,3 +1235,24 @@ func TestEndToEndMultiItemEUROrder(t *testing.T) {
 		t.Fatalf("captures %d, authorizations %d, want 1 and 1", s.card.capCount(), s.card.authCount())
 	}
 }
+
+// Owns is true of exactly the orders this core placed: a placed order carries the
+// retail document, a plain one does not.
+func TestOwnsTheOrdersItPlaced(t *testing.T) {
+	s := newShop(t)
+	placed := s.mustPlace("k-owns", s.cart()...)
+	db, err := scope(s.ctx, s.org)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := order.New(db)
+	if err := o.GetById(placed.ID); err != nil {
+		t.Fatal(err)
+	}
+	if !Owns(o) {
+		t.Fatal("a placed order is not owned")
+	}
+	if Owns(order.New(db)) {
+		t.Fatal("a plain order is owned")
+	}
+}
