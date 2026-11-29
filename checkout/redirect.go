@@ -90,3 +90,7 @@ func redirectHost(entry string) string {
 	}
 	return normalizeHost(u.Host)
 }
+
+// CanonicalHost is the canonical form of a request's host (the Host header, a URL's
+// host): lower case, its port dropped, "" for a host with whitespace or control bytes.
+func CanonicalHost(host string) string { return normalizeHost(host) }

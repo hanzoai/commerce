@@ -13,7 +13,10 @@ import (
 
 func init() { orm.Register[Fulfillment]("fulfillment") }
 
+// FulfillmentLabel is one parcel's carrier tracking: which carrier carries it
+// and under which number. A split shipment is one Fulfillment per parcel.
 type FulfillmentLabel struct {
+	Carrier        string `json:"carrier,omitempty"`
 	TrackingNumber string `json:"trackingNumber"`
 	TrackingUrl    string `json:"trackingUrl"`
 	LabelUrl       string `json:"labelUrl"`
@@ -30,7 +33,13 @@ type FulfillmentItem struct {
 type Fulfillment struct {
 	mixin.Model[Fulfillment]
 
-	OrderId          string     `json:"orderId"`
+	OrderId string `json:"orderId"`
+
+	// IdemKey is the idempotency key the parcel was created under (a shipment
+	// request retried under the same key is the same parcel). Named IdemKey, not
+	// Key: a field named Key shadows Model[T].Key().
+	IdemKey string `json:"idempotencyKey,omitempty"`
+
 	ShippingOptionId string     `json:"shippingOptionId"`
 	ProviderId       string     `json:"providerId"`
 	LocationId       string     `json:"locationId"`

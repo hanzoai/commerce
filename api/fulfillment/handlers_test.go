@@ -11,6 +11,7 @@ import (
 
 	"github.com/zap-proto/zip"
 
+	"github.com/hanzoai/commerce/auth"
 	"github.com/hanzoai/commerce/datastore"
 	"github.com/hanzoai/commerce/models/fulfillmentmodel"
 	"github.com/hanzoai/commerce/models/organization"
@@ -36,6 +37,8 @@ func newFulfillmentAPI(ns string) *fulfillmentAPI {
 	seed := func(c *zip.Ctx) error {
 		c.SetContext(base)
 		c.Locals("organization", org)
+		c.Locals("iam_authenticated", true)
+		c.Locals("iam_claims", &auth.IAMClaims{Owner: ns, IsAdmin: true})
 		return c.Next()
 	}
 	app.Raw(http.MethodPost, "/:fulfillmentid/ship", seed, Ship)

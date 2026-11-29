@@ -95,7 +95,7 @@ func (s *Server) dispatch(q *request) reply {
 		if e := checkSignals(in.Signals); e != nil {
 			return errorReply(e)
 		}
-		cur, err := s.cfg.Backend.Read(q.r.Context(), q.who, q.id)
+		cur, err := s.cfg.Backend.Read(quiet(q.r.Context()), q.who, q.id)
 		if err != nil {
 			return s.checkout(q, cur, err, http.StatusOK)
 		}
@@ -118,7 +118,7 @@ func (s *Server) dispatch(q *request) reply {
 		if e := checkSignals(in.Signals); e != nil {
 			return errorReply(e)
 		}
-		cur, err := s.cfg.Backend.Read(q.r.Context(), q.who, q.id)
+		cur, err := s.cfg.Backend.Read(quiet(q.r.Context()), q.who, q.id)
 		if err != nil {
 			return s.checkout(q, cur, err, http.StatusOK)
 		}
@@ -128,13 +128,16 @@ func (s *Server) dispatch(q *request) reply {
 		case Canceled:
 			return s.hold(q, cur, Err("not_modifiable", Unrecoverable, "", "the checkout is canceled"))
 		case CompleteInProgress:
-			return s.hold(q, cur, Err("in_progress", Recoverable, "", "the checkout is being completed"))
+			if _, ok := s.cfg.Backend.(Resumes); !ok {
+				return s.hold(q, cur, Err("in_progress", Recoverable, "", "the checkout is being completed"))
+			}
+			// The backend finishes the same completion, or refuses another.
 		case RequiresEscalation:
 			return s.hold(q, cur)
 		case Incomplete:
 			return s.hold(q, cur, Err("not_ready", Recoverable, "", "the checkout is incomplete: resolve its messages before completing"))
 		}
-		if msg := s.checkPayment(in.Payment); msg != nil {
+		if msg := s.checkPayment(q, in.Payment); msg != nil {
 			cur.Status = Incomplete
 			return s.hold(q, cur, *msg)
 		}
@@ -144,7 +147,7 @@ func (s *Server) dispatch(q *request) reply {
 		}
 		return s.checkout(q, c, err, http.StatusOK)
 	case opCancel:
-		cur, err := s.cfg.Backend.Read(q.r.Context(), q.who, q.id)
+		cur, err := s.cfg.Backend.Read(quiet(q.r.Context()), q.who, q.id)
 		if err != nil {
 			return s.checkout(q, cur, err, http.StatusOK)
 		}
@@ -184,7 +187,11 @@ func (s *Server) hold(q *request, cur *Checkout, msgs ...Message) reply {
 // the backend: exactly one instrument (no split payments are negotiated), and
 // one that names a handler the business advertised (overview, "Instrument
 // Cardinality" and "Security Best Practices").
-func (s *Server) checkPayment(p *Payment) *Message {
+func (s *Server) checkPayment(q *request, p *Payment) *Message {
+	if g, ok := s.cfg.Backend.(HandlerGate); ok && !g.OffersPayment(q.r.Context(), q.who) {
+		m := Err("payment_failed", Unrecoverable, "$.payment.instruments[0].handler_id", "This seller does not accept this payment method")
+		return &m
+	}
 	if len(p.Instruments) != 1 {
 		m := Err("payment_failed", Recoverable, "$.payment.instruments", "A checkout is paid with exactly one payment instrument")
 		return &m
@@ -229,6 +236,9 @@ func (s *Server) failure(q *request, err error) reply {
 	if errors.Is(err, ErrUnauthorized) || errors.Is(err, ErrForbidden) {
 		return errorReply(authError(err))
 	}
+	if errors.Is(err, ErrUnknownSeller) {
+		return errorReply(status(http.StatusNotFound, "not_found", "no store is served at this host"))
+	}
 	var un *Unavailable
 	if errors.As(err, &un) {
 		e := status(http.StatusServiceUnavailable, "unavailable", "the service is temporarily unavailable")
@@ -246,7 +256,7 @@ func (s *Server) send(q *request, c *Checkout, ok int) reply {
 		Version:         q.active.Version,
 		Status:          "success",
 		Capabilities:    q.active.Relevant(CapCheckout),
-		PaymentHandlers: s.handlers(q.peer),
+		PaymentHandlers: s.advertised(q),
 	}
 	if c.Links == nil {
 		c.Links = slices.Clone(s.cfg.Links)

@@ -25,6 +25,7 @@ const (
 	ServiceShopping = "dev.ucp.shopping"
 	CapCheckout     = "dev.ucp.shopping.checkout"
 	CapOrder        = "dev.ucp.shopping.order"
+	CapFulfillment  = "dev.ucp.shopping.fulfillment"
 	WellKnown       = "/.well-known/ucp"
 	TransportREST   = "rest"
 )

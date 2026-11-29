@@ -56,7 +56,7 @@ func TestOfferedByCapabilityNotByName(t *testing.T) {
 		{"stripe", &stripeLike{s.card}, true},
 		{"square", s.card, true},
 	} {
-		if got := offered(tc.p); got != tc.want {
+		if got := Offered(tc.p); got != tc.want {
 			t.Errorf("%s: offered = %v, want %v", tc.name, got, tc.want)
 		}
 	}

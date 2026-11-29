@@ -77,9 +77,12 @@ test:
       # The tests that need Stripe's test keys run in stripe-test-mode, below.
       go test -count=1 -timeout=10m \
         -skip 'TestLiveStripe_|TestRed_SaleWebhook|TestExistingSquareCard|TestRenewalsMove' \
+        ./agentic/... \
         ./api/billing/... \
         ./api/fitment/... \
+        ./api/fulfillment/... \
         ./api/inventory/... \
+        ./api/production/... \
         ./api/store/... \
         ./api/subscription/... \
         ./api/tax/... \
@@ -92,8 +95,11 @@ test:
         ./models/pricingrule/... \
         ./models/cryptobalance/... \
         ./models/cryptopaymentintent/... \
+        ./models/fulfillmentmodel/... \
         ./models/networktoken/... \
         ./models/product/... \
+        ./models/productionjob/... \
+        ./models/supplysource/... \
         ./models/taxrate/... \
         ./models/vehicle/... \
         ./payment/... \

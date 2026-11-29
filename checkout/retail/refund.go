@@ -41,7 +41,7 @@ func (s *Service) Refund(ctx context.Context, org *organization.Organization, in
 	if s.Processor == nil {
 		return nil, fmt.Errorf("%w: no payment processor", ErrInvalid)
 	}
-	if !offered(s.Processor) {
+	if !Offered(s.Processor) {
 		return nil, fmt.Errorf("%w: %s", ErrProcessorNotOffered, s.Processor.Type())
 	}
 	key := strings.TrimSpace(in.Key)
