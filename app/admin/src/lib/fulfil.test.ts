@@ -66,7 +66,9 @@ test('a fulfilment is what its timestamps say, and a cancel outranks them', () =
 
 test('actions offered follow the state: no second ship, no second cancel', () => {
   assert.deepEqual(fulfilActions({}), { ship: true, cancel: true })
-  assert.deepEqual(fulfilActions({ shippedAt: 't' }), { ship: false, cancel: true })
+  assert.deepEqual(fulfilActions({ shippedAt: 't' }), { ship: false, cancel: false })
+  assert.deepEqual(fulfilActions({ shippedAt: 't', deliveredAt: 't' }), { ship: false, cancel: false })
+  assert.deepEqual(fulfilActions({ packedAt: 't' }), { ship: true, cancel: true })
   assert.deepEqual(fulfilActions({ canceledAt: 't' }), { ship: false, cancel: false })
 })
 
