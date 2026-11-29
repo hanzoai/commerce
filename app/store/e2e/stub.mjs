@@ -161,8 +161,7 @@ const fitmentRoute = (path, query, auth) => {
     if (!v) return [404, { error: { type: "api-error", message: "Eligibility: not found" } }]
     const include = query.get("includeUnknown") === "true"
     const items = eligibleRows(v.id).filter((r) => include || r.verdict !== "unknown")
-    // Go encodes an empty result as null.
-    return [200, { vehicleId: v.id, includeUnknown: include, count: items.length, items: items.length ? items : null, vehicle: v }]
+    return [200, { vehicleId: v.id, includeUnknown: include, count: items.length, items, vehicle: v }]
   }
   return [404, { error: { type: "api-error", message: "stub: no fitment route" } }]
 }
