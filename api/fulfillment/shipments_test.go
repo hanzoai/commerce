@@ -217,18 +217,27 @@ func TestShipment_ConcurrentParcelsCannotBothPassTheCap(t *testing.T) {
 	path := "/orders/" + o.Id() + "/shipments"
 
 	var wg sync.WaitGroup
+	errs := make([]error, 8)
 	for i := range 8 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(mustJSON(parcel("k"+string(rune('a'+i)), item("0", 1)))))
 			req.Header.Set("Content-Type", "application/json")
-			if resp, err := shipmentApp("acme", true).Test(req); err == nil {
-				resp.Body.Close()
+			resp, err := shipmentApp("acme", true).Test(req)
+			if err != nil {
+				errs[i] = err
+				return
 			}
+			resp.Body.Close()
 		}()
 	}
 	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("parcel %d: %v", i, err)
+		}
+	}
 
 	total := 0
 	for _, f := range parcelsOf(t, "acme", o.Id()) {

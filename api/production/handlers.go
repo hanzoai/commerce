@@ -19,6 +19,7 @@ package production
 import (
 	"errors"
 	"fmt"
+	nethttp "net/http"
 	"sort"
 	"strconv"
 	"strings"
@@ -28,6 +29,7 @@ import (
 
 	"github.com/hanzoai/commerce/datastore"
 	"github.com/hanzoai/commerce/middleware"
+	"github.com/hanzoai/commerce/middleware/iammiddleware"
 	"github.com/hanzoai/commerce/models/company"
 	"github.com/hanzoai/commerce/models/fulfillmentmodel"
 	"github.com/hanzoai/commerce/models/idempotencykey"
@@ -35,6 +37,7 @@ import (
 	"github.com/hanzoai/commerce/models/order"
 	"github.com/hanzoai/commerce/models/productionjob"
 	"github.com/hanzoai/commerce/models/supplysource"
+	pkgauth "github.com/hanzoai/commerce/pkg/auth"
 	"github.com/hanzoai/commerce/util/json"
 	"github.com/hanzoai/commerce/util/json/http"
 	"github.com/hanzoai/commerce/util/rest"
@@ -54,14 +57,23 @@ func Route(router *zip.Group, args ...zip.Handler) {
 		return append(c, namespaced, h)
 	}
 
-	rest.New(supplysource.SupplySource{}).Route(router, args...)
+	// The CRUD routes carry no per-kind permission entry, so the token gate alone
+	// would let any org member, or a published storefront token, read a job's
+	// internal notes or write a supply source. Both kinds are staff-only: an
+	// admin gate sits in front of every CRUD route, and a write of a supply
+	// source must name a supplier.
+	gated := make([]zip.Handler, 0, len(args)+1)
+	gated = append(append(gated, args...), staffOnly)
+	sources := make([]zip.Handler, 0, len(args)+2)
+	sources = append(append(sources, args...), staffOnly, supplierNamed)
+	rest.New(supplysource.SupplySource{}).Route(router, sources...)
 
 	jobs := rest.New(productionjob.Job{})
 	jobs.Create, jobs.Update, jobs.Patch, jobs.Delete, jobs.MethodOverride =
 		readOnly, readOnly, readOnly, readOnly, readOnly
 	jobs.POST("/:productionjobid/transition", chain(Transition)...)
 	jobs.POST("/:productionjobid/allocate", chain(Allocate)...)
-	jobs.Route(router, args...)
+	jobs.Route(router, gated...)
 
 	views := rest.New("/production")
 	views.POST("/orders/:orderid/jobs", chain(PlanOrder)...)
@@ -79,8 +91,49 @@ func readOnly(c *zip.Ctx) error {
 // errJobNotFound is a job that is not in the caller's org (or not at all).
 var errJobNotFound = errors.New("production job not found")
 
-// actor is who the request says it is: the identity the edge wrote.
-func actor(c *zip.Ctx) string { return strings.TrimSpace(c.Header("X-User-Id")) }
+// staffOnly refuses a caller that is not an admin before the CRUD handler runs.
+func staffOnly(c *zip.Ctx) error {
+	if !middleware.RequireAdmin(c) {
+		return nil
+	}
+	return c.Next()
+}
+
+// supplierNamed refuses a write of a supply source whose supplierId is not a
+// company of the caller's org marked as a supplier. A source is made, updated or
+// patched with its supplier in the body; a request that does not state one (a
+// partial update, a read) passes on.
+func supplierNamed(c *zip.Ctx) error {
+	switch c.Method() {
+	case nethttp.MethodGet, nethttp.MethodHead, nethttp.MethodDelete:
+		return c.Next()
+	}
+	var body struct {
+		SupplierId string `json:"supplierId"`
+	}
+	if len(c.Body()) > 0 {
+		if err := json.DecodeBytes(c.Body(), &body); err != nil {
+			return http.Fail(c, 400, "Failed to decode request body", err)
+		}
+	}
+	if body.SupplierId != "" {
+		org := middleware.GetOrganization(c)
+		db := datastore.NewNamespaced(org.Namespaced(c.Context()))
+		if _, err := supplierLead(db, body.SupplierId); err != nil {
+			return http.Fail(c, 400, err.Error(), err)
+		}
+	}
+	return c.Next()
+}
+
+// actor is who the request is: the verified user id on the request context, else
+// the IAM claims' subject. It is never read from a raw header.
+func actor(c *zip.Ctx) string {
+	if id := strings.TrimSpace(pkgauth.UserID(c.Context())); id != "" {
+		return id
+	}
+	return strings.TrimSpace(iammiddleware.GetIAMClaims(c).Subject)
+}
 
 // loadJobs returns the jobs of an order, ordered by line.
 func loadJobs(db *datastore.Datastore, orderId string) ([]*productionjob.Job, error) {
@@ -213,7 +266,11 @@ func Allocate(c *zip.Ctx) error {
 	if !src.Active() || !src.MadeToOrder {
 		return http.Fail(c, 409, "Supply source is not an active made-to-order source", errors.New("source not usable"))
 	}
-	lead := src.LeadTime(supplierLead(db, src.SupplierId))
+	supplierLeadDays, err := supplierLead(db, src.SupplierId)
+	if err != nil {
+		return http.Fail(c, 409, err.Error(), err)
+	}
+	lead := src.LeadTime(supplierLeadDays)
 
 	who, now := actor(c), time.Now()
 	j, applied, err := swapJob(db, c.Param("productionjobid"), func(j *productionjob.Job) (bool, error) {
@@ -228,17 +285,17 @@ func Allocate(c *zip.Ctx) error {
 	return http.Render(c, 200, moveResponse{Job: j, Replayed: !applied})
 }
 
-// supplierLead is a supplier company's default lead time in days, 0 when the
-// company is not found.
-func supplierLead(db *datastore.Datastore, supplierId string) int {
-	if supplierId == "" {
-		return 0
-	}
+// errNotSupplier is a supplier id that is no supplier of the caller's org.
+var errNotSupplier = errors.New("supplierId is not a supplier company of this organization")
+
+// supplierLead is a supplier company's default lead time in days. A company that
+// does not exist in the org, or is not marked Supplier, is errNotSupplier.
+func supplierLead(db *datastore.Datastore, supplierId string) (int, error) {
 	co := company.New(db)
-	if err := co.GetById(supplierId); err != nil {
-		return 0
+	if supplierId == "" || co.GetById(supplierId) != nil || !co.Supplier {
+		return 0, errNotSupplier
 	}
-	return co.LeadTimeDays
+	return co.LeadTimeDays, nil
 }
 
 type planRequest struct {
@@ -330,7 +387,11 @@ func PlanOrder(c *zip.Ctx) error {
 		j.SupplierId = src.SupplierId
 		j.SourceId = src.Id()
 		j.SupplierSKU = src.SupplierSKU
-		j.LeadTimeDays = src.LeadTime(supplierLead(db, src.SupplierId))
+		supplierLeadDays, err := supplierLead(db, src.SupplierId)
+		if err != nil {
+			return http.Fail(c, 409, err.Error(), err)
+		}
+		j.LeadTimeDays = src.LeadTime(supplierLeadDays)
 		j.Status = productionjob.StatusQueued
 		j.Plan(now)
 		if err := j.Create(); err != nil {

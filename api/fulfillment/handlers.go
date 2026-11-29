@@ -38,13 +38,18 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	rest.New(fulfillmentprovider.FulfillmentProvider{}).Route(router, args...)
 
 	fApi := rest.New(fulfillmentmodel.Fulfillment{})
-	fApi.POST("/:fulfillmentid/ship", namespaced, Ship)
-	fApi.POST("/:fulfillmentid/cancel", namespaced, Cancel)
-	// A split shipment: one parcel of an order. Mounted behind the same token and
-	// paywall handlers as the CRUD routes, and admin-gated in the handler.
-	shipments := make([]zip.Handler, 0, len(args)+2)
-	shipments = append(append(shipments, args...), namespaced, CreateShipment)
-	fApi.POST("/orders/:orderid/shipments", shipments...)
+	// Every custom route is mounted behind the same token and paywall handlers as
+	// the CRUD routes and is admin-gated in the handler, which is the gate that
+	// holds on the IAM path.
+	chain := func(h zip.Handler) []zip.Handler {
+		c := make([]zip.Handler, 0, len(args)+2)
+		c = append(c, args...)
+		return append(c, namespaced, h)
+	}
+	fApi.POST("/:fulfillmentid/ship", chain(Ship)...)
+	fApi.POST("/:fulfillmentid/cancel", chain(Cancel)...)
+	// A split shipment: one parcel of an order.
+	fApi.POST("/orders/:orderid/shipments", chain(CreateShipment)...)
 	fApi.Route(router, args...)
 }
 
@@ -62,8 +67,11 @@ type ShipRequest struct {
 // retried request or a redelivered carrier webhook changes nothing. It writes by
 // swap, so two requests shipping one parcel cannot lose each other's labels.
 func Ship(c *zip.Ctx) error {
+	if !middleware.RequireAdmin(c) {
+		return nil
+	}
 	org := middleware.GetOrganization(c)
-	db := datastore.New(org.Namespaced(c.Context()))
+	db := datastore.NewNamespaced(org.Namespaced(c.Context()))
 
 	id := c.Param("fulfillmentid")
 
@@ -110,19 +118,33 @@ func Ship(c *zip.Ctx) error {
 	return http.Fail(c, 409, "Fulfillment changed while shipping; retry", errors.New("fulfillment contended"))
 }
 
-// mergeLabels appends the labels of next that have not been seen: one is the
-// same as another when its carrier and tracking number are. It reports whether
-// it added any.
+// labelKey is what makes two labels the same parcel: the tracking number when
+// the label has one (a carrier's number is what a webhook redelivers, whatever
+// spelling of the carrier name came with it), else its label URL. A label with
+// neither names nothing and has no key.
+func labelKey(l fulfillmentmodel.FulfillmentLabel) (string, bool) {
+	switch {
+	case l.TrackingNumber != "":
+		return "n:" + l.TrackingNumber, true
+	case l.LabelUrl != "":
+		return "u:" + l.LabelUrl, true
+	}
+	return "", false
+}
+
+// mergeLabels appends the labels of next that have not been seen (see labelKey);
+// a label with no key is dropped. It reports whether it added any.
 func mergeLabels(have, next []fulfillmentmodel.FulfillmentLabel) ([]fulfillmentmodel.FulfillmentLabel, bool) {
-	type id struct{ carrier, number string }
-	seen := make(map[id]bool, len(have)+len(next))
+	seen := make(map[string]bool, len(have)+len(next))
 	for _, l := range have {
-		seen[id{l.Carrier, l.TrackingNumber}] = true
+		if k, ok := labelKey(l); ok {
+			seen[k] = true
+		}
 	}
 	added := false
 	for _, l := range next {
-		k := id{l.Carrier, l.TrackingNumber}
-		if seen[k] {
+		k, ok := labelKey(l)
+		if !ok || seen[k] {
 			continue
 		}
 		seen[k] = true
@@ -170,7 +192,7 @@ func CreateShipment(c *zip.Ctx) error {
 		return nil
 	}
 	org := middleware.GetOrganization(c)
-	db := datastore.New(org.Namespaced(c.Context()))
+	db := datastore.NewNamespaced(org.Namespaced(c.Context()))
 
 	orderId := c.Param("orderid")
 	ord := order.New(db)
@@ -252,7 +274,7 @@ func CreateShipment(c *zip.Ctx) error {
 		}
 		f.Items = append(f.Items, it)
 	}
-	f.Labels = append(f.Labels, req.Labels...)
+	f.Labels, _ = mergeLabels(nil, req.Labels)
 	if req.Ship {
 		now := time.Now()
 		f.ShippedAt = &now
@@ -307,8 +329,11 @@ func sameParcel(a, b []fulfillmentmodel.FulfillmentItem) bool {
 
 // Cancel marks a fulfillment as canceled by setting CanceledAt to now.
 func Cancel(c *zip.Ctx) error {
+	if !middleware.RequireAdmin(c) {
+		return nil
+	}
 	org := middleware.GetOrganization(c)
-	db := datastore.New(org.Namespaced(c.Context()))
+	db := datastore.NewNamespaced(org.Namespaced(c.Context()))
 
 	id := c.Param("fulfillmentid")
 

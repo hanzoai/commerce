@@ -54,6 +54,21 @@ var stateLabels = map[string]string{
 	"canceled":         "Your parcel was cancelled",
 }
 
+// parcelsFor is the tracking a view shows. A customer sees the carrier, the
+// number and the page to follow it on; the label's own URL is the shop's (it
+// prints the carrier's label, and often carries the account) and stays with the
+// merchant.
+func parcelsFor(labels []fulfillmentmodel.FulfillmentLabel, merchant bool) []fulfillmentmodel.FulfillmentLabel {
+	if merchant || len(labels) == 0 {
+		return labels
+	}
+	out := make([]fulfillmentmodel.FulfillmentLabel, len(labels))
+	for i, l := range labels {
+		out[i] = fulfillmentmodel.FulfillmentLabel{Carrier: l.Carrier, TrackingNumber: l.TrackingNumber, TrackingUrl: l.TrackingUrl}
+	}
+	return out
+}
+
 // BuildTimeline merges the production history of an order's jobs and the steps
 // of its fulfillments into one list, oldest first. merchant adds each step's
 // actor and note; without it the entries carry nothing internal.
@@ -106,7 +121,7 @@ func BuildTimeline(jobs []*Job, fulfs []*fulfillmentmodel.Fulfillment, merchant 
 			})
 		}
 		add(f.PackedAt, "packed", nil)
-		add(f.ShippedAt, StatusShipped, f.Labels)
+		add(f.ShippedAt, StatusShipped, parcelsFor(f.Labels, merchant))
 		add(f.DeliveredAt, "delivered", nil)
 		add(f.CanceledAt, "canceled", nil)
 	}

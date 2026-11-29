@@ -107,7 +107,7 @@ func jobIn(t *testing.T, ns string) *Job {
 	j.OrderId = "order-1"
 	j.LineIndex = 0
 	j.VariantId = "variant-1"
-	j.Title = "Carbon splitter"
+	j.Title = "Rear splitter"
 	j.Quantity = 2
 	j.SupplierId = "supplier-1"
 	j.LeadTimeDays = 10
@@ -396,7 +396,7 @@ func TestBuildTimeline(t *testing.T) {
 	f.OrderId = "order-1"
 	f.ShippedAt = &shipped
 	f.Items = []fulfillmentmodel.FulfillmentItem{{LineItemId: "0", Quantity: 1}}
-	f.Labels = []fulfillmentmodel.FulfillmentLabel{{Carrier: "ups", TrackingNumber: "1Z9"}}
+	f.Labels = []fulfillmentmodel.FulfillmentLabel{{Carrier: "ups", TrackingNumber: "1Z9", TrackingUrl: "https://track/1Z9", LabelUrl: "https://shop/labels/1Z9.pdf"}}
 	if err := f.Create(); err != nil {
 		t.Fatal(err)
 	}
@@ -419,11 +419,20 @@ func TestBuildTimeline(t *testing.T) {
 	if customer[0].ExpectedReadyAt != nil {
 		t.Fatal("only the latest entry of a job carries the expected date")
 	}
-	if p := customer[2].Parcels; len(p) != 1 || p[0].Carrier != "ups" || p[0].TrackingNumber != "1Z9" {
+	if p := customer[2].Parcels; len(p) != 1 || p[0].Carrier != "ups" || p[0].TrackingNumber != "1Z9" || p[0].TrackingUrl != "https://track/1Z9" {
 		t.Fatalf("shipment parcels = %+v", p)
+	}
+	if customer[2].Parcels[0].LabelUrl != "" {
+		t.Fatalf("customer view carries the shop's label url: %+v", customer[2].Parcels[0])
+	}
+	if f.Labels[0].LabelUrl == "" {
+		t.Fatal("projection edited the stored labels")
 	}
 
 	merchant := BuildTimeline([]*Job{j}, []*fulfillmentmodel.Fulfillment{f}, true)
+	if merchant[2].Parcels[0].LabelUrl == "" {
+		t.Fatal("merchant view lost the label url")
+	}
 	if merchant[1].Actor != "ops" || merchant[1].Note != "supplier confirmed" {
 		t.Fatalf("merchant entry = %+v, want actor and note", merchant[1])
 	}

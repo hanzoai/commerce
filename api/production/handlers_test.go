@@ -22,7 +22,9 @@ import (
 	"github.com/hanzoai/commerce/models/organization"
 	"github.com/hanzoai/commerce/models/productionjob"
 	"github.com/hanzoai/commerce/models/supplysource"
+	"github.com/hanzoai/commerce/util/bit"
 	"github.com/hanzoai/commerce/util/nscontext"
+	"github.com/hanzoai/commerce/util/permission"
 	"github.com/hanzoai/commerce/util/test/ae"
 )
 
@@ -35,8 +37,15 @@ func seed(ns string, admin bool) zip.Handler {
 		org.Name = ns
 		c.Locals("organization", org)
 		c.SetContext(nscontext.WithNamespace(context.Background(), ns))
+		// What TokenRequired resolves on the real chain; the generic CRUD handlers
+		// read it before they look at the request.
+		perms := bit.Field(0)
+		if admin {
+			perms = bit.Field(permission.Admin)
+		}
+		c.Locals("permissions", perms)
 		c.Locals("iam_authenticated", true)
-		c.Locals("iam_claims", &auth.IAMClaims{Owner: ns, IsAdmin: admin})
+		c.Locals("iam_claims", &auth.IAMClaims{Owner: ns, IsAdmin: admin, Subject: c.Header("X-User-Id")})
 		return c.Next()
 	}
 }
@@ -53,8 +62,17 @@ func appFor(ns string, admin bool) *zip.App {
 	return app
 }
 
-func call(t *testing.T, app *zip.App, method, path string, body any, hdr map[string]string) (int, []byte) {
-	t.Helper()
+// routedApp mounts Route itself, the CRUD routes and their gates included, for
+// org ns behind the seed.
+func routedApp(ns string, admin bool) *zip.App {
+	app := zip.New(zip.Config{DisableStartupMessage: true})
+	Route(app.Group("/v1"), seed(ns, admin))
+	return app
+}
+
+// try makes one request and returns what came back. It never touches a
+// *testing.T, so a goroutine can use it and report on the test's own goroutine.
+func try(app *zip.App, method, path string, body any, hdr map[string]string) (int, []byte, error) {
 	var r io.Reader
 	if body != nil {
 		raw, _ := json.Marshal(body)
@@ -67,11 +85,32 @@ func call(t *testing.T, app *zip.App, method, path string, body any, hdr map[str
 	}
 	resp, err := app.Test(req)
 	if err != nil {
-		t.Fatalf("%s %s: %v", method, path, err)
+		return 0, nil, err
 	}
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(resp.Body)
-	return resp.StatusCode, b
+	return resp.StatusCode, b, nil
+}
+
+func call(t *testing.T, app *zip.App, method, path string, body any, hdr map[string]string) (int, []byte) {
+	t.Helper()
+	code, b, err := try(app, method, path, body, hdr)
+	if err != nil {
+		t.Fatalf("%s %s: %v", method, path, err)
+	}
+	return code, b
+}
+
+// mkSupplier makes a supplier company in org ns and returns its id.
+func mkSupplier(t *testing.T, ns string) string {
+	t.Helper()
+	co := company.New(dbFor(ns))
+	co.Name = "Another workshop"
+	co.Supplier = true
+	if err := co.Create(); err != nil {
+		t.Fatalf("seed supplier: %v", err)
+	}
+	return co.Id()
 }
 
 func dbFor(ns string) *datastore.Datastore {
@@ -108,7 +147,7 @@ func seedFixture(t *testing.T, ns string) fixture {
 	o := order.New(db)
 	o.Currency = "usd"
 	var made, stock lineitem.LineItem
-	made.VariantId, made.VariantName, made.Quantity = "bonnet", "Carbon bonnet", 2
+	made.VariantId, made.VariantName, made.Quantity = "bonnet", "Bonnet", 2
 	stock.VariantId, stock.VariantName, stock.Quantity = "sticker", "Sticker", 5
 	o.Items = []lineitem.LineItem{made, stock}
 	if err := o.Create(); err != nil {
@@ -203,14 +242,20 @@ func TestPlanOrder_ConcurrentPlansOpenEachLineOnce(t *testing.T) {
 	fx := seedFixture(t, "acme")
 
 	var wg sync.WaitGroup
-	for range 6 {
+	errs := make([]error, 6)
+	for i := range 6 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			call(t, appFor("acme", true), http.MethodPost, "/production/orders/"+fx.order.Id()+"/jobs", nil, nil)
+			_, _, errs[i] = try(appFor("acme", true), http.MethodPost, "/production/orders/"+fx.order.Id()+"/jobs", nil, nil)
 		}()
 	}
 	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("request %d: %v", i, err)
+		}
+	}
 	jobs, err := loadJobs(dbFor("acme"), fx.order.Id())
 	if err != nil || len(jobs) != 1 {
 		t.Fatalf("stored jobs = %d err %v, want exactly 1", len(jobs), err)
@@ -228,7 +273,7 @@ func TestPlanOrder_AllocationAndRefusals(t *testing.T) {
 
 	second := supplysource.New(db)
 	second.VariantId = "bonnet"
-	second.SupplierId = "other-workshop"
+	second.SupplierId = mkSupplier(t, "acme")
 	second.MadeToOrder = true
 	second.LeadTimeDays = 3
 	if err := second.Create(); err != nil {
@@ -236,7 +281,7 @@ func TestPlanOrder_AllocationAndRefusals(t *testing.T) {
 	}
 	disabled := supplysource.New(db)
 	disabled.VariantId = "bonnet"
-	disabled.SupplierId = "closed-workshop"
+	disabled.SupplierId = mkSupplier(t, "acme")
 	disabled.MadeToOrder = true
 	disabled.Disabled = true
 	if err := disabled.Create(); err != nil {
@@ -253,7 +298,7 @@ func TestPlanOrder_AllocationAndRefusals(t *testing.T) {
 
 	pick := map[string]any{"allocations": []map[string]any{{"lineIndex": 0, "sourceId": second.Id()}}}
 	code, out := plan(t, "acme", fx.order.Id(), pick)
-	if code != 201 || len(out.Created) != 1 || out.Created[0].SupplierId != "other-workshop" || out.Created[0].LeadTimeDays != 3 {
+	if code != 201 || len(out.Created) != 1 || out.Created[0].SupplierId != second.SupplierId || out.Created[0].LeadTimeDays != 3 {
 		t.Fatalf("named allocation = %d %+v", code, out.Created)
 	}
 }
@@ -330,15 +375,21 @@ func TestTransition_ConcurrentSameKeyAppliesOnce(t *testing.T) {
 	id := jobId(t, "acme", fx.order.Id())
 
 	var wg sync.WaitGroup
-	for range 8 {
+	errs := make([]error, 8)
+	for i := range 8 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			call(t, appFor("acme", true), http.MethodPost, "/production-job/"+id+"/transition",
+			_, _, errs[i] = try(appFor("acme", true), http.MethodPost, "/production-job/"+id+"/transition",
 				map[string]any{"action": "start", "key": "same"}, nil)
 		}()
 	}
 	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("request %d: %v", i, err)
+		}
+	}
 
 	got := productionjob.New(dbFor("acme"))
 	if err := got.GetById(id); err != nil {
@@ -505,7 +556,7 @@ func TestAllocate_MovesAQueuedJobOnce(t *testing.T) {
 
 	other := supplysource.New(db)
 	other.VariantId = "bonnet"
-	other.SupplierId = "other-workshop"
+	other.SupplierId = mkSupplier(t, "acme")
 	other.MadeToOrder = true
 	other.LeadTimeDays = 5
 	if err := other.Create(); err != nil {
@@ -521,7 +572,7 @@ func TestAllocate_MovesAQueuedJobOnce(t *testing.T) {
 		return code, m
 	}
 	code, m := allocate(other.Id())
-	if code != 200 || m.Replayed || m.Job.SupplierId != "other-workshop" || m.Job.LeadTimeDays != 5 {
+	if code != 200 || m.Replayed || m.Job.SupplierId != other.SupplierId || m.Job.LeadTimeDays != 5 {
 		t.Fatalf("allocate = %d %+v", code, m)
 	}
 	if code, m = allocate(other.Id()); code != 200 || !m.Replayed || len(m.Job.Events) != 1 {
