@@ -1,11 +1,15 @@
 "use client"
 
 import { isManual, isStripeLike } from "@lib/constants"
-import { placeOrder } from "@lib/data/cart"
+import { placeOrder, reconcilePayment } from "@lib/data/cart"
 import { HttpTypes } from "@hanzo/commerce-types"
 import { Button } from "@hanzo/commerce-ui"
 import { useElements, useStripe } from "@stripe/react-stripe-js"
+import { isRedirectError } from "next/dist/client/components/redirect-error"
+import { useParams } from "next/navigation"
 import React, { useState } from "react"
+import { outcomeOf } from "../../lib/payment-outcome"
+import { singleFlight } from "../../lib/single-flight"
 import ErrorMessage from "../error-message"
 
 type PaymentButtonProps = {
@@ -55,16 +59,10 @@ const StripePaymentButton = ({
 }) => {
   const [submitting, setSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
-
-  const onPaymentCompleted = async () => {
-    await placeOrder()
-      .catch((err) => {
-        setErrorMessage(err.message)
-      })
-      .finally(() => {
-        setSubmitting(false)
-      })
-  }
+  // The outcome of the last payment is unknown: the next click re-reads it
+  // from the server and never confirms the card again.
+  const [uncertain, setUncertain] = useState(false)
+  const countryCode = useParams<{ countryCode?: string }>()?.countryCode
 
   const stripe = useStripe()
   const elements = useElements()
@@ -76,61 +74,71 @@ const StripePaymentButton = ({
 
   const disabled = !stripe || !elements ? true : false
 
-  const handlePayment = async () => {
-    setSubmitting(true)
+  const place = async () => {
+    setErrorMessage((await placeOrder(undefined, countryCode)) ?? null)
+  }
 
-    if (!stripe || !elements || !card || !cart) {
-      setSubmitting(false)
+  const reconcile = async () => {
+    const message = await reconcilePayment(countryCode)
+    setErrorMessage(message ?? null)
+  }
+
+  const confirm = async () => {
+    const clientSecret = session?.data?.client_secret as string | undefined
+    if (!stripe || !elements || !card || !cart || !clientSecret) {
+      setErrorMessage("The payment form is not ready. Please reload the page.")
       return
     }
 
-    await stripe
-      .confirmCardPayment(session?.data.client_secret as string, {
-        payment_method: {
-          card: card,
-          billing_details: {
-            name:
-              cart.billing_address?.first_name +
-              " " +
-              cart.billing_address?.last_name,
-            address: {
-              city: cart.billing_address?.city ?? undefined,
-              country: cart.billing_address?.country_code ?? undefined,
-              line1: cart.billing_address?.address_1 ?? undefined,
-              line2: cart.billing_address?.address_2 ?? undefined,
-              postal_code: cart.billing_address?.postal_code ?? undefined,
-              state: cart.billing_address?.province ?? undefined,
-            },
-            email: cart.email,
-            phone: cart.billing_address?.phone ?? undefined,
+    const result = await stripe.confirmCardPayment(clientSecret, {
+      payment_method: {
+        card: card,
+        billing_details: {
+          name:
+            cart.billing_address?.first_name +
+            " " +
+            cart.billing_address?.last_name,
+          address: {
+            city: cart.billing_address?.city ?? undefined,
+            country: cart.billing_address?.country_code ?? undefined,
+            line1: cart.billing_address?.address_1 ?? undefined,
+            line2: cart.billing_address?.address_2 ?? undefined,
+            postal_code: cart.billing_address?.postal_code ?? undefined,
+            state: cart.billing_address?.province ?? undefined,
           },
+          email: cart.email,
+          phone: cart.billing_address?.phone ?? undefined,
         },
-      })
-      .then(({ error, paymentIntent }) => {
-        if (error) {
-          const pi = error.payment_intent
+      },
+    })
 
-          if (
-            (pi && pi.status === "requires_capture") ||
-            (pi && pi.status === "succeeded")
-          ) {
-            onPaymentCompleted()
-          }
-
-          setErrorMessage(error.message || null)
-          return
-        }
-
-        if (
-          (paymentIntent && paymentIntent.status === "requires_capture") ||
-          paymentIntent.status === "succeeded"
-        ) {
-          return onPaymentCompleted()
-        }
-
-        return
-      })
+    const outcome = outcomeOf(result)
+    if (outcome.action === "place") return place()
+    if (outcome.action === "recover") {
+      setUncertain(true)
+      return reconcile()
+    }
+    setErrorMessage(outcome.message)
   }
+
+  const handlePayment = singleFlight(async () => {
+    setSubmitting(true)
+    setErrorMessage(null)
+    try {
+      await (uncertain ? reconcile() : confirm())
+    } catch (err: any) {
+      // Next's redirect() is not a failure.
+      if (isRedirectError(err)) throw err
+      // Thrown after the card was submitted (a dropped connection): unknown,
+      // so the next click asks the server what happened.
+      setUncertain(true)
+      setErrorMessage(
+        "We could not confirm your payment. Check its status before trying again; do not pay twice."
+      )
+    } finally {
+      setSubmitting(false)
+    }
+  })
 
   return (
     <>
@@ -141,7 +149,7 @@ const StripePaymentButton = ({
         isLoading={submitting}
         data-testid={dataTestId}
       >
-        Place order
+        {uncertain ? "Check payment status" : "Place order"}
       </Button>
       <ErrorMessage
         error={errorMessage}
@@ -154,22 +162,20 @@ const StripePaymentButton = ({
 const ManualTestPaymentButton = ({ notReady }: { notReady: boolean }) => {
   const [submitting, setSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const countryCode = useParams<{ countryCode?: string }>()?.countryCode
 
-  const onPaymentCompleted = async () => {
-    await placeOrder()
-      .catch((err) => {
-        setErrorMessage(err.message)
-      })
-      .finally(() => {
-        setSubmitting(false)
-      })
-  }
-
-  const handlePayment = () => {
+  const handlePayment = singleFlight(async () => {
     setSubmitting(true)
-
-    onPaymentCompleted()
-  }
+    setErrorMessage(null)
+    try {
+      setErrorMessage((await placeOrder(undefined, countryCode)) ?? null)
+    } catch (err: any) {
+      if (isRedirectError(err)) throw err
+      setErrorMessage(err.message)
+    } finally {
+      setSubmitting(false)
+    }
+  })
 
   return (
     <>
