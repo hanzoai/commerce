@@ -77,6 +77,14 @@ type state struct {
 	Refunds     []RefundRecord `json:"refunds,omitempty"`
 }
 
+// Owns reports whether the retail core placed o. Such an order's shipments are
+// the core's (Service.Fulfil keys them by its own line ids and moves the stock),
+// so no other writer of fulfilment rows may ship it.
+func Owns(o *order.Order) bool {
+	raw, ok := o.Metadata[stateKey].(string)
+	return ok && raw != ""
+}
+
 // stateOf reads the retail document of an order. An order with none was not
 // placed by this core, and is not found here.
 func stateOf(o *order.Order) (*state, error) {

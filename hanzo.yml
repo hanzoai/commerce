@@ -80,7 +80,9 @@ test:
         ./agentic/... \
         ./api/billing/... \
         ./api/fitment/... \
+        ./api/fulfillment/... \
         ./api/inventory/... \
+        ./api/production/... \
         ./api/store/... \
         ./api/subscription/... \
         ./api/tax/... \
@@ -93,8 +95,11 @@ test:
         ./models/pricingrule/... \
         ./models/cryptobalance/... \
         ./models/cryptopaymentintent/... \
+        ./models/fulfillmentmodel/... \
         ./models/networktoken/... \
         ./models/product/... \
+        ./models/productionjob/... \
+        ./models/supplysource/... \
         ./models/taxrate/... \
         ./models/vehicle/... \
         ./payment/... \

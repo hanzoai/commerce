@@ -225,6 +225,10 @@ var kinds = map[string]int{
 	// their deterministic ids, in the org's own namespace.
 	"vehicle": 295,
 	"fitment": 296,
+	// Made-to-order operations (CBE-08): which supplier makes a variant to order,
+	// and one production job per made-to-order order line.
+	"supply-source":  302,
+	"production-job": 303,
 }
 
 var kindsReversed = make(map[int]string)
