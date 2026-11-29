@@ -12,6 +12,7 @@ import (
 
 	"github.com/hanzoai/commerce/datastore"
 	"github.com/hanzoai/commerce/models/applicationmethod"
+	"github.com/hanzoai/commerce/models/campaignbudget"
 	"github.com/hanzoai/commerce/models/promotion"
 	"github.com/hanzoai/commerce/models/promotionrule"
 	"github.com/hanzoai/commerce/models/types/currency"
@@ -33,6 +34,10 @@ import (
 //   - rule operators eq, ne, in, nin; rule attributes items.variant.id,
 //     items.product.id, items.variant.sku (which lines), currency_code and
 //     shipping_address.country_code (whether the cart qualifies).
+//
+// A promotion this core cannot bound is refused too: one of a campaign whose budget
+// states a limit (spend or usage cannot be counted here), one of a type other than
+// "standard" (or unstated), and one that states tax-inclusive amounts.
 //
 // Promotions apply in the order their codes were sent, each against what the
 // earlier ones left, so a line is never discounted below zero. Automatic
@@ -63,6 +68,10 @@ func applyPromotions(db *datastore.Datastore, codes []string, lines []QuoteLine,
 			return nil, fmt.Errorf("%w: code %q is not active", ErrPromotion, code)
 		}
 
+		if err := boundable(db, p, code); err != nil {
+			return nil, err
+		}
+
 		am := applicationmethod.New(db)
 		ok, err = am.Query().Filter("PromotionId=", p.Id()).Get()
 		if err != nil {
@@ -87,6 +96,31 @@ func applyPromotions(db *datastore.Datastore, codes []string, lines []QuoteLine,
 		applied = append(applied, AppliedPromotion{Code: code, PromotionID: p.Id(), DiscountCents: took})
 	}
 	return applied, nil
+}
+
+// boundable refuses a promotion this core cannot evaluate: a type other than
+// standard, tax-inclusive amounts, or a campaign budget with a limit, whose use it
+// does not count.
+func boundable(db *datastore.Datastore, p *promotion.Promotion, code string) error {
+	if t := strings.ToLower(strings.TrimSpace(p.Type)); t != "" && t != "standard" {
+		return fmt.Errorf("%w: code %q is a %q promotion, which this core does not evaluate", ErrPromotion, code, p.Type)
+	}
+	if p.IsTaxInclusive {
+		return fmt.Errorf("%w: code %q states tax-inclusive amounts, which this core does not evaluate", ErrPromotion, code)
+	}
+	if p.CampaignId == "" {
+		return nil
+	}
+	var budgets []*campaignbudget.CampaignBudget
+	if _, err := campaignbudget.Query(db).Filter("CampaignId=", p.CampaignId).GetAll(&budgets); err != nil {
+		return err
+	}
+	for _, b := range budgets {
+		if b.Limit > 0 {
+			return fmt.Errorf("%w: code %q belongs to a campaign with a budget limit, which this core does not count", ErrPromotion, code)
+		}
+	}
+	return nil
 }
 
 // eligibleLines evaluates a promotion's rules: the cart-level ones decide whether

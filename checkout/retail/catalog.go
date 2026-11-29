@@ -14,6 +14,7 @@ import (
 	"github.com/hanzoai/commerce/models/geozone"
 	"github.com/hanzoai/commerce/models/price"
 	"github.com/hanzoai/commerce/models/pricelist"
+	"github.com/hanzoai/commerce/models/pricerule"
 	"github.com/hanzoai/commerce/models/region"
 	"github.com/hanzoai/commerce/models/shippingoption"
 	"github.com/hanzoai/commerce/models/shippingoptionrule"
@@ -109,7 +110,14 @@ func resolveMarket(db *datastore.Datastore, country, regionID string) (market, e
 // (models/price): the rows whose PriceSetId is owner, in the market's currency,
 // whose quantity range holds qty. Among those, a row of an active price list
 // (models/pricelist) beats a base row; then the row with the highest minimum
-// quantity; then the lowest amount. ok is false when no row applies.
+// quantity, then the lowest amount. ok is false when no row applies.
+//
+// A candidate row that carries price rules (models/pricerule: customer group,
+// region, ...) is for some buyers and not others, and this core evaluates none of
+// them, so it is refused with ErrNoPrice rather than applied to everyone. This is
+// not api/pricing's Calculate, which ignores rules and list activity, takes the
+// first row of the currency when none holds the quantity, and has no list-over-base
+// preference; the two are separate resolvers and this one is the stricter.
 func priceOf(db *datastore.Datastore, owner string, cur currency.Type, qty int, now time.Time) (cents int64, ok bool, err error) {
 	var rows []*price.Price
 	if _, err := price.Query(db).Filter("PriceSetId=", owner).GetAll(&rows); err != nil {
@@ -162,6 +170,13 @@ func priceOf(db *datastore.Datastore, owner string, cur currency.Type, qty int, 
 				continue
 			}
 			c.override = true
+		}
+		var rules []*pricerule.PriceRule
+		if _, err := pricerule.Query(db).Filter("PriceId=", r.Id()).GetAll(&rules); err != nil {
+			return 0, false, err
+		}
+		if len(rules) > 0 {
+			return 0, false, fmt.Errorf("%w: price %s of %s has rules, which this core does not evaluate", ErrNoPrice, r.Id(), owner)
 		}
 		switch {
 		case best == nil,
