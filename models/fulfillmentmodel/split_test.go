@@ -55,3 +55,16 @@ func TestShipped_IgnoresCanceledParcels(t *testing.T) {
 		t.Fatalf("LineKey(4) = %q", LineKey(4))
 	}
 }
+
+// A parcel that has shipped has left: canceling it would free its units to ship
+// a second time, so the rule refuses it. A parcel not yet shipped, or one
+// already canceled, is the caller's to decide on.
+func TestCheckCancel(t *testing.T) {
+	now := time.Now()
+	if err := CheckCancel(&Fulfillment{}); err != nil {
+		t.Fatalf("CheckCancel of an unshipped parcel = %v, want nil", err)
+	}
+	if err := CheckCancel(&Fulfillment{ShippedAt: &now}); !errors.Is(err, ErrShippedParcel) {
+		t.Fatalf("CheckCancel of a shipped parcel = %v, want ErrShippedParcel", err)
+	}
+}
