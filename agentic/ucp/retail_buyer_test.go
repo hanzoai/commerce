@@ -14,8 +14,13 @@ import (
 	"github.com/hanzoai/commerce/payment/processor"
 )
 
+// grantExpires is the one expiry of the test grant, fixed when the package's
+// tests start: a processor's grant does not move its expiry between reads, and the
+// claim's payment digest covers it.
+var grantExpires = time.Now().Add(time.Hour).Unix()
+
 func liveGrant() *processor.Grant {
-	return &processor.Grant{ID: "spt_1", Active: true, Currency: "eur", MaxAmount: 100000, ExpiresAt: time.Now().Add(time.Hour).Unix()}
+	return &processor.Grant{ID: "spt_1", Active: true, Currency: "eur", MaxAmount: 100000, ExpiresAt: grantExpires}
 }
 
 func (h *retailHarness) open(t *testing.T, qty int) string {
