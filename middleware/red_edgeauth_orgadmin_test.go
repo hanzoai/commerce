@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// X-User-IsOrgAdmin is an authority header: iammiddleware.ActsAsOrgAdmin and
-// isOrgAdmin both read it. The edge's strip set must remove every authority header
+// X-User-IsOrgAdmin is an authority header: iammiddleware.ActsAsOrgAdmin reads it,
+// and IAMTokenRequired grants the org's merchant bits on it. The edge's strip set must remove every authority header
 // the downstream trusts, so none survives from the client side.
 func TestRed_EdgeAuth_StripsOrgAdminHeader(t *testing.T) {
 	t.Setenv("COMMERCE_EDGE_AUTH", "true")
