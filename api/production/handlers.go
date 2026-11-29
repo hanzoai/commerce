@@ -33,6 +33,7 @@ import (
 	"github.com/hanzoai/commerce/models/company"
 	"github.com/hanzoai/commerce/models/fulfillmentmodel"
 	"github.com/hanzoai/commerce/models/idempotencykey"
+	"github.com/hanzoai/commerce/models/lineitem"
 	"github.com/hanzoai/commerce/models/mixin"
 	"github.com/hanzoai/commerce/models/order"
 	"github.com/hanzoai/commerce/models/productionjob"
@@ -99,35 +100,42 @@ func staffOnly(c *zip.Ctx) error {
 	return c.Next()
 }
 
-// supplierNamed refuses a write of a supply source whose supplierId is not a
-// company of the caller's org marked as a supplier. A source is made, updated or
-// patched with its supplier in the body; a request that does not state one (a
-// partial update, a read) passes on.
+// supplierNamed refuses a write of a supply source whose supplier is not a
+// company of the caller's org marked as a supplier. A source made (POST) or
+// replaced (PUT) must name one; a PATCH may leave the supplier alone but may not
+// set it empty or to a company that is not a supplier. Reads and deletes pass.
 func supplierNamed(c *zip.Ctx) error {
-	switch c.Method() {
-	case nethttp.MethodGet, nethttp.MethodHead, nethttp.MethodDelete:
+	method := c.Method()
+	switch method {
+	case nethttp.MethodPost, nethttp.MethodPut, nethttp.MethodPatch:
+	default:
 		return c.Next()
 	}
 	var body struct {
-		SupplierId string `json:"supplierId"`
+		SupplierId *string `json:"supplierId"`
 	}
 	if len(c.Body()) > 0 {
 		if err := json.DecodeBytes(c.Body(), &body); err != nil {
 			return http.Fail(c, 400, "Failed to decode request body", err)
 		}
 	}
-	if body.SupplierId != "" {
-		org := middleware.GetOrganization(c)
-		db := datastore.NewNamespaced(org.Namespaced(c.Context()))
-		if _, err := supplierLead(db, body.SupplierId); err != nil {
-			return http.Fail(c, 400, err.Error(), err)
+	if body.SupplierId == nil {
+		if method == nethttp.MethodPatch {
+			return c.Next() // a partial update that does not touch the supplier
 		}
+		return http.Fail(c, 400, "supplierId is required", errNotSupplier)
+	}
+	org := middleware.GetOrganization(c)
+	db := datastore.NewNamespaced(org.Namespaced(c.Context()))
+	if _, err := supplierLead(db, strings.TrimSpace(*body.SupplierId)); err != nil {
+		return failSupplier(c, err, 400)
 	}
 	return c.Next()
 }
 
 // actor is who the request is: the verified user id on the request context, else
-// the IAM claims' subject. It is never read from a raw header.
+// the IAM claims' subject. pkg/auth.UserID is the edge's own X-User-Id, which the
+// edge strips from the client's request and writes from the verified token.
 func actor(c *zip.Ctx) string {
 	if id := strings.TrimSpace(pkgauth.UserID(c.Context())); id != "" {
 		return id
@@ -268,7 +276,7 @@ func Allocate(c *zip.Ctx) error {
 	}
 	supplierLeadDays, err := supplierLead(db, src.SupplierId)
 	if err != nil {
-		return http.Fail(c, 409, err.Error(), err)
+		return failSupplier(c, err, 409)
 	}
 	lead := src.LeadTime(supplierLeadDays)
 
@@ -289,13 +297,32 @@ func Allocate(c *zip.Ctx) error {
 var errNotSupplier = errors.New("supplierId is not a supplier company of this organization")
 
 // supplierLead is a supplier company's default lead time in days. A company that
-// does not exist in the org, or is not marked Supplier, is errNotSupplier.
+// does not exist in the org, or is not marked Supplier, is errNotSupplier; any
+// other failure to read it is returned as it is, for the caller to answer 500.
 func supplierLead(db *datastore.Datastore, supplierId string) (int, error) {
+	if supplierId == "" {
+		return 0, errNotSupplier
+	}
 	co := company.New(db)
-	if supplierId == "" || co.GetById(supplierId) != nil || !co.Supplier {
+	if err := co.GetById(supplierId); err != nil {
+		if errors.Is(err, datastore.ErrNoSuchEntity) {
+			return 0, errNotSupplier
+		}
+		return 0, fmt.Errorf("read supplier %s: %w", supplierId, err)
+	}
+	if !co.Supplier {
 		return 0, errNotSupplier
 	}
 	return co.LeadTimeDays, nil
+}
+
+// failSupplier answers an error out of supplierLead: errNotSupplier is the
+// caller's to fix (status), anything else is ours (500).
+func failSupplier(c *zip.Ctx, err error, status int) error {
+	if errors.Is(err, errNotSupplier) {
+		return http.Fail(c, status, err.Error(), err)
+	}
+	return http.Fail(c, 500, "Failed to read supplier", err)
 }
 
 type planRequest struct {
@@ -365,33 +392,44 @@ func PlanOrder(c *zip.Ctx) error {
 	if out.Existing == nil {
 		out.Existing = []*productionjob.Job{}
 	}
-	now := time.Now()
+	// Resolve and validate every line's source before any job is written, so a
+	// bad allocation on one line cannot leave the order half planned.
+	type planned struct {
+		line int
+		item lineitem.LineItem
+		src  *supplysource.SupplySource
+		lead int
+	}
+	var todo []planned
 	for i, li := range ord.Items {
 		if byLine[i] != nil || li.VariantId == "" || li.Quantity < 1 {
 			continue
 		}
-		src, err := pickSource(db, li.VariantId, chosen[i])
+		src, lead, err := pickSource(db, li.VariantId, chosen[i])
 		if err != nil {
-			return http.Fail(c, 409, err.Error(), err)
+			if errors.Is(err, errUnusableSource) {
+				return http.Fail(c, 409, err.Error(), err)
+			}
+			return http.Fail(c, 500, "Failed to read supply sources", err)
 		}
-		if src == nil {
-			continue // not made to order
+		if src != nil { // nil: not made to order
+			todo = append(todo, planned{i, li, src, lead})
 		}
+	}
+
+	now := time.Now()
+	for _, p := range todo {
 		j := productionjob.New(db)
 		j.OrderId = ord.Id()
-		j.LineIndex = i
-		j.VariantId = li.VariantId
-		j.SKU = li.SKU()
-		j.Title = firstNonEmpty(li.VariantName, li.ProductName)
-		j.Quantity = li.Quantity
-		j.SupplierId = src.SupplierId
-		j.SourceId = src.Id()
-		j.SupplierSKU = src.SupplierSKU
-		supplierLeadDays, err := supplierLead(db, src.SupplierId)
-		if err != nil {
-			return http.Fail(c, 409, err.Error(), err)
-		}
-		j.LeadTimeDays = src.LeadTime(supplierLeadDays)
+		j.LineIndex = p.line
+		j.VariantId = p.item.VariantId
+		j.SKU = p.item.SKU()
+		j.Title = firstNonEmpty(p.item.VariantName, p.item.ProductName)
+		j.Quantity = p.item.Quantity
+		j.SupplierId = p.src.SupplierId
+		j.SourceId = p.src.Id()
+		j.SupplierSKU = p.src.SupplierSKU
+		j.LeadTimeDays = p.src.LeadTime(p.lead)
 		j.Status = productionjob.StatusQueued
 		j.Plan(now)
 		if err := j.Create(); err != nil {
@@ -407,35 +445,44 @@ func PlanOrder(c *zip.Ctx) error {
 	return http.Render(c, status, out)
 }
 
-// pickSource finds the active made-to-order source a line is produced through:
-// the one named (it must make the variant), else the lowest-id active one. It
-// answers nil, nil when the variant is not made to order, and an error when a
-// named source cannot be used.
-func pickSource(db *datastore.Datastore, variantId, named string) (*supplysource.SupplySource, error) {
+// errUnusableSource is a source, named or found, that no job can be opened
+// through: not active or made to order, or its supplier is no supplier.
+var errUnusableSource = errors.New("no usable supply source")
+
+// pickSource finds the active made-to-order source a line is produced through,
+// with its supplier's default lead time: the one named (it must make the
+// variant), else the lowest-id active one whose supplier is a supplier, so one
+// stale source does not hide a valid one. It answers nil when the variant is not
+// made to order, errUnusableSource when it is but nothing can make it, and any
+// other error as a failure to read.
+func pickSource(db *datastore.Datastore, variantId, named string) (*supplysource.SupplySource, int, error) {
 	all := make([]*supplysource.SupplySource, 0, 4)
 	if _, err := supplysource.Query(db).Filter("VariantId=", variantId).GetAll(&all); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	sort.Slice(all, func(a, b int) bool { return all[a].Id() < all[b].Id() })
-	var first *supplysource.SupplySource
+	candidates := 0
 	for _, s := range all {
-		if !s.Active() || !s.MadeToOrder {
+		if !s.Active() || !s.MadeToOrder || (named != "" && s.Id() != named) {
 			continue
 		}
-		if named != "" {
-			if s.Id() == named {
-				return s, nil
-			}
+		candidates++
+		lead, err := supplierLead(db, s.SupplierId)
+		if errors.Is(err, errNotSupplier) {
 			continue
 		}
-		if first == nil {
-			first = s
+		if err != nil {
+			return nil, 0, err
 		}
+		return s, lead, nil
 	}
 	if named != "" {
-		return nil, fmt.Errorf("supply source %q is not an active made-to-order source of variant %s", named, variantId)
+		return nil, 0, fmt.Errorf("%w: supply source %q is not an active made-to-order source of variant %s with a supplier", errUnusableSource, named, variantId)
 	}
-	return first, nil
+	if candidates > 0 {
+		return nil, 0, fmt.Errorf("%w: no source of variant %s names a supplier of this organization", errUnusableSource, variantId)
+	}
+	return nil, 0, nil
 }
 
 func firstNonEmpty(ss ...string) string {

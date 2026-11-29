@@ -78,6 +78,8 @@ test:
       go test -count=1 -timeout=10m \
         -skip 'TestLiveStripe_|TestRed_SaleWebhook|TestExistingSquareCard|TestRenewalsMove' \
         ./api/billing/... \
+        ./api/fulfillment/... \
+        ./api/production/... \
         ./api/store/... \
         ./api/subscription/... \
         ./billing/... \
@@ -86,8 +88,11 @@ test:
         ./models/pricingrule/... \
         ./models/cryptobalance/... \
         ./models/cryptopaymentintent/... \
+        ./models/fulfillmentmodel/... \
         ./models/networktoken/... \
         ./models/product/... \
+        ./models/productionjob/... \
+        ./models/supplysource/... \
         ./payment/...
   # Commerce's money paths against STRIPE'S OWN TEST MODE, with Stripe's test cards
   # (api/billing/stripe_live_test.go). The tests read STRIPE_TEST_SECRET_KEY and
