@@ -1,0 +1,395 @@
+// Package fitment is the HTTP surface for the automotive reference (vehicles)
+// and the evidence-based verdicts of which products fit them (fitment).
+//
+// Everything is tenant-scoped through middleware.Namespace: a caller reads and
+// writes only its own org's vehicles and fitment. Reads need a valid token (the
+// storefront BFF asks "what fits my car"); every write also needs an admin, and
+// the recorder written into the lineage is always the authenticated caller, never
+// a value from the request body.
+//
+// Eligibility (GET /fitment/eligible) is the structured step that runs before
+// any search or ranking: it answers from verdicts alone.
+package fitment
+
+import (
+	"errors"
+	nethttp "net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/zap-proto/zip"
+
+	"github.com/hanzoai/commerce/datastore"
+	"github.com/hanzoai/commerce/middleware"
+	"github.com/hanzoai/commerce/middleware/iammiddleware"
+	"github.com/hanzoai/commerce/models/fitment"
+	"github.com/hanzoai/commerce/models/product"
+	"github.com/hanzoai/commerce/models/variant"
+	"github.com/hanzoai/commerce/models/vehicle"
+	"github.com/hanzoai/commerce/util/json"
+	"github.com/hanzoai/commerce/util/json/http"
+)
+
+// Route mounts /vehicle and /fitment on router. args are the token gate the
+// other product routes use. Static paths are registered before the :id ones.
+func Route(router *zip.Group, args ...zip.Handler) {
+	chain := func(h zip.Handler) []zip.Handler {
+		hs := make([]zip.Handler, 0, len(args)+2)
+		hs = append(hs, args...)
+		hs = append(hs, middleware.Namespace(), h)
+		return hs
+	}
+
+	vehicles := router.Group("/vehicle")
+	vehicles.Raw(nethttp.MethodPost, "", chain(CreateVehicle)...)
+	vehicles.Raw(nethttp.MethodGet, "", chain(ListVehicles)...)
+	vehicles.Raw(nethttp.MethodGet, "/:vehicleid", chain(GetVehicle)...)
+	vehicles.Raw(nethttp.MethodPatch, "/:vehicleid", chain(SetVehicleYears)...)
+
+	fits := router.Group("/fitment")
+	fits.Raw(nethttp.MethodGet, "/eligible", chain(Eligible)...)
+	fits.Raw(nethttp.MethodGet, "/verdict", chain(Verdict)...)
+	fits.Raw(nethttp.MethodPost, "", chain(RecordFitment)...)
+	fits.Raw(nethttp.MethodGet, "", chain(ListFitment)...)
+	fits.Raw(nethttp.MethodGet, "/:fitmentid", chain(GetFitment)...)
+	fits.Raw(nethttp.MethodPost, "/:fitmentid/evidence", chain(AddEvidence)...)
+	fits.Raw(nethttp.MethodPost, "/:fitmentid/assess", chain(Assess)...)
+}
+
+func store(c *zip.Ctx) *datastore.Datastore {
+	org := middleware.GetOrganization(c)
+	return datastore.NewNamespaced(org.Namespaced(c.Context()))
+}
+
+// recorder is who an act is written down as: the authenticated person, else
+// their email, else "service" for a machine token. It never comes from the body.
+func recorder(c *zip.Ctx) string {
+	claims := iammiddleware.GetIAMClaims(c)
+	if s := strings.TrimSpace(claims.Subject); s != "" {
+		return s
+	}
+	if s := strings.TrimSpace(claims.Email); s != "" {
+		return s
+	}
+	return "service"
+}
+
+// refuse answers a rule violation 400 with its reasons, an existing row 409, a
+// missing one 404, and anything else 500.
+func refuse(c *zip.Ctx, what string, err error) error {
+	var problems vehicle.Problems
+	var fitProblems fitment.Problems
+	switch {
+	case errors.As(err, &problems), errors.As(err, &fitProblems):
+		return http.Fail(c, 400, what+": "+err.Error(), err)
+	case errors.Is(err, vehicle.ErrExists), errors.Is(err, fitment.ErrExists):
+		return http.Fail(c, 409, what+": already exists", err)
+	case errors.Is(err, vehicle.ErrNotFound), errors.Is(err, fitment.ErrNotFound):
+		return http.Fail(c, 404, what+": not found", err)
+	}
+	return http.Fail(c, 500, what+" failed", err)
+}
+
+// --- vehicles ---
+
+// CreateVehicle: POST /v1/vehicle {make, model, generation, yearFrom, ...}.
+// The id is derived from the identity fields; the same car twice is 409.
+func CreateVehicle(c *zip.Ctx) error {
+	if !middleware.RequireAdmin(c) {
+		return nil
+	}
+	var s vehicle.Spec
+	if err := json.DecodeBytes(c.Body(), &s); err != nil {
+		return http.Fail(c, 400, "Failed to decode request body", err)
+	}
+	v, err := vehicle.Create(store(c), s, time.Now())
+	if err != nil {
+		return refuse(c, "Create vehicle", err)
+	}
+	c.SetHeader("Location", c.Path()+"/"+v.Id())
+	return http.Render(c, 201, v)
+}
+
+// ListVehicles: GET /v1/vehicle?make=&model=&generation=&year=. Filters match on
+// the slug of the value, so "m sport" finds "M Sport". Ordered by id.
+func ListVehicles(c *zip.Ctx) error {
+	rows, err := vehicle.List(store(c))
+	if err != nil {
+		return http.Fail(c, 500, "Failed to list vehicles", err)
+	}
+	year := 0
+	if y := c.Query("year"); y != "" {
+		if year, err = strconv.Atoi(y); err != nil {
+			return http.Fail(c, 400, "year must be a number", err)
+		}
+	}
+	match := func(want, have string) bool {
+		return want == "" || vehicle.Slugify(want) == vehicle.Slugify(have)
+	}
+	out := make([]*vehicle.Vehicle, 0, len(rows))
+	for _, v := range rows {
+		if match(c.Query("make"), v.Make) && match(c.Query("model"), v.CarModel) &&
+			match(c.Query("generation"), v.Generation) && (year == 0 || v.Spec().Covers(year)) {
+			out = append(out, v)
+		}
+	}
+	return http.Render(c, 200, out)
+}
+
+// GetVehicle: GET /v1/vehicle/:id.
+func GetVehicle(c *zip.Ctx) error {
+	v, err := vehicle.Get(store(c), c.Param("vehicleid"))
+	if err != nil {
+		return refuse(c, "Get vehicle", err)
+	}
+	return http.Render(c, 200, v)
+}
+
+// SetVehicleYears: PATCH /v1/vehicle/:id {yearFrom, yearTo}. The identity of a
+// vehicle is its id and never changes; the model-year span is the one correction.
+func SetVehicleYears(c *zip.Ctx) error {
+	if !middleware.RequireAdmin(c) {
+		return nil
+	}
+	var in struct {
+		YearFrom int `json:"yearFrom"`
+		YearTo   int `json:"yearTo"`
+	}
+	if err := json.DecodeBytes(c.Body(), &in); err != nil {
+		return http.Fail(c, 400, "Failed to decode request body", err)
+	}
+	v, err := vehicle.SetYears(store(c), c.Param("vehicleid"), in.YearFrom, in.YearTo, time.Now())
+	if err != nil {
+		return refuse(c, "Update vehicle", err)
+	}
+	return http.Render(c, 200, v)
+}
+
+// --- fitment ---
+
+// subjectExists checks the product, its variant and the vehicle are this org's.
+// A product from another org does not resolve in this namespace, so a fitment
+// can never point across the tenant boundary.
+func subjectExists(db *datastore.Datastore, productId, variantId, vehicleId string) error {
+	p := product.New(db)
+	if err := p.GetById(productId); err != nil {
+		return fitment.Problems{{Field: "productId", Message: "no product with this id"}}
+	}
+	if variantId != "" {
+		found := false
+		for _, v := range p.Variants {
+			if v != nil && v.Id() == variantId {
+				found = true
+				break
+			}
+		}
+		if !found {
+			v := variant.New(db)
+			found = v.GetById(variantId) == nil && v.ProductId == p.Id()
+		}
+		if !found {
+			return fitment.Problems{{Field: "variantId", Message: "no variant of this product with this id"}}
+		}
+	}
+	if _, err := vehicle.Get(db, vehicleId); err != nil {
+		if errors.Is(err, vehicle.ErrNotFound) {
+			return fitment.Problems{{Field: "vehicleId", Message: "no vehicle with this id"}}
+		}
+		return err
+	}
+	return nil
+}
+
+// RecordFitment: POST /v1/fitment
+//
+//	{"productId":"…","variantId":"…","vehicleId":"bmw.3-series.g80","verdict":"verified",
+//	 "evidence":[{"kind":"supplier_spec","source":"https://…","note":"…"}]}
+//
+// 409 when the triple already has a fitment: change it with /assess and
+// /evidence, which keep the history.
+func RecordFitment(c *zip.Ctx) error {
+	if !middleware.RequireAdmin(c) {
+		return nil
+	}
+	var in fitment.Input
+	if err := json.DecodeBytes(c.Body(), &in); err != nil {
+		return http.Fail(c, 400, "Failed to decode request body", err)
+	}
+	db := store(c)
+	if err := fitment.ValidateSubject(in.ProductId, in.VariantId, in.VehicleId); err != nil {
+		return refuse(c, "Record fitment", err)
+	}
+	if err := subjectExists(db, in.ProductId, in.VariantId, in.VehicleId); err != nil {
+		return refuse(c, "Record fitment", err)
+	}
+	f, err := fitment.Record(db, in, recorder(c), time.Now())
+	if err != nil {
+		return refuse(c, "Record fitment", err)
+	}
+	c.SetHeader("Location", c.Path()+"/"+f.Id())
+	return http.Render(c, 201, f)
+}
+
+// ListFitment: GET /v1/fitment?vehicleId=&productId=&verdict= — at least one of
+// vehicleId and productId. Ordered by id.
+func ListFitment(c *zip.Ctx) error {
+	vehicleId, productId, verdict := c.Query("vehicleId"), c.Query("productId"), c.Query("verdict")
+	if vehicleId == "" && productId == "" {
+		return http.Fail(c, 400, "vehicleId or productId is required", errors.New("unbounded list"))
+	}
+	if verdict != "" && !fitment.ValidVerdict(verdict) {
+		return http.Fail(c, 400, "verdict must be one of "+strings.Join(fitment.Verdicts, ", "), errors.New("bad verdict"))
+	}
+	db := store(c)
+	var rows []*fitment.Fitment
+	var err error
+	if vehicleId != "" {
+		rows, err = fitment.ForVehicle(db, vehicleId, verdict)
+	} else {
+		rows, err = fitment.ForProduct(db, productId)
+	}
+	if err != nil {
+		return http.Fail(c, 500, "Failed to list fitment", err)
+	}
+	out := make([]*fitment.Fitment, 0, len(rows))
+	for _, f := range rows {
+		if (productId == "" || f.ProductId == productId) && (verdict == "" || f.Verdict == verdict) {
+			out = append(out, f)
+		}
+	}
+	return http.Render(c, 200, out)
+}
+
+// GetFitment: GET /v1/fitment/:id, with its evidence and revisions.
+func GetFitment(c *zip.Ctx) error {
+	f, err := fitment.Get(store(c), c.Param("fitmentid"))
+	if err != nil {
+		return refuse(c, "Get fitment", err)
+	}
+	return http.Render(c, 200, f)
+}
+
+// AddEvidence: POST /v1/fitment/:id/evidence {"kind","source","note"}. Appends;
+// there is no route that edits or removes an item.
+func AddEvidence(c *zip.Ctx) error {
+	if !middleware.RequireAdmin(c) {
+		return nil
+	}
+	var e fitment.Evidence
+	if err := json.DecodeBytes(c.Body(), &e); err != nil {
+		return http.Fail(c, 400, "Failed to decode request body", err)
+	}
+	f, err := fitment.AddEvidence(store(c), c.Param("fitmentid"), e, recorder(c), time.Now())
+	if err != nil {
+		return refuse(c, "Add evidence", err)
+	}
+	return http.Render(c, 201, f)
+}
+
+// Assess: POST /v1/fitment/:id/assess {"verdict","conditions","note"}. Records a
+// new verdict, checked against the evidence held; the old one stays in revisions.
+func Assess(c *zip.Ctx) error {
+	if !middleware.RequireAdmin(c) {
+		return nil
+	}
+	var in struct {
+		Verdict    string `json:"verdict"`
+		Conditions string `json:"conditions"`
+		Note       string `json:"note"`
+	}
+	if err := json.DecodeBytes(c.Body(), &in); err != nil {
+		return http.Fail(c, 400, "Failed to decode request body", err)
+	}
+	f, err := fitment.Assess(store(c), c.Param("fitmentid"), in.Verdict, in.Conditions, in.Note, recorder(c), time.Now())
+	if err != nil {
+		return refuse(c, "Assess fitment", err)
+	}
+	return http.Render(c, 200, f)
+}
+
+// EligibleResponse is what GET /v1/fitment/eligible answers.
+type EligibleResponse struct {
+	VehicleId      string           `json:"vehicleId"`
+	IncludeUnknown bool             `json:"includeUnknown"`
+	Count          int              `json:"count"`
+	Items          []fitment.Row    `json:"items"`
+	Vehicle        *vehicle.Vehicle `json:"vehicle"`
+}
+
+// Eligible: GET /v1/fitment/eligible?vehicle=<id>[&includeUnknown=true].
+//
+// The products and variants that may be offered for the vehicle: verified and
+// conditional (with their conditions), never incompatible, unknown only when
+// asked for. It reads verdicts and nothing else — rank or search the result,
+// never the other way round. A vehicle that is not this org's is 404.
+func Eligible(c *zip.Ctx) error {
+	vehicleId := c.Query("vehicle")
+	if vehicleId == "" {
+		return http.Fail(c, 400, "vehicle is required", errors.New("missing vehicle"))
+	}
+	include := false
+	if v := c.Query("includeUnknown"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return http.Fail(c, 400, "includeUnknown must be true or false", err)
+		}
+		include = b
+	}
+	db := store(c)
+	v, err := vehicle.Get(db, vehicleId)
+	if err != nil {
+		return refuse(c, "Eligibility", err)
+	}
+	items, err := fitment.EligibleFor(db, v.Id(), include)
+	if err != nil {
+		return http.Fail(c, 500, "Failed to read fitment", err)
+	}
+	return http.Render(c, 200, EligibleResponse{
+		VehicleId: v.Id(), IncludeUnknown: include, Count: len(items), Items: items, Vehicle: v,
+	})
+}
+
+// VerdictResponse is what GET /v1/fitment/verdict answers.
+type VerdictResponse struct {
+	VehicleId  string `json:"vehicleId"`
+	ProductId  string `json:"productId"`
+	VariantId  string `json:"variantId,omitempty"`
+	Verdict    string `json:"verdict"`
+	Conditions string `json:"conditions,omitempty"`
+	// FitmentId is the row that answered; empty when none did and the verdict is
+	// the default, unknown.
+	FitmentId string `json:"fitmentId,omitempty"`
+	Evidence  int    `json:"evidence"`
+}
+
+// Verdict: GET /v1/fitment/verdict?vehicle=&product=[&variant=] — does this part
+// fit this car. The variant's own row answers if it has one, else the product's,
+// else the verdict is unknown.
+func Verdict(c *zip.Ctx) error {
+	vehicleId, productId, variantId := c.Query("vehicle"), c.Query("product"), c.Query("variant")
+	if vehicleId == "" || productId == "" {
+		return http.Fail(c, 400, "vehicle and product are required", errors.New("missing parameter"))
+	}
+	db := store(c)
+	if _, err := vehicle.Get(db, vehicleId); err != nil {
+		return refuse(c, "Verdict", err)
+	}
+	fits, err := fitment.ForVehicle(db, vehicleId, "")
+	if err != nil {
+		return http.Fail(c, 500, "Failed to read fitment", err)
+	}
+	rows := make([]fitment.Row, len(fits))
+	for i, f := range fits {
+		rows[i] = f.Row()
+	}
+	r, found := fitment.Resolve(rows, productId, variantId)
+	out := VerdictResponse{
+		VehicleId: vehicleId, ProductId: productId, VariantId: variantId,
+		Verdict: r.Verdict, Conditions: r.Conditions, Evidence: r.Evidence,
+	}
+	if found {
+		out.FitmentId = r.ID
+	}
+	return http.Render(c, 200, out)
+}

@@ -2414,6 +2414,57 @@ commerce/v1/* strip`) rather than re-prefixing the backend bundle.
 - Filter field names are PascalCase (Go struct) — auto-converted to camelCase JSON
 - Boolean `false` with `omitempty` may be omitted from JSON — COALESCE handles NULL=false
 
+## Automotive fitment (CBE-02)
+
+Does this part fit MY car — answered from evidence, in the org's own namespace
+(hanzo-inc/cloud#1119; Carbon District sells made-to-order carbon-fibre parts).
+Modelled like `models/producttag`, routed through `util/rest`'s group but with its
+own handlers (`api/fitment`, wired in `api/api.go` with the SAME `tokenRequired` the
+product taxonomy takes; no new permission bits).
+
+- **`models/vehicle`** (kind 295, string-keyed): make, model, generation (REQUIRED:
+  "G80"), bodyStyle, trim, bumperVariant ("M Sport"), market, yearFrom, yearTo (0 =
+  still in production). The id is `vehicle.ID(spec)`: the seven identity parts
+  slugified in FIXED POSITIONS joined by `.`, unstated parts `_`, trailing gaps dropped
+  (`examplar.series-3.g80.saloon.sport.m-sport.eu`). Years are not in the id, so
+  correcting them never orphans fitment. Identity never changes after create; only
+  `PATCH {yearFrom, yearTo}` is accepted. The Go field is `CarModel` (json `model`):
+  a field named `Model` redeclares the embedded `mixin.Model`. No delete route:
+  fitment points at it.
+- **`models/fitment`** (kind 296, string-keyed): ONE row per
+  (productId, variantId or `*`, vehicleId), id `<product>:<variant|*>:<vehicle>`.
+  `verdict` is exactly `verified | conditional | incompatible | unknown`.
+  Rules (`rules.go`, pure and unit-tested; refused 400): conditional needs
+  `conditions` and no other verdict may carry any; verified needs >= 1 evidence item
+  of a VERIFYING kind (`supplier_spec`, `oem_part_number_match`, `test_fit_photo`,
+  `customer_confirmed_install`; `customer_report` and `internal_note` are lineage,
+  not verification); incompatible needs >= 1 item of any kind (never condemned
+  without a reason); unknown needs nothing. Product, variant (of that product) and
+  vehicle must exist in the SAME org, so a fitment cannot cross the tenant boundary.
+- **Lineage is append-only.** `evidence[]` (seq, kind, source reference, note,
+  recordedBy, recordedAt) and `revisions[]` (every verdict ever in force, with who
+  and when) are only ever appended (`AppendEvidence`, `AppendRevision` copy, never
+  edit; `CheckAppendOnly` is asserted before every write). There is no route that
+  edits or deletes either, and a fitment is never recorded twice (409): change the
+  verdict with `POST /fitment/:id/assess`, add evidence with
+  `POST /fitment/:id/evidence`. Read-modify-writes are `Swap`s, so concurrent
+  evidence from two writers both lands. `seq`, `recordedBy`, `recordedAt` are the
+  server's: `recordedBy` is the authenticated caller (`IAMClaims.Subject`, else
+  email, else `service`), never the body's.
+- **Eligibility runs BEFORE ranking.** `GET /v1/fitment/eligible?vehicle=<id>
+  [&includeUnknown=true]` returns verified and conditional rows (conditions
+  included), never incompatible, unknown only when asked, ordered by product then
+  variant id. A variant's own row beats its product's; a product-level fit lists
+  `exceptVariants`. It reads verdicts and nothing else: rank or search its result,
+  never the other way round. Unknown means a STORED unknown row; a product with no
+  row is not listed even with the flag. `GET /v1/fitment/verdict?vehicle=&product=
+  [&variant=]` answers one part (no row = `unknown`).
+- **Writes need an admin** (`middleware.RequireAdmin`, in-handler, as b2b/giftcard);
+  reads need only the token the storefront BFF holds.
+- Tests: `models/vehicle`, `models/fitment` (rules, append-only, concurrency, tenant
+  boundary against namespaced contexts), `api/fitment` (HTTP flow, authz, tenant
+  boundary).
+
 ## Un-fork: THIS repo is canonical; cloud imports it (v1.47.0)
 Cloud's inlined fork (`hanzoai/cloud clients/commerce/`, no go.mod) is being
 retired: cloud `import github.com/hanzoai/commerce` + a thin subsystems adapter.
