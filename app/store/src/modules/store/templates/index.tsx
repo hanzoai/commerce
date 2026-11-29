@@ -1,37 +1,63 @@
 import { Suspense } from "react"
 
+import { listCollections } from "@lib/data/collections"
+import { listCategories } from "@lib/data/categories"
+import { CatalogState } from "@lib/util/catalog-url"
 import SkeletonProductGrid from "@modules/skeletons/templates/skeleton-product-grid"
 import RefinementList from "@modules/store/components/refinement-list"
-import { SortOptions } from "@modules/store/components/refinement-list/sort-products"
 
 import PaginatedProducts from "./paginated-products"
 
-const StoreTemplate = ({
-  sortBy,
-  page,
+/** A facet list the API could not give us is simply not offered. */
+const orNone = async <T,>(p: Promise<T[]>): Promise<T[]> => {
+  try {
+    return await p
+  } catch {
+    return []
+  }
+}
+
+const StoreTemplate = async ({
+  state,
   countryCode,
 }: {
-  sortBy?: SortOptions
-  page?: string
+  state: CatalogState
   countryCode: string
 }) => {
-  const pageNumber = page ? parseInt(page) : 1
-  const sort = sortBy || "created_at"
+  const [collections, categories] = await Promise.all([
+    orNone(listCollections().then((r) => r.collections)),
+    orNone(listCategories()),
+  ])
+
+  const collection = collections.find((c) => c.handle === state.collection)
+  const category = categories.find((c) => c.handle === state.category)
 
   return (
     <div
       className="flex flex-col small:flex-row small:items-start py-6 content-container"
       data-testid="category-container"
     >
-      <RefinementList sortBy={sort} />
+      <RefinementList
+        state={state}
+        collections={collections.map((c) => ({ handle: c.handle, label: c.title }))}
+        categories={categories.map((c) => ({ handle: c.handle, label: c.name }))}
+      />
       <div className="w-full">
         <div className="mb-8 text-2xl-semi">
-          <h1 data-testid="store-page-title">All products</h1>
+          <h1 data-testid="store-page-title">
+            {collection?.title ?? category?.name ?? "All products"}
+          </h1>
         </div>
         <Suspense fallback={<SkeletonProductGrid />}>
           <PaginatedProducts
-            sortBy={sort}
-            page={pageNumber}
+            state={state}
+            basePath={`/${countryCode}/store`}
+            collectionId={collection?.id}
+            categoryId={category?.id}
+            unresolved={
+              (!!state.collection && !collection) ||
+              (!!state.category && !category)
+            }
             countryCode={countryCode}
           />
         </Suspense>
