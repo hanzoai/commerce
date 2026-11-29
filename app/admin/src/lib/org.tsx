@@ -3,32 +3,21 @@
 /**
  * Multi-org context for Hanzo Commerce Admin.
  *
- * `@hanzo/iam/react`'s `useOrganizations()` derives memberships from the JWT
- * `orgs` claim. Platform admins (`owner === 'admin'` or `isAdmin`) can inspect
- * any tenant org (`hanzo`, `hanzo-inc`, `lecce`, `lux`, `zoo`, `pars`, or any
- * org returned by `GET /v1/iam/organizations`), so this provider merges the
- * caller's JWT memberships with IAM's organization directory, exposes a
- * cross-tenant `findOrgs` search callback for `OrgProjectSwitcher` / `UserMenu`,
- * and syncs `?org=<slug>` + localStorage cleanly.
+ * The orgs offered are the caller's own: the token's `orgs` claim (what
+ * `@hanzo/iam/react`'s `useOrganizations()` derives) merged with IAM's directory
+ * (`GET /v1/iam/organizations`, which IAM scopes to the caller). Nothing is added
+ * for "admins" and no org is chosen by default — see `lib/orgs.ts`. With no org
+ * the admin says so; it does not pick one. `?org=<slug>` and localStorage restore
+ * a previous choice, kept only while it is still one of the caller's orgs.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useIam, useOrganizations, type OrgState } from '@hanzo/iam/react'
 import type { Organization } from '@hanzo/iam'
 
 import { listIamOrganizations, setAccessToken } from '@/lib/commerce'
+import { mergeOrgs, pickOrg } from '@/lib/orgs'
 
 const STORAGE_KEY = 'hanzo_commerce_active_org'
-
-/** Primary Hanzo ecosystem orgs pinned first for platform admins. */
-const PRIMARY_ADMIN_ORGS: readonly { name: string; displayName: string }[] = [
-  { name: 'hanzo', displayName: 'Hanzo' },
-  { name: 'hanzo-inc', displayName: 'Hanzo AI Inc.' },
-  { name: 'lecce', displayName: 'U.S. Lecce' },
-  { name: 'lux', displayName: 'Lux Network' },
-  { name: 'zoo', displayName: 'Zoo Labs' },
-  { name: 'pars', displayName: 'Pars Network' },
-  { name: 'admin', displayName: 'Platform Admin' },
-]
 
 const ActiveOrgContext = createContext<OrgState | null>(null)
 
@@ -58,12 +47,6 @@ export function ActiveOrgProvider({ children }: { children: ReactNode }) {
     setAccessToken(iam.accessToken)
   }, [iam.accessToken])
 
-  const isPlatformAdmin = useMemo(() => {
-    if (iam.user?.isAdmin || iam.user?.isGlobalAdmin) return true
-    if (base.organizations.some((o) => o.name === 'admin')) return true
-    return base.currentOrgId === 'admin'
-  }, [iam.user, base.organizations, base.currentOrgId])
-
   useEffect(() => {
     if (!iam.isAuthenticated || !iam.accessToken) {
       setDirectory([])
@@ -83,34 +66,15 @@ export function ActiveOrgProvider({ children }: { children: ReactNode }) {
     }
   }, [iam.isAuthenticated, iam.accessToken])
 
-  const organizations = useMemo<Organization[]>(() => {
-    const byName = new Map<string, Organization>()
-    const add = (org: Organization) => {
-      if (!org.name) return
-      const existing = byName.get(org.name)
-      byName.set(org.name, existing ? { ...existing, ...org, displayName: org.displayName || existing.displayName } : org)
-    }
-    if (isPlatformAdmin) {
-      for (const p of PRIMARY_ADMIN_ORGS) {
-        add({ owner: 'admin', name: p.name, displayName: p.displayName })
-      }
-    }
-    for (const o of base.organizations) add(o)
-    for (const o of directory) add(o)
-    if (selectedOrgId && !byName.has(selectedOrgId)) {
-      add({ owner: 'admin', name: selectedOrgId, displayName: selectedOrgId })
-    }
-    return Array.from(byName.values())
-  }, [isPlatformAdmin, base.organizations, directory, selectedOrgId])
+  const organizations = useMemo<Organization[]>(() => mergeOrgs(base.organizations, directory), [base.organizations, directory])
 
-  const currentOrgId = useMemo<string | null>(() => {
-    if (selectedOrgId) return selectedOrgId
-    if (isPlatformAdmin && (!base.currentOrgId || base.currentOrgId === 'admin')) return 'hanzo'
-    return base.currentOrgId || organizations[0]?.name || null
-  }, [selectedOrgId, isPlatformAdmin, base.currentOrgId, organizations])
+  const currentOrgId = useMemo<string | null>(
+    () => pickOrg(selectedOrgId, organizations, base.currentOrgId),
+    [selectedOrgId, organizations, base.currentOrgId],
+  )
 
   const currentOrg = useMemo<Organization | null>(
-    () => (currentOrgId ? (organizations.find((o) => o.name === currentOrgId) ?? { owner: 'admin', name: currentOrgId, displayName: currentOrgId }) : null),
+    () => (currentOrgId ? (organizations.find((o) => o.name === currentOrgId) ?? null) : null),
     [currentOrgId, organizations],
   )
 
@@ -139,19 +103,11 @@ export function ActiveOrgProvider({ children }: { children: ReactNode }) {
   const findOrgs = useCallback(
     async (query: string): Promise<Organization[]> => {
       const q = query.trim().toLowerCase()
-      const matches = !q
+      return !q
         ? organizations
-        : organizations.filter(
-            (o) =>
-              o.name.toLowerCase().includes(q) ||
-              (o.displayName ?? '').toLowerCase().includes(q),
-          )
-      if (q && isPlatformAdmin && !matches.some((o) => o.name.toLowerCase() === q)) {
-        return [...matches, { owner: 'admin', name: q, displayName: q }]
-      }
-      return matches
+        : organizations.filter((o) => o.name.toLowerCase().includes(q) || (o.displayName ?? '').toLowerCase().includes(q))
     },
-    [organizations, isPlatformAdmin],
+    [organizations],
   )
 
   const value = useMemo<OrgState>(
@@ -160,10 +116,11 @@ export function ActiveOrgProvider({ children }: { children: ReactNode }) {
       organizations,
       currentOrgId,
       currentOrg,
+      currentRole: currentOrgId ? (base.roles[currentOrgId] ?? null) : null,
       switchOrg,
-      findOrgs: isPlatformAdmin || directory.length > 0 ? findOrgs : base.findOrgs,
+      findOrgs: directory.length > 0 ? findOrgs : base.findOrgs,
     }),
-    [base, organizations, currentOrgId, currentOrg, switchOrg, isPlatformAdmin, directory.length, findOrgs],
+    [base, organizations, currentOrgId, currentOrg, switchOrg, directory.length, findOrgs],
   )
 
   return <ActiveOrgContext.Provider value={value}>{children}</ActiveOrgContext.Provider>

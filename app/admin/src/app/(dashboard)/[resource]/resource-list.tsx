@@ -19,14 +19,14 @@ export function ResourceList({ slug }: { slug: string }) {
 
   return (
     <CommerceResource<Row>
-      key={`${spec.slug}:${currentOrgId ?? ''}`}
+      key={`${spec.slug}:${currentOrgId}`}
       title={spec.label}
-      subtitle={`${spec.subtitle} (org: ${currentOrgId ?? 'default'})`}
+      subtitle={`${spec.subtitle} (org: ${currentOrgId})`}
       load={load}
       columns={columns}
       rowKey={(r) => String(r.id ?? r.transactionId ?? r.code ?? r.slug ?? JSON.stringify(r))}
       empty={spec.empty}
-      hint={`endpoint · GET ${endpointPath(spec.kind)} (X-Org-Id: ${currentOrgId ?? 'default'})`}
+      hint={`endpoint · GET ${endpointPath(spec.kind)} (X-Org-Id: ${currentOrgId})`}
     />
   )
 }
