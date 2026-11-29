@@ -1,8 +1,17 @@
 import { clx } from "@hanzo/commerce-ui"
 
-import { getProductPrice } from "@lib/util/get-product-price"
 import { HttpTypes } from "@hanzo/commerce-types"
+import { convertToLocale } from "@lib/util/money"
+import { getPercentageDiff } from "@lib/util/get-percentage-diff"
+import {
+  lowestPrice,
+  priceOf,
+  pricesDiffer,
+} from "@modules/products/lib/price"
 
+const TAX = { included: "Includes tax", excluded: "Excludes tax" } as const
+
+/** The market price as the API states it: amount, sale, and tax when stated. */
 export default function ProductPrice({
   product,
   variant,
@@ -10,46 +19,50 @@ export default function ProductPrice({
   product: HttpTypes.StoreProduct
   variant?: HttpTypes.StoreProductVariant
 }) {
-  const { cheapestPrice, variantPrice } = getProductPrice({
-    product,
-    variantId: variant?.id,
-  })
+  const price = variant ? priceOf(variant) : lowestPrice(product.variants)
 
-  const selectedPrice = variant ? variantPrice : cheapestPrice
-
-  if (!selectedPrice) {
-    return <div className="block w-32 h-9 bg-gray-100 animate-pulse" />
+  if (!price) {
+    return (
+      <p className="text-ui-fg-subtle" data-testid="product-price-unavailable">
+        Price not available in this market.
+      </p>
+    )
   }
+
+  const money = (amount: number) =>
+    convertToLocale({ amount, currency_code: price.currency })
 
   return (
     <div className="flex flex-col text-ui-fg-base">
       <span
         className={clx("text-xl-semi", {
-          "text-ui-fg-interactive": selectedPrice.price_type === "sale",
+          "text-ui-fg-interactive": price.onSale,
         })}
       >
-        {!variant && "From "}
-        <span
-          data-testid="product-price"
-          data-value={selectedPrice.calculated_price_number}
-        >
-          {selectedPrice.calculated_price}
+        {!variant && pricesDiffer(product.variants) && "From "}
+        <span data-testid="product-price" data-value={price.amount}>
+          {money(price.amount)}
         </span>
       </span>
-      {selectedPrice.price_type === "sale" && (
+      {price.tax && (
+        <span className="text-small-regular text-ui-fg-subtle" data-testid="product-tax">
+          {TAX[price.tax]}
+        </span>
+      )}
+      {price.onSale && price.originalAmount !== null && (
         <>
           <p>
             <span className="text-ui-fg-subtle">Original: </span>
             <span
               className="line-through"
               data-testid="original-product-price"
-              data-value={selectedPrice.original_price_number}
+              data-value={price.originalAmount}
             >
-              {selectedPrice.original_price}
+              {money(price.originalAmount)}
             </span>
           </p>
           <span className="text-ui-fg-interactive">
-            -{selectedPrice.percentage_diff}%
+            -{getPercentageDiff(price.originalAmount, price.amount)}%
           </span>
         </>
       )}

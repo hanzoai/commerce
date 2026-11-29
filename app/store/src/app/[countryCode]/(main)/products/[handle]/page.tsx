@@ -3,7 +3,11 @@ import { notFound } from "next/navigation"
 import { listProducts } from "@lib/data/products"
 import { getRegion, listRegions } from "@lib/data/regions"
 import ProductTemplate from "@modules/products/templates"
-import { HttpTypes } from "@hanzo/commerce-types"
+import { productPageImages } from "@modules/products/lib/page-data"
+import {
+  buildProductJsonLd,
+  jsonLdScript,
+} from "@modules/products/lib/structured-data"
 
 type Props = {
   params: Promise<{ countryCode: string; handle: string }>
@@ -52,27 +56,6 @@ export async function generateStaticParams() {
   }
 }
 
-function getImagesForVariant(
-  product: HttpTypes.StoreProduct,
-  selectedVariantId?: string
-) {
-  if (!selectedVariantId || !product.variants) {
-    return product.images
-  }
-
-  // A variant carries images only when someone attached them, so `images` is
-  // absent on most of them. Reading `.length` off that threw on every such
-  // product page — a crash the store's `ignoreBuildErrors` kept out of the
-  // build log and a rendered page put straight back in.
-  const variant = product.variants!.find((v) => v.id === selectedVariantId)
-  if (!variant?.images?.length) {
-    return product.images
-  }
-
-  const imageIdsMap = new Map(variant.images.map((i) => [i.id, true]))
-  return product.images?.filter((i) => imageIdsMap.has(i.id)) ?? product.images
-}
-
 export async function generateMetadata(props: Props): Promise<Metadata> {
   const params = await props.params
   const { handle } = params
@@ -118,18 +101,34 @@ export default async function ProductPage(props: Props) {
     queryParams: { handle: params.handle },
   }).then(({ response }) => response.products[0])
 
-  const images = getImagesForVariant(pricedProduct, selectedVariantId)
+  const images = productPageImages(pricedProduct, selectedVariantId)
 
-  if (!pricedProduct) {
+  if (!pricedProduct || !images) {
     notFound()
   }
 
+  // The canonical URL exists only when the deployment states its public base
+  // URL; otherwise the structured data carries none rather than a made-up one.
+  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL?.replace(/\/$/, "")
+  const jsonLd = buildProductJsonLd({
+    product: pricedProduct,
+    url: baseUrl
+      ? `${baseUrl}/${params.countryCode}/products/${pricedProduct.handle}`
+      : null,
+  })
+
   return (
-    <ProductTemplate
-      product={pricedProduct}
-      region={region}
-      countryCode={params.countryCode}
-      images={images ?? []}
-    />
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: jsonLdScript(jsonLd) }}
+      />
+      <ProductTemplate
+        product={pricedProduct}
+        region={region}
+        countryCode={params.countryCode}
+        images={images}
+      />
+    </>
   )
 }
