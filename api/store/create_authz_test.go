@@ -28,7 +28,11 @@ func newStoreAPI(ctx ae.Context) *zipclient.Client {
 }
 
 func postStore(cl *zipclient.Client, headers map[string]string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodPost, "/store", strings.NewReader(`{"name":"onboarding-store"}`))
+	return postStoreBody(cl, `{"name":"onboarding-store","currency":"eur"}`, headers)
+}
+
+func postStoreBody(cl *zipclient.Client, body string, headers map[string]string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, "/store", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	for k, v := range headers {
 		req.Header.Set(k, v)
