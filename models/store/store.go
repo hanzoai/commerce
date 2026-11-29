@@ -229,8 +229,9 @@ func New(db *datastore.Datastore) *Store {
 // namespaced store (datastore.NewNamespaced), so the slug never collides.
 const DefaultSlug = "default"
 
-// ErrNoCurrency refuses a store provisioned without a currency.
-var ErrNoCurrency = errors.New("store: the organization has no currency configured")
+// ErrNoCurrency refuses a store with no currency: one provisioned for an org that
+// has none configured, or one written without it.
+var ErrNoCurrency = errors.New("store: a store needs a currency, and the organization has none configured")
 
 // EnsureDefault returns the org's default store, creating it on first use. This is
 // the ONE canonical way an org gets its commerce store: idempotent (keyed by the

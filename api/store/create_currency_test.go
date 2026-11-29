@@ -6,6 +6,8 @@ package store
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/hanzoai/commerce/datastore"
@@ -13,6 +15,7 @@ import (
 	"github.com/hanzoai/commerce/models/organization"
 	"github.com/hanzoai/commerce/models/types/currency"
 	"github.com/hanzoai/commerce/util/test/ae"
+	"github.com/hanzoai/commerce/util/test/zipclient"
 )
 
 // orgAdmin is the edge-minted identity of an admin acting in its own org.
@@ -88,5 +91,89 @@ func TestCreateStore_TheRequestCurrencyIsKept(t *testing.T) {
 	}
 	if got := createdCurrency(t, w.Body.Bytes()); got != currency.GBP {
 		t.Fatalf("store currency = %q, want %q", got, currency.GBP)
+	}
+}
+
+// sendStore sends one store write with the org admin's identity.
+func sendStore(cl *zipclient.Client, method, path, body, org string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	for k, v := range orgAdmin(org) {
+		req.Header.Set(k, v)
+	}
+	return cl.Do(req)
+}
+
+func createdID(t *testing.T, raw []byte) string {
+	t.Helper()
+	var out struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil || out.ID == "" {
+		t.Fatalf("decode id from %q: %v", raw, err)
+	}
+	return out.ID
+}
+
+// A PUT replaces the store, so one that names no currency, in an org with none,
+// is refused rather than writing a store with no currency (it used to write USD).
+// A PATCH that clears the currency is refused the same way.
+func TestUpdateStore_NoCurrencyIsRefused(t *testing.T) {
+	ctx := ae.NewContext()
+	defer ctx.Close()
+	cl := newStoreAPI(ctx)
+
+	w := sendStore(cl, http.MethodPost, "/store", `{"name":"s","currency":"eur"}`, "putshop")
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create: got %d\nbody: %s", w.Code, w.Body.String())
+	}
+	id := createdID(t, w.Body.Bytes())
+
+	for _, tc := range []struct{ method, body string }{
+		{http.MethodPut, `{"name":"s"}`},
+		{http.MethodPatch, `{"currency":""}`},
+	} {
+		w := sendStore(cl, tc.method, "/store/"+id, tc.body, "putshop")
+		if w.Code != http.StatusConflict {
+			t.Fatalf("%s %s: got %d, want 409\nbody: %s", tc.method, tc.body, w.Code, w.Body.String())
+		}
+	}
+
+	// The store still prices in what it was created with.
+	req := httptest.NewRequest(http.MethodGet, "/store/"+id, nil)
+	for k, v := range orgAdmin("putshop") {
+		req.Header.Set(k, v)
+	}
+	if got := createdCurrency(t, cl.Do(req).Body.Bytes()); got != currency.EUR {
+		t.Fatalf("store currency after refused writes = %q, want %q", got, currency.EUR)
+	}
+}
+
+// A PUT that names no currency takes the org's configured one.
+func TestUpdateStore_TakesTheOrgCurrency(t *testing.T) {
+	ctx := ae.NewContext()
+	defer ctx.Close()
+
+	org := organization.New(datastore.New(ctx))
+	org.Name = "eurputshop"
+	org.Enabled = true
+	org.Currency = currency.EUR
+	if err := org.Create(); err != nil {
+		t.Fatalf("create org: %v", err)
+	}
+	cl := newStoreAPI(ctx)
+
+	w := sendStore(cl, http.MethodPost, "/store", `{"name":"s","currency":"gbp"}`, "eurputshop")
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create: got %d\nbody: %s", w.Code, w.Body.String())
+	}
+	id := createdID(t, w.Body.Bytes())
+
+	w = sendStore(cl, http.MethodPut, "/store/"+id, `{"name":"s"}`, "eurputshop")
+	if w.Code != http.StatusOK {
+		t.Fatalf("put: got %d, want 200\nbody: %s", w.Code, w.Body.String())
+	}
+	if got := createdCurrency(t, w.Body.Bytes()); got != currency.EUR {
+		t.Fatalf("store currency = %q, want %q", got, currency.EUR)
 	}
 }
