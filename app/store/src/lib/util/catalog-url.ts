@@ -1,20 +1,15 @@
 /**
  * Catalog URL state: the one place a listing page's query string is read and
- * written. Every refinement (search text, sort, page, collection / category
+ * written. Every refinement (search text, page, collection / category
  * facet) lives in the URL, so a filtered view is linkable, back-button safe
  * and crawlable. Pure: no framework imports, so it is unit-tested directly.
  */
 
-export const SORT_OPTIONS = ["created_at", "price_asc", "price_desc"] as const
-export type SortOptions = (typeof SORT_OPTIONS)[number]
-
-export const DEFAULT_SORT: SortOptions = "created_at"
 export const MAX_QUERY_LENGTH = 100
 
 export type CatalogState = {
   /** Free-text search, trimmed. Empty string when absent. */
   q: string
-  sortBy: SortOptions
   /** 1-based, always a positive integer. */
   page: number
   /** Collection handle (store page only). */
@@ -28,23 +23,22 @@ type RawParams = Record<string, string | string[] | undefined>
 const first = (v: string | string[] | undefined): string | undefined =>
   Array.isArray(v) ? v[0] : v
 
-const isSort = (v: string | undefined): v is SortOptions =>
-  !!v && (SORT_OPTIONS as readonly string[]).includes(v)
-
-/** A handle is a slug; anything else is dropped rather than forwarded. */
+/**
+ * A handle is whatever the API named it (`parent/child`, `café`, `shirts.v2`),
+ * so it is not pattern-checked here: the page accepts it only if it is in the
+ * API's facet list, and it is never forwarded to the API as text.
+ */
 const handle = (v: string | undefined): string | undefined =>
-  v && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(v) ? v : undefined
+  v && v.length <= 256 && !/[\u0000-\u001f]/.test(v) ? v : undefined
 
 /** Reads a page's `searchParams`, repairing every malformed value. */
 export function parseCatalogState(raw: RawParams = {}): CatalogState {
   const pageRaw = first(raw.page)
   const page =
     pageRaw && /^\d{1,6}$/.test(pageRaw) ? Math.max(1, Number(pageRaw)) : 1
-  const sort = first(raw.sortBy)
 
   return {
     q: (first(raw.q) ?? "").trim().slice(0, MAX_QUERY_LENGTH),
-    sortBy: isSort(sort) ? sort : DEFAULT_SORT,
     page,
     collection: handle(first(raw.collection)),
     category: handle(first(raw.category)),
@@ -60,7 +54,6 @@ export function catalogQuery(state: CatalogState): string {
   if (state.q) p.set("q", state.q)
   if (state.collection) p.set("collection", state.collection)
   if (state.category) p.set("category", state.category)
-  if (state.sortBy !== DEFAULT_SORT) p.set("sortBy", state.sortBy)
   if (state.page > 1) p.set("page", String(state.page))
   return p.toString()
 }
@@ -101,4 +94,21 @@ export function pageWindow(page: number, totalPages: number): (number | "gap")[]
     out.push(n)
   })
   return out
+}
+
+/**
+ * The product-list params a listing asks the API for. Newest first is the
+ * API's own descending order (`-created_at`); paging is the caller's offset.
+ */
+export function catalogListParams(
+  state: Pick<CatalogState, "q">,
+  filters: { collectionId?: string; categoryId?: string; limit: number }
+) {
+  return {
+    limit: filters.limit,
+    order: "-created_at",
+    ...(state.q ? { q: state.q } : {}),
+    ...(filters.collectionId ? { collection_id: [filters.collectionId] } : {}),
+    ...(filters.categoryId ? { category_id: [filters.categoryId] } : {}),
+  }
 }

@@ -2,9 +2,7 @@
 
 import FilterRadioGroup from "@modules/common/components/filter-radio-group"
 
-import type { SortOptions } from "@lib/util/catalog-url"
-
-export type { SortOptions }
+export type SortOptions = "price_asc" | "price_desc" | "created_at"
 
 type SortProductsProps = {
   sortBy: SortOptions

@@ -8,12 +8,12 @@ import RefinementList from "@modules/store/components/refinement-list"
 
 import PaginatedProducts from "./paginated-products"
 
-/** A facet list the API could not give us is simply not offered. */
-const orNone = async <T,>(p: Promise<T[]>): Promise<T[]> => {
+/** A facet list the API could not give us is null: not offered, and said so. */
+const orNull = async <T,>(p: Promise<T[]>): Promise<T[] | null> => {
   try {
     return await p
   } catch {
-    return []
+    return null
   }
 }
 
@@ -25,12 +25,14 @@ const StoreTemplate = async ({
   countryCode: string
 }) => {
   const [collections, categories] = await Promise.all([
-    orNone(listCollections().then((r) => r.collections)),
-    orNone(listCategories()),
+    orNull(listCollections().then((r) => r.collections)),
+    orNull(listCategories({ fields: "id,handle,name" })),
   ])
+  const facetsDown = collections === null || categories === null
+  const filtered = !!(state.collection || state.category)
 
-  const collection = collections.find((c) => c.handle === state.collection)
-  const category = categories.find((c) => c.handle === state.category)
+  const collection = (collections ?? []).find((c) => c.handle === state.collection)
+  const category = (categories ?? []).find((c) => c.handle === state.category)
 
   return (
     <div
@@ -39,8 +41,8 @@ const StoreTemplate = async ({
     >
       <RefinementList
         state={state}
-        collections={collections.map((c) => ({ handle: c.handle, label: c.title }))}
-        categories={categories.map((c) => ({ handle: c.handle, label: c.name }))}
+        collections={(collections ?? []).map((c) => ({ handle: c.handle, label: c.title }))}
+        categories={(categories ?? []).map((c) => ({ handle: c.handle, label: c.name }))}
       />
       <div className="w-full">
         <div className="mb-8 text-2xl-semi">
@@ -48,6 +50,12 @@ const StoreTemplate = async ({
             {collection?.title ?? category?.name ?? "All products"}
           </h1>
         </div>
+        {facetsDown && filtered ? (
+          <p className="py-12 text-ui-fg-subtle" data-testid="filters-unavailable">
+            Collections and categories could not be loaded, so this filter
+            cannot be applied right now. Try again shortly.
+          </p>
+        ) : (
         <Suspense fallback={<SkeletonProductGrid />}>
           <PaginatedProducts
             state={state}
@@ -61,6 +69,7 @@ const StoreTemplate = async ({
             countryCode={countryCode}
           />
         </Suspense>
+        )}
       </div>
     </div>
   )

@@ -1,9 +1,9 @@
-import { listProducts, listProductsWithSort } from "@lib/data/products"
+import { listProducts } from "@lib/data/products"
 import { getRegion } from "@lib/data/regions"
 import { availabilityOf } from "@lib/util/availability"
 import {
   CatalogState,
-  catalogHref,
+  catalogListParams,
   isRefined,
   totalPages as pageCount,
 } from "@lib/util/catalog-url"
@@ -12,17 +12,6 @@ import Link from "next/link"
 import { Pagination } from "@modules/store/components/pagination"
 
 export const PRODUCT_LIMIT = 12
-/** listProductsWithSort sorts within this many products (price sorts only). */
-const SORT_WINDOW = 100
-
-type PaginatedProductsParams = {
-  limit: number
-  q?: string
-  collection_id?: string[]
-  category_id?: string[]
-  id?: string[]
-  order?: string
-}
 
 const STOCK_LABEL = {
   in_stock: "In stock",
@@ -48,12 +37,14 @@ export default async function PaginatedProducts({
   unresolved?: boolean
   countryCode: string
 }) {
-  const queryParams: PaginatedProductsParams = { limit: PRODUCT_LIMIT }
-
-  if (state.q) queryParams.q = state.q
-  if (collectionId) queryParams.collection_id = [collectionId]
-  if (categoryId) queryParams.category_id = [categoryId]
-  if (productsIds) queryParams.id = productsIds
+  const queryParams: Record<string, unknown> = {
+    ...catalogListParams(state, {
+      collectionId,
+      categoryId,
+      limit: PRODUCT_LIMIT,
+    }),
+    ...(productsIds ? { id: productsIds } : {}),
+  }
 
   const region = await getRegion(countryCode)
 
@@ -61,48 +52,40 @@ export default async function PaginatedProducts({
     return null
   }
 
-  const byPrice = state.sortBy !== "created_at"
-
-  // Newest first is the API's own ordering, paged by the API. Price has no
-  // server-side order, so it sorts the first SORT_WINDOW matches here.
   const {
     response: { products, count },
   } = unresolved
     ? { response: { products: [], count: 0 } }
-    : byPrice
-    ? await listProductsWithSort({
-        page: state.page,
-        queryParams,
-        sortBy: state.sortBy,
-        countryCode,
-      })
     : await listProducts({
         pageParam: state.page,
-        queryParams: { ...queryParams, order: "-created_at" },
+        queryParams,
         countryCode,
       })
 
   const totalPages = pageCount(count, PRODUCT_LIMIT)
 
   if (products.length === 0) {
+    const pastEnd = count > 0
     const refined = isRefined(state)
     return (
       <div className="py-12" data-testid="no-results">
         <h2 className="text-large-semi mb-2">
-          {state.q
-            ? `No products match "${state.q}"`
-            : refined
-              ? "No products match these filters"
-              : state.page > 1
-                ? "There is no page here"
+          {pastEnd
+            ? "There is no page here"
+            : state.q
+              ? `No products match "${state.q}"`
+              : refined
+                ? "No products match these filters"
                 : "No products yet"}
         </h2>
         <p className="text-ui-fg-subtle mb-4">
-          {refined || state.page > 1
-            ? "Check the spelling, try fewer words, or clear the search."
-            : "This catalogue has nothing to show."}
+          {pastEnd
+            ? `This list has ${totalPages} ${totalPages === 1 ? "page" : "pages"}.`
+            : refined
+              ? "Check the spelling, try fewer words, or clear the search."
+              : "This catalogue has nothing to show."}
         </p>
-        {(refined || state.page > 1) && (
+        {(refined || pastEnd) && (
           <Link
             href={basePath}
             className="underline"
@@ -121,14 +104,6 @@ export default async function PaginatedProducts({
         {count} {count === 1 ? "product" : "products"}
         {state.q ? ` for "${state.q}"` : ""}
       </p>
-      {byPrice && count > SORT_WINDOW && (
-        <p className="txt-compact-small text-ui-fg-muted mb-4">
-          Price order covers the first {SORT_WINDOW} matches.{" "}
-          <a className="underline" href={catalogHref(basePath, state, { sortBy: "created_at" })}>
-            Show newest first
-          </a>
-        </p>
-      )}
       <ul
         className="grid grid-cols-2 w-full small:grid-cols-3 medium:grid-cols-4 gap-x-6 gap-y-8"
         data-testid="products-list"

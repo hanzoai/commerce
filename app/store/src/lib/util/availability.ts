@@ -1,6 +1,6 @@
 type Variant = {
-  manage_inventory?: boolean
-  allow_backorder?: boolean
+  manage_inventory?: boolean | null
+  allow_backorder?: boolean | null
   inventory_quantity?: number | null
 }
 

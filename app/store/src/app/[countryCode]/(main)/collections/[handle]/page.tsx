@@ -5,7 +5,7 @@ import { getCollectionByHandle, listCollections } from "@lib/data/collections"
 import { listRegions } from "@lib/data/regions"
 import { StoreCollection, StoreRegion } from "@hanzo/commerce-types"
 import CollectionTemplate from "@modules/collections/templates"
-import { parseCatalogState } from "@lib/util/catalog-url"
+import { catalogHref, parseCatalogState } from "@lib/util/catalog-url"
 
 type Props = {
   params: Promise<{ handle: string; countryCode: string }>
@@ -64,6 +64,13 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const metadata = {
     title: `${collection.title} | Hanzo Commerce`,
     description: `${collection.title} collection`,
+    alternates: {
+      canonical: catalogHref(
+        `/${params.countryCode}/collections/${params.handle}`,
+        parseCatalogState(await props.searchParams),
+        { page: parseCatalogState(await props.searchParams).page }
+      ),
+    },
   } as Metadata
 
   return metadata

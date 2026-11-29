@@ -10,8 +10,6 @@ import {
   catalogHref,
 } from "@lib/util/catalog-url"
 
-import SortProducts, { SortOptions } from "./sort-products"
-
 export type Facet = { handle: string; label: string }
 
 type RefinementListProps = {
@@ -67,6 +65,48 @@ const FacetLinks = ({
   </nav>
 )
 
+const SearchBox = ({
+  q,
+  onSubmit,
+}: {
+  q: string
+  onSubmit: (q: string) => void
+}) => {
+  const [text, setText] = useState(q)
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    onSubmit(text.trim())
+  }
+  return (
+    <form role="search" onSubmit={submit} data-testid="catalog-search">
+      <label
+        htmlFor="catalog-q"
+        className="txt-compact-small-plus text-ui-fg-muted block mb-3"
+      >
+        Search
+      </label>
+      <div className="flex gap-x-2">
+        <input
+          id="catalog-q"
+          name="q"
+          type="search"
+          value={text}
+          maxLength={MAX_QUERY_LENGTH}
+          onChange={(e) => setText(e.target.value)}
+          className="border border-ui-border-base rounded-md px-3 py-2 txt-compact-small w-full"
+          data-testid="catalog-search-input"
+        />
+        <button
+          type="submit"
+          className="border border-ui-border-base rounded-md px-3 py-2 txt-compact-small"
+        >
+          Go
+        </button>
+      </div>
+    </form>
+  )
+}
+
 const RefinementList = ({
   state,
   collections,
@@ -75,51 +115,13 @@ const RefinementList = ({
 }: RefinementListProps) => {
   const router = useRouter()
   const pathname = usePathname()
-  const [text, setText] = useState(state.q)
 
   const go = (patch: Partial<CatalogState>) =>
     router.push(catalogHref(pathname, state, patch))
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    go({ q: text.trim() })
-  }
-
   return (
     <div className="flex flex-col gap-y-8 py-4 mb-8 small:px-0 pl-6 small:min-w-[250px] small:ml-[1.675rem]">
-      <form role="search" onSubmit={submit} data-testid="catalog-search">
-        <label
-          htmlFor="catalog-q"
-          className="txt-compact-small-plus text-ui-fg-muted block mb-3"
-        >
-          Search
-        </label>
-        <div className="flex gap-x-2">
-          <input
-            id="catalog-q"
-            name="q"
-            type="search"
-            value={text}
-            maxLength={MAX_QUERY_LENGTH}
-            onChange={(e) => setText(e.target.value)}
-            className="border border-ui-border-base rounded-md px-3 py-2 txt-compact-small w-full"
-            data-testid="catalog-search-input"
-          />
-          <button
-            type="submit"
-            className="border border-ui-border-base rounded-md px-3 py-2 txt-compact-small"
-          >
-            Go
-          </button>
-        </div>
-      </form>
-      <SortProducts
-        sortBy={state.sortBy}
-        setQueryParams={(_name: string, value: SortOptions) =>
-          go({ sortBy: value })
-        }
-        data-testid={dataTestId}
-      />
+      <SearchBox key={state.q} q={state.q} onSubmit={(q) => go({ q })} />
       {collections && collections.length > 0 && (
         <FacetLinks
           title="Collection"
