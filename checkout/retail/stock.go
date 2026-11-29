@@ -82,20 +82,9 @@ func holdKey(holdID, lineID, item, location string) string {
 	return holdID + "/" + lineID + "/" + item + "/" + location
 }
 
-// metaOf is the level's metadata. The stored form (Metadata_) is the authority: a
-// level read back from the store has it set whether or not the decoded map was
-// filled, and Save rewrites it from the map, so whatever is written must start
-// from it.
-func metaOf(l *inventorylevel.InventoryLevel) ct.Map {
-	if len(l.Metadata) > 0 {
-		return l.Metadata
-	}
-	m := make(ct.Map)
-	if l.Metadata_ != "" {
-		_ = json.Unmarshal([]byte(l.Metadata_), &m)
-	}
-	return m
-}
+// metaOf is the level's metadata, read the way every writer of a level must: from
+// its stored form (see inventorylevel.Meta).
+func metaOf(l *inventorylevel.InventoryLevel) ct.Map { return l.Meta() }
 
 func holdsOf(l *inventorylevel.InventoryLevel) map[string]int {
 	out := map[string]int{}
@@ -147,7 +136,10 @@ func hold(db *datastore.Datastore, item, location, key string, want int) (int, e
 		}
 		holds := holdsOf(l)
 		held := holds[key]
-		target := max(min(want, held+l.AvailableQuantity()), 0)
+		// A level an outside edit left oversold (reserved above stocked) has nothing
+		// free; it never has less than the units already held under this key.
+		free := max(l.AvailableQuantity(), 0)
+		target := max(min(want, held+free), 0)
 		if target == held {
 			return target, nil
 		}
@@ -273,15 +265,25 @@ func stillHeld(allocs []Allocation, fulfilled int) []int {
 	return out
 }
 
-// shipStock takes the shipped units of a line of order orderID out of stock.
+// shipStock takes the shipped units of a line of order orderID out of stock. A
+// unit of the line consumes one unit of EACH inventory item behind its variant, so
+// the shipped units come off each item's allocations separately, front to back.
 func shipStock(db *datastore.Datastore, orderID string, l stateLine) error {
-	for i, left := range stillHeld(l.Allocs, l.Fulfilled) {
-		a := l.Allocs[i]
-		if err := consume(db, a.InventoryItemID, a.LocationID, a.Hold, left); err != nil {
-			return err
+	for _, item := range l.InventoryItemIDs {
+		var own []Allocation
+		for _, a := range l.Allocs {
+			if a.InventoryItemID == item {
+				own = append(own, a)
+			}
 		}
-		if err := recordReservation(db, orderID+":"+l.LineID, a, left); err != nil {
-			return err
+		for i, left := range stillHeld(own, l.Fulfilled) {
+			a := own[i]
+			if err := consume(db, a.InventoryItemID, a.LocationID, a.Hold, left); err != nil {
+				return err
+			}
+			if err := recordReservation(db, orderID+":"+l.LineID, a, left); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

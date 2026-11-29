@@ -34,6 +34,7 @@ const (
 	stageCreated    = "created"    // the order exists; nothing is held, nothing taken
 	stageReserved   = "reserved"   // the stock is held
 	stageAuthorized = "authorized" // the payment is authorized, not yet captured
+	stageCapturing  = "capturing"  // the capture was asked for: the money may have moved
 	stagePaid       = "paid"       // the payment is captured
 	stageFailed     = "failed"     // cancelled: stock released, nothing captured
 )
@@ -81,7 +82,7 @@ func stateOf(o *order.Order) (*state, error) {
 	}
 	st := new(state)
 	if err := json.Unmarshal([]byte(raw), st); err != nil {
-		return nil, fmt.Errorf("retail: order %s: unreadable state: %w", o.Id(), err)
+		return nil, fmt.Errorf("%w: order %s: unreadable state: %v", ErrInternal, o.Id(), err)
 	}
 	return st, nil
 }
@@ -212,7 +213,7 @@ func summary(st *state) *Order {
 		if v.FulfilmentStatus == FulfilAll {
 			v.Status = StatusCompleted
 		}
-	case stageAuthorized:
+	case stageAuthorized, stageCapturing:
 		v.PaymentStatus = PayAuthorized
 		v.Status = StatusOpen
 	default:

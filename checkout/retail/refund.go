@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/hanzoai/commerce/datastore"
+	"github.com/hanzoai/commerce/models/idempotencykey"
 	"github.com/hanzoai/commerce/models/order"
 	"github.com/hanzoai/commerce/models/organization"
 	"github.com/hanzoai/commerce/models/refund"
@@ -48,6 +49,18 @@ func (s *Service) Refund(ctx context.Context, org *organization.Organization, in
 		return nil, fmt.Errorf("%w: amountCents must be positive", ErrInvalid)
 	}
 	now := s.now()
+
+	// One request works on a refund key at a time: only the holder calls the
+	// processor and writes the row. A request that cannot take the lease finds the
+	// refund running.
+	lease, taken, err := idempotencykey.Hold(db, "retail-refund:"+strings.TrimSpace(in.OrderID), key)
+	if err != nil {
+		return nil, err
+	}
+	if !taken {
+		return nil, ErrInProgress
+	}
+	defer lease.Release()
 
 	o, st, err := mutate(db, in.OrderID, func(_ *order.Order, st *state) error {
 		if st.Stage != stagePaid {
@@ -95,7 +108,10 @@ func (s *Service) Refund(ctx context.Context, org *organization.Organization, in
 		switch {
 		case err != nil && !declined(err):
 			return nil, fmt.Errorf("%w: refund: %v", ErrPaymentUnknown, err)
-		case err != nil || res == nil || !res.Success:
+		case err == nil && res == nil:
+			// Nothing answered: the refund may have been made. Left pending.
+			return nil, fmt.Errorf("%w: the processor answered nothing to the refund", ErrPaymentUnknown)
+		case err != nil || !res.Success:
 			if _, _, merr := mutate(db, id, func(_ *order.Order, cur *state) error {
 				return setRefund(cur, key, "failed", "")
 			}); merr != nil {
@@ -163,7 +179,17 @@ func setRefund(st *state, key, status, ref string) error {
 }
 
 // writeRefund writes a succeeded refund as a models/refund row and returns its id.
+// It writes the row once per (order, key): a row the key already made, left by an
+// attempt that died before noting its id, is the row.
 func writeRefund(db *datastore.Datastore, orderID string, st *state, rec RefundRecord) (string, error) {
+	prior := refund.New(db)
+	found, err := prior.Query().Filter("Metadata.orderId=", orderID).Filter("Metadata.key=", rec.Key).Get()
+	if err != nil {
+		return "", err
+	}
+	if found {
+		return prior.Id(), nil
+	}
 	r := refund.New(db)
 	r.Amount = rec.Cents
 	r.Currency = currency.Type(strings.ToLower(st.Currency))

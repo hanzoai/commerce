@@ -347,7 +347,7 @@ func (sp *SquareProcessor) Refund(ctx context.Context, req processor.RefundReque
 		PaymentID:      square.String(req.TransactionID),
 		AmountMoney: &square.Money{
 			Amount:   square.Int64(req.Amount.Minor().Int64()),
-			Currency: squareCurrency(currency.USD), // Would get from transaction
+			Currency: squareCurrency(currency.Type(strings.ToLower(req.Amount.Currency().Code))), // the refund's own currency
 		},
 	}
 

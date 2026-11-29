@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/zap-proto/zip"
@@ -159,4 +161,57 @@ func TestAdjust_ReserveFulfillReleaseRestock(t *testing.T) {
 		t.Fatalf("restock 10 = %d; %s", s, b)
 	}
 	assert("restock 10", 16, 0, 16)
+}
+
+// A stock adjustment keeps the holds an open order has recorded on the level. The
+// level's stored metadata is rewritten on save, so a writer that starts from an
+// empty decoded map wipes them and the stock they explain.
+func TestAdjust_KeepsTheHoldsOnTheLevel(t *testing.T) {
+	tc := ae.NewContext()
+	defer tc.Close()
+
+	const ns = ""
+	lvl := seedLevel(t, ns, 5, 2)
+	id := lvl.Id()
+	held := reloadLevel(t, ns, id)
+	held.Metadata = map[string]interface{}{"holds": map[string]int{"order-1/l1": 2}}
+	if err := held.Update(); err != nil {
+		t.Fatal(err)
+	}
+
+	if s, b := callAdjust(t, ns, id, `{"stockedQuantity":3}`); s != 200 {
+		t.Fatalf("adjust = %d; %s", s, b)
+	}
+	after := reloadLevel(t, ns, id)
+	if after.StockedQuantity != 8 || after.ReservedQuantity != 2 {
+		t.Fatalf("level = %d stocked %d reserved, want 8 and 2", after.StockedQuantity, after.ReservedQuantity)
+	}
+	if !strings.Contains(after.Metadata_, "order-1/l1") {
+		t.Fatalf("the hold was dropped by the adjustment: metadata %q", after.Metadata_)
+	}
+}
+
+// Concurrent adjustments each land: none is lost to a stale write.
+func TestAdjust_ConcurrentAdjustmentsAreNotLost(t *testing.T) {
+	tc := ae.NewContext()
+	defer tc.Close()
+
+	const ns = ""
+	lvl := seedLevel(t, ns, 5, 0)
+	id := lvl.Id()
+	const n = 8
+	var wg sync.WaitGroup
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if s, b := callAdjust(t, ns, id, `{"stockedQuantity":1}`); s != 200 {
+				t.Errorf("adjust = %d; %s", s, b)
+			}
+		}()
+	}
+	wg.Wait()
+	if got := reloadLevel(t, ns, id).StockedQuantity; got != 5+n {
+		t.Fatalf("stocked = %d, want %d: an adjustment was lost", got, 5+n)
+	}
 }

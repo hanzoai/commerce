@@ -5,9 +5,9 @@ package retail
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"math"
+	"math/big"
+	"strconv"
 	"strings"
 	"time"
 
@@ -101,17 +101,26 @@ func mergeLines(in []Line) ([]Line, error) {
 }
 
 // taxOf is the tax of base minor units at rate: the part of base that is tax when
-// the price includes it, the amount to add to base when it does not. Rounded half
-// away from zero, to a whole minor unit.
+// the price includes it, the amount to add to base when it does not. It is exact,
+// not floating point: the rate is read as the decimal it was written as (0.0725),
+// the product is formed in rationals and rounded half away from zero to a whole
+// minor unit. 7.25% of 200 is 14.5, which rounds to 15; a float holds it at 14.499...
 func taxOf(base int64, rate float64, inclusive bool) int64 {
 	if base <= 0 || rate <= 0 {
 		return 0
 	}
-	r := rate
-	if inclusive {
-		r = rate / (1 + rate)
+	r, ok := new(big.Rat).SetString(strconv.FormatFloat(rate, 'f', -1, 64))
+	if !ok {
+		return 0
 	}
-	return int64(math.Round(float64(base) * r))
+	if inclusive {
+		// base x r / (1 + r)
+		r.Quo(r, new(big.Rat).Add(big.NewRat(1, 1), r))
+	}
+	x := r.Mul(r, new(big.Rat).SetInt64(base))
+	// Half away from zero: floor(x + 1/2) for the positive amounts here.
+	x.Add(x, big.NewRat(1, 2))
+	return new(big.Int).Quo(x.Num(), x.Denom()).Int64()
 }
 
 // quote is Quote on an open store.
@@ -228,7 +237,7 @@ func (s *Service) quote(db *datastore.Datastore, in QuoteIn) (*Quote, error) {
 		q.TotalCents += q.TaxCents
 	}
 	if q.TotalCents < 0 {
-		return nil, errors.New("retail: total is negative")
+		return nil, fmt.Errorf("%w: the total is negative", ErrInternal)
 	}
 	return q, nil
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/hanzoai/commerce/models/applicationmethod"
 	"github.com/hanzoai/commerce/models/promotion"
 	"github.com/hanzoai/commerce/models/promotionrule"
+	"github.com/hanzoai/commerce/models/types/currency"
 )
 
 // Promotions are read from models/promotion: a promotion is found by its Code and
@@ -23,7 +24,8 @@ import (
 // What is evaluated is bounded, and anything past the bound is refused with
 // ErrPromotion rather than applied as though the rule were not there:
 //
-//   - method type: "percentage" (Value 1..100) and "fixed" (Value in minor units,
+//   - method type: "percentage" (Value in basis points, 1..10000: 1500 is 15.00%,
+//     as api/promotion reads it) and "fixed" (Value in minor units,
 //     in the method's own CurrencyCode, which must be the market's);
 //   - target: "items" and "order" (eligible lines) and "shipping_methods";
 //   - allocation: "each" (per unit, at most MaxQuantity units a line when set) and
@@ -159,8 +161,8 @@ func matches(code, attr, op string, values []string, got string) (bool, error) {
 func takeOff(am *applicationmethod.ApplicationMethod, code string, lines []QuoteLine, ship *QuoteShipping, eligible []bool, m market) (int64, error) {
 	pct := am.Type == "percentage"
 	switch {
-	case pct && (am.Value < 1 || am.Value > 100):
-		return 0, fmt.Errorf("%w: code %q has a percentage of %d", ErrPromotion, code, am.Value)
+	case pct && (am.Value < 1 || am.Value > 10000):
+		return 0, fmt.Errorf("%w: code %q has a percentage of %d basis points", ErrPromotion, code, am.Value)
 	case !pct && am.Type != "fixed":
 		return 0, fmt.Errorf("%w: code %q has method type %q, which this core does not evaluate", ErrPromotion, code, am.Type)
 	case !pct && am.Value < 1:
@@ -175,7 +177,7 @@ func takeOff(am *applicationmethod.ApplicationMethod, code string, lines []Quote
 		left := ship.PriceCents - ship.DiscountCents
 		var d int64
 		if pct {
-			d = (left*value + 50) / 100
+			d = int64(currency.Cents(left).BasisPoints(am.Value))
 		} else {
 			d = value
 		}
@@ -215,7 +217,7 @@ func takeOff(am *applicationmethod.ApplicationMethod, code string, lines []Quote
 			if pct {
 				// A percentage of the units it covers, out of what the line still costs.
 				base := left * units / int64(l.Quantity)
-				d = (base*value + 50) / 100
+				d = int64(currency.Cents(base).BasisPoints(am.Value))
 			} else {
 				d = value * units
 			}

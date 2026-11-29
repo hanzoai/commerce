@@ -90,6 +90,10 @@ var (
 	// ErrRefundDeclined is a refund the processor refused.
 	ErrRefundDeclined = errors.New("retail: refund declined")
 
+	// ErrInternal is a state the core's own invariants forbid: a document that does
+	// not read, a total below zero, an order in a stage it has no step for.
+	ErrInternal = errors.New("retail: internal inconsistency")
+
 	// ErrConflict is a record that changed under every read of it.
 	ErrConflict = errors.New("retail: the order changed under repeated reads")
 )

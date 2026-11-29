@@ -25,6 +25,15 @@ import (
 // organization's own, so a key is per organization.
 const scopePlace = "retail-order"
 
+// scopeDrive is the scope of the lease a request holds while it drives an order.
+// Only the holder works on a key, so a second request with the same key is told
+// the first is still running, and one that arrives after the first returned (even
+// with its outcome unknown) resumes it at once.
+const scopeDrive = "retail-drive"
+
+// holdIDOf names the stock holds of the order a key places.
+func holdIDOf(key string) string { return idempotencykey.DeterministicID(scopePlace, key) }
+
 // PlaceOrder places an order: it prices the cart on the server, creates the order,
 // holds the stock, authorizes the payment and captures it.
 //
@@ -43,7 +52,9 @@ const scopePlace = "retail-order"
 //     is returned beside the error, and the same refusal answers every replay of
 //     the key;
 //   - ErrPaymentUnknown: the processor could not say. Nothing is released and the
-//     key stays open: sent again, the same request resumes and finishes;
+//     key stays open: sent again, the same request resumes at once and finishes
+//     (the capture is reconciled with the processor first, so money already taken is
+//     recorded, never captured twice);
 //   - any refusal before the order exists (ErrInvalid, ErrNoMarket,
 //     ErrNoCurrency, ErrNoPrice, ErrVariantUnavailable, ErrNotStocked,
 //     ErrOutOfStock, ErrNoTaxRegion, ErrShippingUnavailable, ErrPromotion,
@@ -65,18 +76,31 @@ func (s *Service) PlaceOrder(ctx context.Context, org *organization.Organization
 		return nil, err
 	}
 
+	// One request works on a key at a time. A request that cannot take the lease
+	// answers a finished order, or says the first attempt is still running.
+	lease, taken, err := idempotencykey.Hold(db, scopeDrive, key)
+	if err != nil {
+		return nil, err
+	}
+	if !taken {
+		return sighted(db, key, facts)
+	}
+	defer lease.Release()
+
 	rec, replay, err := idempotencykey.Begin(db, scopePlace, key)
 	if err != nil {
 		return nil, err
 	}
-	if replay {
+	if replay && rec.Status == idempotencykey.StatusCompleted {
 		return replayed(db, rec, facts)
 	}
+	// A guard still open is an earlier attempt that returned without finishing (or
+	// died); holding the lease, this request is its continuation.
 	if rec.Facts != "" && rec.Facts != facts {
 		return nil, ErrKeyReused
 	}
 
-	holdID := idempotencykey.DeterministicID(scopePlace, key)
+	holdID := holdIDOf(key)
 	orderID := rec.RecoveryPoint
 	if orderID == "" {
 		rec.Facts = facts
@@ -114,7 +138,7 @@ func validatePlace(in PlaceIn, key string) error {
 		return fmt.Errorf("%w: customer.email is required", ErrInvalid)
 	case strings.TrimSpace(in.Payment.Token) == "":
 		return fmt.Errorf("%w: payment.token is required", ErrInvalid)
-	case in.ExpectedTotalCents < 0:
+	case in.ExpectedTotalCents != nil && *in.ExpectedTotalCents < 0:
 		return fmt.Errorf("%w: expectedTotalCents is negative", ErrInvalid)
 	}
 	a := in.ShippingAddress
@@ -158,15 +182,42 @@ func replayed(db *datastore.Datastore, rec *idempotencykey.IdempotencyKey, facts
 	return v, nil
 }
 
+// sighted answers a request that could not take the lease: another request is
+// working on the key. If the key's order has finished, that is the answer.
+func sighted(db *datastore.Datastore, key, facts string) (*Order, error) {
+	rec := idempotencykey.New(db)
+	err := rec.Get(db.NewKey(rec.Kind(), idempotencykey.DeterministicID(scopePlace, key), 0, nil))
+	switch {
+	case err == nil && rec.Status == idempotencykey.StatusCompleted:
+		return replayed(db, rec, facts)
+	case err == nil && rec.Facts != "" && rec.Facts != facts:
+		return nil, ErrKeyReused
+	case err == nil || errors.Is(err, datastore.ErrNoSuchEntity):
+		return nil, ErrInProgress
+	}
+	return nil, err
+}
+
 // create prices the cart and writes the order, at stage created: nothing is held
-// and nothing taken yet.
+// and nothing taken yet. It is idempotent per key: the order carries the key's
+// hold id as its CartId (the checkout it was placed from), and an order already
+// carrying it, left by an attempt that died before noting its id, is the order.
 func (s *Service) create(db *datastore.Datastore, in PlaceIn, key, holdID string) (*order.Order, error) {
+	prior := order.New(db)
+	found, err := prior.Query().Filter("CartId=", holdID).Get()
+	if err != nil {
+		return nil, err
+	}
+	if found {
+		return prior, nil
+	}
+
 	q, err := s.quote(db, in.QuoteIn)
 	if err != nil {
 		return nil, err
 	}
-	if in.ExpectedTotalCents > 0 && in.ExpectedTotalCents != q.TotalCents {
-		return nil, fmt.Errorf("%w: expected %d, the total is %d %s", ErrPriceChanged, in.ExpectedTotalCents, q.TotalCents, q.Currency)
+	if in.ExpectedTotalCents != nil && *in.ExpectedTotalCents != q.TotalCents {
+		return nil, fmt.Errorf("%w: expected %d, the total is %d %s", ErrPriceChanged, *in.ExpectedTotalCents, q.TotalCents, q.Currency)
 	}
 	cur := currency.Type(strings.ToLower(q.Currency))
 	if !supports(s.Processor, cur) {
@@ -174,6 +225,7 @@ func (s *Service) create(db *datastore.Datastore, in PlaceIn, key, holdID string
 	}
 
 	o := order.New(db)
+	o.CartId = holdID
 	o.Email = strings.TrimSpace(in.Customer.Email)
 	o.UserId = strings.TrimSpace(in.Customer.UserID)
 	o.Currency = cur
@@ -266,23 +318,35 @@ func (s *Service) drive(ctx context.Context, db *datastore.Datastore, id string,
 		case stageFailed:
 			return viewOf(o, st), failureErr(st.Failure)
 		case stageCreated:
-			err = s.reserve(db, id, st)
+			err = s.reserve(ctx, db, id, st)
 		case stageReserved:
 			err = s.authorize(ctx, db, id, st, o.Email, in)
-		case stageAuthorized:
+		case stageAuthorized, stageCapturing:
 			err = s.capture(ctx, db, id, st)
 		default:
-			err = fmt.Errorf("retail: order %s is in unknown stage %q", id, st.Stage)
+			err = fmt.Errorf("%w: order %s is in unknown stage %q", ErrInternal, id, st.Stage)
 		}
 		if err != nil {
 			return nil, err
 		}
 	}
-	return nil, fmt.Errorf("retail: order %s did not settle", id)
+	return nil, fmt.Errorf("%w: order %s did not settle", ErrInternal, id)
 }
 
-// fail ends an order unpaid: its stock is given back and it is cancelled.
-func fail(db *datastore.Datastore, id string, st *state, code string) error {
+// fail ends an order unpaid: an authorization it holds is voided where the
+// processor can, its stock is given back and it is cancelled. A void the processor
+// cannot answer leaves the order as it is, to be failed again by a retry, so the
+// buyer's funds are not forgotten.
+func (s *Service) fail(ctx context.Context, db *datastore.Datastore, id string, st *state, code string) error {
+	if st.AuthID != "" && st.CapturedCents == 0 {
+		if v, ok := s.Processor.(interface {
+			CancelAuthorization(ctx context.Context, id string) error
+		}); ok {
+			if err := v.CancelAuthorization(ctx, st.AuthID); err != nil && !answered(err) {
+				return fmt.Errorf("%w: void of %s: %v", ErrPaymentUnknown, st.AuthID, err)
+			}
+		}
+	}
 	if err := release(db, st.HoldID, st.Lines); err != nil {
 		return err
 	}
@@ -305,11 +369,11 @@ func fail(db *datastore.Datastore, id string, st *state, code string) error {
 }
 
 // reserve holds the stock.
-func (s *Service) reserve(db *datastore.Datastore, id string, st *state) error {
+func (s *Service) reserve(ctx context.Context, db *datastore.Datastore, id string, st *state) error {
 	allocs, err := reserve(db, st.HoldID, st.Lines)
 	if err != nil {
 		if errors.Is(err, ErrOutOfStock) {
-			return fail(db, id, st, failOutOfStock)
+			return s.fail(ctx, db, id, st, failOutOfStock)
 		}
 		return err
 	}
@@ -355,17 +419,20 @@ func (s *Service) authorize(ctx context.Context, db *datastore.Datastore, id str
 	})
 	switch {
 	case err != nil:
-		if declined(err) {
-			return fail(db, id, st, failDeclined)
+		switch {
+		case actionRequired(err):
+			return s.fail(ctx, db, id, st, failActionNeeded)
+		case declined(err):
+			return s.fail(ctx, db, id, st, failDeclined)
 		}
 		return fmt.Errorf("%w: %v", ErrPaymentUnknown, err)
 	case res == nil:
 		return fmt.Errorf("%w: the processor answered nothing", ErrPaymentUnknown)
 	case !res.Success:
 		if strings.EqualFold(res.Status, "requires_action") {
-			return fail(db, id, st, failActionNeeded)
+			return s.fail(ctx, db, id, st, failActionNeeded)
 		}
-		return fail(db, id, st, failDeclined)
+		return s.fail(ctx, db, id, st, failDeclined)
 	}
 	txn := firstOf(res.TransactionID, res.ProcessorRef)
 	if txn == "" {
@@ -383,25 +450,63 @@ func (s *Service) authorize(ctx context.Context, db *datastore.Datastore, id str
 	return err
 }
 
-// capture captures what was authorized. The processor abstraction gives a capture
-// no idempotency key; a repeat after an unknown outcome relies on the processor
-// refusing a second capture of one authorization, which is surfaced as an error
-// for reconciliation rather than hidden.
+// capture takes the authorized money. It is the one step whose repeat is not safe
+// by the processor's own key (a capture carries none), so it is made safe here:
+//
+//   - the order is recorded as capturing BEFORE the processor is asked, so a crash
+//     leaves a record that money may have moved;
+//   - on that record, and after any answer that is not a clean success, the
+//     processor is asked what became of the authorization (GetTransaction,
+//     processor.Settled) before anything else is decided: taken money is recorded
+//     as taken and never captured twice;
+//   - only a refusal the processor itself answered, with the authorization seen to
+//     be not taken, cancels the order (and voids the authorization).
 func (s *Service) capture(ctx context.Context, db *datastore.Datastore, id string, st *state) error {
+	if st.Stage == stageAuthorized {
+		_, _, err := mutate(db, id, func(_ *order.Order, cur *state) error {
+			if cur.Stage != stageAuthorized {
+				return errNoChange
+			}
+			cur.Stage = stageCapturing
+			return nil
+		})
+		return err
+	}
+
 	total := summary(st).TotalCents
 	cur := currency.Type(strings.ToLower(st.Currency))
+	if taken, _ := s.taken(ctx, st.AuthID); taken {
+		return s.settle(db, id, st.AuthID, st.AuthID, total)
+	}
+
 	res, err := s.Processor.Capture(ctx, st.AuthID, cur.Amount(currency.Cents(total)))
+	if err == nil && res != nil && res.Success {
+		return s.settle(db, id, st.AuthID, firstOf(res.TransactionID, st.AuthID), total)
+	}
+
+	// Not a clean success. Ask before deciding anything.
+	taken, known := s.taken(ctx, st.AuthID)
 	switch {
+	case taken:
+		return s.settle(db, id, st.AuthID, st.AuthID, total)
+	case !known:
+		return fmt.Errorf("%w: capture of %s, and its state could not be read: %v", ErrPaymentUnknown, st.AuthID, err)
+	case (err != nil && answered(err)) || (err == nil && res != nil && !res.Success):
+		return s.fail(ctx, db, id, st, failCaptureDenied)
 	case err != nil:
 		return fmt.Errorf("%w: capture: %v", ErrPaymentUnknown, err)
-	case res == nil:
-		return fmt.Errorf("%w: the processor answered nothing to the capture", ErrPaymentUnknown)
-	case !res.Success:
-		// The authorization stays with the processor, which has no void on the
-		// abstraction; it lapses on its own.
-		return fail(db, id, st, failCaptureDenied)
 	}
-	return s.settle(db, id, st.AuthID, firstOf(res.TransactionID, st.AuthID), total)
+	return fmt.Errorf("%w: the processor answered nothing to the capture", ErrPaymentUnknown)
+}
+
+// taken asks the processor whether the authorization has been captured. known is
+// false when it could not say.
+func (s *Service) taken(ctx context.Context, authID string) (taken, known bool) {
+	tx, err := s.Processor.GetTransaction(ctx, authID)
+	if err != nil || tx == nil {
+		return false, false
+	}
+	return processor.Settled(tx.Status), true
 }
 
 // settle records a captured payment and ends the order paid.
@@ -424,10 +529,25 @@ func (s *Service) settle(db *datastore.Datastore, id, authID, ref string, captur
 // declined reports whether err is a processor saying no, as opposed to a
 // processor that could not be reached.
 func declined(err error) bool {
-	return errors.Is(err, processor.ErrPaymentDeclined) ||
+	return answered(err) ||
+		errors.Is(err, processor.ErrPaymentDeclined) ||
 		errors.Is(err, processor.ErrInsufficientFunds) ||
 		errors.Is(err, processor.ErrCurrencyNotSupported) ||
 		errors.Is(err, processor.ErrInvalidPaymentRequest)
+}
+
+// answered reports that err is the processor's own answer: the call reached it,
+// it said no, and nothing it was asked to do was done. The repository's processors
+// return their refusals this way (*processor.Answer, *processor.ActionRequired).
+func answered(err error) bool {
+	var a interface{ Answered() bool }
+	return errors.As(err, &a) && a.Answered()
+}
+
+// actionRequired reports that err is an authentication challenge for the payer.
+func actionRequired(err error) bool {
+	var a *processor.ActionRequired
+	return errors.As(err, &a)
 }
 
 func firstOf(vals ...string) string {

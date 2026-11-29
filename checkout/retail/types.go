@@ -69,12 +69,15 @@ type PlaceIn struct {
 	// IdempotencyKey names this order. Required. The same key with the same
 	// request answers the same order, however often it is sent, and never reserves
 	// stock or takes a payment twice; the same key with another request is refused.
+	// "Another request" includes another Payment.Token: a buyer whose card is
+	// tokenised again for a retry must retry under a new key, or the old one answers
+	// ErrKeyReused.
 	IdempotencyKey string `json:"idempotencyKey"`
 
-	// ExpectedTotalCents, when positive, is the total the buyer was shown. An order
+	// ExpectedTotalCents, when set (zero included: a free order), is the total the buyer was shown. An order
 	// whose server-side total differs is refused with ErrPriceChanged before any
 	// stock is held or payment taken.
-	ExpectedTotalCents int64 `json:"expectedTotalCents,omitempty"`
+	ExpectedTotalCents *int64 `json:"expectedTotalCents,omitempty"`
 }
 
 // QuoteLine is one line, priced. All amounts are integer minor units of the

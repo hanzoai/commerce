@@ -5,12 +5,14 @@ package retail
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
 
 	"github.com/hanzoai/commerce/datastore"
 	"github.com/hanzoai/commerce/models/fulfillmentmodel"
+	"github.com/hanzoai/commerce/models/idempotencykey"
 	"github.com/hanzoai/commerce/models/order"
 	"github.com/hanzoai/commerce/models/organization"
 
@@ -47,6 +49,17 @@ func (s *Service) Fulfil(ctx context.Context, org *organization.Organization, in
 		return nil, err
 	}
 	now := s.now()
+
+	// One request works on a shipment key at a time: only the holder moves stock
+	// and writes the record.
+	lease, taken, err := idempotencykey.Hold(db, "retail-fulfil:"+strings.TrimSpace(in.OrderID), key)
+	if err != nil {
+		return nil, err
+	}
+	if !taken {
+		return nil, ErrInProgress
+	}
+	defer lease.Release()
 
 	o, st, err := mutate(db, in.OrderID, func(_ *order.Order, st *state) error {
 		if st.Stage != stagePaid {
@@ -169,6 +182,25 @@ func sameItems(a, b []FulfilItem) bool {
 // shipped, from which locations, with the tracking the caller gave. It returns the
 // record's id.
 func writeFulfilment(db *datastore.Datastore, orderID string, st *state, f Fulfilment) (string, error) {
+	// A record this key already made, left by an attempt that died before noting its
+	// id, is the record: the order's records are read and matched on the key kept in
+	// their stored metadata.
+	var rows []*fulfillmentmodel.Fulfillment
+	keys, err := fulfillmentmodel.Query(db).Filter("OrderId=", orderID).GetAll(&rows)
+	if err != nil {
+		return "", err
+	}
+	for i, r := range rows {
+		var meta map[string]interface{}
+		if r.Metadata_ != "" && json.Unmarshal([]byte(r.Metadata_), &meta) == nil && meta["key"] == f.Key {
+			prior := fulfillmentmodel.New(db)
+			if err := prior.SetKey(keys[i]); err != nil {
+				return "", err
+			}
+			return prior.Id(), nil
+		}
+	}
+
 	row := fulfillmentmodel.New(db)
 	row.OrderId = orderID
 	row.ShippingOptionId = st.Shipping.OptionID

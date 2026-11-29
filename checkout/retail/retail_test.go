@@ -41,16 +41,28 @@ import (
 
 // card is a processor whose payments clear, recording every call. It is the
 // repository's usual test processor: the interface embedded, only what the test
-// needs implemented. It never touches a card network.
+// needs implemented. It never touches a card network. It answers the way the real
+// processors do: a decline is (result, *processor.Answer), an SCA challenge is
+// (result, *processor.ActionRequired), an unreachable network is a plain error.
 type card struct {
 	processor.PaymentProcessor
 
-	mu       sync.Mutex
-	mode     string // "", "decline", "action", "down"
-	auths    []processor.PaymentRequest
-	captures []capture
-	refunds  []processor.RefundRequest
-	refunded map[string]*processor.RefundResult
+	mu      sync.Mutex
+	mode    string // Authorize: "", "decline", "action", "down", "empty"
+	capMode string // Capture: "", "lost" (taken, answer lost), "refused"
+	refMode string // Refund: "", "decline", "down", "empty"
+	delay   time.Duration
+
+	auths     []processor.PaymentRequest
+	authByKey map[string]string
+	capCalls  int
+	captured  map[string]bool
+	captures  []capture
+	refCalls  int
+	refunds   []processor.RefundRequest
+	refunded  map[string]*processor.RefundResult
+	voids     []string
+	txDown    int // GetTransaction fails this many more times
 }
 
 type capture struct {
@@ -71,26 +83,95 @@ func (c *card) Authorize(_ context.Context, r processor.PaymentRequest) (*proces
 	c.auths = append(c.auths, r)
 	switch c.mode {
 	case "decline":
-		return &processor.PaymentResult{Success: false, ErrorMessage: "card declined"}, nil
+		err := &processor.Answer{Err: errors.New("card declined")}
+		return &processor.PaymentResult{Success: false, Error: err, ErrorMessage: err.Error()}, err
 	case "action":
-		return &processor.PaymentResult{Success: false, Status: "requires_action"}, nil
+		err := &processor.ActionRequired{ID: "pi_1", ClientSecret: "cs_1"}
+		return &processor.PaymentResult{Success: false, Status: "requires_action", Error: err}, err
 	case "down":
 		return nil, errors.New("connection reset")
+	case "empty":
+		return nil, nil
 	}
-	return &processor.PaymentResult{Success: true, TransactionID: fmt.Sprintf("auth_%d", len(c.auths)), Status: "authorized"}, nil
+	// A processor honours the idempotency key: the same key is the same payment.
+	if c.authByKey == nil {
+		c.authByKey = map[string]string{}
+	}
+	id, ok := c.authByKey[r.IdempotencyKey]
+	if !ok {
+		id = fmt.Sprintf("auth_%d", len(c.authByKey)+1)
+		c.authByKey[r.IdempotencyKey] = id
+	}
+	return &processor.PaymentResult{Success: true, TransactionID: id, Status: "authorized"}, nil
 }
 
 func (c *card) Capture(_ context.Context, id string, amount money.Amount) (*processor.PaymentResult, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.capCalls++
+	if c.captured == nil {
+		c.captured = map[string]bool{}
+	}
+	if c.captured[id] {
+		// A second capture of one authorization is refused, and the refusal is an
+		// answer: nothing more was taken, and the first capture stands.
+		err := &processor.Answer{Err: errors.New("payment already captured")}
+		return &processor.PaymentResult{Success: false, Error: err}, err
+	}
+	if c.capMode == "refused" {
+		err := &processor.Answer{Err: errors.New("authorization expired")}
+		return &processor.PaymentResult{Success: false, Error: err}, err
+	}
+	c.captured[id] = true
 	c.captures = append(c.captures, capture{ID: id, Cents: amount.Minor().Int64(), Currency: amount.Currency().Code})
+	if c.capMode == "lost" {
+		return nil, errors.New("timeout waiting for the capture answer")
+	}
 	return &processor.PaymentResult{Success: true, TransactionID: id, Status: "captured"}, nil
 }
 
-// Refund de-duplicates on the idempotency key, as a real processor does.
-func (c *card) Refund(_ context.Context, r processor.RefundRequest) (*processor.RefundResult, error) {
+func (c *card) GetTransaction(_ context.Context, id string) (*processor.Transaction, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.txDown > 0 {
+		c.txDown--
+		return nil, errors.New("lookup failed")
+	}
+	st := "APPROVED"
+	if c.captured[id] {
+		st = "COMPLETED"
+	}
+	return &processor.Transaction{ID: id, Status: st}, nil
+}
+
+func (c *card) CancelAuthorization(_ context.Context, id string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.voids = append(c.voids, id)
+	return nil
+}
+
+// Refund de-duplicates on the idempotency key, as a real processor does, and
+// counts every call that reaches it.
+func (c *card) Refund(_ context.Context, r processor.RefundRequest) (*processor.RefundResult, error) {
+	c.mu.Lock()
+	delay := c.delay
+	c.mu.Unlock()
+	if delay > 0 {
+		time.Sleep(delay)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.refCalls++
+	switch c.refMode {
+	case "decline":
+		err := &processor.Answer{Err: errors.New("refund refused")}
+		return &processor.RefundResult{Success: false, Error: err}, err
+	case "down":
+		return nil, errors.New("connection reset")
+	case "empty":
+		return nil, nil
+	}
 	if c.refunded == nil {
 		c.refunded = map[string]*processor.RefundResult{}
 	}
@@ -104,7 +185,12 @@ func (c *card) Refund(_ context.Context, r processor.RefundRequest) (*processor.
 }
 
 func (c *card) setMode(m string) { c.mu.Lock(); c.mode = m; c.mu.Unlock() }
+func (c *card) setCap(m string)  { c.mu.Lock(); c.capMode = m; c.mu.Unlock() }
+func (c *card) setRef(m string)  { c.mu.Lock(); c.refMode = m; c.mu.Unlock() }
 func (c *card) authCount() int   { c.mu.Lock(); defer c.mu.Unlock(); return len(c.auths) }
+func (c *card) capCount() int    { c.mu.Lock(); defer c.mu.Unlock(); return c.capCalls }
+func (c *card) refundCalls() int { c.mu.Lock(); defer c.mu.Unlock(); return c.refCalls }
+func (c *card) voidCount() int   { c.mu.Lock(); defer c.mu.Unlock(); return len(c.voids) }
 
 // shop is a seeded EUR-merchant store: a EUR market that includes tax, a
 // EUR market that adds it, a GBP market that owes none, and one region that
@@ -153,8 +239,8 @@ func newShop(t *testing.T) *shop {
 	s.tax("DE", 0.19)
 
 	// Catalog: two variants priced in EUR and GBP, one priced only in USD.
-	s.varA, s.itemA = s.sku("Carbon splitter", "CD-SPL-1", 10000, 8500, 10)
-	s.varB, s.itemB = s.sku("Carbon mirror cap", "CD-MIR-1", 2500, 2100, 5)
+	s.varA, s.itemA = s.sku("Striped tee", "ST-TEE-1", 10000, 8500, 10)
+	s.varB, s.itemB = s.sku("Logo cap", "ST-CAP-1", 2500, 2100, 5)
 	s.varUSD, _ = s.sku("US only", "CD-USD-1", 0, 0, 5)
 	s.priceRow(s.varUSD, "usd", 9900, "")
 
@@ -167,7 +253,7 @@ func newShop(t *testing.T) *shop {
 	p.Code, p.Status = "SPRING10", "active"
 	s.create(p)
 	am := applicationmethod.New(s.db)
-	am.PromotionId, am.Type, am.Value, am.TargetType, am.Allocation = p.Id(), "percentage", 10, "items", "each"
+	am.PromotionId, am.Type, am.Value, am.TargetType, am.Allocation = p.Id(), "percentage", 1000, "items", "each"
 	s.create(am)
 	return s
 }
@@ -277,7 +363,7 @@ func (s *shop) mustPlace(key string, lines ...Line) *Order {
 	return o
 }
 
-// cart is two splitters and one mirror cap: EUR 200.00 + 25.00.
+// cart is two tees and one cap: EUR 200.00 + 25.00.
 func (s *shop) cart() []Line {
 	return []Line{{VariantID: s.varA, Quantity: 2}, {VariantID: s.varB, Quantity: 1}}
 }
@@ -434,7 +520,7 @@ func TestReplayReturnsTheSameOrderWithoutDoubleReserve(t *testing.T) {
 		t.Fatalf("order = %+v", first)
 	}
 	if stocked, reserved := s.stock(s.itemA); stocked != 10 || reserved != 2 {
-		t.Fatalf("splitter stock = %d stocked %d reserved, want 10 and 2", stocked, reserved)
+		t.Fatalf("tee stock = %d stocked %d reserved, want 10 and 2", stocked, reserved)
 	}
 	if len(s.card.captures) != 1 || s.card.captures[0].Cents != 23700 || s.card.captures[0].Currency != "EUR" {
 		t.Fatalf("captures = %+v", s.card.captures)
@@ -469,14 +555,14 @@ func TestReplayReturnsTheSameOrderWithoutDoubleReserve(t *testing.T) {
 func TestExpectedTotalMustMatch(t *testing.T) {
 	s := newShop(t)
 	in := s.placeIn("k-price", s.cart()...)
-	in.ExpectedTotalCents = 23699
+	in.ExpectedTotalCents = i64(23699)
 	if _, err := s.svc.PlaceOrder(s.ctx, s.org, in); !errors.Is(err, ErrPriceChanged) {
 		t.Fatalf("a stale total: %v, want ErrPriceChanged", err)
 	}
 	if _, reserved := s.stock(s.itemA); reserved != 0 || s.card.authCount() != 0 {
 		t.Fatal("a refused order held stock or took payment")
 	}
-	in.ExpectedTotalCents = 23700
+	in.ExpectedTotalCents = i64(23700)
 	if _, err := s.svc.PlaceOrder(s.ctx, s.org, in); err != nil {
 		t.Fatalf("the right total: %v", err)
 	}
@@ -520,7 +606,7 @@ func TestRacingOrdersCannotOversell(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			// Five mirror caps in stock, one asked for by each of eight buyers.
+			// Five caps in stock, one asked for by each of eight buyers.
 			_, err := s.place(fmt.Sprintf("race-%d", i), Line{VariantID: s.varB, Quantity: 1})
 			mu.Lock()
 			defer mu.Unlock()
@@ -593,9 +679,9 @@ func TestActionRequiredPaymentIsRefused(t *testing.T) {
 	}
 }
 
-// A processor that cannot be reached leaves the order open and the stock held,
-// and the key says its first attempt has not finished.
-func TestUnreachableProcessorLeavesOrderResumable(t *testing.T) {
+// A processor that cannot be reached leaves the order open and the stock held;
+// the same request resumes it (see TestUnknownOutcomeResumesAtOnce).
+func TestUnreachableProcessorLeavesOrderOpen(t *testing.T) {
 	s := newShop(t)
 	s.card.setMode("down")
 	if _, err := s.place("k-down", s.cart()...); !errors.Is(err, ErrPaymentUnknown) {
@@ -604,9 +690,18 @@ func TestUnreachableProcessorLeavesOrderResumable(t *testing.T) {
 	if _, reserved := s.stock(s.itemA); reserved != 2 {
 		t.Fatalf("reserved = %d: stock must stay held while the outcome is unknown", reserved)
 	}
-	s.card.setMode("")
-	if _, err := s.place("k-down", s.cart()...); !errors.Is(err, ErrInProgress) {
-		t.Fatalf("the same key at once: %v, want ErrInProgress", err)
+}
+
+func i64(v int64) *int64 { return &v }
+
+// A total of zero binds like any other: an order expected to be free is refused
+// when it is not.
+func TestExpectedTotalZeroBinds(t *testing.T) {
+	s := newShop(t)
+	in := s.placeIn("k-zero", s.cart()...)
+	in.ExpectedTotalCents = i64(0)
+	if _, err := s.svc.PlaceOrder(s.ctx, s.org, in); !errors.Is(err, ErrPriceChanged) {
+		t.Fatalf("a zero total expected of a 23700 order: %v, want ErrPriceChanged", err)
 	}
 }
 
@@ -646,7 +741,7 @@ func TestPartialFulfilment(t *testing.T) {
 		t.Fatalf("over-fulfilment: %v, want ErrOverFulfil", err)
 	}
 	if stocked, _ := s.stock(s.itemB); stocked != 5 {
-		t.Fatalf("a refused shipment moved stock: mirror caps = %d", stocked)
+		t.Fatalf("a refused shipment moved stock: caps = %d", stocked)
 	}
 
 	done, err := s.svc.Fulfil(s.ctx, s.org, FulfilIn{OrderID: o.ID, Key: "ship-2", Items: []FulfilItem{{LineID: la, Quantity: 1}, {LineID: lb, Quantity: 1}}})
@@ -657,10 +752,10 @@ func TestPartialFulfilment(t *testing.T) {
 		t.Fatalf("after everything: %+v", done)
 	}
 	if stocked, reserved := s.stock(s.itemA); stocked != 8 || reserved != 0 {
-		t.Fatalf("splitters = %d/%d, want 8/0", stocked, reserved)
+		t.Fatalf("tees = %d/%d, want 8/0", stocked, reserved)
 	}
 	if stocked, reserved := s.stock(s.itemB); stocked != 4 || reserved != 0 {
-		t.Fatalf("mirror caps = %d/%d, want 4/0", stocked, reserved)
+		t.Fatalf("caps = %d/%d, want 4/0", stocked, reserved)
 	}
 
 	var rows []*fulfillmentmodel.Fulfillment
@@ -878,7 +973,7 @@ func TestPromotionWindowUsesTheClock(t *testing.T) {
 	p.Code, p.Status, p.EndsAt = "OLD", "active", &end
 	s.create(p)
 	am := applicationmethod.New(s.db)
-	am.PromotionId, am.Type, am.Value, am.TargetType = p.Id(), "percentage", 5, "items"
+	am.PromotionId, am.Type, am.Value, am.TargetType = p.Id(), "percentage", 500, "items"
 	s.create(am)
 
 	in := s.quoteIn(Line{VariantID: s.varA, Quantity: 1})

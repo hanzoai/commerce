@@ -53,7 +53,8 @@
 //     models/geozone entries, priced by Price rows whose PriceSetId is the option's
 //     id. Calculated rates and options with rules are refused, not guessed.
 //   - promotions: models/promotion, applicationmethod and promotionrule, by code
-//     (see promo.go for exactly what is evaluated; the rest is ErrPromotion).
+//     (see promo.go for exactly what is evaluated; the rest is ErrPromotion). A
+//     percentage is in basis points, 1500 being 15.00%, as api/promotion reads it.
 //   - the order: models/order (with models/lineitem), the retail facts under one
 //     metadata key; shipments in models/fulfillmentmodel; refunds in models/refund.
 //
@@ -64,7 +65,9 @@
 //	subtotal - discount + shipping (+ tax when the market adds it) = total
 //
 // with each line's tax kept on the line. In a tax-inclusive market tax is the part
-// of the total that is tax and is not added again.
+// of the total that is tax and is not added again. Tax and percentages are computed
+// exactly (rationals and currency.Cents.BasisPoints), never in floating point, and
+// rounded half away from zero to a minor unit.
 //
 // # Placing an order
 //
@@ -74,7 +77,14 @@
 // makes any repeat of the same request answer the same order and take nothing
 // twice, and the same key with another request is ErrKeyReused. The processor is
 // given its own deterministic idempotency key per order, so a repeat after a crash
-// is the processor's to de-duplicate as well.
+// is the processor's to de-duplicate as well. The order is itself found by the key
+// (it carries the key's hold id as its CartId), so a crash between writing it and
+// noting its id leaves no second order. A request holds a lease on its key
+// (idempotencykey.Hold) while it works, so a concurrent repeat is ErrInProgress and
+// a repeat after the first returned resumes at once. The key binds the whole
+// request, the payment token included: a buyer whose card is tokenised again must
+// retry under a new key, or the old one answers ErrKeyReused.
+// PlaceIn.ExpectedTotalCents is a pointer so that a total of zero can be bound.
 //
 // # Stock
 //
@@ -88,24 +98,39 @@
 // # Payment
 //
 // The core builds no processor. It calls Authorize, Capture and Refund of the
-// processor it is given. A decline, an SCA/3-D Secure challenge and a refused
-// capture end the order cancelled with its stock released; a processor that cannot
-// be reached leaves the order open (ErrPaymentUnknown) and the same request resumes
-// it. A decline that arrives as an error must wrap processor.ErrPaymentDeclined.
+// processor it is given, and reads its errors the way the rest of the repository
+// does: a *processor.ActionRequired is an SCA/3-D Secure challenge, anything that
+// reports Answered() (*processor.Answer) or wraps processor.ErrPaymentDeclined is
+// the processor saying no, and every other error is a call whose outcome is not
+// known. A decline, a challenge and a refused capture end the order cancelled with
+// its stock released; an authorization the order holds is voided first, through the
+// optional CancelAuthorization the Square and PayPal providers implement. A
+// processor that cannot be reached leaves the order open (ErrPaymentUnknown) and
+// the same request resumes it.
+//
+// A capture carries no idempotency key, so it is made safe here: the order is
+// recorded as capturing before the processor is asked, and on resume and after any
+// answer that is not a clean success the processor's GetTransaction is read
+// (processor.Settled) before anything is decided. Money already taken is recorded,
+// never captured twice; an order is cancelled only on a refusal the processor
+// answered, for an authorization seen not to be taken.
+//
+// A refund the processor answered with a refusal is failed and frees its amount; one
+// whose outcome is not known, or that got no answer at all, stays pending and keeps
+// holding its amount until the same key settles it.
 //
 // # Not done
 //
 //   - SCA/3-D Secure. A payment that needs the buyer to act is refused
 //     (ErrPaymentActionRequired); completing one needs the processor's own
 //     buyer-facing flow.
-//   - Voiding an authorization. The processor abstraction has no void; an
-//     authorization whose capture is refused is left to lapse.
+//   - Voiding on a processor that has no CancelAuthorization: its authorization is
+//     left to lapse.
 //   - Automatic promotions, usage limits and campaign budgets; rules on shipping
 //     options; calculated shipping; tax rules by product and tax providers.
 //   - Restocking on refund, returns and exchanges, order cancellation after
 //     payment, backorders, multi-currency settlement and FX.
-//   - A sweep of orders abandoned before payment (stage created or reserved with an
-//     unknown payment outcome): their stock stays held until the same key is sent
-//     again.
+//   - A sweep of orders abandoned before payment (an unknown payment outcome nobody
+//     retries): their stock stays held until the same key is sent again.
 //   - Persisting carts (models/cart): the caller's cart is the input.
 package retail

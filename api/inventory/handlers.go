@@ -7,6 +7,7 @@ import (
 	"github.com/hanzoai/commerce/middleware"
 	inventoryModel "github.com/hanzoai/commerce/models/inventory"
 	"github.com/hanzoai/commerce/models/inventorylevel"
+	"github.com/hanzoai/commerce/models/mixin"
 	"github.com/hanzoai/commerce/models/reservation"
 	"github.com/hanzoai/commerce/models/variantinventorylink"
 	"github.com/hanzoai/commerce/util/json"
@@ -46,50 +47,61 @@ func AdjustStock(c *zip.Ctx) error {
 	db := datastore.New(ctx)
 	id := c.Param("inventorylevelid")
 
-	// Load existing inventory level
-	level := inventorylevel.New(db)
-	if err := level.GetById(id); err != nil {
-		return http.Fail(c, 404, "Inventory level not found", err)
-	}
-
 	// Parse adjustment
 	var adj adjustRequest
 	if err := json.DecodeBytes(c.Body(), &adj); err != nil {
 		return http.Fail(c, 400, "Failed to decode request body", err)
 	}
 
-	// Compute the post-adjustment values WITHOUT mutating yet, so a rejected
-	// oversell leaves the stored level untouched.
-	stocked := level.StockedQuantity
-	reserved := level.ReservedQuantity
-	incoming := level.IncomingQuantity
-	if adj.StockedQuantity != nil {
-		stocked += *adj.StockedQuantity
-	}
-	if adj.ReservedQuantity != nil {
-		reserved += *adj.ReservedQuantity
-	}
-	if adj.IncomingQuantity != nil {
-		incoming += *adj.IncomingQuantity
-	}
+	// A read-modify-write of a counter other writers also change (order holds
+	// reserve and ship stock through the same level) is a swap: it lands only while
+	// the level is still the one that was read, else it is read again. A blind
+	// Update would write back a stale reserved quantity over a hold made in between.
+	var level *inventorylevel.InventoryLevel
+	for range mixin.Rounds() {
+		level = inventorylevel.New(db)
+		if err := level.GetById(id); err != nil {
+			return http.Fail(c, 404, "Inventory level not found", err)
+		}
 
-	// Oversell guard: available (stocked − reserved) must never go negative.
-	// Reserving more than is on hand — or stocking down below what is already
-	// reserved — would sell inventory that does not exist. Refuse and DO NOT
-	// persist. Incoming/restock (positive stocked) and releasing a reservation
-	// (negative reserved) stay allowed because they keep available ≥ 0.
-	if stocked-reserved < 0 {
-		return http.Fail(c, 409, "insufficient available stock", nil)
+		// Compute the post-adjustment values WITHOUT mutating yet, so a rejected
+		// oversell leaves the stored level untouched.
+		stocked := level.StockedQuantity
+		reserved := level.ReservedQuantity
+		incoming := level.IncomingQuantity
+		if adj.StockedQuantity != nil {
+			stocked += *adj.StockedQuantity
+		}
+		if adj.ReservedQuantity != nil {
+			reserved += *adj.ReservedQuantity
+		}
+		if adj.IncomingQuantity != nil {
+			incoming += *adj.IncomingQuantity
+		}
+
+		// Oversell guard: available (stocked − reserved) must never go negative.
+		// Reserving more than is on hand — or stocking down below what is already
+		// reserved — would sell inventory that does not exist. Refuse and DO NOT
+		// persist. Incoming/restock (positive stocked) and releasing a reservation
+		// (negative reserved) stay allowed because they keep available ≥ 0.
+		if stocked-reserved < 0 {
+			return http.Fail(c, 409, "insufficient available stock", nil)
+		}
+
+		level.StockedQuantity = stocked
+		level.ReservedQuantity = reserved
+		level.IncomingQuantity = incoming
+		// Keep what the level's metadata holds (the stock holds of open orders): it
+		// is rewritten from this map on save.
+		level.Metadata = level.Meta()
+
+		ok, err := level.Swap()
+		if err != nil {
+			return http.Fail(c, 500, "Failed to adjust inventory level", err)
+		}
+		if ok {
+			return http.Render(c, 200, level)
+		}
 	}
-
-	level.StockedQuantity = stocked
-	level.ReservedQuantity = reserved
-	level.IncomingQuantity = incoming
-
-	// Persist
-	if err := level.Update(); err != nil {
-		return http.Fail(c, 500, "Failed to adjust inventory level", err)
-	}
-
-	return http.Render(c, 200, level)
+	return http.Fail(c, 409, "inventory level changed under repeated reads", nil)
 }
