@@ -23,7 +23,7 @@ const price = (amount) => ({
   calculated_price: { price_list_type: "sale" },
 })
 
-const product = (n) => ({
+const product = (n, collection_id = "col_1") => ({
   id: `prod_${n}`,
   title: `Sample Product ${n}`,
   subtitle: null,
@@ -31,36 +31,68 @@ const product = (n) => ({
   description: "A product the stub serves so the storefront draws.",
   thumbnail: null,
   images: [],
-  collection_id: "col_1",
+  collection_id,
   options: [{ id: `opt_${n}`, title: "Size", values: [{ id: `optv_${n}`, value: "One Size" }] }],
   tags: [],
   variants: [
     {
       id: `var_${n}`,
       title: "One Size",
-      manage_inventory: false,
-      allow_backorder: true,
+      // every third product is out of stock, the rest stocked, so the grid
+      // draws both states; every fifth manages no inventory (no stock line)
+      manage_inventory: n % 5 !== 0,
+      allow_backorder: false,
+      inventory_quantity: n % 3 === 0 ? 0 : 4 + n,
       options: [{ option_id: `opt_${n}`, value: "One Size" }],
       calculated_price: price(1900 + n * 100),
     },
   ],
 })
 
-const products = [1, 2, 3, 4].map(product)
-const collection = { id: "col_1", handle: "featured", title: "Featured", products }
+const NOUNS = ["Brake Pad Set", "Oil Filter", "Wheel Spacer", "Coilover Kit", "Air Intake", "Exhaust Tip"]
+// 30 products across two collections, so paging (12 per page) is exercised.
+const products = Array.from({ length: 30 }, (_, i) => {
+  const n = i + 1
+  const p = product(n, n % 2 ? "col_1" : "col_2")
+  p.title = `${NOUNS[i % NOUNS.length]} ${n}`
+  p.created_at = new Date(Date.UTC(2026, 0, 1) + n * 86400000).toISOString()
+  return p
+})
+const collection = { id: "col_1", handle: "featured", title: "Featured", products: products.filter((p) => p.collection_id === "col_1") }
+const collection2 = { id: "col_2", handle: "performance", title: "Performance", products: products.filter((p) => p.collection_id === "col_2") }
 
 const routes = {
   "/store/regions": { regions: [region] },
   "/store/regions/reg_us": { region },
-  "/store/collections": { collections: [collection], count: 1 },
+  "/store/collections": { collections: [collection, collection2], count: 2 },
   "/store/collections/col_1": { collection },
   "/store/product-categories": { product_categories: [] },
-  "/store/products": { products, count: products.length },
   "/store/customers/me": null, // 401 below
 }
 
 createServer((req, res) => {
   const path = new URL(req.url, "http://x").pathname
+  const q = new URL(req.url, "http://x").searchParams
+  if (path === "/store/collections" && q.get("handle")) {
+    const hit = [collection, collection2].filter((c) => c.handle === q.get("handle"))
+    res.writeHead(200, { "content-type": "application/json" })
+    return res.end(JSON.stringify({ collections: hit, count: hit.length }))
+  }
+  if (path === "/store/products") {
+    // honours q, collection_id, order, limit and offset like the real list
+    const needle = (q.get("q") || "").toLowerCase()
+    const cols = q.getAll("collection_id[]").concat(q.getAll("collection_id"))
+    let list = products.filter(
+      (p) =>
+        (!needle || p.title.toLowerCase().includes(needle)) &&
+        (!cols.length || cols.includes(p.collection_id))
+    )
+    if (q.get("order") === "-created_at") list = [...list].reverse()
+    const off = Number(q.get("offset") || 0)
+    const lim = Number(q.get("limit") || 12)
+    res.writeHead(200, { "content-type": "application/json" })
+    return res.end(JSON.stringify({ products: list.slice(off, off + lim), count: list.length }))
+  }
   const body =
     routes[path] ??
     (path.startsWith("/store/products/") ? { product: products[0] } : undefined)
@@ -74,4 +106,4 @@ createServer((req, res) => {
   }
   res.writeHead(200, { "content-type": "application/json" })
   res.end(JSON.stringify(body))
-}).listen(9800, () => console.log("commerce stub on :9800"))
+}).listen(Number(process.env.STUB_PORT || 9800), () => console.log("commerce stub up"))
