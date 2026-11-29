@@ -17,7 +17,7 @@ import {
 } from './fulfil.ts'
 
 test('adjust sends only the deltas that changed, to the level adjust address', () => {
-  const r = adjustRequest('lvl 1', { stocked: 5, reserved: 0, incoming: undefined })
+  const r = adjustRequest('lvl 1', { stocked: 5, incoming: undefined })
   assert.deepEqual(r, { ok: true, request: { kind: 'inventorylevel', suffix: 'lvl%201/adjust', body: { stockedQuantity: 5 } } })
 })
 
@@ -29,9 +29,18 @@ test('adjust refuses nothing-to-change, fractions and a missing level before any
 })
 
 test('adjust keeps negative deltas (a write-down is a negative number)', () => {
-  const r = adjustRequest('l', { stocked: -3, reserved: -1 })
+  const r = adjustRequest('l', { stocked: -3 })
   assert.ok(r.ok)
-  assert.deepEqual(r.ok && r.request.body, { stockedQuantity: -3, reservedQuantity: -1 })
+  assert.deepEqual(r.ok && r.request.body, { stockedQuantity: -3 })
+})
+
+test('a reserved change cannot be built: reservations belong to orders, not to the admin', () => {
+  // Cast: the type no longer has `reserved`; a caller that sends one anyway must still get none on the wire.
+  const withReserved = { stocked: 2, reserved: -4 } as unknown as Parameters<typeof adjustRequest>[1]
+  const r = adjustRequest('l', withReserved)
+  assert.ok(r.ok)
+  assert.deepEqual(r.ok && r.request.body, { stockedQuantity: 2 })
+  assert.equal(adjustRequest('l', { reserved: 3 } as unknown as Parameters<typeof adjustRequest>[1]).ok, false)
 })
 
 test('ship sends no body without tracking, and one label with it', () => {
