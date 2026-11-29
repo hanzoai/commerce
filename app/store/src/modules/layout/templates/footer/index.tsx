@@ -1,5 +1,5 @@
 import { listCategories } from "@lib/data/categories"
-import { listCollections } from "@lib/data/collections"
+import { listMenuCollections } from "@lib/data/menu-collections"
 import { Text, clx } from "@hanzo/commerce-ui"
 import { getBrand } from "@lib/brand"
 import BrandLinkView from "@modules/layout/components/brand-link"
@@ -10,9 +10,7 @@ import HanzoCTA from "@modules/layout/components/hanzo-cta"
 
 export default async function Footer() {
   const brand = getBrand()
-  const { collections } = await listCollections({
-    fields: "id, handle, title",
-  })
+  const collections = await listMenuCollections()
   const productCategories = await listCategories()
 
   return (
@@ -89,6 +87,11 @@ export default async function Footer() {
                   })}
                 </ul>
               </div>
+            )}
+            {collections === null && (
+              <p className="txt-small opacity-70" data-testid="footer-collections-unavailable">
+                Collections are unavailable right now.
+              </p>
             )}
             {collections && collections.length > 0 && (
               <div className="flex flex-col gap-y-2">

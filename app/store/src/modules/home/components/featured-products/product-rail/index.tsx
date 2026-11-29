@@ -1,5 +1,6 @@
 import { listProducts } from "@lib/data/products"
 import { HttpTypes } from "@hanzo/commerce-types"
+import type { MenuCollection } from "@lib/data/menu-collections"
 import { Text } from "@hanzo/commerce-ui"
 
 import InteractiveLink from "@modules/common/components/interactive-link"
@@ -9,7 +10,7 @@ export default async function ProductRail({
   collection,
   region,
 }: {
-  collection: HttpTypes.StoreCollection
+  collection: MenuCollection
   region: HttpTypes.StoreRegion
 }) {
   const {

@@ -1,7 +1,7 @@
 import { Suspense } from "react"
 
 import { getBrand } from "@lib/brand"
-import { listCollections } from "@lib/data/collections"
+import { listMenuCollections } from "@lib/data/menu-collections"
 import { listRegions } from "@lib/data/regions"
 import { listLocales } from "@lib/data/locales"
 import { getLocale } from "@lib/data/locale-actions"
@@ -10,17 +10,9 @@ import LocalizedClientLink from "@modules/common/components/localized-client-lin
 import BrandLinkView from "@modules/layout/components/brand-link"
 import BrandMark from "@modules/layout/components/brand-mark"
 import CartButton from "@modules/layout/components/cart-button"
-import MegaMenu, { MenuCollection } from "@modules/layout/components/mega-menu"
+import MegaMenu from "@modules/layout/components/mega-menu"
+import RegionControls from "@modules/layout/components/region-controls"
 import SideMenu from "@modules/layout/components/side-menu"
-
-/** The menu is built from the store's real collections. A read that fails is
- *  `null` (the menu says it is unavailable), never a made-up list. */
-const menuCollections = async (): Promise<MenuCollection[] | null> =>
-  listCollections({ fields: "id, handle, title" })
-    .then(({ collections }) =>
-      collections.map(({ id, handle, title }) => ({ id, handle, title }))
-    )
-    .catch(() => null)
 
 export default async function Nav() {
   const brand = getBrand()
@@ -28,7 +20,7 @@ export default async function Nav() {
     listRegions().then((regions: StoreRegion[]) => regions),
     listLocales(),
     getLocale(),
-    menuCollections(),
+    listMenuCollections(),
   ])
 
   return (
@@ -76,6 +68,13 @@ export default async function Nav() {
           </div>
 
           <div className="flex items-center gap-x-6 h-full flex-1 basis-0 justify-end">
+            <div className="hidden small:block">
+              <RegionControls
+                regions={regions}
+                locales={locales}
+                currentLocale={currentLocale}
+              />
+            </div>
             {brand.searchPath && (
               <LocalizedClientLink
                 className="hover:text-[var(--brand-accent)]"

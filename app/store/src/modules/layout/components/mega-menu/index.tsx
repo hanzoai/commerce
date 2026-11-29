@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react"
 
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 
-export type MenuCollection = { id: string; handle: string; title: string }
+import type { MenuCollection } from "@lib/data/menu-collections"
 
 /**
  * The desktop mega menu: one disclosure button, one panel of the store's own
@@ -42,24 +42,25 @@ const MegaMenu = ({
       return
     }
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return
-    const links = Array.from(
-      root.current?.querySelectorAll<HTMLElement>("[data-menu-link]") ?? []
-    )
-    if (!links.length) return
     e.preventDefault()
-    if (!open) setOpen(true)
-    const i = links.indexOf(document.activeElement as HTMLElement)
-    const next =
-      e.key === "ArrowDown"
-        ? links[(i + 1) % links.length]
-        : links[(i <= 0 ? links.length : i) - 1]
-    // The panel may not be mounted yet on the opening keypress.
-    requestAnimationFrame(() => {
-      const fresh = Array.from(
+    const down = e.key === "ArrowDown"
+    const links = () =>
+      Array.from(
         root.current?.querySelectorAll<HTMLElement>("[data-menu-link]") ?? []
       )
-      ;(fresh[links.indexOf(next)] ?? fresh[0])?.focus()
-    })
+    if (!open) {
+      // The panel is not mounted yet: open it, then focus its first/last link.
+      setOpen(true)
+      requestAnimationFrame(() => {
+        const l = links()
+        ;(down ? l[0] : l[l.length - 1])?.focus()
+      })
+      return
+    }
+    const l = links()
+    if (!l.length) return
+    const i = l.indexOf(document.activeElement as HTMLElement)
+    l[down ? (i + 1) % l.length : (i <= 0 ? l.length : i) - 1].focus()
   }
 
   return (
@@ -87,7 +88,8 @@ const MegaMenu = ({
         <div
           id={panelId}
           data-testid="mega-menu-panel"
-          className="absolute left-0 top-full w-[min(48rem,90vw)] border border-ui-border-base bg-white p-6 shadow-xl"
+          className="absolute left-0 top-full w-[min(48rem,90vw)] border border-ui-border-base p-6 shadow-xl"
+          style={{ background: "var(--brand-bg)", color: "var(--brand-fg)" }}
         >
           {collections && collections.length ? (
             <ul className="grid grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-3">
@@ -97,7 +99,7 @@ const MegaMenu = ({
                     href={`/collections/${c.handle}`}
                     data-menu-link
                     onClick={() => setOpen(false)}
-                    className="block py-1 text-ui-fg-base hover:text-[var(--brand-accent)] hover:underline"
+                    className="block py-1 hover:text-[var(--brand-accent)] hover:underline"
                   >
                     {c.title}
                   </LocalizedClientLink>
@@ -105,7 +107,7 @@ const MegaMenu = ({
               ))}
             </ul>
           ) : (
-            <p className="text-ui-fg-subtle" data-testid="mega-menu-empty">
+            <p className="opacity-70" data-testid="mega-menu-empty">
               {collections
                 ? "No collections have been published yet."
                 : "Collections are unavailable right now."}

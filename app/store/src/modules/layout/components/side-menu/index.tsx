@@ -12,7 +12,7 @@ import { HttpTypes } from "@hanzo/commerce-types"
 import { Locale } from "@lib/data/locales"
 import type { BrandLink } from "@lib/brand"
 import BrandLinkView from "../brand-link"
-import type { MenuCollection } from "../mega-menu"
+import type { MenuCollection } from "@lib/data/menu-collections"
 
 const FixedItems: BrandLink[] = [
   { label: "Account", href: "/account" },
