@@ -52,6 +52,7 @@ import (
 	orderApi "github.com/hanzoai/commerce/api/order"
 	organizationApi "github.com/hanzoai/commerce/api/organization"
 	payablesApi "github.com/hanzoai/commerce/api/payables"
+	productionApi "github.com/hanzoai/commerce/api/production"
 	planApi "github.com/hanzoai/commerce/api/plan"
 	pricingApi "github.com/hanzoai/commerce/api/pricing"
 	producttaxonomyApi "github.com/hanzoai/commerce/api/producttaxonomy"
@@ -149,6 +150,7 @@ func Route(api *zip.Group) {
 	inviteApi.Route(api, tokenRequired)
 	deployApi.Route(api, tokenRequired)
 	inventoryApi.Route(api, tokenRequired, requireAccess)
+	productionApi.Route(api, tokenRequired, requireAccess) // made-to-order: supply sources, production jobs, board, order timeline
 	orderApi.Route(api, tokenRequired, requireAccess)
 	referralApi.Route(api, tokenRequired)
 	payablesApi.Route(api, adminRequired) // what we owe + manual payment records (RequirePlatformAdmin inside)

@@ -1,0 +1,472 @@
+// Package production wires the made-to-order operations surface: which
+// supplier makes which variant (supply sources, over models/company suppliers),
+// one production job per made-to-order order line, the transitions that move a
+// job through production and quality check, the merchant's board of open lines
+// and the per-order timeline a customer update is written from.
+//
+// Every handler is tenant-scoped: it reads and writes the caller's own org
+// store (datastore.NewNamespaced), so another org's jobs are a 404, never a
+// leak. Every custom route is mounted behind the same token and paywall
+// handlers the CRUD routes get (Route's args) and is admin-gated INSIDE the
+// handler as well, because the route middleware no-ops on the IAM path.
+//
+// A job cannot be written through its CRUD routes: its state is the machine in
+// models/productionjob and its history is append-only, so create, update, patch
+// and delete answer 405 and the jobs are made by PlanOrder and moved by
+// Transition and Allocate, which write by swap.
+package production
+
+import (
+	"errors"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/zap-proto/zip"
+
+	"github.com/hanzoai/commerce/datastore"
+	"github.com/hanzoai/commerce/middleware"
+	"github.com/hanzoai/commerce/models/company"
+	"github.com/hanzoai/commerce/models/fulfillmentmodel"
+	"github.com/hanzoai/commerce/models/idempotencykey"
+	"github.com/hanzoai/commerce/models/mixin"
+	"github.com/hanzoai/commerce/models/order"
+	"github.com/hanzoai/commerce/models/productionjob"
+	"github.com/hanzoai/commerce/models/supplysource"
+	"github.com/hanzoai/commerce/util/json"
+	"github.com/hanzoai/commerce/util/json/http"
+	"github.com/hanzoai/commerce/util/rest"
+)
+
+// Bounds on what a caller may put in a history entry.
+const (
+	maxKey  = 128
+	maxText = 1000
+)
+
+func Route(router *zip.Group, args ...zip.Handler) {
+	namespaced := middleware.Namespace()
+	chain := func(h zip.Handler) []zip.Handler {
+		c := make([]zip.Handler, 0, len(args)+2)
+		c = append(c, args...)
+		return append(c, namespaced, h)
+	}
+
+	rest.New(supplysource.SupplySource{}).Route(router, args...)
+
+	jobs := rest.New(productionjob.Job{})
+	jobs.Create, jobs.Update, jobs.Patch, jobs.Delete, jobs.MethodOverride =
+		readOnly, readOnly, readOnly, readOnly, readOnly
+	jobs.POST("/:productionjobid/transition", chain(Transition)...)
+	jobs.POST("/:productionjobid/allocate", chain(Allocate)...)
+	jobs.Route(router, args...)
+
+	views := rest.New("/production")
+	views.POST("/orders/:orderid/jobs", chain(PlanOrder)...)
+	views.GET("/board", chain(Board)...)
+	views.GET("/orders/:orderid/timeline", chain(Timeline)...)
+	views.Route(router, args...)
+}
+
+// readOnly refuses a direct write to a job.
+func readOnly(c *zip.Ctx) error {
+	return http.Fail(c, 405, "A production job is changed by its transitions, never written directly",
+		errors.New("production job is read-only"))
+}
+
+// errJobNotFound is a job that is not in the caller's org (or not at all).
+var errJobNotFound = errors.New("production job not found")
+
+// actor is who the request says it is: the identity the edge wrote.
+func actor(c *zip.Ctx) string { return strings.TrimSpace(c.Header("X-User-Id")) }
+
+// loadJobs returns the jobs of an order, ordered by line.
+func loadJobs(db *datastore.Datastore, orderId string) ([]*productionjob.Job, error) {
+	jobs := make([]*productionjob.Job, 0, 8)
+	if _, err := productionjob.Query(db).Filter("OrderId=", orderId).GetAll(&jobs); err != nil {
+		return nil, err
+	}
+	sort.SliceStable(jobs, func(a, b int) bool { return jobs[a].LineIndex < jobs[b].LineIndex })
+	return jobs, nil
+}
+
+// swapJob is the read-modify-write every job change goes through: read the job,
+// let change alter it in memory, write it only while it is still the row that
+// was read, and read again when another writer got there first. change reports
+// whether it altered the job; false writes nothing.
+func swapJob(db *datastore.Datastore, id string, change func(*productionjob.Job) (bool, error)) (*productionjob.Job, bool, error) {
+	for range mixin.Rounds() {
+		j := productionjob.New(db)
+		if err := j.GetById(id); err != nil {
+			return nil, false, fmt.Errorf("%w: %s", errJobNotFound, id)
+		}
+		changed, err := change(j)
+		if err != nil {
+			return nil, false, err
+		}
+		if !changed {
+			return j, false, nil
+		}
+		ok, err := j.Swap()
+		if err != nil {
+			return nil, false, err
+		}
+		if ok {
+			return j, true, nil
+		}
+	}
+	return nil, false, fmt.Errorf("production job %s changed under %d reads in a row", id, mixin.Swaps)
+}
+
+// failMove renders the HTTP answer for an error out of a job change.
+func failMove(c *zip.Ctx, err error) error {
+	switch {
+	case errors.Is(err, errJobNotFound):
+		return http.Fail(c, 404, err.Error(), err)
+	case errors.Is(err, productionjob.ErrIllegalTransition), errors.Is(err, productionjob.ErrKeyReused):
+		return http.Fail(c, 409, err.Error(), err)
+	case errors.Is(err, productionjob.ErrUnknownAction):
+		return http.Fail(c, 400, err.Error(), err)
+	}
+	return http.Fail(c, 500, "Failed to change production job", err)
+}
+
+type transitionRequest struct {
+	Action string `json:"action"`
+	Key    string `json:"key"`
+	Note   string `json:"note"`
+	Ref    string `json:"ref"`
+}
+
+// moveResponse is a job and whether this request changed it. replayed is true
+// when the step was already applied (its key, or its state): the job is
+// returned as it stands and nothing was written.
+type moveResponse struct {
+	Job      *productionjob.Job `json:"job"`
+	Replayed bool               `json:"replayed"`
+}
+
+// Transition takes one step on a job: start, submit_qc, pass_qc, fail_qc,
+// rework, ship or cancel. It is idempotent: the same Idempotency-Key (header or
+// body) or an action whose state the job is already in applies once and answers
+// 200 with replayed true; an action the state does not allow is 409.
+func Transition(c *zip.Ctx) error {
+	if !middleware.RequireAdmin(c) {
+		return nil
+	}
+	org := middleware.GetOrganization(c)
+	db := datastore.NewNamespaced(org.Namespaced(c.Context()))
+
+	var req transitionRequest
+	if err := json.DecodeBytes(c.Body(), &req); err != nil {
+		return http.Fail(c, 400, "Failed to decode request body", err)
+	}
+	if _, ok := productionjob.Target(req.Action); !ok {
+		return http.Fail(c, 400, "action must be start|submit_qc|pass_qc|fail_qc|rework|ship|cancel", productionjob.ErrUnknownAction)
+	}
+	key := strings.TrimSpace(req.Key)
+	if key == "" {
+		key = strings.TrimSpace(c.Header("Idempotency-Key"))
+	}
+	if key == "" {
+		key = strings.TrimSpace(c.Header("X-Idempotency-Key"))
+	}
+	if len(key) > maxKey || len(req.Note) > maxText || len(req.Ref) > maxKey {
+		return http.Fail(c, 400, "key, ref or note is too long", errors.New("field too long"))
+	}
+
+	step := productionjob.Step{Action: req.Action, Key: key, Actor: actor(c), Note: req.Note, Ref: req.Ref}
+	now := time.Now()
+	j, applied, err := swapJob(db, c.Param("productionjobid"), func(j *productionjob.Job) (bool, error) {
+		return j.Apply(step, now)
+	})
+	if err != nil {
+		return failMove(c, err)
+	}
+	return http.Render(c, 200, moveResponse{Job: j, Replayed: !applied})
+}
+
+type allocateRequest struct {
+	SourceId string `json:"sourceId"`
+}
+
+// Allocate moves a job that has not started to another supply source, and so
+// another supplier and lead time. Idempotent: a job already on the source
+// answers 200 replayed.
+func Allocate(c *zip.Ctx) error {
+	if !middleware.RequireAdmin(c) {
+		return nil
+	}
+	org := middleware.GetOrganization(c)
+	db := datastore.NewNamespaced(org.Namespaced(c.Context()))
+
+	var req allocateRequest
+	if err := json.DecodeBytes(c.Body(), &req); err != nil {
+		return http.Fail(c, 400, "Failed to decode request body", err)
+	}
+	src := supplysource.New(db)
+	if err := src.GetById(strings.TrimSpace(req.SourceId)); err != nil {
+		return http.Fail(c, 404, "No supply source found with id: "+req.SourceId, err)
+	}
+	if !src.Active() || !src.MadeToOrder {
+		return http.Fail(c, 409, "Supply source is not an active made-to-order source", errors.New("source not usable"))
+	}
+	lead := src.LeadTime(supplierLead(db, src.SupplierId))
+
+	who, now := actor(c), time.Now()
+	j, applied, err := swapJob(db, c.Param("productionjobid"), func(j *productionjob.Job) (bool, error) {
+		if j.VariantId != src.VariantId {
+			return false, fmt.Errorf("%w: source makes another variant", productionjob.ErrIllegalTransition)
+		}
+		return j.Allocate(src.Id(), src.SupplierId, src.SupplierSKU, lead, who, now)
+	})
+	if err != nil {
+		return failMove(c, err)
+	}
+	return http.Render(c, 200, moveResponse{Job: j, Replayed: !applied})
+}
+
+// supplierLead is a supplier company's default lead time in days, 0 when the
+// company is not found.
+func supplierLead(db *datastore.Datastore, supplierId string) int {
+	if supplierId == "" {
+		return 0
+	}
+	co := company.New(db)
+	if err := co.GetById(supplierId); err != nil {
+		return 0
+	}
+	return co.LeadTimeDays
+}
+
+type planRequest struct {
+	// Allocations pick the supply source for a line when a variant has more
+	// than one; a line with none takes the lowest-id active source.
+	Allocations []struct {
+		LineIndex int    `json:"lineIndex"`
+		SourceId  string `json:"sourceId"`
+	} `json:"allocations"`
+}
+
+type planResponse struct {
+	Created  []*productionjob.Job `json:"created"`
+	Existing []*productionjob.Job `json:"existing"`
+}
+
+// PlanOrder opens a production job for every line of an order whose variant has
+// an active made-to-order supply source. Idempotent: a line that already has a
+// job keeps it, so planning an order twice, or from two replicas, opens each
+// line once (the order's planning lease serialises it).
+func PlanOrder(c *zip.Ctx) error {
+	if !middleware.RequireAdmin(c) {
+		return nil
+	}
+	org := middleware.GetOrganization(c)
+	db := datastore.NewNamespaced(org.Namespaced(c.Context()))
+
+	orderId := c.Param("orderid")
+	ord := order.New(db)
+	if err := ord.GetById(orderId); err != nil {
+		return http.Fail(c, 404, "No order found with id: "+orderId, err)
+	}
+	if !ord.CancelledAt.IsZero() {
+		return http.Fail(c, 409, "Order is cancelled", errors.New("order cancelled"))
+	}
+
+	var req planRequest
+	if len(c.Body()) > 0 {
+		if err := json.DecodeBytes(c.Body(), &req); err != nil {
+			return http.Fail(c, 400, "Failed to decode request body", err)
+		}
+	}
+	chosen := make(map[int]string, len(req.Allocations))
+	for _, a := range req.Allocations {
+		chosen[a.LineIndex] = strings.TrimSpace(a.SourceId)
+	}
+
+	lease, taken, err := idempotencykey.Hold(db, "production-plan", ord.Id())
+	if err != nil {
+		return http.Fail(c, 500, "Failed to plan production", err)
+	}
+	if !taken {
+		return http.Fail(c, 409, "This order is being planned; retry", errors.New("planning in progress"))
+	}
+	defer lease.Release()
+
+	have, err := loadJobs(db, ord.Id())
+	if err != nil {
+		return http.Fail(c, 500, "Failed to load production jobs", err)
+	}
+	byLine := make(map[int]*productionjob.Job, len(have))
+	for _, j := range have {
+		byLine[j.LineIndex] = j
+	}
+
+	out := planResponse{Created: []*productionjob.Job{}, Existing: have}
+	if out.Existing == nil {
+		out.Existing = []*productionjob.Job{}
+	}
+	now := time.Now()
+	for i, li := range ord.Items {
+		if byLine[i] != nil || li.VariantId == "" || li.Quantity < 1 {
+			continue
+		}
+		src, err := pickSource(db, li.VariantId, chosen[i])
+		if err != nil {
+			return http.Fail(c, 409, err.Error(), err)
+		}
+		if src == nil {
+			continue // not made to order
+		}
+		j := productionjob.New(db)
+		j.OrderId = ord.Id()
+		j.LineIndex = i
+		j.VariantId = li.VariantId
+		j.SKU = li.SKU()
+		j.Title = firstNonEmpty(li.VariantName, li.ProductName)
+		j.Quantity = li.Quantity
+		j.SupplierId = src.SupplierId
+		j.SourceId = src.Id()
+		j.SupplierSKU = src.SupplierSKU
+		j.LeadTimeDays = src.LeadTime(supplierLead(db, src.SupplierId))
+		j.Status = productionjob.StatusQueued
+		j.Plan(now)
+		if err := j.Create(); err != nil {
+			return http.Fail(c, 500, "Failed to create production job", err)
+		}
+		out.Created = append(out.Created, j)
+	}
+
+	status := 200
+	if len(out.Created) > 0 {
+		status = 201
+	}
+	return http.Render(c, status, out)
+}
+
+// pickSource finds the active made-to-order source a line is produced through:
+// the one named (it must make the variant), else the lowest-id active one. It
+// answers nil, nil when the variant is not made to order, and an error when a
+// named source cannot be used.
+func pickSource(db *datastore.Datastore, variantId, named string) (*supplysource.SupplySource, error) {
+	all := make([]*supplysource.SupplySource, 0, 4)
+	if _, err := supplysource.Query(db).Filter("VariantId=", variantId).GetAll(&all); err != nil {
+		return nil, err
+	}
+	sort.Slice(all, func(a, b int) bool { return all[a].Id() < all[b].Id() })
+	var first *supplysource.SupplySource
+	for _, s := range all {
+		if !s.Active() || !s.MadeToOrder {
+			continue
+		}
+		if named != "" {
+			if s.Id() == named {
+				return s, nil
+			}
+			continue
+		}
+		if first == nil {
+			first = s
+		}
+	}
+	if named != "" {
+		return nil, fmt.Errorf("supply source %q is not an active made-to-order source of variant %s", named, variantId)
+	}
+	return first, nil
+}
+
+func firstNonEmpty(ss ...string) string {
+	for _, s := range ss {
+		if s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+// Board answers the merchant's view: every open made-to-order line grouped by
+// state, due soonest first, with the overdue ones counted. ?supplierId narrows
+// it to one supplier's work and ?overdue=true to the late lines.
+func Board(c *zip.Ctx) error {
+	if !middleware.RequireAdmin(c) {
+		return nil
+	}
+	org := middleware.GetOrganization(c)
+	db := datastore.NewNamespaced(org.Namespaced(c.Context()))
+
+	supplier := strings.TrimSpace(c.Query("supplierId"))
+	now := time.Now()
+
+	open := make([]*productionjob.Job, 0, 32)
+	for _, state := range productionjob.OpenStates {
+		q := productionjob.Query(db).Filter("Status=", state)
+		if supplier != "" {
+			q = q.Filter("SupplierId=", supplier)
+		}
+		part := make([]*productionjob.Job, 0, 16)
+		if _, err := q.GetAll(&part); err != nil {
+			return http.Fail(c, 500, "Failed to load production jobs", err)
+		}
+		open = append(open, part...)
+	}
+
+	if late, _ := strconv.ParseBool(c.Query("overdue")); late {
+		kept := open[:0]
+		for _, j := range open {
+			if j.Overdue(now) {
+				kept = append(kept, j)
+			}
+		}
+		open = kept
+	}
+	return http.Render(c, 200, productionjob.BuildBoard(open, now))
+}
+
+type timelineResponse struct {
+	OrderId  string                `json:"orderId"`
+	Audience string                `json:"audience"`
+	Entries  []productionjob.Entry `json:"entries"`
+}
+
+// Timeline answers everything that happened to an order's made-to-order lines
+// and parcels, oldest first: the text of a customer update. By default it is
+// the customer's view, with nothing internal; ?audience=merchant adds each
+// step's actor and note.
+func Timeline(c *zip.Ctx) error {
+	if !middleware.RequireAdmin(c) {
+		return nil
+	}
+	org := middleware.GetOrganization(c)
+	db := datastore.NewNamespaced(org.Namespaced(c.Context()))
+
+	orderId := c.Param("orderid")
+	ord := order.New(db)
+	if err := ord.GetById(orderId); err != nil {
+		return http.Fail(c, 404, "No order found with id: "+orderId, err)
+	}
+
+	audience := strings.TrimSpace(c.Query("audience"))
+	if audience == "" {
+		audience = "customer"
+	}
+	if audience != "customer" && audience != "merchant" {
+		return http.Fail(c, 400, "audience must be customer or merchant", errors.New("invalid audience"))
+	}
+
+	jobs, err := loadJobs(db, ord.Id())
+	if err != nil {
+		return http.Fail(c, 500, "Failed to load production jobs", err)
+	}
+	fulfs := make([]*fulfillmentmodel.Fulfillment, 0, 4)
+	if _, err := fulfillmentmodel.Query(db).Filter("OrderId=", ord.Id()).GetAll(&fulfs); err != nil {
+		return http.Fail(c, 500, "Failed to load fulfillments", err)
+	}
+
+	return http.Render(c, 200, timelineResponse{
+		OrderId:  ord.Id(),
+		Audience: audience,
+		Entries:  productionjob.BuildTimeline(jobs, fulfs, audience == "merchant"),
+	})
+}

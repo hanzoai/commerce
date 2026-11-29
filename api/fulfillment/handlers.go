@@ -2,6 +2,8 @@ package fulfillment
 
 import (
 	"errors"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/zap-proto/zip"
@@ -12,6 +14,9 @@ import (
 	"github.com/hanzoai/commerce/models/fulfillmentprovider"
 	"github.com/hanzoai/commerce/models/fulfillmentset"
 	"github.com/hanzoai/commerce/models/geozone"
+	"github.com/hanzoai/commerce/models/idempotencykey"
+	"github.com/hanzoai/commerce/models/mixin"
+	"github.com/hanzoai/commerce/models/order"
 	"github.com/hanzoai/commerce/models/servicezone"
 	"github.com/hanzoai/commerce/models/shippingoption"
 	"github.com/hanzoai/commerce/models/shippingoptionrule"
@@ -35,6 +40,11 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	fApi := rest.New(fulfillmentmodel.Fulfillment{})
 	fApi.POST("/:fulfillmentid/ship", namespaced, Ship)
 	fApi.POST("/:fulfillmentid/cancel", namespaced, Cancel)
+	// A split shipment: one parcel of an order. Mounted behind the same token and
+	// paywall handlers as the CRUD routes, and admin-gated in the handler.
+	shipments := make([]zip.Handler, 0, len(args)+2)
+	shipments = append(append(shipments, args...), namespaced, CreateShipment)
+	fApi.POST("/orders/:orderid/shipments", shipments...)
 	fApi.Route(router, args...)
 }
 
@@ -46,20 +56,16 @@ type ShipRequest struct {
 
 // Ship marks a fulfillment as shipped by setting ShippedAt to now and
 // optionally appending tracking labels provided in the request body.
+//
+// It is idempotent: a parcel already shipped keeps its ShippedAt, and a label
+// (same carrier and tracking number) already on it is not added again, so a
+// retried request or a redelivered carrier webhook changes nothing. It writes by
+// swap, so two requests shipping one parcel cannot lose each other's labels.
 func Ship(c *zip.Ctx) error {
 	org := middleware.GetOrganization(c)
 	db := datastore.New(org.Namespaced(c.Context()))
 
 	id := c.Param("fulfillmentid")
-
-	f := fulfillmentmodel.New(db)
-	if err := f.GetById(id); err != nil {
-		return http.Fail(c, 404, "No fulfillment found with id: "+id, err)
-	}
-
-	if f.CanceledAt != nil {
-		return http.Fail(c, 400, "Fulfillment has been canceled", errors.New("fulfillment canceled"))
-	}
 
 	// Parse optional labels from request body
 	req := ShipRequest{}
@@ -69,18 +75,234 @@ func Ship(c *zip.Ctx) error {
 		}
 	}
 
-	now := time.Now()
-	f.ShippedAt = &now
+	for range mixin.Rounds() {
+		f := fulfillmentmodel.New(db)
+		if err := f.GetById(id); err != nil {
+			return http.Fail(c, 404, "No fulfillment found with id: "+id, err)
+		}
 
-	if len(req.Labels) > 0 {
-		f.Labels = append(f.Labels, req.Labels...)
+		if f.CanceledAt != nil {
+			return http.Fail(c, 400, "Fulfillment has been canceled", errors.New("fulfillment canceled"))
+		}
+
+		changed := false
+		if f.ShippedAt == nil {
+			now := time.Now()
+			f.ShippedAt = &now
+			changed = true
+		}
+		if labels, added := mergeLabels(f.Labels, req.Labels); added {
+			f.Labels = labels
+			changed = true
+		}
+		if !changed {
+			return http.Render(c, 200, f)
+		}
+
+		ok, err := f.Swap()
+		if err != nil {
+			return http.Fail(c, 500, "Failed to update fulfillment", err)
+		}
+		if ok {
+			return http.Render(c, 200, f)
+		}
+	}
+	return http.Fail(c, 409, "Fulfillment changed while shipping; retry", errors.New("fulfillment contended"))
+}
+
+// mergeLabels appends the labels of next that have not been seen: one is the
+// same as another when its carrier and tracking number are. It reports whether
+// it added any.
+func mergeLabels(have, next []fulfillmentmodel.FulfillmentLabel) ([]fulfillmentmodel.FulfillmentLabel, bool) {
+	type id struct{ carrier, number string }
+	seen := make(map[id]bool, len(have)+len(next))
+	for _, l := range have {
+		seen[id{l.Carrier, l.TrackingNumber}] = true
+	}
+	added := false
+	for _, l := range next {
+		k := id{l.Carrier, l.TrackingNumber}
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		have = append(have, l)
+		added = true
+	}
+	return have, added
+}
+
+// ShipmentRequest is one parcel of a split shipment. Items name the order's
+// lines by position (LineItemId "0" is the first line); a parcel that omits
+// Title or SKU takes them from the line.
+type ShipmentRequest struct {
+	IdempotencyKey   string                              `json:"idempotencyKey"`
+	LocationId       string                              `json:"locationId"`
+	ProviderId       string                              `json:"providerId"`
+	ShippingOptionId string                              `json:"shippingOptionId"`
+	Items            []fulfillmentmodel.FulfillmentItem  `json:"items"`
+	Labels           []fulfillmentmodel.FulfillmentLabel `json:"labels"`
+	// Ship marks the parcel shipped as it is created, when it leaves with its
+	// tracking already known.
+	Ship bool `json:"ship"`
+}
+
+// ShipmentResponse is the parcel and what of each order line is still to ship.
+type ShipmentResponse struct {
+	Fulfillment *fulfillmentmodel.Fulfillment `json:"fulfillment"`
+	Remaining   map[string]int                `json:"remaining"`
+	Replayed    bool                          `json:"replayed"`
+}
+
+// CreateShipment records one parcel of an order: which units of which lines it
+// holds, and its carrier tracking. An order ships as many parcels as it needs;
+// a parcel that would take a line's shipped units above the ordered quantity is
+// refused with 422 and nothing is written. A canceled parcel's units are
+// shippable again.
+//
+// It is idempotent per IdempotencyKey: the same key with the same items answers
+// the parcel already made (200, replayed), never a second one; the same key with
+// other items is 409. The order's shipment lease serialises the read of what has
+// shipped and the write of the parcel, so two parcels cannot each pass the cap
+// against the other's absence.
+func CreateShipment(c *zip.Ctx) error {
+	if !middleware.RequireAdmin(c) {
+		return nil
+	}
+	org := middleware.GetOrganization(c)
+	db := datastore.New(org.Namespaced(c.Context()))
+
+	orderId := c.Param("orderid")
+	ord := order.New(db)
+	if err := ord.GetById(orderId); err != nil {
+		return http.Fail(c, 404, "No order found with id: "+orderId, err)
+	}
+	if !ord.CancelledAt.IsZero() {
+		return http.Fail(c, 409, "Order is cancelled", errors.New("order cancelled"))
 	}
 
-	if err := f.Update(); err != nil {
-		return http.Fail(c, 500, "Failed to update fulfillment", err)
+	var req ShipmentRequest
+	if err := json.DecodeBytes(c.Body(), &req); err != nil {
+		return http.Fail(c, 400, "Failed to decode request body", err)
+	}
+	req.IdempotencyKey = strings.TrimSpace(req.IdempotencyKey)
+	if req.IdempotencyKey == "" {
+		req.IdempotencyKey = strings.TrimSpace(c.Header("Idempotency-Key"))
+	}
+	if len(req.IdempotencyKey) > 128 {
+		return http.Fail(c, 400, "idempotencyKey is too long", errors.New("key too long"))
 	}
 
-	return http.Render(c, 200, f)
+	ordered := make(map[string]int, len(ord.Items))
+	for i, li := range ord.Items {
+		ordered[fulfillmentmodel.LineKey(i)] = li.Quantity
+	}
+
+	lease, taken, err := idempotencykey.Hold(db, "shipment", ord.Id())
+	if err != nil {
+		return http.Fail(c, 500, "Failed to ship", err)
+	}
+	if !taken {
+		return http.Fail(c, 409, "A shipment of this order is being recorded; retry", errors.New("shipment in progress"))
+	}
+	defer lease.Release()
+
+	have := make([]*fulfillmentmodel.Fulfillment, 0, 4)
+	if _, err := fulfillmentmodel.Query(db).Filter("OrderId=", ord.Id()).GetAll(&have); err != nil {
+		return http.Fail(c, 500, "Failed to load fulfillments", err)
+	}
+
+	if req.IdempotencyKey != "" {
+		for _, f := range have {
+			if f.IdemKey != req.IdempotencyKey {
+				continue
+			}
+			if !sameParcel(f.Items, req.Items) {
+				return http.Fail(c, 409, "idempotencyKey was used for another parcel", errors.New("key reused"))
+			}
+			return http.Render(c, 200, ShipmentResponse{
+				Fulfillment: f, Remaining: fulfillmentmodel.Remaining(ordered, fulfillmentmodel.Shipped(have)), Replayed: true,
+			})
+		}
+	}
+
+	shipped := fulfillmentmodel.Shipped(have)
+	if err := fulfillmentmodel.CheckParcel(ordered, shipped, req.Items); err != nil {
+		status := 400
+		if errors.Is(err, fulfillmentmodel.ErrOverShipment) {
+			status = 422
+		}
+		return http.Fail(c, status, err.Error(), err)
+	}
+
+	f := fulfillmentmodel.New(db)
+	f.OrderId = ord.Id()
+	f.IdemKey = req.IdempotencyKey
+	f.LocationId = req.LocationId
+	f.ProviderId = req.ProviderId
+	f.ShippingOptionId = req.ShippingOptionId
+	f.Items = make([]fulfillmentmodel.FulfillmentItem, 0, len(req.Items))
+	for _, it := range req.Items {
+		line := ord.Items[mustLine(it.LineItemId)]
+		if it.SKU == "" {
+			it.SKU = line.SKU()
+		}
+		if it.Title == "" {
+			it.Title = firstNonEmpty(line.VariantName, line.ProductName)
+		}
+		f.Items = append(f.Items, it)
+	}
+	f.Labels = append(f.Labels, req.Labels...)
+	if req.Ship {
+		now := time.Now()
+		f.ShippedAt = &now
+	}
+	if err := f.Create(); err != nil {
+		return http.Fail(c, 500, "Failed to create fulfillment", err)
+	}
+
+	have = append(have, f)
+	return http.Render(c, 201, ShipmentResponse{
+		Fulfillment: f, Remaining: fulfillmentmodel.Remaining(ordered, fulfillmentmodel.Shipped(have)),
+	})
+}
+
+// mustLine is the index a line key names. CheckParcel has already refused a key
+// that is not one of the order's, so it parses.
+func mustLine(key string) int {
+	n, _ := strconv.Atoi(key)
+	return n
+}
+
+func firstNonEmpty(ss ...string) string {
+	for _, s := range ss {
+		if s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+// sameParcel reports whether two parcels hold the same units of the same lines,
+// whatever the order the items are listed in.
+func sameParcel(a, b []fulfillmentmodel.FulfillmentItem) bool {
+	total := func(items []fulfillmentmodel.FulfillmentItem) map[string]int {
+		m := make(map[string]int, len(items))
+		for _, it := range items {
+			m[it.LineItemId] += it.Quantity
+		}
+		return m
+	}
+	ta, tb := total(a), total(b)
+	if len(ta) != len(tb) {
+		return false
+	}
+	for k, n := range ta {
+		if tb[k] != n {
+			return false
+		}
+	}
+	return true
 }
 
 // Cancel marks a fulfillment as canceled by setting CanceledAt to now.

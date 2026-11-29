@@ -213,6 +213,11 @@ var kinds = map[string]int{
 
 	// limit — a bound a person set on one org or one plan (models/limit).
 	"limit": 294,
+
+	// Made-to-order operations (CBE-08): which supplier makes a variant to order,
+	// and one production job per made-to-order order line.
+	"supply-source":  302,
+	"production-job": 303,
 }
 
 var kindsReversed = make(map[int]string)
