@@ -47,10 +47,7 @@ func getCurrent(c *zip.Ctx) error {
 	s, err := Current(c.Context(), org)
 	switch {
 	case errors.Is(err, store.ErrNoCurrency):
-		return c.JSON(http.StatusConflict, map[string]string{
-			"error":   "currency_required",
-			"message": "set the organization's currency before its store is created",
-		})
+		return currencyRequired(c)
 	case err != nil:
 		return c.JSON(http.StatusServiceUnavailable, map[string]string{"status": "unavailable"})
 	}
