@@ -2,6 +2,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 
 import {
+  MAX_COOKIE_CHARS,
   MAX_VEHICLES,
   activeEntry,
   addVehicle,
@@ -124,4 +125,26 @@ test("the server's already-decoded cookie value parses the same as the encoded o
   const g = addVehicle(emptyGarage(), e("a"))
   assert.deepEqual(parseGarage(serializeGarage(g)), g)
   assert.deepEqual(parseGarage(decodeURIComponent(serializeGarage(g))), g)
+})
+
+test("the serialised garage stays well under a browser's cookie limit; the oldest go first", () => {
+  const long = "x".repeat(400)
+  let g = emptyGarage()
+  for (let i = 0; i < MAX_VEHICLES; i++) g = addVehicle(g, { id: `v${i}.${long}`, label: `é${long}`, year: 2020 })
+  assert.ok(serializeGarage(g).length <= MAX_COOKIE_CHARS, String(serializeGarage(g).length))
+  assert.ok(MAX_COOKIE_CHARS < 3600)
+  assert.ok(g.vehicles.length < MAX_VEHICLES)
+  assert.equal(g.vehicles[g.vehicles.length - 1].id.startsWith(`v${MAX_VEHICLES - 1}.`), true, "newest kept")
+  assert.equal(g.active, g.vehicles[g.vehicles.length - 1].id)
+})
+
+test("a write the browser silently ignored is reported as not kept", () => {
+  const ignoring: CookieJar = { read: () => "", write: () => {} }
+  assert.equal(writeGarage(ignoring, addVehicle(emptyGarage(), e("a"))), false)
+})
+
+test("a write that did stick is reported as kept, and so is clearing", () => {
+  const jar = memoryJar()
+  assert.equal(writeGarage(jar, addVehicle(emptyGarage(), e("a"))), true)
+  assert.equal(writeGarage(jar, emptyGarage()), true)
 })

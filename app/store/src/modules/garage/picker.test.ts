@@ -1,7 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
-import { choose, narrow, variantLabel, vehicleName, type PickerVehicle } from "./picker.ts"
+import { choose, narrow, variantLabel, vehicleLabel, vehicleName, type PickerVehicle } from "./picker.ts"
 
 const v = (o: Partial<PickerVehicle> & { id: string }): PickerVehicle => ({
   make: "Examplar",
@@ -85,4 +85,13 @@ test("labels use only what the API holds", () => {
   assert.equal(variantLabel(v({ id: "x", trim: "Sport", bumperVariant: "Sport bumper" })), "Sport · Sport bumper")
   assert.equal(variantLabel(v({ id: "x" })), "Unspecified trim")
   assert.equal(vehicleName(v({ id: "x" })), "Examplar Series 3 G80")
+})
+
+test("a saved label names every part that tells two vehicles apart", () => {
+  const sport = v({ id: "s", bodyStyle: "Saloon", trim: "Sport", bumperVariant: "Sport bumper", market: "EU" })
+  const base = v({ id: "b", bodyStyle: "Saloon", trim: "Base", market: "EU" })
+  assert.equal(vehicleLabel(sport), "Examplar Series 3 G80 Saloon Sport Sport bumper EU")
+  assert.equal(vehicleLabel(base), "Examplar Series 3 G80 Saloon Base EU")
+  assert.notEqual(vehicleLabel(sport), vehicleLabel(base))
+  assert.equal(vehicleLabel(v({ id: "x" })), "Examplar Series 3 G80")
 })
