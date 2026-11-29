@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/hanzoai/commerce/datastore"
@@ -37,6 +38,53 @@ type RegisterInput struct {
 	PixelKey           string
 	EndpointURL        string
 	Credentials        *SourceCredentials
+}
+
+// ErrTokenNotReadOnly refuses an access token that can do more than read, on a
+// source connected ingest-only.
+var ErrTokenNotReadOnly = errors.New("source: access token is not read-only")
+
+// ErrTokenUnverified refuses an access token whose granted scopes could not be
+// read, on a source connected ingest-only.
+var ErrTokenUnverified = errors.New("source: could not verify the access token is read-only")
+
+// ReadOnlyGuard verifies that token can only read src's store, returning an
+// error wrapping ErrTokenNotReadOnly or ErrTokenUnverified otherwise. A
+// provider installs its own (SetReadOnlyGuard): only it can ask its platform
+// what a token was granted.
+type ReadOnlyGuard func(ctx context.Context, src *StoreSource, token string) error
+
+var (
+	readOnlyGuardsMu sync.RWMutex
+	readOnlyGuards   = map[string]ReadOnlyGuard{}
+)
+
+// SetReadOnlyGuard installs provider's ReadOnlyGuard; nil removes it.
+func SetReadOnlyGuard(provider string, g ReadOnlyGuard) {
+	readOnlyGuardsMu.Lock()
+	defer readOnlyGuardsMu.Unlock()
+	if g == nil {
+		delete(readOnlyGuards, provider)
+		return
+	}
+	readOnlyGuards[provider] = g
+}
+
+// checkReadOnly runs on every register of an ingest-only source that holds an
+// access token, whichever route registered it, so a token that can write never
+// sits on a source that says it is only read. A provider with no guard cannot
+// prove a token read-only, so the token is refused.
+func checkReadOnly(ctx context.Context, src *StoreSource, token string) error {
+	if src.SyncMode != SyncIngestOnly || token == "" {
+		return nil
+	}
+	readOnlyGuardsMu.RLock()
+	g := readOnlyGuards[src.Provider]
+	readOnlyGuardsMu.RUnlock()
+	if g == nil {
+		return fmt.Errorf("%w: no read-only check is installed for %s", ErrTokenUnverified, src.Provider)
+	}
+	return g(ctx, src, token)
 }
 
 // RegisterSource creates or updates a StoreSource in (OrgId, SourceId), enforcing
@@ -82,9 +130,11 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 	if getErr != nil && !errors.Is(getErr, datastore.ErrNoSuchEntity) {
 		return nil, getErr
 	}
-	// The direction is stated, or kept from the stored source; never assumed.
+	// The direction is stated, or kept from a source that is still connected;
+	// never assumed. A disconnected or uninstalled store that comes back says
+	// again which way it syncs, so a reinstall cannot resume writing to it.
 	mode := in.SyncMode
-	if mode == "" && getErr == nil {
+	if mode == "" && getErr == nil && src.Status == StatusActive {
 		mode = src.SyncMode
 	}
 	if !ValidSyncMode(mode) {
@@ -137,6 +187,19 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 	}
 	if in.EndpointURL != "" {
 		src.EndpointURL = in.EndpointURL
+	}
+
+	// The token the source will hold, checked against the endpoint it will use.
+	token := ""
+	if in.Credentials != nil && in.Credentials.AccessToken != "" {
+		token = in.Credentials.AccessToken
+	} else if src.SealedCredential != "" {
+		if held, err := OpenCredentials(ctx, src.OrgId, src.SourceId, src.SealedCredential); err == nil {
+			token = held.AccessToken
+		}
+	}
+	if err := checkReadOnly(ctx, src, token); err != nil {
+		return nil, err
 	}
 
 	// Ensure every connected store is bound to a canonical StockLocation in the org.

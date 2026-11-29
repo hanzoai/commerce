@@ -106,6 +106,8 @@ func TestRegisterSourceRefusesEmptySyncMode(t *testing.T) {
 	}
 
 	// An update that names no mode keeps the one the source was connected with.
+	hub.SetReadOnlyGuard(hub.ProviderShopify, func(context.Context, *hub.StoreSource, string) error { return nil })
+	t.Cleanup(func() { hub.SetReadOnlyGuard(hub.ProviderShopify, nil) })
 	if _, err := hub.RegisterSource(ctx, hub.RegisterInput{
 		OrgId:    "carbon-district",
 		Provider: hub.ProviderShopify,
@@ -128,6 +130,86 @@ func TestRegisterSourceRefusesEmptySyncMode(t *testing.T) {
 	}
 	if hub.ValidSyncMode("") {
 		t.Fatal("ValidSyncMode(\"\") = true; an empty mode is not a mode")
+	}
+
+	// A store that was disconnected says again which way it syncs: its old
+	// mode does not come back with it.
+	if err := hub.DisconnectSource(ctx, "carbon-district", src.SourceId, hub.StatusUninstalled); err != nil {
+		t.Fatalf("DisconnectSource: %v", err)
+	}
+	if _, err := hub.RegisterSource(ctx, hub.RegisterInput{
+		OrgId:    "carbon-district",
+		Provider: hub.ProviderShopify,
+		Shop:     "carbondistrict.myshopify.com",
+	}); !errors.Is(err, hub.ErrBadSyncMode) {
+		t.Fatalf("reconnecting an uninstalled store without a mode = %v, want ErrBadSyncMode", err)
+	}
+}
+
+// Every register of an ingest-only source holding a token asks the provider
+// whether the token is read-only, whichever route registered it: a connect
+// with a token, an update that only changes the mode, or a provider with no
+// way to tell (refused).
+func TestIngestOnlyTokenIsCheckedOnEveryRegister(t *testing.T) {
+	setupHubTestDB(t)
+	ctx := context.Background()
+	const org, shop = "carbon-district", "carbondistrict.myshopify.com"
+	t.Cleanup(func() { hub.SetReadOnlyGuard(hub.ProviderShopify, nil) })
+
+	// No guard installed: the token cannot be proved read-only.
+	hub.SetReadOnlyGuard(hub.ProviderShopify, nil)
+	_, err := hub.RegisterSource(ctx, hub.RegisterInput{
+		OrgId: org, Provider: hub.ProviderShopify, Shop: shop, SyncMode: hub.SyncIngestOnly,
+		Credentials: &hub.SourceCredentials{AccessToken: "shpat_unknown"},
+	})
+	if !errors.Is(err, hub.ErrTokenUnverified) {
+		t.Fatalf("ingest-only connect with no guard = %v, want ErrTokenUnverified", err)
+	}
+	if _, err := hub.LookupByShop(ctx, hub.ProviderShopify, shop); !errors.Is(err, hub.ErrSourceNotFound) {
+		t.Fatalf("a refused connect left a source behind: %v", err)
+	}
+
+	var seen []string
+	hub.SetReadOnlyGuard(hub.ProviderShopify, func(_ context.Context, src *hub.StoreSource, token string) error {
+		seen = append(seen, token+"@"+src.EndpointURL)
+		if token == "shpat_can_write" {
+			return hub.ErrTokenNotReadOnly
+		}
+		return nil
+	})
+
+	// A bidirectional source needs write scopes and is not checked.
+	if _, err := hub.RegisterSource(ctx, hub.RegisterInput{
+		OrgId: org, Provider: hub.ProviderShopify, Shop: shop, SyncMode: hub.SyncBidirectional,
+		EndpointURL: "https://shop.test", Credentials: &hub.SourceCredentials{AccessToken: "shpat_can_write"},
+	}); err != nil {
+		t.Fatalf("bidirectional connect: %v", err)
+	}
+	if len(seen) != 0 {
+		t.Fatalf("a bidirectional connect ran the read-only guard: %v", seen)
+	}
+
+	// Switching it to ingest-only checks the token it already holds.
+	src, err := hub.RegisterSource(ctx, hub.RegisterInput{
+		OrgId: org, Provider: hub.ProviderShopify, Shop: shop, SyncMode: hub.SyncIngestOnly,
+	})
+	if !errors.Is(err, hub.ErrTokenNotReadOnly) {
+		t.Fatalf("switching a write token to ingest-only = %v (%v), want ErrTokenNotReadOnly", err, src)
+	}
+	if len(seen) != 1 || seen[0] != "shpat_can_write@https://shop.test" {
+		t.Fatalf("guard saw %v, want the stored token at the stored endpoint", seen)
+	}
+	stored, err := hub.LookupByShop(ctx, hub.ProviderShopify, shop)
+	if err != nil || stored.SyncMode != hub.SyncBidirectional {
+		t.Fatalf("a refused update changed the source: %v %v", stored, err)
+	}
+
+	// A read-only token is accepted.
+	if _, err := hub.RegisterSource(ctx, hub.RegisterInput{
+		OrgId: org, Provider: hub.ProviderShopify, Shop: shop, SyncMode: hub.SyncIngestOnly,
+		Credentials: &hub.SourceCredentials{AccessToken: "shpat_read_only"},
+	}); err != nil {
+		t.Fatalf("ingest-only with a read-only token: %v", err)
 	}
 }
 

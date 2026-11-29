@@ -119,10 +119,7 @@ func MountRoutes(group *zip.Group, engine *Engine) {
 			Credentials:        creds,
 		})
 		if err != nil {
-			if errors.Is(err, ErrSourceConflict) {
-				return c.JSON(http.StatusConflict, map[string]any{"error": err.Error()})
-			}
-			return c.JSON(http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return c.JSON(registerStatus(err), map[string]any{"error": err.Error()})
 		}
 		return c.JSON(http.StatusCreated, src)
 	})
@@ -202,7 +199,7 @@ func MountRoutes(group *zip.Group, engine *Engine) {
 			Credentials:        creds,
 		})
 		if err != nil {
-			return c.JSON(http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return c.JSON(registerStatus(err), map[string]any{"error": err.Error()})
 		}
 		return c.JSON(http.StatusOK, updated)
 	})
@@ -313,4 +310,18 @@ func MountRoutes(group *zip.Group, engine *Engine) {
 			return c.JSON(http.StatusNotFound, map[string]any{"error": "unknown publish kind"})
 		}
 	})
+}
+
+// registerStatus is the HTTP status for a RegisterSource refusal.
+func registerStatus(err error) int {
+	switch {
+	case errors.Is(err, ErrSourceConflict):
+		return http.StatusConflict
+	case errors.Is(err, ErrTokenNotReadOnly):
+		return http.StatusForbidden
+	case errors.Is(err, ErrTokenUnverified):
+		return http.StatusBadGateway
+	default:
+		return http.StatusBadRequest
+	}
 }

@@ -250,3 +250,50 @@ func TestSessionExchangeRefusesWriteScopedTokenForIngestOnly(t *testing.T) {
 		t.Fatal("a write-scoped token was stored on an ingest-only store")
 	}
 }
+
+// Shopify scopes are an allow-list: customer_write_* (Customer Account API)
+// writes too, though it does not start with write_.
+func TestIngestOnlyConnectRefusesCustomerWriteScope(t *testing.T) {
+	h := newReadOnlyHarness(t, []string{"read_products", "customer_write_customers"})
+	code, body := h.connect(map[string]any{"syncMode": hub.SyncIngestOnly, "accessToken": "shpat_customer_write"})
+	if code != http.StatusForbidden || !strings.Contains(body, "customer_write_customers") {
+		t.Fatalf("ingest-only connect with customer_write_customers = %d (%s), want 403 naming it", code, body)
+	}
+}
+
+// Uninstalling and reinstalling the app must not resume writing to the store:
+// the App Home does not take a token for an uninstalled store, and a relink
+// without a mode is ingest-only, not the mode it had before.
+func TestReinstallDoesNotResumeWriting(t *testing.T) {
+	h := newReadOnlyHarness(t, []string{"read_products", "write_products"})
+	ctx := context.Background()
+	if code, body := h.connect(map[string]any{"syncMode": hub.SyncBidirectional}); code != http.StatusOK {
+		t.Fatalf("/callback = %d: %s", code, body)
+	}
+	src, err := hub.LookupByShop(ctx, hub.ProviderShopify, roShop)
+	if err != nil {
+		t.Fatalf("LookupByShop: %v", err)
+	}
+	if err := hub.DisconnectSource(ctx, roOrg, src.SourceId, hub.StatusUninstalled); err != nil {
+		t.Fatalf("DisconnectSource: %v", err)
+	}
+
+	if code, body := h.do(h.appRequest("/v1/source/shopify/session", `{}`)); code != http.StatusOK {
+		t.Fatalf("/session = %d: %s", code, body)
+	}
+	after, _ := hub.LookupByShop(ctx, hub.ProviderShopify, roShop)
+	if after == nil || after.Status != hub.StatusUninstalled {
+		t.Fatalf("/session reactivated an uninstalled store: %+v", after)
+	}
+	if creds, _ := hub.OpenCredentials(ctx, after.OrgId, after.SourceId, after.SealedCredential); creds.AccessToken != "" {
+		t.Fatal("/session stored a token on an uninstalled store")
+	}
+
+	if code, body := h.connect(nil); code != http.StatusOK {
+		t.Fatalf("relink = %d: %s", code, body)
+	}
+	relinked, _ := hub.LookupByShop(ctx, hub.ProviderShopify, roShop)
+	if relinked == nil || relinked.SyncMode != hub.SyncIngestOnly || relinked.SourceId != src.SourceId {
+		t.Fatalf("relink without a mode = %+v, want the same source, ingest-only", relinked)
+	}
+}
