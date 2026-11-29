@@ -14,8 +14,7 @@ export const productPageImages = <P extends Imaged>(
   product: P | undefined | null,
   variantId?: string
 ): NonNullable<P["images"]> | null => {
-  // As the page read it before: images first, guard after.
-  const images = imagesForVariant(product!.images, product!.variants, variantId)
   if (!product) return null
-  return (images ?? []) as NonNullable<P["images"]>
+  return (imagesForVariant(product.images, product.variants, variantId) ??
+    []) as NonNullable<P["images"]>
 }
