@@ -414,7 +414,9 @@ func (q *Query) ById(id string, dst interface{}) (iface.Key, bool, error) {
 		"product-tag", "product-type", "return-reason", "refund-reason",
 		"vehicle", "fitment",
 		// Commerce paywall invite (WithStringKey deterministic id, code-indexed).
-		"commerce-invite":
+		"commerce-invite",
+		// A retail checkout (agentic/basket): string-keyed, found by its own id only.
+		"retail-session", "guest-customer":
 		// These kinds are always identified by hashid-encoded keys only.
 		// If the key decode already failed, return not-found rather than error.
 		return nil, false, nil

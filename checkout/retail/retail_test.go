@@ -1141,6 +1141,28 @@ func TestOrdersLiveInTheOrganizationsOwnStore(t *testing.T) {
 	}
 }
 
+// The options that serve a destination are listed priced in the market's currency,
+// cheapest first; the UK option does not serve France, and an option whose zone
+// covers nothing is left out.
+func TestShippingOptionsServeTheDestination(t *testing.T) {
+	s := newShop(t)
+	cheap := s.shipping("Pickup point", "zone-eu-b", "eur", 400, "FR")
+	got, err := s.svc.ShippingOptions(s.ctx, s.org, "fr", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].OptionID != cheap || got[0].PriceCents != 400 || got[1].OptionID != s.optEU || got[1].PriceCents != 1200 {
+		t.Fatalf("options = %+v", got)
+	}
+	uk, err := s.svc.ShippingOptions(s.ctx, s.org, "GB", "", "")
+	if err != nil || len(uk) != 1 || uk[0].OptionID != s.optUK {
+		t.Fatalf("uk = %+v %v", uk, err)
+	}
+	if _, err := s.svc.ShippingOptions(s.ctx, s.org, "JP", "", ""); !errors.Is(err, ErrNoMarket) {
+		t.Fatalf("no market: %v", err)
+	}
+}
+
 // One multi-item euro order through the whole core, each step asserted against the
 // one before it: quote, place (authorize), capture, a partial shipment, a refund.
 // Totals are the server's (tax-inclusive market, shipping taxed), and stock moves

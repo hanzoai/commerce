@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/hanzoai/commerce/datastore"
 	"github.com/hanzoai/commerce/models/mixin"
@@ -65,9 +66,12 @@ type state struct {
 
 	// AuthID is the processor's transaction id for the authorization; PaymentRef
 	// the id refunds are made against (the capture's, else the authorization's).
-	AuthID        string `json:"authId,omitempty"`
-	PaymentRef    string `json:"paymentRef,omitempty"`
-	CapturedCents int64  `json:"capturedCents"`
+	AuthID     string `json:"authId,omitempty"`
+	PaymentRef string `json:"paymentRef,omitempty"`
+	// AuthAskedAt is when the processor was first asked to authorize; it is written
+	// before the request, so a request whose answer was lost leaves it behind.
+	AuthAskedAt   time.Time `json:"authAskedAt,omitzero"`
+	CapturedCents int64     `json:"capturedCents"`
 
 	Fulfilments []Fulfilment   `json:"fulfilments,omitempty"`
 	Refunds     []RefundRecord `json:"refunds,omitempty"`
@@ -150,17 +154,18 @@ func viewOf(o *order.Order, st *state) *Order {
 // amounts, statuses, and what remains to ship or refund.
 func summary(st *state) *Order {
 	v := &Order{
-		Currency:      st.Currency,
-		RegionID:      st.RegionID,
-		Country:       st.Country,
-		TaxInclusive:  st.TaxInclusive,
-		Shipping:      st.Shipping,
-		Promotions:    st.Promotions,
-		CapturedCents: st.CapturedCents,
-		PaymentRef:    st.PaymentRef,
-		Fulfilments:   st.Fulfilments,
-		Refunds:       st.Refunds,
-		Failure:       st.Failure,
+		Currency:           st.Currency,
+		RegionID:           st.RegionID,
+		Country:            st.Country,
+		TaxInclusive:       st.TaxInclusive,
+		Shipping:           st.Shipping,
+		Promotions:         st.Promotions,
+		CapturedCents:      st.CapturedCents,
+		PaymentRef:         st.PaymentRef,
+		PaymentAttemptedAt: st.AuthAskedAt,
+		Fulfilments:        st.Fulfilments,
+		Refunds:            st.Refunds,
+		Failure:            st.Failure,
 	}
 
 	ordered, shipped := 0, 0

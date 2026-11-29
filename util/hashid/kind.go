@@ -214,6 +214,12 @@ var kinds = map[string]int{
 	// limit — a bound a person set on one org or one plan (models/limit).
 	"limit": 294,
 
+	// retail-session — an agent's open retail checkout (models/retailsession).
+	"retail-session": 305,
+
+	// guest-customer — the seller's record of a guest buyer, by email (models/guestcustomer).
+	"guest-customer": 306,
+
 	// vehicle, fitment — the automotive reference and the evidence-based verdict of
 	// whether a product fits it (models/vehicle, models/fitment). String-keyed by
 	// their deterministic ids, in the org's own namespace.

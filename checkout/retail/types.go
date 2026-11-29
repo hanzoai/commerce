@@ -253,6 +253,11 @@ type Order struct {
 
 	// PaymentRef is the processor's transaction id for the authorization.
 	PaymentRef string `json:"paymentRef,omitempty"`
+	// PaymentAttemptedAt is when the processor was first asked to authorize, recorded
+	// BEFORE the request is made; zero while it never was. An order with a time may
+	// have a payment at the processor whatever its PaymentStatus says (an answer can be
+	// lost); one without has none, and nothing was spent there.
+	PaymentAttemptedAt time.Time `json:"paymentAttemptedAt,omitzero"`
 
 	Fulfilments []Fulfilment   `json:"fulfilments,omitempty"`
 	Refunds     []RefundRecord `json:"refunds,omitempty"`
