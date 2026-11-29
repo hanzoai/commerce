@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/hanzoai/commerce/datastore"
+	"github.com/hanzoai/commerce/log"
 	"github.com/hanzoai/commerce/models/stocklocation"
 )
 
@@ -204,14 +205,18 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 	} else if src.SyncMode == SyncIngestOnly && src.SealedCredential != "" && (!wasReadOnly || wasEndpoint != src.EndpointURL) {
 		held, err := OpenCredentials(ctx, src.OrgId, src.SourceId, src.SealedCredential)
 		if err != nil {
+			log.Warn("source %s/%s: dropped its unreadable credentials on becoming ingest-only: %v", src.OrgId, src.SourceId, err)
 			src.SealedCredential = "" // unreadable: nothing in it can be used
-		} else if held.AccessToken != "" && checkReadOnly(ctx, src, held.AccessToken) != nil {
-			held.AccessToken = ""
-			sealed, err := SealCredentials(ctx, src.OrgId, src.SourceId, held)
-			if err != nil {
-				return nil, err
+		} else if held.AccessToken != "" {
+			if gerr := checkReadOnly(ctx, src, held.AccessToken); gerr != nil {
+				log.Warn("source %s/%s: dropped its access token on becoming ingest-only: %v", src.OrgId, src.SourceId, gerr)
+				held.AccessToken = ""
+				sealed, err := SealCredentials(ctx, src.OrgId, src.SourceId, held)
+				if err != nil {
+					return nil, err
+				}
+				src.SealedCredential = sealed
 			}
-			src.SealedCredential = sealed
 		}
 	}
 
