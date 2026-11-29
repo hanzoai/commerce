@@ -69,15 +69,15 @@ const (
 
 // Outbound operation names.
 const (
-	OpProductUpsert    = "product.upsert"
-	OpProductDelete    = "product.delete"
-	OpCollectionUpsert = "collection.upsert"
-	OpInventorySet     = "inventory.set"
-	OpCouponUpsert     = "coupon.upsert"
+	OpProductUpsert     = "product.upsert"
+	OpProductDelete     = "product.delete"
+	OpCollectionUpsert  = "collection.upsert"
+	OpInventorySet      = "inventory.set"
+	OpCouponUpsert      = "coupon.upsert"
 	OpFulfillmentCreate = "fulfillment.create"
-	OpRefundCreate     = "refund.create"
-	OpCustomerConsent  = "customer.consent"
-	OpCampaignActivity = "campaign.activity"
+	OpRefundCreate      = "refund.create"
+	OpCustomerConsent   = "customer.consent"
+	OpCampaignActivity  = "campaign.activity"
 )
 
 // Outbound job statuses.
@@ -96,22 +96,29 @@ var (
 
 var cleanIDRe = regexp.MustCompile(`[^a-z0-9_-]+`)
 
-// ValidSyncMode reports whether m is a supported SyncMode. Empty defaults to bidirectional.
+// ValidSyncMode reports whether m is a supported SyncMode. Empty is not one:
+// a store connected without a stated direction used to be read as
+// bidirectional, which let Hanzo write to a live store nobody had agreed to
+// write to. A connect names its mode; an update that names none keeps the
+// stored one (RegisterSource).
 func ValidSyncMode(m string) bool {
 	switch m {
-	case "", SyncBidirectional, SyncIngestOnly, SyncPublishOnly:
+	case SyncBidirectional, SyncIngestOnly, SyncPublishOnly:
 		return true
 	default:
 		return false
 	}
 }
 
-// NormalizeSyncMode returns m or SyncBidirectional when empty.
-func NormalizeSyncMode(m string) string {
-	if m == "" {
-		return SyncBidirectional
-	}
-	return m
+// CanIngest reports whether s is an active source Hanzo reads from.
+func CanIngest(s *StoreSource) bool {
+	return s != nil && s.Status == StatusActive && (s.SyncMode == SyncBidirectional || s.SyncMode == SyncIngestOnly)
+}
+
+// CanPublish reports whether s is an active source Hanzo may write to. Every
+// write to an external store (outbound jobs, the web pixel) asks this.
+func CanPublish(s *StoreSource) bool {
+	return s != nil && s.Status == StatusActive && (s.SyncMode == SyncBidirectional || s.SyncMode == SyncPublishOnly)
 }
 
 // MakeSourceID builds a deterministic source_id for (provider, shop) when none is supplied.
@@ -212,7 +219,7 @@ type StoreSource struct {
 	LastError          string    `json:"lastError,omitempty" datastore:",noindex"`
 }
 
-func (s *StoreSource) Load(ps []datastore.Property) error { return datastore.LoadStruct(s, ps) }
+func (s *StoreSource) Load(ps []datastore.Property) error  { return datastore.LoadStruct(s, ps) }
 func (s *StoreSource) Save() ([]datastore.Property, error) { return datastore.SaveStruct(s) }
 
 func NewStoreSource(db *datastore.Datastore) *StoreSource {
@@ -239,7 +246,7 @@ type StoreSourceLookup struct {
 	Status   string `json:"status"`
 }
 
-func (l *StoreSourceLookup) Load(ps []datastore.Property) error { return datastore.LoadStruct(l, ps) }
+func (l *StoreSourceLookup) Load(ps []datastore.Property) error  { return datastore.LoadStruct(l, ps) }
 func (l *StoreSourceLookup) Save() ([]datastore.Property, error) { return datastore.SaveStruct(l) }
 
 func NewStoreSourceLookup(db *datastore.Datastore) *StoreSourceLookup {
@@ -268,7 +275,7 @@ type SyncLedger struct {
 	PendingOutboundHash string `json:"pendingOutboundHash,omitempty"`
 }
 
-func (l *SyncLedger) Load(ps []datastore.Property) error { return datastore.LoadStruct(l, ps) }
+func (l *SyncLedger) Load(ps []datastore.Property) error  { return datastore.LoadStruct(l, ps) }
 func (l *SyncLedger) Save() ([]datastore.Property, error) { return datastore.SaveStruct(l) }
 
 func NewSyncLedger(db *datastore.Datastore) *SyncLedger {
@@ -289,7 +296,7 @@ type SyncExternalMap struct {
 	CanonicalId string `json:"canonicalId"`
 }
 
-func (m *SyncExternalMap) Load(ps []datastore.Property) error { return datastore.LoadStruct(m, ps) }
+func (m *SyncExternalMap) Load(ps []datastore.Property) error  { return datastore.LoadStruct(m, ps) }
 func (m *SyncExternalMap) Save() ([]datastore.Property, error) { return datastore.SaveStruct(m) }
 
 func NewSyncExternalMap(db *datastore.Datastore) *SyncExternalMap {
@@ -319,7 +326,7 @@ type OutboundJob struct {
 	LastError   string `json:"lastError,omitempty" datastore:",noindex"`
 }
 
-func (j *OutboundJob) Load(ps []datastore.Property) error { return datastore.LoadStruct(j, ps) }
+func (j *OutboundJob) Load(ps []datastore.Property) error  { return datastore.LoadStruct(j, ps) }
 func (j *OutboundJob) Save() ([]datastore.Property, error) { return datastore.SaveStruct(j) }
 
 func NewOutboundJob(db *datastore.Datastore) *OutboundJob {

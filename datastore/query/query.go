@@ -412,6 +412,7 @@ func (q *Query) ById(id string, dst interface{}) (iface.Key, bool, error) {
 		"gift-card", "gift-card-redemption", "exchange", "idempotency-key",
 		"product-option", "product-option-value", "product-category",
 		"product-tag", "product-type", "return-reason", "refund-reason",
+		"vehicle", "fitment",
 		// Made-to-order operations (CBE-08) — hashid-keyed only.
 		"supply-source", "production-job",
 		// Commerce paywall invite (WithStringKey deterministic id, code-indexed).

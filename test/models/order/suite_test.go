@@ -67,10 +67,13 @@ var _ = BeforeSuite(func() {
 		Quantity:  1,
 	})
 
+	// A store states its currency; none is defaulted (models/store Defaults).
 	stor = store.New(ord.Datastore())
+	stor.Currency = currency.USD
 	stor.MustCreate()
 
 	stor2 = store.New(ord.Datastore())
+	stor2.Currency = currency.USD
 	stor2.MustCreate()
 
 	sr, err := stor.GetShippingRates()
@@ -140,6 +143,7 @@ var _ = BeforeSuite(func() {
 	fixtures.Coupon(c)
 
 	stor2 = store.New(ord.Datastore())
+	stor2.Currency = currency.USD
 	stor2.MustCreate()
 
 	sr2, err := stor2.GetShippingRates()

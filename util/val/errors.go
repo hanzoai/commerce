@@ -1,5 +1,10 @@
 package val
 
+import (
+	"sort"
+	"strings"
+)
+
 // JSON API:
 // {
 // 	"error": {
@@ -61,4 +66,21 @@ func (f FieldError) Error() string {
 
 func NewFieldError(field string, message string) *FieldError {
 	return &FieldError{field, message}
+}
+
+// Invalid builds the validation Error for a set of field errors: Fields in field
+// order, Message "field: reason; field: reason". It is nil-safe for callers that
+// collect first: with no field errors it still returns an Error, so callers
+// check len(fields) before calling.
+func Invalid(fields ...*FieldError) *Error {
+	fs := append([]*FieldError(nil), fields...)
+	sort.SliceStable(fs, func(i, j int) bool { return fs[i].Field < fs[j].Field })
+	err := NewError("")
+	parts := make([]string, len(fs))
+	for i, f := range fs {
+		err.Fields = append(err.Fields, f)
+		parts[i] = f.Field + ": " + f.Message
+	}
+	err.Message = strings.Join(parts, "; ")
+	return err
 }
