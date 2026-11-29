@@ -30,8 +30,9 @@ import (
 // reading the shared one always returned the phantom "default", which the
 // storefront edge treats as unconfigured, so it skipped publishing every org's
 // listing image. An org with no store yet gets the canonical default created
-// (idempotent, org-scoped, no payment credentials), because the alternative is
-// handing back an id that resolves to nothing.
+// (idempotent, org-scoped, no payment credentials) in the org's own currency; an
+// org with no currency gets store.ErrNoCurrency. A read that fails is an error,
+// never "no store yet": provisioning over a store we could not read is a guess.
 func Current(ctx context.Context, org *organization.Organization) (*store.Store, error) {
 	if org == nil {
 		return nil, fmt.Errorf("store: no organization")
@@ -39,10 +40,13 @@ func Current(ctx context.Context, org *organization.Organization) (*store.Store,
 	db := datastore.NewNamespaced(org.Namespaced(ctx))
 
 	var stores []store.Store
-	if _, err := store.New(db).Query().All().Limit(1).GetAll(&stores); err == nil && len(stores) > 0 {
+	if _, err := store.New(db).Query().All().Limit(1).GetAll(&stores); err != nil {
+		return nil, fmt.Errorf("store: read: %w", err)
+	}
+	if len(stores) > 0 {
 		return &stores[0], nil
 	}
-	s, err := store.EnsureDefault(db)
+	s, err := store.EnsureDefault(db, org.Currency)
 	if err != nil {
 		return nil, fmt.Errorf("store: provision default: %w", err)
 	}

@@ -38,7 +38,8 @@ import (
 )
 
 // orgAdminGrant is the org-SCOPED merchant-management authority an edge-verified
-// ORG admin (X-User-IsOrgAdmin=="true") carries for its OWN org — the catalog
+// ORG admin (X-User-IsOrgAdmin=="true") carries in the org the request acts in,
+// home or not — the catalog
 // primitives self-serve onboarding needs (create a store, then its products,
 // collections and variants). IAMTokenRequired ORs it into the request permissions
 // ONLY for the caller's resolved namespace (X-Org-Id), so it never crosses tenants.
@@ -54,16 +55,6 @@ var orgAdminGrant = bit.Field(
 		permission.Variant | permission.ReadVariant | permission.WriteVariant,
 )
 
-// isOrgAdmin reports whether the identity edge marked this request's caller an
-// admin of its own org: X-User-IsOrgAdmin (the org admin) or the SuperAdmin
-// verdict (X-User-IsAdmin), who administers their own org too. Both are authority
-// headers, stripped and re-written by the edge, so neither is client-forgeable;
-// only "true" counts. The caller's call site additionally binds the grant to
-// home==effective (orgAdminHomeMatches).
-func isOrgAdmin(c *zip.Ctx) bool {
-	return ActsAsOrgAdmin(c) || sudo(c)
-}
-
 // sudo is the identity edge's SuperAdmin verdict on this request: X-User-IsAdmin,
 // which every edge in front of commerce deletes from the request and writes back
 // from authz.Claims.Sudo alone. It is the one reading of that header here.
@@ -78,20 +69,6 @@ func sudo(c *zip.Ctx) bool {
 // on ingress.
 func ActsAsOrgAdmin(c *zip.Ctx) bool {
 	return c.Header(HeaderUserIsOrgAdmin) == "true"
-}
-
-// orgAdminHomeMatches reports whether the caller's HOME org (X-User-Owner) equals
-// the EFFECTIVE org this request acts in (effectiveOrg == the resolved X-Org-Id).
-// The org-admin grant is authority over one's OWN org; this is the tenant check that
-// keeps an org-switched principal (home != effective) from inheriting merchant
-// authority over a foreign org. Fail closed: a missing/blank home org never matches
-// a non-empty effective org. Both are gateway-minted + stripped-on-ingress, so
-// neither is client-forgeable; this enforces their coupling rather than assuming it.
-// The two are compared verbatim, as every org is: folding case or space would let
-// one org's name stand for another's.
-func orgAdminHomeMatches(c *zip.Ctx, effectiveOrg string) bool {
-	home := c.Header(HeaderUserOwner)
-	return home != "" && home == effectiveOrg
 }
 
 var (
@@ -256,21 +233,21 @@ func IAMTokenRequired() zip.Handler {
 			}
 		}
 
-		// An ORG-level admin (edge-written X-User-IsOrgAdmin=="true", e.g. an org
-		// owner like maxpower) additionally carries org-SCOPED merchant
-		// authority for its OWN org, so self-serve onboarding works: create a store,
+		// An ORG-level admin of the org this request acts in carries org-SCOPED
+		// merchant authority there, so self-serve onboarding works: create a store,
 		// then its catalog (products/collections/variants). It deliberately EXCLUDES
 		// permission.Admin — the money/platform authority (credit-mint, card-charge,
 		// cross-org billing gates key on it; see edgeauth.permsHeader) reserved for
 		// the service token and platform super-admins.
 		//
-		// Bind the grant to HOME==EFFECTIVE: the org-admin flag authorizes the caller's
-		// HOME org (X-User-Owner) only. Applying it when the effective namespace
-		// (X-Org-Id, resolved into ownerID) differs would let an org-switched principal
-		// gain merchant authority over a FOREIGN org. Enforced HERE (defense in depth),
-		// not merely trusted from the gateway by comment — a money/multi-tenant boundary
-		// must not delegate its own tenant check.
-		if isOrgAdmin(c) && orgAdminHomeMatches(c, ownerID) {
+		// The tenant check is the edge's, and it is already for the right org: every
+		// edge strips X-User-IsOrgAdmin and writes it back only when the signed
+		// membership set makes the caller an admin of the EFFECTIVE org
+		// (authz.Claims.OrgAdmin(effective)), which is ownerID here. So it holds in a
+		// non-home org the caller administers and in no org they merely belong to.
+		// Requiring home == effective as well refused every admin of an org that is
+		// not their first one.
+		if ActsAsOrgAdmin(c) {
 			perms |= orgAdminGrant
 		}
 
@@ -405,9 +382,8 @@ const HeaderUserIsOrgAdmin = "X-User-IsOrgAdmin"
 
 // HeaderUserOwner is the edge-written HOME org (authz.HeaderUserOwner): the org the
 // subject's account lives in, DISTINCT from X-Org-Id (the org it acts in). It is an
-// identity and billing anchor and the home==effective binding of the org-admin
-// grant. It is not authority: an admin-org application or API key carries "admin"
-// here too, so SuperAdmin is read from HeaderUserIsAdmin and never from this.
+// identity and billing anchor. It is not authority: an admin-org application or
+// API key carries "admin" here too, so SuperAdmin is read from HeaderUserIsAdmin and never from this.
 const HeaderUserOwner = "X-User-Owner"
 
 // HeaderRoles is the canonical comma-joined role-name header set by

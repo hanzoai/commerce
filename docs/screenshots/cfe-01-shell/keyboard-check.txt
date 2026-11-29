@@ -1,0 +1,13 @@
+PASS first Tab focuses the skip link
+PASS second Tab focuses the mega menu button
+PASS closed by default (aria-expanded=false)
+PASS Enter opens (aria-expanded=true)
+PASS Escape closes
+PASS Escape returns focus to the button
+PASS ArrowDown on closed menu opens it
+PASS ArrowDown focuses the first collection (Featured)
+PASS ArrowDown moves to the next link (Shop all)
+PASS ArrowDown wraps to the first
+PASS ArrowUp wraps to the last
+PASS Escape from inside the panel closes
+PASS and returns focus to the button

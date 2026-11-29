@@ -2414,6 +2414,70 @@ commerce/v1/* strip`) rather than re-prefixing the backend bundle.
 - Filter field names are PascalCase (Go struct) — auto-converted to camelCase JSON
 - Boolean `false` with `omitempty` may be omitted from JSON — COALESCE handles NULL=false
 
+## Automotive fitment (CBE-02)
+
+Does this part fit MY car — answered from evidence, in the org's own namespace, for
+a made-to-order automotive parts merchant. Modelled like `models/producttag`; its
+routes are plain `zip.Group.Raw` chains in `api/fitment` (not `util/rest`: the
+generic CRUD cannot validate or keep lineage), wired in `api/api.go` with the SAME
+`tokenRequired` the product taxonomy takes; no new permission bits.
+
+- **`models/vehicle`** (kind 295, string-keyed): make, model, generation (REQUIRED:
+  "G80"), bodyStyle, trim, bumperVariant ("M Sport"), market, yearFrom, yearTo (0 =
+  still in production). The id is `vehicle.ID(spec)`: the seven identity parts
+  slugified in FIXED POSITIONS joined by `.`, unstated parts `_`, trailing gaps dropped
+  (`examplar.series-3.g80.saloon.sport.m-sport.eu`). Years are not in the id, so
+  correcting them never orphans fitment. Identity never changes after create; only
+  `PATCH {yearFrom, yearTo}` is accepted. The Go field is `CarModel` (json `model`):
+  a field named `Model` redeclares the embedded `mixin.Model`. No delete route:
+  fitment points at it.
+- **`models/fitment`** (kind 296, string-keyed): ONE row per
+  (productId, variantId or `*`, vehicleId), id `<product>:<variant|*>:<vehicle>`.
+  `verdict` is exactly `verified | conditional | incompatible | unknown`.
+  Rules (`rules.go`, pure and unit-tested; refused 400): conditional needs
+  `conditions` and no other verdict may carry any; verified needs >= 1 evidence item
+  of a VERIFYING kind (`supplier_spec`, `oem_part_number_match`, `test_fit_photo`,
+  `customer_confirmed_install`; `customer_report` and `internal_note` are lineage,
+  not verification); incompatible needs >= 1 item of any kind (never condemned
+  without a reason); unknown needs nothing. Product, variant (of that product) and
+  vehicle must exist in the SAME org, so a fitment cannot cross the tenant boundary.
+- **Lineage is append-only.** `evidence[]` (seq, kind, source reference, note,
+  recordedBy, recordedAt) and `revisions[]` (every verdict ever in force, with who
+  and when) are only ever appended (`AppendEvidence`, `AppendRevision` copy, never
+  edit; `CheckAppendOnly` is asserted before every write). There is no route that
+  edits or deletes either, and a fitment is never recorded twice (409): change the
+  verdict with `POST /fitment/:id/assess`, add evidence with
+  `POST /fitment/:id/evidence`. Read-modify-writes are `Swap`s, so concurrent
+  evidence from two writers both lands. `seq`, `recordedBy`, `recordedAt` are the
+  server's: `recordedBy` is the authenticated caller (`IAMClaims.Subject`, else
+  email, else `service`), never the body's.
+- **Eligibility runs BEFORE ranking.** `GET /v1/fitment/eligible?vehicle=<id>
+  [&includeUnknown=true]` returns verified and conditional rows (conditions
+  included), never incompatible, unknown only when asked, ordered by product then
+  variant id. A variant's own row beats its product's; a product-level fit lists
+  `exceptVariants`. It reads verdicts and nothing else: rank or search its result,
+  never the other way round. Unknown means a STORED unknown row; a product with no
+  row is not listed even with the flag. `GET /v1/fitment/verdict?vehicle=&product=
+  [&variant=]` answers one part (no row = `unknown`).
+- **One triple, one row.** A product is also found by its slug and a variant by its
+  SKU, so `POST /fitment` stores the RESOLVED ids (`resolve` in `handlers.go`), and
+  `/verdict` resolves before it looks up.
+- **Revision cap.** A fitment keeps 100 evidence items and 100 revisions; past the
+  revision cap only a revision that WITHDRAWS a fit (verified/conditional to
+  incompatible/unknown) is accepted, once, so a wrong "fits" stays correctable.
+- **Bounds not yet enforced:** `GET /vehicle` and a vehicle's fitment reads are
+  in-memory over the org's whole namespace (no pagination), and eligibility does
+  not check that a listed product is still published or exists: a deleted or
+  unpublished product's row is still listed, so the caller filters against the
+  catalog.
+- **Errors** are `*val.Error` (util/val) rendered as
+  `{"error":{"type":"validation","message":…,"fields":{"field":"reason"}}}`.
+- **Writes need an admin** (`middleware.RequireAdmin`, in-handler, as b2b/giftcard);
+  reads need only the token the storefront BFF holds.
+- Tests: `models/vehicle`, `models/fitment` (rules, append-only, concurrency, tenant
+  boundary against namespaced contexts), `api/fitment` (HTTP flow, authz, tenant
+  boundary).
+
 ## Un-fork: THIS repo is canonical; cloud imports it (v1.47.0)
 Cloud's inlined fork (`hanzoai/cloud clients/commerce/`, no go.mod) is being
 retired: cloud `import github.com/hanzoai/commerce` + a thin subsystems adapter.
@@ -5185,3 +5249,21 @@ Five public wires, one checkout model behind them. Each is a Go package serving 
 - **Shapes the specs left open** (decisions are in each package doc): ACP's `Signature` is verified by a host `Verifier` (the spec fixes no algorithm) that is shown method, path, key, timestamp and body. MPP's challenge is bound to the caller and the route.
 - **Not done**: UCP cart/catalog/MCP/A2A and extensions; ACP delegate payment (the PSP's), 3DS, cart, product feed, discount; AP2 transport and the user-credential model; MPP session and subscription intents and chain methods; x402 other schemes. See HIP-1223.
 - **Specs** were read from their public repositories at the commits named in each package's `testdata/SOURCE`; their examples are test fixtures.
+
+## Retail order core
+
+`checkout/retail` is the native order core for physical goods: quote, place order, reserve stock, authorize and capture, ship part of an order, refund. It is REQUEST-FREE (a `context.Context`, the `*organization.Organization` and an input; no `zip.Ctx`), because a host that does not import `api/checkout` still has to call it. The package doc is the API reference; this is what must not regress.
+
+- **Currency is the market's, never a default.** The shipping country picks the one `models/region` that lists it; its `CurrencyCode` is the order's currency and `TaxInclusiveEnabled` says whether prices include tax. No region, two regions, no currency or an unknown one is an error. `api/checkout/sessions.go` stays USD-only and is untouched.
+- **Prices are the server's.** A variant is priced by `models/price` rows whose `PriceSetId` is the variant's id, in the market's currency, with an active `pricelist` overriding the base. A price in another currency is never converted or used. Money is integer minor units; each line keeps its own tax (`taxrate.EffectiveRate`, the one rule `api/tax` calculate shares; an automatic-tax region with no tax region is an error, never silently untaxed).
+- **Open the org's own store.** `scope()` is `datastore.NewNamespaced(org.Namespaced(ctx))`. `datastore.New` reads the shared DB, which is how a tenant bug ships; `TestOrdersLiveInTheOrganizationsOwnStore` installs `SetOrgDBResolver` with two stores so that mistake fails.
+- **Stock is held by swaps, and every hold states an end result.** `hold(key, n)` / `consume(key, n)` swap the `InventoryLevel` and record `holds[key]` on it in the same write, so a repeat, a crash resume or two replicas change nothing twice. A level read back from the store has `Metadata_` set and `Metadata` possibly EMPTY: `metaOf` reads the stored form first or a write drops the holds (the bug that left stock stuck reserved).
+- **Idempotent placement.** `PlaceIn.IdempotencyKey` + `models/idempotencykey` (facts digest, stale-guard resume); the processor gets `retail-<order>-authorize` as its own key. A cancelled order replays as the same refusal; a pre-order refusal frees the key. Shipments and refunds are keyed inside the order's retail document and every change to it is a swap (`mutate`), which is what bounds a refund by captured less refunded under concurrency.
+- **The order is `models/order`**, with the retail facts as one JSON string under `Metadata["retail"]`. An order with none is not found here. The order kind answers a missing id with a `strconv` error (order-number fallback in `datastore/query/byid.go`): `missing()` treats it as not found.
+- **Processor errors are read the repository's way.** `*processor.ActionRequired` is an SCA challenge; `Answered()` (`*processor.Answer`) or `processor.ErrPaymentDeclined` is a refusal; anything else is an UNKNOWN outcome (order stays open, same key resumes). A fake that returns `(Success:false, nil)` for a decline tests nothing real.
+- **A capture is made safe by the order, not the processor.** The order is `capturing` BEFORE `Capture` is called; on resume and after any non-success the core asks `processor.CaptureReader.Captured(authID)` (Square COMPLETED, Stripe intent `succeeded`/`amount_received`; PayPal has no reader, see below) so taken money is recorded and never captured twice. No reader, or a failed read, is UNKNOWN: never paid, never refused. The order is cancelled only on an answered refusal for an authorization seen not captured; `processing` is not a refusal. The stored authorization handle is `ProcessorRef`, else `TransactionID`. An Authorize answer that is not a success or a refusal but names the authorization (Stripe `processing`) keeps that handle on the order (`AuthID`, stage still `reserved`) and is UNKNOWN; the processor replays that answer to the same key for about a day, so the resume (`resume`) reads the authorization through `processor.AuthorizationReader` (Stripe intent status, Square payment status) rather than authorizing again: held or captured goes on to capture, over is a refusal, undecided stays unknown. `fail()` voids the authorization through the optional `CancelAuthorization` (Square).
+- **One request per key.** `idempotencykey.Hold` (scopes `retail-drive`, `retail-refund:<order>`, `retail-fulfil:<order>`) means only the holder calls the processor and writes rows; refund and fulfilment rows are found by the key (`Metadata.key`) before one is made. A percentage promotion value is BASIS POINTS (1500 = 15.00%).
+- **Tax and percentages are exact** (`big.Rat`, `currency.Cents.BasisPoints`); `inventorylevel.Meta()` is how any writer of a level must read its metadata, and `api/inventory` `AdjustStock` swaps like the core so an adjustment cannot erase a hold or lose to a concurrent one.
+- **PayPal is NOT offered** (`ErrProcessorNotOffered`, `offered()` in `place.go`; `PlaceOrder` and `Refund` refuse it before writing anything). The gap that forced it: PayPal's documented API gives no way to read which CAPTURE an authorization became (refunds are made against the capture id, `POST /v2/payments/captures/{id}/refund`; the authorization documents no link to its captures) and an authorization reads CAPTURED while its capture may still be PENDING. So the PayPal provider is deliberately not a `processor.CaptureReader`. Its `Capture`/`CancelAuthorization` do return answered refusals and send `final_capture` and a deterministic `PayPal-Request-Id`.
+- **Idempotency keys expire at the processor.** Processors keep an idempotency key for a bounded time (Stripe and Square about 24 hours), so resuming an order's authorize after that window could place a second hold, which is never captured and lapses. Nothing sweeps abandoned orders yet. An order does not record which processor it was placed with, so changing an org's processor while an order is in flight is not supported. `retail.Offered(p)` is the one capability rule for "may this processor sell"; code outside the core uses it rather than restating it.
+- **Not done:** SCA/3-D Secure (refused, `ErrPaymentActionRequired`), voiding on a processor without `CancelAuthorization`, automatic promotions and budgets, calculated shipping, restock on refund, sweeping abandoned orders. Nothing mounts the core on HTTP.

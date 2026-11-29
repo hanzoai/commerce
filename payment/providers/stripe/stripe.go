@@ -354,11 +354,17 @@ func (p *Provider) Authorize(ctx context.Context, req processor.PaymentRequest) 
 		}, err
 	}
 
+	// An intent that is not authorized is reported as Stripe says it (requires_action
+	// for 3DS, processing), so a caller can tell it from a decline.
+	status := pi.Status
+	if pi.Status == "requires_capture" {
+		status = "authorized"
+	}
 	return &processor.PaymentResult{
 		Success:       pi.Status == "requires_capture",
 		TransactionID: pi.ID,
 		ProcessorRef:  pi.ID,
-		Status:        "authorized",
+		Status:        status,
 	}, nil
 }
 
@@ -436,6 +442,48 @@ func (p *Provider) GetTransaction(ctx context.Context, txID string) (*processor.
 		UpdatedAt:    pi.Created,
 		Metadata:     withPaymentMethodTypes(withSecret(withPaymentMethod(pi.Metadata, pi.PaymentMethod), pi.ClientSecret), pi.PaymentMethodTypes),
 	}, nil
+}
+
+// IdempotentAuthorize is processor.AuthorizeIdempotent: Authorize sends the request's
+// key as Stripe's Idempotency-Key.
+func (p *Provider) IdempotentAuthorize() bool { return true }
+
+// Captured reports whether the PaymentIntent authorized for capture has been
+// captured: it is "succeeded" (Stripe reports raw statuses, which is why
+// processor.Settled does not apply) or money has been received on it.
+func (p *Provider) Captured(ctx context.Context, authID string) (bool, error) {
+	if authID == "" {
+		return false, processor.ErrInvalidPaymentRequest
+	}
+	var pi paymentIntent
+	if err := p.get(ctx, "/payment_intents/"+authID, nil, &pi); err != nil {
+		return false, err
+	}
+	return pi.Status == "succeeded" || pi.AmountReceived > 0, nil
+}
+
+// Authorization is processor.AuthorizationReader, from the PaymentIntent's status:
+// requires_capture is held (manual capture, authorized), succeeded is captured,
+// canceled is over, and so is requires_payment_method, where a confirmed intent
+// returns when its payment failed. Anything else (processing, requires_action,
+// requires_confirmation, a status Stripe adds) is not decided.
+func (p *Provider) Authorization(ctx context.Context, authID string) (processor.AuthState, error) {
+	if authID == "" {
+		return processor.AuthPending, processor.ErrInvalidPaymentRequest
+	}
+	var pi paymentIntent
+	if err := p.get(ctx, "/payment_intents/"+authID, nil, &pi); err != nil {
+		return processor.AuthPending, err
+	}
+	switch pi.Status {
+	case "requires_capture":
+		return processor.AuthHeld, nil
+	case "succeeded":
+		return processor.AuthCaptured, nil
+	case "canceled", "requires_payment_method":
+		return processor.AuthOver, nil
+	}
+	return processor.AuthPending, nil
 }
 
 // ValidateWebhook verifies a Stripe webhook signature and parses the event.
@@ -773,6 +821,7 @@ type paymentIntent struct {
 	ID                 string                 `json:"id"`
 	Status             string                 `json:"status"`
 	Amount             int64                  `json:"amount"`
+	AmountReceived     int64                  `json:"amount_received"`
 	Currency           string                 `json:"currency"`
 	Customer           string                 `json:"customer"`
 	LatestCharge       string                 `json:"latest_charge"`

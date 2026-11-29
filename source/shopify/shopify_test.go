@@ -170,6 +170,7 @@ func TestShopifySessionLinkPixelAndComplianceWebhooks(t *testing.T) {
 	// Complete /callback as org admin of "carbon-district".
 	cbBody, _ := json.Marshal(map[string]any{
 		"state":       linkData.State,
+		"syncMode":    hub.SyncBidirectional,
 		"endpointUrl": mockShopify.URL,
 	})
 	cbReq := httptest.NewRequest(http.MethodPost, "/v1/source/shopify/callback", bytes.NewReader(cbBody))

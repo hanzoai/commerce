@@ -78,17 +78,28 @@ test:
       go test -count=1 -timeout=10m \
         -skip 'TestLiveStripe_|TestRed_SaleWebhook|TestExistingSquareCard|TestRenewalsMove' \
         ./api/billing/... \
+        ./api/fitment/... \
+        ./api/inventory/... \
         ./api/store/... \
         ./api/subscription/... \
+        ./api/tax/... \
         ./billing/... \
+        ./checkout/retail/... \
         ./delay/... \
+        ./middleware/... \
         ./models/creditgrant/... \
+        ./models/fitment/... \
         ./models/pricingrule/... \
         ./models/cryptobalance/... \
         ./models/cryptopaymentintent/... \
         ./models/networktoken/... \
         ./models/product/... \
-        ./payment/...
+        ./models/taxrate/... \
+        ./models/vehicle/... \
+        ./payment/... \
+        ./thirdparty/square/... \
+        ./util/json/http/... \
+        ./util/val/...
   # Commerce's money paths against STRIPE'S OWN TEST MODE, with Stripe's test cards
   # (api/billing/stripe_live_test.go). The tests read STRIPE_TEST_SECRET_KEY and
   # STRIPE_TEST_PUBLISHABLE_KEY from the environment and FAIL without them: a money
@@ -161,6 +172,17 @@ test:
       cd app
       pnpm install --frozen-lockfile
       node_modules/.bin/turbo run typecheck --filter=@hanzo/commerce-dashboard
+
+  # The storefront image is built by a delegated runner whose result this
+  # pipeline does not wait on, so a store that stopped building went unseen on
+  # main. This runs the exact command Dockerfile.store runs, from a frozen
+  # lockfile, so a broken store build fails the PR that breaks it.
+  - name: store-build
+    run: |
+      set -e
+      cd app
+      pnpm install --frozen-lockfile
+      SKIP_ENV_VALIDATION=1 node_modules/.bin/turbo run build --filter=hanzo-commerce-storefront
 
 # NO deploy: block by design. commerce is an operator-MANAGED system service —
 # `services.hanzo.ai/commerce` (+ -admin/-site) owns `.spec.image.tag`, and the

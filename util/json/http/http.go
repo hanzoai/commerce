@@ -20,7 +20,7 @@ func Render(c *zip.Ctx, status int, src interface{}) error {
 // calling Next IS the abort).
 func Fail(c *zip.Ctx, status int, message interface{}, err error) error {
 	// Default response
-	res := Error{"api-error", "", "", ""}
+	res := Error{Type: "api-error"}
 
 	// Parse message type
 	switch v := message.(type) {

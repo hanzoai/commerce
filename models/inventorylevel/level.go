@@ -32,6 +32,22 @@ func (l InventoryLevel) AvailableQuantity() int {
 	return l.StockedQuantity - l.ReservedQuantity
 }
 
+// Meta is the level's metadata. The stored form (Metadata_) is the authority: a
+// level read back from the store has it set whether or not the decoded map was
+// filled, and Save rewrites it from the map, so a writer that changes a level must
+// start from Meta() or it drops what the stored form holds (stock holds are kept
+// there, by checkout/retail).
+func (l *InventoryLevel) Meta() Map {
+	if len(l.Metadata) > 0 {
+		return l.Metadata
+	}
+	m := make(Map)
+	if l.Metadata_ != "" {
+		_ = json.DecodeBytes([]byte(l.Metadata_), &m)
+	}
+	return m
+}
+
 func (l *InventoryLevel) Load(ps []datastore.Property) (err error) {
 	// Prevent duplicate deserialization
 	if l.Loaded() {

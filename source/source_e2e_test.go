@@ -653,6 +653,7 @@ func TestBidirectionalWritebacksAndSignedWooPush(t *testing.T) {
 		"shop":         wooShop,
 		"source_id":    "woo_wb",
 		"domain":       "woo-wb.example.com",
+		"sync_mode":    "bidirectional",
 		"endpoint_url": wooCallbackSrv.URL,
 	})
 	var conn map[string]string
