@@ -9,6 +9,7 @@ import {
   fulfilActions,
   fulfilOutcome,
   fulfilState,
+  joinNames,
   refusal,
   serverMessage,
   shipRequest,
@@ -95,4 +96,18 @@ test('409 and 400 are refusals in the server words; others keep their status', (
 test('tracking numbers are the non-blank labels in order', () => {
   assert.deepEqual(trackingOf({ labels: [{ trackingNumber: 'A' }, { trackingNumber: ' ' }, { trackingNumber: 'B' }] }), ['A', 'B'])
   assert.deepEqual(trackingOf({ labels: null }), [])
+})
+
+const J = { kind: 'stocklocation', key: 'locationId', field: 'name', as: 'locationName' }
+
+test('rows are labelled with their location name and ordered by it', () => {
+  const rows: Record<string, unknown>[] = [{ id: 'a', locationId: 'l2' }, { id: 'b', locationId: 'l1' }, { id: 'c', locationId: 'l2' }]
+  const out = joinNames(rows, [{ id: 'l1', name: 'Dublin warehouse' }, { id: 'l2', name: 'Cork shop' }], J)
+  assert.deepEqual(out.map((r) => [r.id, r.locationName]), [['a', 'Cork shop'], ['c', 'Cork shop'], ['b', 'Dublin warehouse']])
+})
+
+test('a location that cannot be named keeps its id, and an unreadable list invents nothing', () => {
+  const rows: Record<string, unknown>[] = [{ id: 'a', locationId: 'l9' }, { id: 'b' }]
+  assert.deepEqual(joinNames(rows, [{ id: 'l1', name: 'X' }], J).map((r) => r.locationName), ['', 'l9'])
+  assert.deepEqual(joinNames(rows, null, J).map((r) => r.locationName), ['', 'l9'])
 })

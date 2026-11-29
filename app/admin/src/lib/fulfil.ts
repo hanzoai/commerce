@@ -134,3 +134,36 @@ export function adjustOutcome(answer: Level | null): Outcome {
 export function refusal(status: number, message: string): Outcome {
   return { state: 'refused', message: status === 409 || status === 400 ? message : status === 404 ? `Not found: ${message}` : `${message} (HTTP ${status})` }
 }
+
+export type Join = {
+  /** The other list's kind (`stocklocation`). */
+  kind: string
+  /** The field on each row that names a row of the other list. */
+  key: string
+  /** The field of the other list that reads as its name. */
+  field: string
+  /** Where the name is written on the row. */
+  as: string
+}
+
+type Loose = Record<string, unknown>
+
+/**
+ * Label each row with the name of the row it points at, and order the rows by that name so
+ * a list reads per location. A row whose target is not in `others` (or an `others` that
+ * could not be read: `null`) keeps its own id as the label — never a made-up name.
+ */
+export function joinNames<T extends Loose>(rows: T[], others: Loose[] | null, j: Join): T[] {
+  const names = new Map<string, string>()
+  for (const o of others ?? []) {
+    if (typeof o.id === 'string' && typeof o[j.field] === 'string' && o[j.field]) names.set(o.id, o[j.field] as string)
+  }
+  const label = (r: T) => {
+    const id = r[j.key]
+    return typeof id === 'string' && id ? (names.get(id) ?? id) : ''
+  }
+  return rows
+    .map((r, i) => ({ r: { ...r, [j.as]: label(r) } as T, i }))
+    .sort((a, b) => String(a.r[j.as]).localeCompare(String(b.r[j.as])) || a.i - b.i)
+    .map((x) => x.r)
+}
