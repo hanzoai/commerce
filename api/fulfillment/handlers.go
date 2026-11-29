@@ -8,6 +8,7 @@ import (
 
 	"github.com/zap-proto/zip"
 
+	"github.com/hanzoai/commerce/checkout/retail"
 	"github.com/hanzoai/commerce/datastore"
 	"github.com/hanzoai/commerce/middleware"
 	"github.com/hanzoai/commerce/models/fulfillmentmodel"
@@ -206,6 +207,11 @@ func CreateShipment(c *zip.Ctx) error {
 	}
 	if !ord.CancelledAt.IsZero() {
 		return http.Fail(c, 409, "Order is cancelled", errors.New("order cancelled"))
+	}
+	if retail.Owns(ord) {
+		// The retail core keeps this order's shipments and its stock; a parcel
+		// recorded here would be counted against neither.
+		return http.Fail(c, 409, "This order ships through the retail checkout", errors.New("retail order"))
 	}
 
 	var req ShipmentRequest
