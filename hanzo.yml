@@ -167,6 +167,17 @@ test:
       pnpm install --frozen-lockfile
       node_modules/.bin/turbo run typecheck --filter=@hanzo/commerce-dashboard
 
+  # The storefront image is built by a delegated runner whose result this
+  # pipeline does not wait on, so a store that stopped building went unseen on
+  # main. This runs the exact command Dockerfile.store runs, from a frozen
+  # lockfile, so a broken store build fails the PR that breaks it.
+  - name: store-build
+    run: |
+      set -e
+      cd app
+      pnpm install --frozen-lockfile
+      SKIP_ENV_VALIDATION=1 node_modules/.bin/turbo run build --filter=hanzo-commerce-storefront
+
 # NO deploy: block by design. commerce is an operator-MANAGED system service —
 # `services.hanzo.ai/commerce` (+ -admin/-site) owns `.spec.image.tag`, and the
 # hanzo operator reconciles the Deployment from it. A `kubectl set image` on the
