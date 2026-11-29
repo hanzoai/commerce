@@ -11,7 +11,10 @@ import (
 	"github.com/hanzoai/commerce/payment/processor"
 )
 
-var _ processor.CaptureReader = (*Provider)(nil)
+var (
+	_ processor.CaptureReader       = (*Provider)(nil)
+	_ processor.AuthorizeIdempotent = (*Provider)(nil)
+)
 
 // A PaymentIntent is captured when Stripe says "succeeded" (or money was received);
 // "requires_capture" is an authorization only, and "processing" is not yet either.
@@ -50,5 +53,17 @@ func TestCapturedReadFailureIsAnError(t *testing.T) {
 	}
 	if _, err := p.Captured(context.Background(), ""); err == nil {
 		t.Fatal("an empty id was read")
+	}
+}
+
+// An authorization that needs the buyer to act (3DS) comes back unsuccessful with
+// Stripe's own status, so a caller can tell it from a decline.
+func TestAuthorizeReportsRequiresAction(t *testing.T) {
+	p := newInterceptingProvider(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"id":"pi_1","status":"requires_action","amount":1000}`))
+	})
+	res, err := p.Authorize(context.Background(), processor.PaymentRequest{Amount: 1000, Currency: "usd", Token: "pm_1", IdempotencyKey: "k"})
+	if err != nil || res == nil || res.Success || res.Status != "requires_action" {
+		t.Fatalf("result = %+v, %v; want unsuccessful with status requires_action", res, err)
 	}
 }

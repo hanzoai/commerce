@@ -23,3 +23,15 @@ import "context"
 type CaptureReader interface {
 	Captured(ctx context.Context, authID string) (bool, error)
 }
+
+// AuthorizeIdempotent is a processor whose Authorize honours
+// PaymentRequest.IdempotencyKey: the same key is the same payment, so an
+// authorization whose answer was lost can be sent again without a second hold on the
+// buyer's card. It is a declaration, as WebhookReceiver's ReceivesWebhooks is: a
+// processor says true only when the provider is sent the key and keeps to it.
+// Stripe (Idempotency-Key header) and Square (idempotency_key) do. Adyen and
+// Braintree send none, and PayPal's key does not bind an authorization to a capture
+// it can be read back from, so none of them implements it.
+type AuthorizeIdempotent interface {
+	IdempotentAuthorize() bool
+}

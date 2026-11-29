@@ -418,6 +418,10 @@ func (sp *SquareProcessor) GetTransaction(ctx context.Context, txID string) (*pr
 	}, nil
 }
 
+// IdempotentAuthorize is processor.AuthorizeIdempotent: Authorize sends the request's
+// key as Square's idempotency_key.
+func (sp *SquareProcessor) IdempotentAuthorize() bool { return true }
+
 // Captured reports whether the payment has been captured: Square's COMPLETED. An
 // APPROVED payment is an authorization only, and a CANCELED or FAILED one holds
 // nothing.

@@ -289,22 +289,29 @@ func (s *Service) create(db *datastore.Datastore, in PlaceIn, key, holdID string
 	return o, nil
 }
 
-// offered reports whether the core sells through the processor. PayPal is not
-// offered. Two things the core needs of a processor cannot be had from PayPal's
-// documented API without guessing:
+// offered reports whether the core sells through the processor. A processor is
+// offered by what it can do, not by its name. The core's no-double-charge argument
+// needs two things of it:
 //
-//   - which CAPTURE an authorization became. A refund is made against the capture
-//     id (POST /v2/payments/captures/{id}/refund), but the authorization does not
-//     document a link to its captures: they are found only through the order's
-//     payments, and a capture whose reply was lost, then reconciled, would be
-//     refunded against the authorization id and stay pending for ever;
-//   - whether the capture is COMPLETED. An authorization reads CAPTURED while its
-//     capture may still be PENDING, so "taken" cannot be read from it.
+//   - Authorize honours the idempotency key (processor.AuthorizeIdempotent), so an
+//     authorization whose answer was lost and is sent again is the same payment, not
+//     a second hold. Adyen and Braintree send no key; PayPal's does not bind to the
+//     capture it becomes;
+//   - it can say whether an authorization was captured (processor.CaptureReader),
+//     from its own statuses, so a capture whose reply was lost is settled by what the
+//     processor says and never taken twice, and a refund has the capture to refer to.
+//     PayPal cannot: its documented API does not say which capture an authorization
+//     became, and an authorization reads CAPTURED while its capture may be PENDING.
 //
-// Until PayPal's capture can be read by a documented call (and confirmed against a
-// live account), a PayPal order would risk money taken and never recorded or
-// refunded, so none is placed.
-func offered(p processor.PaymentProcessor) bool { return p.Type() != processor.PayPal }
+// Of the repository's processors only Square and Stripe declare both. A processor
+// that declares neither is refused, whatever it is called.
+func offered(p processor.PaymentProcessor) bool {
+	if _, ok := p.(processor.CaptureReader); !ok {
+		return false
+	}
+	k, ok := p.(processor.AuthorizeIdempotent)
+	return ok && k.IdempotentAuthorize()
+}
 
 // supports reports whether the processor takes cur. A processor that lists no
 // currencies is taken to take any.

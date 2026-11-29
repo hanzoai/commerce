@@ -43,6 +43,10 @@ func (p *Provider) GetTransaction(ctx context.Context, txID string) (*processor.
 	return p.inner.GetTransaction(ctx, txID)
 }
 
+// IdempotentAuthorize is processor.AuthorizeIdempotent: Authorize sends the request's
+// key as Square's idempotency_key.
+func (p *Provider) IdempotentAuthorize() bool { return true }
+
 // Captured reports whether the payment has been captured (its status is COMPLETED).
 func (p *Provider) Captured(ctx context.Context, paymentID string) (bool, error) {
 	if err := p.checkAvailable(); err != nil {

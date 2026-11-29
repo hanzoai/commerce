@@ -354,11 +354,17 @@ func (p *Provider) Authorize(ctx context.Context, req processor.PaymentRequest) 
 		}, err
 	}
 
+	// An intent that needs the buyer to act (3DS) is reported as Stripe says it, so a
+	// caller can tell it from a decline.
+	status := "authorized"
+	if pi.Status == "requires_action" {
+		status = pi.Status
+	}
 	return &processor.PaymentResult{
 		Success:       pi.Status == "requires_capture",
 		TransactionID: pi.ID,
 		ProcessorRef:  pi.ID,
-		Status:        "authorized",
+		Status:        status,
 	}, nil
 }
 
@@ -437,6 +443,10 @@ func (p *Provider) GetTransaction(ctx context.Context, txID string) (*processor.
 		Metadata:     withPaymentMethodTypes(withSecret(withPaymentMethod(pi.Metadata, pi.PaymentMethod), pi.ClientSecret), pi.PaymentMethodTypes),
 	}, nil
 }
+
+// IdempotentAuthorize is processor.AuthorizeIdempotent: Authorize sends the request's
+// key as Stripe's Idempotency-Key.
+func (p *Provider) IdempotentAuthorize() bool { return true }
 
 // Captured reports whether the PaymentIntent authorized for capture has been
 // captured: it is "succeeded" (Stripe reports raw statuses, which is why

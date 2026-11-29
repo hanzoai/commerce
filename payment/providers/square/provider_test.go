@@ -12,6 +12,13 @@ import (
 	"github.com/hanzoai/commerce/payment/processor"
 )
 
+// The retail core sells only through a processor that reads captures and honours the
+// idempotency key of an authorization.
+var (
+	_ processor.CaptureReader       = (*Provider)(nil)
+	_ processor.AuthorizeIdempotent = (*Provider)(nil)
+)
+
 func newTestProvider() *Provider {
 	return &Provider{
 		BaseProcessor: processor.NewBaseProcessor(processor.Square, SupportedCurrenciesForTest()),

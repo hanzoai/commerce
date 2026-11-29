@@ -125,10 +125,13 @@
 // whose outcome is not known, or that got no answer at all, stays pending and keeps
 // holding its amount until the same key settles it.
 //
-// # PayPal is not offered
+// # Processors are offered by capability
 //
-// PlaceOrder and Refund refuse a PayPal processor with ErrProcessorNotOffered,
-// before anything is written. The gap: PayPal's documented API gives no way to read
+// PlaceOrder and Refund refuse, with ErrProcessorNotOffered and before anything is
+// written, a processor that is not a processor.CaptureReader or does not declare
+// processor.AuthorizeIdempotent (its Authorize honours the idempotency key). Of the
+// repository's processors Square and Stripe do both; Adyen and Braintree send no
+// key, and PayPal cannot read a capture. The PayPal gap: PayPal's documented API gives no way to read
 // which capture an authorization became. A refund is made against the CAPTURE id,
 // while the authorization carries no documented link to its captures (they sit in
 // the order's payments), and an authorization reads CAPTURED while its capture may
