@@ -98,9 +98,8 @@ async function session({ w, h }, { mounted = true } = {}) {
       const l = levels.find((x) => x.id === mm[1])
       if (!l) return route.fulfill(err(404, 'Inventory level not found'))
       const s = l.stockedQuantity + (body.stockedQuantity ?? 0)
-      const r = l.reservedQuantity + (body.reservedQuantity ?? 0)
-      if (s - r < 0) return route.fulfill(err(409, 'insufficient available stock'))
-      Object.assign(l, { stockedQuantity: s, reservedQuantity: r, incomingQuantity: l.incomingQuantity + (body.incomingQuantity ?? 0) })
+      if (s - l.reservedQuantity < 0) return route.fulfill(err(409, 'insufficient available stock'))
+      Object.assign(l, { stockedQuantity: s, incomingQuantity: l.incomingQuantity + (body.incomingQuantity ?? 0) })
       return route.fulfill(json(200, l))
     }
     mm = p.match(/^\/v1\/commerce\/fulfillment\/([^/]+)\/(ship|cancel)$/)
@@ -108,6 +107,7 @@ async function session({ w, h }, { mounted = true } = {}) {
       const f = fulfilments.find((x) => x.id === mm[1])
       if (!f) return route.fulfill(err(404, 'No fulfillment found with id: ' + mm[1]))
       if (f.canceledAt) return route.fulfill(err(400, mm[2] === 'ship' ? 'Fulfillment has been canceled' : 'Fulfillment is already canceled'))
+      if (mm[2] === 'cancel' && f.shippedAt) return route.fulfill(err(409, 'Fulfillment has shipped and cannot be canceled'))
       const now = '2026-11-29T12:00:00Z'
       if (mm[2] === 'ship') {
         f.shippedAt = now
@@ -129,6 +129,9 @@ async function session({ w, h }, { mounted = true } = {}) {
   return { ctx, page, caption, state: () => ({ levels, fulfilments }) }
 }
 
+/** The input under a FieldRow's label text (FieldRow does not wire label to input, so getByLabel finds nothing). */
+const field = (page, label) => page.locator(`xpath=//*[normalize-space(text())="${label}"]/following::input[1]`)
+
 const shot = async (s, name, tag) => {
   await s.caption(name)
   await mkdir(outDir, { recursive: true })
@@ -143,17 +146,17 @@ for (const [w, h, tag] of [[375, 812, '375'], [1440, 900, '1440']]) {
   await s.page.getByText('Main warehouse').first().waitFor()
   await shot(s, '01-inventory-list', tag)
 
-  // lvl_2 holds 3 in stock, 3 reserved: reserving one more must be refused by the server.
+  // lvl_2 holds 3 in stock, 3 reserved: removing one from stock would take available below zero, so the server refuses (409).
   await s.page.getByRole('button', { name: /^Adjust stock of/ }).nth(1).click()
-  await s.page.getByPlaceholder('0').first().fill('1')
+  await field(s.page, 'Change in stock').fill('-1')
   await s.page.getByRole('button', { name: 'Apply' }).click()
   await s.page.getByText('insufficient available stock').waitFor()
   await shot(s, '02-inventory-adjust-refused', tag)
-  assert.equal(s.state().levels[1].reservedQuantity, 3, 'a refused adjust changes nothing')
+  assert.deepEqual(s.state().levels[1], freshLevels()[1], 'a refused adjust changes nothing')
   await s.page.getByText('Cancel', { exact: true }).click()
 
   await s.page.getByRole('button', { name: /^Adjust stock of/ }).nth(0).click()
-  await s.page.getByPlaceholder('e.g. 5 or -2').fill('5')
+  await field(s.page, 'Change in stock').fill('5')
   await s.page.getByRole('button', { name: 'Apply' }).click()
   await s.page.getByText(/Now 45 in stock, 6 reserved, 39 available/).waitFor()
   await shot(s, '03-inventory-adjust-done', tag)
@@ -198,7 +201,7 @@ const posts = seen.filter((r) => r.m === 'POST')
 assert.deepEqual(
   posts.slice(0, 4).map((r) => [r.p, r.body]),
   [
-    ['/v1/commerce/inventorylevel/lvl_2/adjust', { reservedQuantity: 1 }],
+    ['/v1/commerce/inventorylevel/lvl_2/adjust', { stockedQuantity: -1 }],
     ['/v1/commerce/inventorylevel/lvl_1/adjust', { stockedQuantity: 5 }],
     ['/v1/commerce/fulfillment/ful_1/ship', { labels: [{ trackingNumber: 'TRK-4242', trackingUrl: '', labelUrl: '' }] }],
     ['/v1/commerce/fulfillment/ful_4/cancel', undefined],
