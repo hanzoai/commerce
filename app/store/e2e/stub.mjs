@@ -61,12 +61,14 @@ const products = Array.from({ length: 30 }, (_, i) => {
 const collection = { id: "col_1", handle: "featured", title: "Featured", products: products.filter((p) => p.collection_id === "col_1") }
 const collection2 = { id: "col_2", handle: "performance", title: "Performance", products: products.filter((p) => p.collection_id === "col_2") }
 
+const category = { id: "cat_1", handle: "wheels", name: "Wheels", description: null, parent_category: null, category_children: [], products: products.filter((p) => p.collection_id === "col_1") }
+
 const routes = {
   "/store/regions": { regions: [region] },
   "/store/regions/reg_us": { region },
   "/store/collections": { collections: [collection, collection2], count: 2 },
   "/store/collections/col_1": { collection },
-  "/store/product-categories": { product_categories: [] },
+  "/store/product-categories": { product_categories: [category] },
   "/store/customers/me": null, // 401 below
 }
 
@@ -77,6 +79,11 @@ createServer((req, res) => {
     const hit = [collection, collection2].filter((c) => c.handle === q.get("handle"))
     res.writeHead(200, { "content-type": "application/json" })
     return res.end(JSON.stringify({ collections: hit, count: hit.length }))
+  }
+  if (path === "/store/product-categories" && q.get("handle")) {
+    const hit = [category].filter((c) => c.handle === q.get("handle"))
+    res.writeHead(200, { "content-type": "application/json" })
+    return res.end(JSON.stringify({ product_categories: hit, count: hit.length }))
   }
   if (path === "/store/products") {
     // honours q, collection_id, order, limit and offset like the real list
