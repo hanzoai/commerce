@@ -13,7 +13,8 @@
  *        marks THIS parcel shipped (shippedAt = now) and records tracking. It
  *        does not change stock levels. 400 when canceled; repeating it is
  *        idempotent. No generic fulfillment create/update route is called.
- *   POST <fulfillment>/:id/cancel      sets canceledAt = now. 400 when already canceled.
+ *   POST <fulfillment>/:id/cancel      sets canceledAt = now. 400 when already canceled,
+ *        409 when the parcel has shipped.
  *
  * Nothing here is optimistic: a row is shipped/canceled only because the server's
  * answer carries `shippedAt` / `canceledAt`. Component-free so Node runs it.
@@ -86,10 +87,14 @@ export function fulfilState(r: FulfilmentRow): FulfilState {
   return 'pending'
 }
 
-/** Which actions the row offers. The server would let a shipped one ship again; the screen does not offer it. */
+/**
+ * Which actions the row offers. The server would let a shipped one ship again; the screen does not offer it.
+ * Cancel is offered only where the server accepts it: a parcel with no shippedAt and no canceledAt
+ * (models/fulfillmentmodel CheckCancel refuses a shipped one with 409).
+ */
 export function fulfilActions(r: FulfilmentRow): { ship: boolean; cancel: boolean } {
   const s = fulfilState(r)
-  return { ship: s === 'pending' || s === 'packed', cancel: s !== 'canceled' }
+  return { ship: s === 'pending' || s === 'packed', cancel: !r.shippedAt && s !== 'canceled' }
 }
 
 /** The tracking numbers the server holds for a row, in order. */
