@@ -44,7 +44,8 @@ type adjustRequest struct {
 // on an InventoryLevel by the delta values provided in the request body.
 func AdjustStock(c *zip.Ctx) error {
 	ctx := c.Context()
-	db := datastore.New(ctx)
+	// The organization's own store, as the order core and the REST CRUD open it.
+	db := datastore.NewNamespaced(ctx)
 	id := c.Param("inventorylevelid")
 
 	// Parse adjustment
