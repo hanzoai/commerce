@@ -45,25 +45,4 @@ export class Fitment {
       },
       headers,
     })
-
-  /**
-   * Does one part fit one vehicle. No row answers `unknown`.
-   */
-  public verdict = (
-    vehicleId: string,
-    productId: string,
-    variantId?: string,
-    headers?: ClientHeaders
-  ) =>
-    this.client.fetch<HttpTypes.StoreFitmentVerdictResponse>(
-      `/v1/fitment/verdict`,
-      {
-        query: {
-          vehicle: vehicleId,
-          product: productId,
-          ...(variantId ? { variant: variantId } : {}),
-        },
-        headers,
-      }
-    )
 }

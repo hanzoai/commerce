@@ -7,7 +7,7 @@ import LocalizedClientLink from "@modules/common/components/localized-client-lin
 import { GARAGE_COOKIE, activeEntry, parseGarage } from "@modules/garage/garage"
 import PartsList from "@modules/garage/parts-list"
 import { offered } from "@modules/garage/verdict"
-import { vehicleName } from "@modules/garage/picker"
+import { vehicleLabel } from "@modules/garage/picker"
 import { HttpTypes } from "@hanzo/commerce-types"
 
 export const metadata: Metadata = {
@@ -20,21 +20,25 @@ type Props = {
   searchParams: Promise<{ unknown?: string }>
 }
 
-/** The catalogue's own products for these ids, or none when it cannot say. */
+const CHUNK = 50
+
+/** The catalogue's own products for these ids, asked a page of ids at a time. */
 async function resolveProducts(ids: string[], countryCode: string) {
   const found = new Map<string, HttpTypes.StoreProduct>()
-  if (!ids.length) return found
-  try {
-    const {
-      response: { products },
-    } = await listProducts({
-      countryCode,
-      queryParams: { id: ids, limit: 100 },
-    })
-    // Only a product whose id is one we asked for: a catalogue that ignores
-    // the filter must not hand us a product for a part it did not name.
-    for (const p of products) if (p.id && ids.includes(p.id)) found.set(p.id, p)
-  } catch {}
+  for (let i = 0; i < ids.length; i += CHUNK) {
+    const chunk = ids.slice(i, i + CHUNK)
+    try {
+      const {
+        response: { products },
+      } = await listProducts({
+        countryCode,
+        queryParams: { id: chunk, limit: CHUNK },
+      })
+      // Only a product whose id we asked for: a catalogue that ignores the
+      // filter must not hand us a product for a part it did not name.
+      for (const p of products) if (p.id && chunk.includes(p.id)) found.set(p.id, p)
+    } catch {}
+  }
   return found
 }
 
@@ -80,13 +84,16 @@ export default async function PartsPage(props: Props) {
     )
   }
 
-  const name = vehicleName(result.eligible.vehicle)
-  const rows = offered(result.eligible.items, includeUnknown)
+  const name = vehicleLabel(result.eligible.vehicle)
+  const eligibleRows = offered(result.eligible.items, includeUnknown)
   const products = await resolveProducts(
-    [...new Set(rows.map((r) => r.productId))],
+    [...new Set(eligibleRows.map((r) => r.productId))],
     countryCode
   )
-  const unresolved = rows.filter((r) => !products.has(r.productId)).length
+  // A part the catalogue cannot name (deleted, unpublished, or not served by
+  // this catalogue API) is never offered as a fit; we only count it.
+  const rows = eligibleRows.filter((r) => products.has(r.productId))
+  const unresolved = eligibleRows.length - rows.length
 
   return shell(
     <>
@@ -119,8 +126,9 @@ export default async function PartsPage(props: Props) {
       )}
       {unresolved > 0 && (
         <p className="mt-6 txt-small text-ui-fg-subtle" data-testid="parts-unresolved-note">
-          {unresolved} of these parts could not be matched to a product in the
-          catalogue, so they are listed by the id the fitment record holds.
+          {unresolved} {unresolved === 1 ? "part" : "parts"} with a fitment record
+          couldn&apos;t be shown because the catalogue could not match{" "}
+          {unresolved === 1 ? "it" : "them"} to a product.
         </p>
       )}
     </>,

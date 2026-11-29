@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react"
 
-import { choose, narrow, vehicleName, type PickerVehicle, type Selection } from "./picker"
+import { choose, narrow, vehicleLabel, type PickerVehicle, type Selection } from "./picker"
 import type { GarageEntry } from "./garage"
 
 /**
@@ -19,6 +19,7 @@ export default function VehiclePicker({
   onAdd: (entry: GarageEntry) => void
 }) {
   const [sel, setSel] = useState<Selection>({})
+  const [said, setSaid] = useState("")
   const id = useId()
   const n = narrow(vehicles, sel, new Date().getFullYear())
 
@@ -41,6 +42,7 @@ export default function VehiclePicker({
           disabled={!enabled}
           onChange={(e) => {
             const v = e.target.value
+            setSaid("")
             setSel(choose(sel, step, step === "year" && v ? Number(v) : v) as Selection)
           }}
           className="border border-ui-border-base bg-ui-bg-subtle rounded-md px-3 py-2.5 disabled:opacity-50"
@@ -65,7 +67,8 @@ export default function VehiclePicker({
       onSubmit={(e) => {
         e.preventDefault()
         if (!n.vehicle || sel.year === undefined) return
-        onAdd({ id: n.vehicle.id, label: vehicleName(n.vehicle), year: sel.year })
+        onAdd({ id: n.vehicle.id, label: vehicleLabel(n.vehicle), year: sel.year })
+        setSaid(`Added ${vehicleLabel(n.vehicle)} to your garage.`)
         setSel({})
       }}
     >
@@ -95,10 +98,14 @@ export default function VehiclePicker({
           Add to my garage
         </button>
         {n.vehicle && (
-          <p className="txt-small text-ui-fg-subtle" aria-live="polite">
-            {vehicleName(n.vehicle)} · {sel.year}
+          <p className="txt-small text-ui-fg-subtle">
+            {vehicleLabel(n.vehicle)} · {sel.year}
           </p>
         )}
+        {/* Mounted empty, filled on add, so a screen reader announces it. */}
+        <p role="status" aria-live="polite" className="sr-only" data-testid="picker-said">
+          {said}
+        </p>
       </div>
     </form>
   )

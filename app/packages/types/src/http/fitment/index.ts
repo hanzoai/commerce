@@ -45,18 +45,7 @@ export type StoreEligibleResponse = {
   vehicleId: string
   includeUnknown: boolean
   count: number
-  /** Serialised `null` when empty. */
-  items: StoreEligibleItem[] | null
+  /** `[]` when nothing is eligible. */
+  items: StoreEligibleItem[]
   vehicle: StoreVehicle
-}
-
-export type StoreFitmentVerdictResponse = {
-  vehicleId: string
-  productId: string
-  variantId?: string
-  verdict: StoreFitmentVerdict
-  conditions?: string
-  /** Empty when no row answered and the verdict is the default, unknown. */
-  fitmentId?: string
-  evidence: number
 }

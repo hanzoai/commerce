@@ -33,9 +33,10 @@ const jar: CookieJar = {
     return hit ? hit.slice(GARAGE_COOKIE.length + 1) : ""
   },
   write(value) {
+    const secure = location.protocol === "https:" ? "; Secure" : ""
     document.cookie = value
-      ? `${GARAGE_COOKIE}=${value}; path=/; max-age=${YEAR}; SameSite=Lax`
-      : `${GARAGE_COOKIE}=; path=/; max-age=0; SameSite=Lax`
+      ? `${GARAGE_COOKIE}=${value}; path=/; max-age=${YEAR}; SameSite=Lax${secure}`
+      : `${GARAGE_COOKIE}=; path=/; max-age=0; SameSite=Lax${secure}`
   },
 }
 

@@ -54,6 +54,7 @@ export default function GarageNav() {
   }
 
   const close = () => setOpen(false)
+  const onlyOne = garage.vehicles.length === 1
   const item =
     "block w-full text-left px-3 py-2 hover:bg-ui-bg-base-hover focus-visible:bg-ui-bg-base-hover"
 
@@ -63,7 +64,7 @@ export default function GarageNav() {
         ref={button}
         type="button"
         aria-expanded={open}
-        aria-controls={panelId}
+        aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((o) => !o)}
         className="flex items-center gap-x-2 whitespace-nowrap hover:text-[var(--brand-accent)]"
         data-testid="nav-garage-button"
@@ -108,7 +109,9 @@ export default function GarageNav() {
             onClick={() => {
               remove(active.id)
               close()
-              button.current?.focus()
+              // The button goes with the last vehicle: focus the way back in.
+              if (onlyOne) setTimeout(() => document.querySelector<HTMLElement>('[data-testid="nav-garage-link"]')?.focus())
+              else setTimeout(() => button.current?.focus())
             }}
             data-testid="nav-garage-remove"
           >

@@ -9,6 +9,8 @@
 
 export const GARAGE_COOKIE = "_hanzo_garage"
 export const MAX_VEHICLES = 8
+/** Browsers drop a cookie past about 4KB without saying so; stay well under. */
+export const MAX_COOKIE_CHARS = 3500
 
 export type GarageEntry = {
   /** The API's vehicle id: the only thing the server trusts. */
@@ -29,7 +31,9 @@ export const activeEntry = (g: Garage): GarageEntry | null =>
 /** Adds (or updates) a vehicle and makes it active. The oldest is dropped past the cap. */
 export function addVehicle(g: Garage, entry: GarageEntry): Garage {
   const rest = g.vehicles.filter((v) => v.id !== entry.id)
-  const vehicles = [...rest, entry].slice(-MAX_VEHICLES)
+  let vehicles = [...rest, entry].slice(-MAX_VEHICLES)
+  const size = (vs: GarageEntry[]) => serializeGarage({ vehicles: vs, active: entry.id }).length
+  while (vehicles.length > 1 && size(vehicles) > MAX_COOKIE_CHARS) vehicles = vehicles.slice(1)
   return { vehicles, active: entry.id }
 }
 
@@ -104,7 +108,8 @@ export function readGarage(jar: CookieJar): Garage {
 export function writeGarage(jar: CookieJar, g: Garage): boolean {
   try {
     jar.write(g.vehicles.length ? serializeGarage(g) : null)
-    return true
+    // A browser may drop a cookie without throwing: ask what it kept.
+    return serializeGarage(parseGarage(jar.read())) === serializeGarage(g)
   } catch {
     return false
   }

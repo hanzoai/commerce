@@ -9,9 +9,8 @@ const tone = {
 } as const
 
 /**
- * Eligible parts for one vehicle, each with its verdict said plainly. A part
- * the catalogue can name is a link; one it cannot is listed by the id the
- * fitment row carries, and the page says so rather than guessing a title.
+ * Eligible parts for one vehicle, each with its verdict said plainly. Only a
+ * part the catalogue can name is listed; the page counts the rest.
  */
 export default function PartsList({
   rows,
@@ -27,7 +26,9 @@ export default function PartsList({
         const view = verdictView(row)
         if (!view) return null
         const product = products.get(row.productId)
-        const variant = product?.variants?.find((v) => v.id === row.variantId)
+        // A part the catalogue cannot name is not offered as a fit.
+        if (!product) return null
+        const variant = product.variants?.find((v) => v.id === row.variantId)
         return (
           <li
             key={row.id}
@@ -37,17 +38,10 @@ export default function PartsList({
           >
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <p className="font-semibold">
-                {product ? (
-                  <LocalizedClientLink href={`/products/${product.handle}`} className="hover:underline">
+                <LocalizedClientLink href={`/products/${product.handle}`} className="hover:underline">
                     {product.title}
                   </LocalizedClientLink>
-                ) : (
-                  <span data-testid="part-unresolved">Product {row.productId}</span>
-                )}
                 {variant?.title && <span className="font-normal"> · {variant.title}</span>}
-                {!product && row.variantId && (
-                  <span className="font-normal"> · variant {row.variantId}</span>
-                )}
               </p>
               <p className="txt-small-plus" data-testid="part-verdict">
                 {view.label}

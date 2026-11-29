@@ -121,3 +121,14 @@ export function choose<K extends keyof Selection>(
   if (value !== undefined && value !== "") next[step] = value
   return next
 }
+
+/**
+ * What a garage entry is called: the name plus every part that tells this
+ * vehicle from its siblings (body, trim, bumper variant, market), taken from
+ * the vehicle record itself.
+ */
+export const vehicleLabel = (v: PickerVehicle): string =>
+  [vehicleName(v), v.bodyStyle, v.trim, v.bumperVariant, v.market]
+    .map((p) => p?.trim())
+    .filter(Boolean)
+    .join(" ")

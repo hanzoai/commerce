@@ -1,5 +1,7 @@
 "use client"
 
+import { useRef } from "react"
+
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import VehiclePicker from "./vehicle-picker"
 import type { PickerVehicle } from "./picker"
@@ -15,6 +17,7 @@ export default function GaragePanel({
   unavailable?: string
 }) {
   const { garage, persisted, add, remove, activate } = useGarage()
+  const heading = useRef<HTMLHeadingElement>(null)
   const known = new Set((vehicles ?? []).map((v) => v.id))
   const btn =
     "px-3 py-1.5 border border-ui-border-base hover:bg-ui-bg-base-hover focus-visible:bg-ui-bg-base-hover"
@@ -28,7 +31,7 @@ export default function GaragePanel({
       )}
 
       <section aria-labelledby="garage-list">
-        <h2 id="garage-list" className="text-xl-semi mb-4">
+        <h2 id="garage-list" ref={heading} tabIndex={-1} className="text-xl-semi mb-4 outline-none">
           Vehicles in my garage
         </h2>
         {garage.vehicles.length === 0 ? (
@@ -72,7 +75,11 @@ export default function GaragePanel({
                         Parts for my {v.label}
                       </LocalizedClientLink>
                     )}
-                    <button type="button" className={btn} onClick={() => remove(v.id)}>
+                    <button type="button" className={btn} onClick={() => {
+                        remove(v.id)
+                        // The button is gone: keep focus inside the page, on the list heading.
+                        heading.current?.focus()
+                      }}>
                       Remove<span className="sr-only"> {v.label}</span>
                     </button>
                   </div>
