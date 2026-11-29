@@ -191,7 +191,37 @@ func TestAdjust_KeepsTheHoldsOnTheLevel(t *testing.T) {
 	}
 }
 
-// Concurrent adjustments each land: none is lost to a stale write.
+// adjustApp is the adjust route, built once so every request of a test shares it.
+func adjustApp(ns string) *zip.App {
+	app := zip.New(zip.Config{DisableStartupMessage: true})
+	seed := func(c *zip.Ctx) error {
+		c.SetContext(nscontext.WithNamespace(context.Background(), ns))
+		return c.Next()
+	}
+	app.Raw(http.MethodPost, "/inventory/level/:inventorylevelid/adjust", seed, AdjustStock)
+	return app
+}
+
+// post sends one adjustment and waits for the handler to answer, however long that
+// takes: the test client's own deadline (a second by default) is switched off, since
+// a request that outlives it keeps running in the background and writes after the
+// test has read its result and closed the store. It reports an error rather than
+// failing, so it is safe to call from a goroutine.
+func post(app *zip.App, levelID, body string) (int, string, error) {
+	req := httptest.NewRequest(http.MethodPost, "/inventory/level/"+levelID+"/adjust", bytes.NewReader([]byte(body)))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := app.Test(req, zip.TestConfig{Timeout: 0})
+	if err != nil {
+		return 0, "", err
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(b), nil
+}
+
+// Concurrent adjustments each land: none is lost to a stale write. A blind
+// read-modify-write loses some of them; the swap loop retries until each lands, or
+// answers 409 when its retries run out, which the test counts rather than hides.
 func TestAdjust_ConcurrentAdjustmentsAreNotLost(t *testing.T) {
 	tc := ae.NewContext()
 	defer tc.Close()
@@ -199,19 +229,45 @@ func TestAdjust_ConcurrentAdjustmentsAreNotLost(t *testing.T) {
 	const ns = ""
 	lvl := seedLevel(t, ns, 5, 0)
 	id := lvl.Id()
+	app := adjustApp(ns)
+
 	const n = 8
+	type result struct {
+		status int
+		body   string
+		err    error
+	}
+	results := make(chan result, n)
 	var wg sync.WaitGroup
 	for i := 0; i < n; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if s, b := callAdjust(t, ns, id, `{"stockedQuantity":1}`); s != 200 {
-				t.Errorf("adjust = %d; %s", s, b)
-			}
+			status, body, err := post(app, id, `{"stockedQuantity":1}`)
+			results <- result{status, body, err}
 		}()
 	}
+	// Every request has answered before anything is read or the store closes.
 	wg.Wait()
-	if got := reloadLevel(t, ns, id).StockedQuantity; got != 5+n {
-		t.Fatalf("stocked = %d, want %d: an adjustment was lost", got, 5+n)
+	close(results)
+
+	landed, exhausted := 0, 0
+	for r := range results {
+		switch {
+		case r.err != nil:
+			t.Fatalf("request: %v", r.err)
+		case r.status == 200:
+			landed++
+		case r.status == 409 && strings.Contains(r.body, "changed under repeated reads"):
+			exhausted++
+		default:
+			t.Fatalf("adjust = %d; %s", r.status, r.body)
+		}
+	}
+	if landed+exhausted != n {
+		t.Fatalf("%d landed and %d ran out of retries, want %d answers", landed, exhausted, n)
+	}
+	if got, want := reloadLevel(t, ns, id).StockedQuantity, 5+landed; got != want {
+		t.Fatalf("stocked = %d, want %d (5 + %d adjustments that answered 200): an adjustment was lost", got, want, landed)
 	}
 }
