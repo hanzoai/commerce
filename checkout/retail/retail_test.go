@@ -48,7 +48,7 @@ type card struct {
 	processor.PaymentProcessor
 
 	mu       sync.Mutex
-	mode     string // Authorize: "", "decline", "action", "down", "empty"
+	mode     string // Authorize: "", "decline", "action", "down", "empty", "processing"
 	capMode  string // Capture: "", "lost" (taken, answer lost), "refused"
 	refMode  string // Refund: "", "decline", "down", "empty"
 	delay    time.Duration
@@ -99,6 +99,9 @@ func (c *card) Authorize(_ context.Context, r processor.PaymentRequest) (*proces
 		return nil, errors.New("connection reset")
 	case "empty":
 		return nil, nil
+	case "processing":
+		// Stripe's unfinished intent: not a success, not an answered refusal.
+		return &processor.PaymentResult{Success: false, Status: "processing"}, nil
 	}
 	// A processor honours the idempotency key: the same key is the same payment.
 	if c.authByKey == nil {

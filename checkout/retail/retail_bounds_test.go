@@ -14,6 +14,7 @@ import (
 	"github.com/hanzoai/commerce/models/price"
 	"github.com/hanzoai/commerce/models/pricerule"
 	"github.com/hanzoai/commerce/models/promotion"
+	"github.com/hanzoai/commerce/models/refund"
 	"github.com/hanzoai/commerce/payment/processor"
 )
 
@@ -158,5 +159,89 @@ func TestPromotionsItCannotEvaluateAreRefused(t *testing.T) {
 		if err := try(code); err != nil {
 			t.Errorf("%s: %v, want it applied", code, err)
 		}
+	}
+}
+
+// One rule-bound price does not make the whole variant unsellable: it is skipped,
+// and the unrestricted price is charged. Only when every candidate is rule-bound is
+// the variant refused.
+func TestRuleBoundPriceIsSkippedNotFatal(t *testing.T) {
+	s := newShop(t)
+	// A cheaper VIP price in the same market, bound to a customer group.
+	s.priceRow(s.varB, "eur", 1500, "")
+	rows := []*price.Price{}
+	if _, err := price.Query(s.db).Filter("PriceSetId=", s.varB).GetAll(&rows); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range rows {
+		if p.CurrencyCode == "eur" && int64(p.Amount) == 1500 {
+			r := pricerule.New(s.db)
+			r.PriceId, r.Attribute, r.Operator, r.Value = p.Id(), "customer_group_id", "eq", "vip"
+			s.create(r)
+		}
+	}
+	q, err := s.svc.Quote(s.ctx, s.org, s.quoteIn(Line{VariantID: s.varB, Quantity: 1}))
+	if err != nil {
+		t.Fatalf("a rule-bound price beside an unrestricted one: %v", err)
+	}
+	if got := q.Lines[0].UnitCents; got != 2500 {
+		t.Fatalf("unit = %d, want the unrestricted 2500", got)
+	}
+
+	// Rule-bind the base price too: nothing unrestricted remains.
+	for _, p := range rows {
+		if p.CurrencyCode == "eur" && int64(p.Amount) == 2500 {
+			r := pricerule.New(s.db)
+			r.PriceId, r.Attribute, r.Operator, r.Value = p.Id(), "region_id", "eq", "x"
+			s.create(r)
+		}
+	}
+	if _, err := s.svc.Quote(s.ctx, s.org, s.quoteIn(Line{VariantID: s.varB, Quantity: 1})); !errors.Is(err, ErrNoPrice) {
+		t.Fatalf("only rule-bound prices: %v, want ErrNoPrice", err)
+	}
+}
+
+// An Authorize that is neither a success nor an answered refusal (Stripe's
+// "processing") is an unknown outcome: the order stays open and holds its stock,
+// nothing is voided, and the same key resumes it.
+func TestUnrecognisedAuthorizeStatusIsUnknownNotDeclined(t *testing.T) {
+	s := newShop(t)
+	s.card.setMode("processing")
+	if _, err := s.place("k-processing", s.cart()...); !errors.Is(err, ErrPaymentUnknown) {
+		t.Fatalf("a processing authorization: %v, want ErrPaymentUnknown", err)
+	}
+	if _, reserved := s.stock(s.itemA); reserved != 2 {
+		t.Fatalf("reserved = %d, want 2: stock was freed", reserved)
+	}
+	var rows []*order.Order
+	if _, err := order.Query(s.db).GetAll(&rows); err != nil || len(rows) != 1 {
+		t.Fatalf("%d orders, %v; want 1", len(rows), err)
+	}
+	s.card.setMode("")
+	o, err := s.place("k-processing", s.cart()...)
+	if err != nil || o.PaymentStatus != PayPaid {
+		t.Fatalf("the retry: %v %+v", err, o)
+	}
+}
+
+// Refund refuses an unoffered processor before it writes anything: no refund row,
+// no pending entry on the order.
+func TestRefundRefusesUnofferedProcessorBeforeAnyWrite(t *testing.T) {
+	s := newShop(t)
+	o := s.mustPlace("k-refund-write", s.cart()...)
+	s.svc.Processor = asProcessor{s.card, processor.Adyen}
+	if _, err := s.svc.Refund(s.ctx, s.org, RefundIn{OrderID: o.ID, Key: "r1", AmountCents: 100}); !errors.Is(err, ErrProcessorNotOffered) {
+		t.Fatalf("Refund: %v, want ErrProcessorNotOffered", err)
+	}
+	var rows []*refund.Refund
+	if _, err := refund.Query(s.db).GetAll(&rows); err != nil || len(rows) != 0 {
+		t.Fatalf("%d refund rows written, %v", len(rows), err)
+	}
+	got, err := s.svc.Get(s.ctx, s.org, o.ID)
+	if err != nil || len(got.Refunds) != 0 || got.RefundedCents != 0 {
+		t.Fatalf("order changed: %+v, %v", got, err)
+	}
+	if s.card.refundCalls() != 0 {
+		t.Fatal("a refund reached the processor")
 	}
 }
