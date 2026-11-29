@@ -44,8 +44,8 @@ const base = `http://127.0.0.1:${server.address().port}/admin`
 
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
 const token = (claims) => `${b64({ alg: 'none', typ: 'JWT' })}.${b64({ exp: 4102444800, ...claims })}.x`
-const admin = token({ sub: 'carbon/owner', owner: 'carbon', orgs: [{ org: 'carbon', role: 'admin' }], name: 'Fixture Admin', email: 'admin@example.test' })
-const member = token({ sub: 'carbon/staff', owner: 'carbon', orgs: [{ org: 'carbon', role: 'member' }], name: 'Fixture Member', email: 'member@example.test' })
+const admin = token({ sub: 'acme-shop/owner', owner: 'acme-shop', orgs: [{ org: 'acme-shop', role: 'admin' }], name: 'Fixture Admin', email: 'admin@example.test' })
+const member = token({ sub: 'acme-shop/staff', owner: 'acme-shop', orgs: [{ org: 'acme-shop', role: 'member' }], name: 'Fixture Member', email: 'member@example.test' })
 const noOrg = token({ name: 'Fixture Nobody', email: 'nobody@example.test' })
 
 const json = (status, body) => ({ status, contentType: 'application/json', body: JSON.stringify(body) })
@@ -53,10 +53,12 @@ const store = { id: 'st_fixture', name: 'Fixture Store', slug: 'fixture', domain
 const today = new Date().toISOString()
 const orders = [{ id: 'o1', createdAt: today, total: 4200 }, { id: 'o2', createdAt: today, total: 1900 }, { id: 'o3', createdAt: '2020-01-01T10:00:00Z', total: 500 }]
 
-/** Each scenario: who signs in and what /v1 answers. Unlisted paths answer an empty 200. */
+/** Each scenario: who signs in and what /v1 answers. A path not listed is a 404, or the scenario's `rest` (a 401 refuses everywhere). */
+const unmocked = json(404, { error: 'not_found' })
 const SCENARIOS = {
   '01-ready': { tok: admin, store: json(200, { store }), access: json(200, { allowed: true, status: 'active' }), orders: json(200, { orders, count: 3 }) },
-  '02-store-401': { tok: admin, store: json(401, { error: 'unauthorized' }), access: json(200, { allowed: true, status: 'active' }), orders: json(200, { orders: [], count: 0 }) },
+  '02-store-401': { tok: admin, store: json(401, { error: 'unauthorized' }), access: json(401, { error: 'unauthorized' }), orders: json(401, { error: 'unauthorized' }), rest: json(401, { error: 'unauthorized' }) },
+  '10-no-store': { tok: admin, store: json(200, { store }), access: json(200, { allowed: false, status: 'store_required' }), orders: json(200, { orders: [], count: 0 }) },
   '03-store-403-forbidden': { tok: admin, store: json(403, { error: 'forbidden' }), access: json(200, { allowed: true, status: 'active' }), orders: json(403, { error: 'forbidden' }) },
   '04-store-409-currency': { tok: admin, store: json(409, { error: 'currency_required' }), access: json(200, { allowed: true, status: 'active' }), orders: json(200, { orders: [], count: 0 }) },
   '05-store-503-unavailable': { tok: admin, store: json(503, { status: 'unavailable' }), access: json(200, { allowed: true, status: 'active' }), orders: json(200, { orders: [], count: 0 }) },
@@ -86,8 +88,8 @@ for (const [name, sc] of Object.entries(SCENARIOS)) {
       if (p.endsWith('/store/current')) return route.fulfill(sc.store)
       if (p.endsWith('/store/access')) return route.fulfill(sc.access)
       if (p.endsWith('/commerce/order')) return route.fulfill(sc.orders)
-      if (p === '/v1/iam/organizations') return route.fulfill(json(200, []))
-      return route.fulfill(json(200, { items: [] }))
+      if (p === '/v1/iam/organizations') return route.fulfill(sc.rest ?? json(200, []))
+      return route.fulfill(sc.rest ?? unmocked)
     })
     if (process.env.DEBUG_SHOTS) { page.on('console', (m) => console.log('console', m.type(), m.text().slice(0, 200))); page.on('pageerror', (e) => console.log('pageerror', e.message.slice(0, 300))) }
     await page.goto(`${base}/overview`, { waitUntil: 'load' })

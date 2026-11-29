@@ -10,6 +10,7 @@
  *   409 currency_required      the org has no currency to provision a store in (#94)
  *   503                        the store could not be read or provisioned (#94)
  *   402 / access refused       the org holds no entitlement (#95)
+ *   store_required             main's access answer for an org with no store yet
  *   404                        this deployment does not mount the route
  *
  * Nothing here substitutes a store, an org or a plan: an answer that is not one of
@@ -23,6 +24,7 @@ export type Answer =
   | { kind: 'currency_required' }
   | { kind: 'unavailable' }
   | { kind: 'subscription_required' }
+  | { kind: 'no_store' }
   | { kind: 'not_mounted' }
   | { kind: 'error'; status: number }
 
@@ -51,7 +53,7 @@ export function answerFor(status: number, body: string): Answer {
     case 503:
       return { kind: 'unavailable' }
     case 402:
-      return { kind: 'subscription_required' }
+      return why.includes('store_required') ? { kind: 'no_store' } : { kind: 'subscription_required' }
     case 404:
       return { kind: 'not_mounted' }
     default:
@@ -74,5 +76,6 @@ export function answerForAccess(a: { allowed: boolean; status: string }): Answer
   if (a.allowed) return null
   if (a.status === 'org_required') return { kind: 'org_required' }
   if (a.status === 'unavailable') return { kind: 'unavailable' }
+  if (a.status === 'store_required') return { kind: 'no_store' }
   return { kind: 'subscription_required' }
 }

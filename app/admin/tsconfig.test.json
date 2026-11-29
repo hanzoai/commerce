@@ -1,0 +1,34 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "incremental": false,
+    "allowImportingTsExtensions": false,
+    "rewriteRelativeImportExtensions": true,
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "rootDir": "src/lib",
+    "outDir": ".test-out",
+    "plugins": [],
+    "paths": {},
+    "types": [
+      "node"
+    ]
+  },
+  "include": [
+    "src/lib/answer.ts",
+    "src/lib/answer.test.ts",
+    "src/lib/orgs.ts",
+    "src/lib/orgs.test.ts",
+    "src/lib/nav.ts",
+    "src/lib/nav.test.ts",
+    "src/lib/today.ts",
+    "src/lib/today.test.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    ".next",
+    "out",
+    ".test-out"
+  ]
+}

@@ -30,6 +30,10 @@ const COPY: Record<Exclude<Answer['kind'], 'not_mounted' | 'error'>, { title: st
     title: 'The store service is unavailable',
     body: 'The store could not be read or created right now. Nothing was changed. Retry in a moment.',
   },
+  no_store: {
+    title: 'This organization has no store yet',
+    body: 'The organization has no store, so there is nothing to manage yet. This is not a billing problem.',
+  },
   subscription_required: {
     title: 'This organization has no active plan',
     body: 'The commerce admin needs a paid plan. The pages below show what the API says for this organization.',
