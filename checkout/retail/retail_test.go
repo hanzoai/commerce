@@ -76,6 +76,10 @@ type capture struct {
 
 func (*card) Type() processor.ProcessorType    { return processor.Square }
 func (*card) IsAvailable(context.Context) bool { return true }
+
+// IdempotentAuthorize is processor.AuthorizeIdempotent: Authorize below answers the
+// same key with the same payment.
+func (*card) IdempotentAuthorize() bool { return true }
 func (*card) SupportedCurrencies() []currency.Type {
 	return []currency.Type{currency.EUR, currency.GBP}
 }

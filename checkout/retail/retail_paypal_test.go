@@ -11,8 +11,10 @@ import (
 	"github.com/hanzoai/commerce/payment/processor"
 )
 
-// payPal is the test processor presenting itself as PayPal.
-type payPal struct{ *card }
+// payPal is the test processor presenting itself as PayPal: PayPal is neither a
+// processor.CaptureReader nor does it declare idempotent authorization, so the
+// wrapper promotes only the PaymentProcessor methods.
+type payPal struct{ processor.PaymentProcessor }
 
 func (payPal) Type() processor.ProcessorType { return processor.PayPal }
 
