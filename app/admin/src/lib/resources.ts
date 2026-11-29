@@ -242,6 +242,14 @@ export const RESOURCES: Resource[] = [
     ],
   },
   {
+    slug: 'investor',
+    kind: '/v1/admin/payments',
+    label: 'Investor Dashboard',
+    subtitle: 'Reconciled business metrics: MRR, ARR, paid invoices, top-ups, active subscriptions (SuperAdmin only)',
+    empty: 'No investor data available.',
+    columns: [],
+  },
+  {
     slug: 'sales-channels',
     kind: 'saleschannel',
     label: 'Sales channels',
