@@ -787,6 +787,10 @@ func seats(p *plan.Plan, quantity int) int64 {
 
 // Advance computes the next period end date based on the plan interval.
 func Advance(from time.Time, p *plan.Plan) time.Time {
+	// One-time plans do not advance — there is no renewal.
+	if p.Interval == types.OneTime {
+		return time.Time{}
+	}
 	count := p.IntervalCount
 	if count <= 0 {
 		count = 1

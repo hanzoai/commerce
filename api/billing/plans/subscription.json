@@ -15,10 +15,10 @@
       "Community support"
     ],
     "capabilities": {
-      "agentExecution": "—",
-      "parallelExecution": "—",
-      "inferencePriority": "—",
-      "researchCapacity": "—",
+      "agentExecution": "\u2014",
+      "parallelExecution": "\u2014",
+      "inferencePriority": "\u2014",
+      "researchCapacity": "\u2014",
       "support": "Community"
     },
     "limits": {
@@ -41,6 +41,43 @@
     "usage": {
       "multiple": null,
       "policy": "daily"
+    }
+  },
+  {
+    "id": "founders-edition",
+    "name": "Founders Edition",
+    "category": "personal",
+    "description": "One-time $99 lifetime license for named-user access to all first-party Hanzo software apps. Excludes metered inference, hosted compute, storage, third-party services, and additional seats.",
+    "priceMonthly": 99,
+    "priceAnnual": null,
+    "currency": "usd",
+    "interval": "one_time",
+    "features": [
+      "Named-user access to all first-party Hanzo software apps",
+      "Lifetime license (one-time charge)",
+      "Early access to new releases and features"
+    ],
+    "entitlements": {
+      "licensing.product_ids": [
+        "founders-edition"
+      ],
+      "licensing.app_ids": [
+        "*"
+      ],
+      "licensing.engine_features": [
+        "apps.first_party",
+        "founders.lifetime"
+      ],
+      "licensing.seats": 1,
+      "licensing.early_access": true
+    },
+    "usage": {
+      "multiple": null,
+      "policy": "unlimited"
+    },
+    "price_ref": {
+      "currency": "USD",
+      "one_time": true
     }
   },
   {
@@ -121,11 +158,11 @@
     "popular": false,
     "features": [
       "Everything in Free, plus:",
-      "Usage across every Hanzo model — Enso, Zen, and Kai",
+      "Usage across every Hanzo model \u2014 Enso, Zen, and Kai",
       "Third-party models are pay as you go (outside Enso routing)",
-      "Hanzo Dev — autonomous coding IDE, Hanzo CLI, and MCP",
-      "Hanzo Bot — unlimited bot creation",
-      "Hanzo Team — collaborative intelligence and shared workspaces",
+      "Hanzo Dev \u2014 autonomous coding IDE, Hanzo CLI, and MCP",
+      "Hanzo Bot \u2014 unlimited bot creation",
+      "Hanzo Team \u2014 collaborative intelligence and shared workspaces",
       "Design, Science, Cyber, Autopilot, and Hanzo Engine",
       "Standard agent execution, parallel workflows, inference priority, and research capacity",
       "Custom training access, early access to new releases, and standard support"
@@ -291,11 +328,11 @@
     "priceAnnual": null,
     "features": [
       "Everything in Pro, plus:",
-      "5× Pro usage across every Hanzo model",
+      "5\u00d7 Pro usage across every Hanzo model",
       "Third-party models pay as you go (outside Enso routing)",
       "Expanded agent execution, parallel workflows, and research capacity",
       "Elevated inference priority",
-      "Full Hanzo ecosystem — Dev, Bot, Team, Design, Science, Cyber, Engine, Training, Autopilot",
+      "Full Hanzo ecosystem \u2014 Dev, Bot, Team, Design, Science, Cyber, Engine, Training, Autopilot",
       "Priority support"
     ],
     "capabilities": {
@@ -379,11 +416,11 @@
     "priceAnnual": null,
     "features": [
       "Everything in Pro, plus:",
-      "10× Pro usage across every Hanzo model",
+      "10\u00d7 Pro usage across every Hanzo model",
       "Third-party models pay as you go (outside Enso routing)",
       "High agent execution and parallel workflow capacity",
       "Priority inference and advanced research capacity",
-      "Full Hanzo ecosystem — Dev, Bot, Team, Design, Science, Cyber, Engine, Training, Autopilot",
+      "Full Hanzo ecosystem \u2014 Dev, Bot, Team, Design, Science, Cyber, Engine, Training, Autopilot",
       "Priority support"
     ],
     "capabilities": {
@@ -467,11 +504,11 @@
     "priceAnnual": null,
     "features": [
       "Everything in Pro, plus:",
-      "25× Pro usage across every Hanzo model",
+      "25\u00d7 Pro usage across every Hanzo model",
       "Third-party models pay as you go (outside Enso routing)",
       "Very high agent execution and parallel workflow capacity",
       "High-priority inference and extensive research capacity",
-      "Full Hanzo ecosystem — Dev, Bot, Team, Design, Science, Cyber, Engine, Training, Autopilot",
+      "Full Hanzo ecosystem \u2014 Dev, Bot, Team, Design, Science, Cyber, Engine, Training, Autopilot",
       "Dedicated support"
     ],
     "capabilities": {
@@ -555,10 +592,10 @@
     "priceAnnual": null,
     "features": [
       "Everything in Pro, plus:",
-      "Unlimited eligible usage across every Hanzo model — Enso, Zen, Kai, Dev, Bot, and Team",
+      "Unlimited eligible usage across every Hanzo model \u2014 Enso, Zen, Kai, Dev, Bot, and Team",
       "Eligible Hanzo models and interactive/agent workloads included; third-party models (outside Enso routing), bulk API, and custom training compute metered separately",
       "Highest agent execution, parallel workflow, inference priority, and research capacity",
-      "Full Hanzo ecosystem — Design, Science, Cyber, Engine, Training, Autopilot",
+      "Full Hanzo ecosystem \u2014 Design, Science, Cyber, Engine, Training, Autopilot",
       "Concierge support"
     ],
     "capabilities": {

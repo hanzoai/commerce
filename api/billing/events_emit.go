@@ -94,6 +94,8 @@ func MonthlyNormalizedCents(price int64, interval string, intervalCount int) int
 		perYear = 52
 	case "day", "daily":
 		perYear = 365
+	case "one_time":
+		perYear = 0
 	default: // month/monthly and anything unrecognized → treat as monthly
 		perYear = 12
 	}
