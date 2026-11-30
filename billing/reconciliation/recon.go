@@ -25,11 +25,10 @@ import (
 	"time"
 
 	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/organization"
 	"github.com/hanzoai/commerce/models/transaction"
-	"github.com/hanzoai/commerce/payment/processor"
+	"github.com/hanzoai/commerce/models/mixin"
 	"github.com/hanzoai/commerce/util/nscontext"
-	"github.com/hanzoai/orm"
+	"github.com/hanzoai/commerce/mintauth"
 )
 
 // Provider is a payment processor identifier
@@ -123,8 +122,9 @@ type ReconStore struct {
 
 // PaymentRecord is a stored processor payment record
 type PaymentRecord struct {
-	orm.BaseModel `orm:"-"`
-	ID              string                 `json:"id" orm:"key"`
+	mixin.Model[PaymentRecord]
+
+	ID              string                 `json:"id"`
 	Provider        Provider               `json:"provider"`
 	ProcessorID     string                 `json:"processorId"`
 	PaymentType     PaymentType            `json:"paymentType"`
@@ -144,6 +144,15 @@ type PaymentRecord struct {
 
 func (p *PaymentRecord) Kind() string { return "payment-record" }
 
+func (p *PaymentRecord) Load(ps []datastore.Property) error  { return datastore.LoadStruct(p, ps) }
+func (p *PaymentRecord) Save() (ps []datastore.Property, err error) { return datastore.SaveStruct(p) }
+
+func (p *PaymentRecord) Validator() *val.Validator { return nil }
+
+var (
+	_ mintauth.Guarded = (*PaymentRecord)(nil)
+)
+
 // NewReconStore creates a new reconciliation store
 func NewReconStore() *ReconStore {
 	return &ReconStore{}
@@ -154,7 +163,6 @@ func (s *ReconStore) IngestPayments(ctx context.Context, org string, payments []
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	db := datastore.New(nscontext.WithNamespace(ctx, "system"))
 	if len(payments) == 0 {
 		return IngestResult{}, nil
 	}
@@ -163,36 +171,40 @@ func (s *ReconStore) IngestPayments(ctx context.Context, org string, payments []
 	for _, p := range payments {
 		key := s.paymentKey(p.Provider, p.ProcessorID)
 		
-		// Check if exists using orm
+		// Check if exists using query
 		existing := &PaymentRecord{}
-		err := db.Query("payment-record").Filter("ID=", key).Get(existing)
-		if err == nil {
+		existing.Init(datastore.New(nscontext.WithNamespace(ctx, "system")))
+		_, err := datastore.New(nscontext.WithNamespace(ctx, "system")).Query("payment-record").
+			Filter("ID=", key).
+			GetAll(&[]*PaymentRecord{existing})
+		if err == nil && existing.ID != "" {
 			// Already exists - idempotent skip
 			result.Skipped++
 			continue
 		}
 
 		// Create new record
-		record := &PaymentRecord{
-			ID:              key,
-			Provider:        p.Provider,
-			ProcessorID:     p.ProcessorID,
-			PaymentType:     p.PaymentType,
-			AmountCents:     p.AmountCents,
-			Currency:        p.Currency,
-			Status:          p.Status,
-			CreatedAt:       p.CreatedAt,
-			UpdatedAt:       p.UpdatedAt,
-			CustomerID:      p.CustomerID,
-			Description:     p.Description,
-			Metadata:        p.Metadata,
-			Org:             p.Org,
-			Test:            p.Test,
-			IngestedAt:      time.Now().UTC(),
-			ReconRunID:      runID,
-		}
+		record := &PaymentRecord{}
+		db := datastore.New(nscontext.WithNamespace(ctx, "system"))
+		record.Init(db)
+		record.SetId(key)
+		record.Provider = p.Provider
+		record.ProcessorID = p.ProcessorID
+		record.PaymentType = p.PaymentType
+		record.AmountCents = p.AmountCents
+		record.Currency = p.Currency
+		record.Status = p.Status
+		record.CreatedAt = p.CreatedAt
+		record.UpdatedAt = p.UpdatedAt
+		record.CustomerID = p.CustomerID
+		record.Description = p.Description
+		record.Metadata = p.Metadata
+		record.Org = p.Org
+		record.Test = p.Test
+		record.IngestedAt = time.Now().UTC()
+		record.ReconRunID = runID
 
-		if err := db.Put(record); err != nil {
+		if err := record.Put(); err != nil {
 			result.Errors++
 			result.ErrorDetails = append(result.ErrorDetails, fmt.Sprintf("%s: %v", p.ProcessorID, err))
 			continue
