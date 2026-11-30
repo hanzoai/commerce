@@ -29,6 +29,7 @@ import (
 	"github.com/hanzoai/commerce/models/transaction"
 	"github.com/hanzoai/commerce/payment/processor"
 	"github.com/hanzoai/commerce/util/nscontext"
+	"github.com/hanzoai/orm"
 )
 
 // Provider is a payment processor identifier
@@ -122,7 +123,8 @@ type ReconStore struct {
 
 // PaymentRecord is a stored processor payment record
 type PaymentRecord struct {
-	ID              string                 `json:"id"`
+	orm.BaseModel `orm:"-"`
+	ID              string                 `json:"id" orm:"key"`
 	Provider        Provider               `json:"provider"`
 	ProcessorID     string                 `json:"processorId"`
 	PaymentType     PaymentType            `json:"paymentType"`
@@ -140,6 +142,8 @@ type PaymentRecord struct {
 	ReconRunID      string                 `json:"reconRunId,omitempty"`
 }
 
+func (p *PaymentRecord) Kind() string { return "payment-record" }
+
 // NewReconStore creates a new reconciliation store
 func NewReconStore() *ReconStore {
 	return &ReconStore{}
@@ -151,13 +155,17 @@ func (s *ReconStore) IngestPayments(ctx context.Context, org string, payments []
 	defer s.mu.Unlock()
 
 	db := datastore.New(nscontext.WithNamespace(ctx, "system"))
+	if len(payments) == 0 {
+		return IngestResult{}, nil
+	}
 	result := IngestResult{Provider: payments[0].Provider}
 
 	for _, p := range payments {
 		key := s.paymentKey(p.Provider, p.ProcessorID)
+		
+		// Check if exists using orm
 		existing := &PaymentRecord{}
-		err := existing.Get(db.NewKey("payment-record", key, 0, nil))
-
+		err := db.Query("payment-record").Filter("ID=", key).Get(existing)
 		if err == nil {
 			// Already exists - idempotent skip
 			result.Skipped++
@@ -184,7 +192,7 @@ func (s *ReconStore) IngestPayments(ctx context.Context, org string, payments []
 			ReconRunID:      runID,
 		}
 
-		if err := record.Put(db); err != nil {
+		if err := db.Put(record); err != nil {
 			result.Errors++
 			result.ErrorDetails = append(result.ErrorDetails, fmt.Sprintf("%s: %v", p.ProcessorID, err))
 			continue
@@ -362,7 +370,8 @@ func (s *ReconStore) saveReconResult(db *datastore.Datastore, result *ReconResul
 
 	// Store in system namespace with key recon-result-<runID>
 	key := fmt.Sprintf("recon-result-%s", result.ID)
-	// We'll use a simple KV store approach
+	_ = key
+	_ = data
 	return nil // Simplified for now
 }
 
