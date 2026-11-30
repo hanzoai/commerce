@@ -44,6 +44,43 @@
     }
   },
   {
+    "id": "founders-edition",
+    "name": "Founders Edition",
+    "category": "personal",
+    "description": "One-time $99 lifetime license for named-user access to all first-party Hanzo software apps. Excludes metered inference, hosted compute, storage, third-party services, and additional seats.",
+    "priceMonthly": 99,
+    "priceAnnual": null,
+    "currency": "usd",
+    "interval": "one_time",
+    "features": [
+      "Named-user access to all first-party Hanzo software apps",
+      "Lifetime license (one-time charge)",
+      "Early access to new releases and features"
+    ],
+    "entitlements": {
+      "licensing.product_ids": [
+        "founders-edition"
+      ],
+      "licensing.app_ids": [
+        "*"
+      ],
+      "licensing.engine_features": [
+        "apps.first_party",
+        "founders.lifetime"
+      ],
+      "licensing.seats": 1,
+      "licensing.early_access": true
+    },
+    "usage": {
+      "multiple": null,
+      "policy": "metered"
+    },
+    "price_ref": {
+      "currency": "USD",
+      "one_time": true
+    }
+  },
+  {
     "id": "go",
     "name": "Go",
     "category": "personal",

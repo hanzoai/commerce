@@ -139,6 +139,12 @@ func HandleProviderWebhook(c *zip.Ctx) error {
 	if isClawbackEvent(event.Type) {
 		effects = append(effects, applyClawbackEvent(ctx, db, org, event))
 	}
+	if event.Processor == processor.Square && (event.Type == "payment.completed" || event.Type == "payment.updated") {
+		effects = append(effects, applyFoundersEditionGrant(ctx, db, org, event))
+	}
+	if event.Processor == processor.Square && event.Type == "refund.updated" {
+		effects = append(effects, applyFoundersEditionRefund(ctx, db, org, event))
+	}
 	// A payment that fails AFTER its credit posted (a bank debit that bounces) takes the credit
 	// back through the refund path, once, by the intent's id. A failure before any credit posted
 	// moves nothing.

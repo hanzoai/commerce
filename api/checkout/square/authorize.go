@@ -1,6 +1,8 @@
 package square
 
 import (
+	"strings"
+
 	"context"
 
 	"github.com/hanzoai/commerce/log"
@@ -11,6 +13,7 @@ import (
 	"github.com/hanzoai/commerce/models/user"
 	"github.com/hanzoai/commerce/payment/processor"
 	squarelib "github.com/hanzoai/commerce/thirdparty/square"
+	"github.com/hanzoai/commerce/types"
 )
 
 func Authorize(org *organization.Organization, ord *order.Order, usr *user.User, pay *payment.Payment) error {
@@ -46,6 +49,24 @@ func Authorize(org *organization.Organization, ord *order.Order, usr *user.User,
 
 	// Update user's Square account
 	usr.Accounts.Square.CustomerId = req.CustomerID
+
+	// Store checkout metadata for webhook verification: user's IAM sub (Hanzo ID), org, and plan.
+	// The order ID (req.OrderID) is the server-side source of truth. We store the Hanzo IAM
+	// user sub on the order so the webhook can look up who bought it without trusting
+	// webhook metadata or reference_id.
+	if ord.Metadata == nil {
+		ord.Metadata = make(types.Map)
+	}
+	ord.Metadata["hanzo_user_sub"] = usr.Id()
+	ord.Metadata["hanzo_org"] = org.Name
+	// If this order contains a one-time plan (founders-edition), record it for webhook validation.
+	// The plan ID is checked from the order's line items at checkout creation time.
+	for _, item := range ord.Items {
+		if strings.HasPrefix(item.ProductId, "founders") || item.ProductId == "founders-edition" {
+			ord.Metadata["plan"] = "founders-edition"
+			break
+		}
+	}
 
 	log.Info("Square authorized payment '%s' → transaction '%s'", pay.Id(), result.TransactionID)
 	return nil

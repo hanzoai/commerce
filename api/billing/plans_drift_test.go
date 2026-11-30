@@ -20,6 +20,10 @@ import (
 // entry whose digests must equal the new bytes, and editing the bytes under the
 // current version breaks the current entry.
 var versionDigests = map[string]struct{ subscription, dns string }{
+	"1.14.0": {
+		subscription: "0e81b1d82d72f6b945334c2d44503df4285bc950645251b0f9c6462cc4957dbf",
+		dns:          "620485fd5fcda4bb860021167f8f9c91a9b0dfe4dcc498d1b91cf8641bfcacbc",
+	},
 	"1.13.0": {
 		subscription: "a56f355f2cbe9c0c380b68850c048a2d6e7a3c338be162648ee78064e6e74e1b",
 		dns:          "620485fd5fcda4bb860021167f8f9c91a9b0dfe4dcc498d1b91cf8641bfcacbc",
@@ -167,8 +171,8 @@ func TestVendoredPlansMatchPinnedVersion(t *testing.T) {
 // per month, and the year a yearly subscription is charged. contactSales plans
 // are null-priced → stored as 0 + ContactSales (never a chargeable $0).
 func TestVendoredPlanPrices(t *testing.T) {
-	if got := len(catalog); got != 20 { // 17 subscription + 3 dns
-		t.Fatalf("catalog = %d, want 20 (17 subscription + 3 dns)", got)
+	if got := len(catalog); got != 21 { // 18 subscription + 3 dns
+		t.Fatalf("catalog = %d, want 21 (18 subscription + 3 dns)", got)
 	}
 	if got := len(dnsPlans); got != 3 {
 		t.Fatalf("dnsPlans = %d, want 3", got)
@@ -189,26 +193,27 @@ func TestVendoredPlanPrices(t *testing.T) {
 	// that year over twelve, rounded to the cent. The catalog states the total
 	// because twelve rounded tags would bill $200.04.
 	cases := map[string]want{
-		"free":           {0, 0, 0, false}, // a real $0 rung, not a null price
-		"go":             {800, none, 0, false},
-		"pro-3x":         {1500, none, 0, false}, // shown as Pro
-		"dev-5x":         {4500, none, 0, false}, // shown as Dev
-		"max-15x":        {9500, none, 0, false}, // shown as Max
-		"ultra":          {19500, none, 0, false},
-		"ultimate":       {49500, none, 0, false},
-		"unlimited":      {99500, none, 0, false},
-		"dev":            {2000, 1667, 20000, false},    // archived: the old Pro, as it was sold
-		"max-5x":         {10000, 8333, 100000, false},  // archived
-		"max-20x":        {20000, 16667, 200000, false}, // archived
-		"max-50x":        {50000, 41667, 500000, false}, // archived
-		"team":           {2500, 2000, 24000, false},    // per seat
-		"team-premium":   {10000, 8000, 96000, false},   // per seat, the team's premium seat
-		"advisory":       {499900, none, 0, false},      // agency, monthly only
-		"dedicated":      {999900, none, 0, false},
-		"enterprise":     {0, none, 0, true}, // null price → 0 + contactSales
-		"dns-free":       {0, 0, 0, false},
-		"dns-pro":        {500, 400, 4800, false}, // dns states no total: a year is twelve annual months
-		"dns-enterprise": {2500, 2000, 24000, false},
+		"free":             {0, 0, 0, false}, // a real $0 rung, not a null price
+		"founders-edition": {9900, none, 0, false},
+		"go":               {800, none, 0, false},
+		"pro-3x":           {1500, none, 0, false}, // shown as Pro
+		"dev-5x":           {4500, none, 0, false}, // shown as Dev
+		"max-15x":          {9500, none, 0, false}, // shown as Max
+		"ultra":            {19500, none, 0, false},
+		"ultimate":         {49500, none, 0, false},
+		"unlimited":        {99500, none, 0, false},
+		"dev":              {2000, 1667, 20000, false},    // archived: the old Pro, as it was sold
+		"max-5x":           {10000, 8333, 100000, false},  // archived
+		"max-20x":          {20000, 16667, 200000, false}, // archived
+		"max-50x":          {50000, 41667, 500000, false}, // archived
+		"team":             {2500, 2000, 24000, false},    // per seat
+		"team-premium":     {10000, 8000, 96000, false},   // per seat, the team's premium seat
+		"advisory":         {499900, none, 0, false},      // agency, monthly only
+		"dedicated":        {999900, none, 0, false},
+		"enterprise":       {0, none, 0, true}, // null price → 0 + contactSales
+		"dns-free":         {0, 0, 0, false},
+		"dns-pro":          {500, 400, 4800, false}, // dns states no total: a year is twelve annual months
+		"dns-enterprise":   {2500, 2000, 24000, false},
 	}
 	for slug, w := range cases {
 		p, ok := bySlug[slug]
