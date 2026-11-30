@@ -11,16 +11,16 @@ import (
 	"github.com/hanzoai/commerce/datastore"
 	"github.com/hanzoai/commerce/models/billingevent"
 	"github.com/hanzoai/commerce/models/entitlement"
-	"github.com/hanzoai/commerce/models/order"
+	ordermodel "github.com/hanzoai/commerce/models/order"
 	"github.com/hanzoai/commerce/models/organization"
 	"github.com/hanzoai/commerce/models/types/currency"
 	"github.com/hanzoai/commerce/util/test/ae"
 )
 
-func seedFoundersOrder(t *testing.T, ctx context.Context, org *organization.Organization, orderID, userSub, plan string) *order.Order {
+func seedFoundersOrder(t *testing.T, ctx context.Context, org *organization.Organization, orderID, userSub, plan string) *ordermodel.Order {
 	t.Helper()
 	db := datastore.New(org.Namespaced(ctx))
-	ord := order.New(db)
+	ord := ordermodel.New(db)
 	ord.SetId(orderID)
 	ord.UserId = userSub
 	ord.Email = userSub + "@example.com"
@@ -192,7 +192,7 @@ func TestFoundersEdition_NoGrant_UnknownUser(t *testing.T) {
 
 	orderID := "sq_order_nouser_111"
 	db := datastore.New(org.Namespaced(ctx))
-	ord := order.New(db)
+	ord := ordermodel.New(db)
 	ord.SetId(orderID)
 	ord.Metadata = map[string]interface{}{
 		"hanzo_org": org.Name,

@@ -10,7 +10,7 @@ import (
 	"github.com/hanzoai/commerce/log"
 	"github.com/hanzoai/commerce/models/billingevent"
 	"github.com/hanzoai/commerce/models/entitlement"
-	"github.com/hanzoai/commerce/models/order"
+	ordermodel "github.com/hanzoai/commerce/models/order"
 	"github.com/hanzoai/commerce/models/organization"
 	"github.com/hanzoai/commerce/models/types/currency"
 	"github.com/hanzoai/commerce/payment/processor"
@@ -58,7 +58,7 @@ func applyFoundersEditionGrant(ctx context.Context, db *datastore.Datastore, org
 		return nil
 	}
 
-	ord := order.New(db)
+	ord := ordermodel.New(db)
 	if err := ord.GetById(squareOrderID); err != nil {
 		if errors.Is(err, datastore.ErrNoSuchEntity) {
 			log.Warn("founders-edition grant: order %s not found in org %s", squareOrderID, org.Name)
