@@ -185,8 +185,9 @@ func firstNonNilPositive(vals ...*int) *int {
 // TestCatalogIntervalIsTheConstant: the interval the catalog projects is the one
 // the rest of billing reads, spelled the one way it is declared.
 //
-// Every consumer of Plan.Interval matches on types.Monthly ("month"), and the two
-// that bill reach their monthly answer by a DIFFERENT route when handed anything
+// Recurring catalog rows use types.Monthly ("month"); the lifetime SKU is the
+// explicit types.OneTime exception. The two recurring consumers match on monthly,
+// and reach their monthly answer by a DIFFERENT route when handed anything
 // else: Advance through the default arm of its switch, MonthlyNormalizedCents
 // through the default arm of its own. Both arms exist to be generous about what a
 // stored row might hold, and neither is a place for the catalog's own value to
@@ -197,9 +198,10 @@ func firstNonNilPositive(vals ...*int) *int {
 // it answers the YEAR difference for anything that is not types.Monthly.
 func TestCatalogIntervalIsTheConstant(t *testing.T) {
 	for _, sp := range catalog {
-		if types.Interval(sp.Interval) != types.Monthly {
-			t.Errorf("catalog plan %q carries interval %q, want %q",
-				sp.Slug, sp.Interval, types.Monthly)
+		interval := types.Interval(sp.Interval)
+		if interval != types.Monthly && interval != types.OneTime {
+			t.Errorf("catalog plan %q carries interval %q, want %q or %q",
+				sp.Slug, sp.Interval, types.Monthly, types.OneTime)
 		}
 	}
 }

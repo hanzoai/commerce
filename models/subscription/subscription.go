@@ -311,6 +311,9 @@ func (s Subscription) TrialPeriodsRemaining() int {
 }
 
 func (s Subscription) PeriodsRemaining() int {
+	if s.Plan.Interval == OneTime {
+		return 0
+	}
 	months, years := timeutil.YearMonthDiff(s.PeriodStart, s.PeriodEnd)
 
 	if s.Plan.Interval == Monthly {

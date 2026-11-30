@@ -351,11 +351,25 @@ func planAtLevel(p *plan.Plan, level int) (*plan.Plan, error) {
 func planAtInterval(p *plan.Plan, interval types.Interval) (*plan.Plan, error) {
 	at := *p
 	switch interval {
-	case "", types.Monthly:
+	case "":
 		// The plan exactly as published. Every client that predates this field
 		// sends nothing and keeps buying what it bought before.
 		return &at, nil
+	case types.Monthly:
+		if p.Interval == types.OneTime {
+			return nil, fmt.Errorf("plan %q is sold as a one-time purchase", p.Slug)
+		}
+		return &at, nil
+	case types.OneTime:
+		if p.Interval != types.OneTime {
+			return nil, fmt.Errorf("plan %q is not sold as a one-time purchase", p.Slug)
+		}
+		at.Interval, at.IntervalCount = types.OneTime, 1
+		return &at, nil
 	case types.Yearly:
+		if p.Interval == types.OneTime {
+			return nil, fmt.Errorf("plan %q is sold as a one-time purchase", p.Slug)
+		}
 		ann := p.AnnualTotal
 		if ann <= 0 {
 			ann = p.YearlyTotal()
@@ -368,8 +382,8 @@ func planAtInterval(p *plan.Plan, interval types.Interval) (*plan.Plan, error) {
 		at.IntervalCount = 1
 		return &at, nil
 	}
-	return nil, fmt.Errorf("plan %q is not sold by the %q; choose %q or %q",
-		p.Slug, interval, types.Monthly, types.Yearly)
+	return nil, fmt.Errorf("plan %q is not sold by the %q; choose %q, %q or %q",
+		p.Slug, interval, types.Monthly, types.Yearly, types.OneTime)
 }
 
 // planAt returns the plan this purchase opens at: one of the levels the catalog
@@ -680,6 +694,9 @@ func billingSubscription(db *datastore.Datastore, subject string, test bool) *su
 		return nil
 	}
 	for _, s := range subs {
+		if s.Plan.Interval == types.OneTime && !OneTimeInvoicePaid(db, s) {
+			continue
+		}
 		if holdsPlan(s) {
 			return s
 		}
@@ -935,6 +952,9 @@ func periodPaid(db *datastore.Datastore, s *subscription.Subscription) periodPay
 // paysPeriod reports whether inv paid the period s holds: the invoice is for that
 // period, or the period began when a late payment of it settled.
 func paysPeriod(inv *billinginvoice.BillingInvoice, s *subscription.Subscription) bool {
+	if s.Plan.Interval == types.OneTime {
+		return inv.SubscriptionId == s.Id() && inv.PeriodStart.IsZero() && inv.PeriodEnd.IsZero()
+	}
 	return inv.PeriodStart.Unix() == s.PeriodStart.Unix() ||
 		(!inv.PaidAt.IsZero() && inv.PaidAt.Unix() == s.PeriodStart.Unix())
 }

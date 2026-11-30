@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"math"
 	"testing"
+
+	types "github.com/hanzoai/commerce/types"
 )
 
 // Step 0 drift guard. The vendored @hanzo/plans JSON (api/billing/plans/*.json)
@@ -231,6 +233,10 @@ func TestVendoredPlanPrices(t *testing.T) {
 		if p.ContactSales != w.contactSales {
 			t.Errorf("plan %q contactSales = %v, want %v (free-vs-null distinction)", slug, p.ContactSales, w.contactSales)
 		}
+	}
+	founders, ok := bySlug["founders-edition"]
+	if !ok || founders.Price != 9900 || founders.PriceAnnual != nil || founders.AnnualTotal != 0 || founders.Interval != string(types.OneTime) {
+		t.Fatalf("founders-edition = %+v, want the one-time $99 catalog row", founders)
 	}
 }
 

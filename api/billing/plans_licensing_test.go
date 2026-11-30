@@ -81,6 +81,7 @@ func TestEarlyAccessIsAboveGo(t *testing.T) {
 		t.Fatalf("max-15x: ok=%v err=%v", ok, err)
 	}
 	p.Licensing.EarlyAccess = false
+	p.AdminEdited = true
 	if err := p.Update(); err != nil {
 		t.Fatalf("update: %v", err)
 	}

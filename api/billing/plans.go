@@ -313,10 +313,14 @@ func capacityOf(l *planLimits) *Capacity {
 // view is the plan as it is served. A personal plan is sold by the month only
 // (monthlyOnly), so it advertises no annual price whatever its row carries.
 func (p staticPlan) view() PlanView {
-	if p.Category == categoryPersonal {
+	if p.Category == categoryPersonal || types.Interval(p.Interval) == types.OneTime {
 		p.PriceAnnual, p.AnnualTotal = nil, 0
 	}
-	return PlanView{staticPlan: p, Limits: capacityOf(p.Limits), Reload: rechargeOf(p.Price, p.Limits)}
+	v := PlanView{staticPlan: p, Limits: capacityOf(p.Limits), Reload: rechargeOf(p.Price, p.Limits)}
+	if types.Interval(p.Interval) == types.OneTime {
+		v.Reload = nil
+	}
+	return v
 }
 
 // views serves a list of plans, in order.
@@ -516,7 +520,7 @@ func withPromo(pr *promo.Promo, plans []staticPlan) []staticPlan {
 	}
 	for i := range out {
 		// Only PAID plans carry a percent-off promo (a $0 plan has nothing to discount).
-		if out[i].Price > 0 && pr.AppliesTo(out[i].Slug) {
+		if out[i].Price > 0 && types.Interval(out[i].Interval) != types.OneTime && pr.AppliesTo(out[i].Slug) {
 			out[i].PromoPercent = pr.PercentOff
 			out[i].PromoUntil = until
 		}

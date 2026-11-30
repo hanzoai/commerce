@@ -32,6 +32,7 @@ func TestMonthlyNormalizedCents(t *testing.T) {
 		{700, "day", 21292},
 		{2000, "", 2000}, // unknown → monthly, never zero
 		{2000, "fortnight", 2000},
+		{9900, "one_time", 0},
 	} {
 		// A count of 1 is the plain "every interval" plan; the multiplier has
 		// its own test below.
