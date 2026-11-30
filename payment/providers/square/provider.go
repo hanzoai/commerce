@@ -44,7 +44,7 @@ type Config struct {
 	// Org is the org this Square account belongs to: a delivery it verifies is
 	// applied to that org's books. Empty is the deployment's own account.
 	Org string
-)
+}
 
 // Provider implements processor.PaymentProcessor and
 // processor.CustomerProcessor for Square, delegating every API call to one
