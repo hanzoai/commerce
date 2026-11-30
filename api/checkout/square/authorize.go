@@ -13,6 +13,7 @@ import (
 	"github.com/hanzoai/commerce/models/user"
 	"github.com/hanzoai/commerce/payment/processor"
 	squarelib "github.com/hanzoai/commerce/thirdparty/square"
+	"github.com/hanzoai/commerce/types"
 )
 
 func Authorize(org *organization.Organization, ord *order.Order, usr *user.User, pay *payment.Payment) error {
@@ -54,7 +55,7 @@ func Authorize(org *organization.Organization, ord *order.Order, usr *user.User,
 	// user sub on the order so the webhook can look up who bought it without trusting
 	// webhook metadata or reference_id.
 	if ord.Metadata == nil {
-		ord.Metadata = make(Map)
+		ord.Metadata = make(types.Map)
 	}
 	ord.Metadata["hanzo_user_sub"] = usr.Id()
 	ord.Metadata["hanzo_org"] = org.Name

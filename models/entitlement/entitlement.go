@@ -3,7 +3,6 @@ package entitlement
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -18,17 +17,19 @@ func init() {
 }
 
 // Entitlement is a durable grant of a plan to a user in an org.
-// Keyed on (org, user, order) so the same order can never grant twice.
-// A one-time plan like founders-edition produces ONE entitlement row.
+// Keyed on (org, user, plan, order) so the same order+plan can never grant twice,
+// while multi-item orders can grant distinct plans revocable together by order.
 type Entitlement struct {
 	mixin.Model[Entitlement]
 
-	Org       string `json:"org"`        // org slug
-	User      string `json:"user"`       // user IAM sub (Hanzo ID)
-	Plan      string `json:"plan"`       // plan slug, e.g. "founders-edition"
-	Order     string `json:"order"`      // Square order id (server-side source of truth)
-	Active    bool   `json:"active"`     // true = grant in effect
-	RevokedAt string `json:"revokedAt"`  // RFC3339 when revoked (full refund)
+	Org         string `json:"org"`                   // org slug
+	User        string `json:"user"`                  // user IAM sub (Hanzo ID)
+	Plan        string `json:"plan"`                  // plan slug, e.g. "founders-edition"
+	Order       string `json:"order"`                 // Square/processor order id (server-side source of truth)
+	Payment     string `json:"payment,omitempty"`     // Settled processor payment id for refund lookup
+	AmountCents int64  `json:"amountCents,omitempty"` // Settled order amount in minor units
+	Active      bool   `json:"active"`                // true = grant in effect
+	RevokedAt   string `json:"revokedAt"`             // RFC3339 when revoked (full refund)
 }
 
 func (e *Entitlement) Load(ps []datastore.Property) error {
@@ -42,54 +43,92 @@ func db(ctx context.Context) *datastore.Datastore {
 	return datastore.New(nscontext.WithNamespace(ctx, "system"))
 }
 
-// EntitlementKey returns the idempotency key: (org, user, order).
+// EntitlementKey returns the (org, user, order) prefix key.
 func EntitlementKey(org, user, order string) string {
 	return strings.Join([]string{org, user, order}, ":")
 }
 
-// Grant creates or re-activates the entitlement for (org, user, order, plan).
-// Idempotent: if a row already exists with the same key, it is set Active=true.
-// Returns the entitlement row and whether it was newly created.
+func planEntitlementKey(org, user, plan, order string) string {
+	return strings.Join([]string{org, user, plan, order}, ":")
+}
+
+func queryRows(d *datastore.Datastore, q *datastore.Query) ([]*Entitlement, error) {
+	rows := make([]*Entitlement, 0)
+	keys, err := q.GetAll(&rows)
+	if err != nil {
+		return nil, err
+	}
+	for i, row := range rows {
+		row.Rebind(d)
+		if i < len(keys) && keys[i] != nil {
+			_ = row.SetKey(keys[i])
+		}
+	}
+	return rows, nil
+}
+
+// Grant creates or re-activates the entitlement for (org, user, plan, order).
 func Grant(ctx context.Context, org, user, plan, order string) (*Entitlement, bool, error) {
+	return GrantWithPayment(ctx, org, user, plan, order, "", 0)
+}
+
+// GrantWithPayment creates or re-activates the entitlement for (org, user, plan, order)
+// and records the settled processor payment ID and amount for full-refund revocation.
+func GrantWithPayment(ctx context.Context, org, user, plan, order, payment string, amountCents int64) (*Entitlement, bool, error) {
 	org = strings.TrimSpace(strings.ToLower(org))
 	user = strings.TrimSpace(user)
 	plan = strings.TrimSpace(plan)
 	order = strings.TrimSpace(order)
+	payment = strings.TrimSpace(payment)
 	if org == "" || user == "" || plan == "" || order == "" {
 		return nil, false, errors.New("entitlement: org, user, plan, order required")
 	}
-	key := EntitlementKey(org, user, order)
+	key := planEntitlementKey(org, user, plan, order)
 	d := db(ctx)
-	e := Entitlement{Org: org, User: user, Plan: plan, Order: order}
-	e.Init(d)
-	e.SetId(key)
-
-	// Try to load existing by key
-	found, err := e.Get()
-	if err != nil {
+	existing := new(Entitlement)
+	existing.Init(d)
+	err := existing.Get(d.NewKey(existing.Kind(), key, 0, nil))
+	if err != nil && !errors.Is(err, datastore.ErrNoSuchEntity) {
 		return nil, false, err
 	}
-	if found {
-		if e.Active {
-			return &e, false, nil // already active
+	if err == nil {
+		changed := !existing.Active
+		if payment != "" && existing.Payment == "" {
+			existing.Payment = payment
+			changed = true
 		}
-		// Reactivate
-		e.Active = true
-		e.RevokedAt = ""
-		if err := e.Update(); err != nil {
+		if amountCents > 0 && existing.AmountCents == 0 {
+			existing.AmountCents = amountCents
+			changed = true
+		}
+		if !changed {
+			return existing, false, nil
+		}
+		existing.Active = true
+		existing.RevokedAt = ""
+		if err := existing.Put(); err != nil {
 			return nil, false, err
 		}
-		return &e, false, nil
+		return existing, false, nil
 	}
 
+	e := new(Entitlement)
+	e.Init(d)
+	e.SetId(key)
+	e.Org = org
+	e.User = user
+	e.Plan = plan
+	e.Order = order
+	e.Payment = payment
+	e.AmountCents = amountCents
 	e.Active = true
-	if err := e.Create(); err != nil {
+	if err := e.Put(); err != nil {
 		return nil, false, err
 	}
-	return &e, true, nil
+	return e, true, nil
 }
 
-// Revoke marks the entitlement inactive for (org, user, order).
+// Revoke marks the entitlement(s) inactive for (org, user, order).
 // Called only on COMPLETED full refund (refunded amount == order amount).
 // Idempotent: already revoked returns the row unchanged.
 func Revoke(ctx context.Context, org, user, order string) (*Entitlement, error) {
@@ -99,28 +138,26 @@ func Revoke(ctx context.Context, org, user, order string) (*Entitlement, error) 
 	if org == "" || user == "" || order == "" {
 		return nil, errors.New("entitlement: org, user, order required")
 	}
-	key := EntitlementKey(org, user, order)
 	d := db(ctx)
-	e := Entitlement{}
-	e.Init(d)
-	e.SetId(key)
-
-	found, err := e.Get()
+	rows, err := queryRows(d, d.Query("entitlement").Filter("Org=", org).Filter("User=", user).Filter("Order=", order))
 	if err != nil {
 		return nil, err
 	}
-	if !found {
+	if len(rows) == 0 {
 		return nil, errors.New("entitlement: not found")
 	}
-	if !e.Active {
-		return &e, nil // already revoked
+	now := time.Now().UTC().Format(time.RFC3339)
+	for _, e := range rows {
+		if !e.Active {
+			continue
+		}
+		e.Active = false
+		e.RevokedAt = now
+		if err := e.Put(); err != nil {
+			return nil, err
+		}
 	}
-	e.Active = false
-	e.RevokedAt = time.Now().UTC().Format(time.RFC3339)
-	if err := e.Update(); err != nil {
-		return nil, err
-	}
-	return &e, nil
+	return rows[0], nil
 }
 
 // IsActive reports whether the user has an active entitlement for the plan.
@@ -132,8 +169,8 @@ func IsActive(ctx context.Context, org, user, plan string) (bool, error) {
 		return false, nil
 	}
 	d := db(ctx)
-	rows := make([]*Entitlement, 0)
-	if _, err := d.Query("entitlement").Filter("Org=", org).Filter("User=", user).Filter("Plan=", plan).Filter("Active=", true).GetAll(&rows); err != nil {
+	rows, err := queryRows(d, d.Query("entitlement").Filter("Org=", org).Filter("User=", user).Filter("Plan=", plan).Filter("Active=", true))
+	if err != nil {
 		return false, err
 	}
 	return len(rows) > 0, nil
@@ -147,15 +184,16 @@ func RevokeByOrder(ctx context.Context, order string) (int, error) {
 		return 0, errors.New("entitlement: order required")
 	}
 	d := db(ctx)
-	rows := make([]*Entitlement, 0)
-	if _, err := d.Query("entitlement").Filter("Order=", order).Filter("Active=", true).GetAll(&rows); err != nil {
+	rows, err := queryRows(d, d.Query("entitlement").Filter("Order=", order).Filter("Active=", true))
+	if err != nil {
 		return 0, err
 	}
+	now := time.Now().UTC().Format(time.RFC3339)
 	count := 0
 	for _, e := range rows {
 		e.Active = false
-		e.RevokedAt = time.Now().UTC().Format(time.RFC3339)
-		if err := e.Update(); err != nil {
+		e.RevokedAt = now
+		if err := e.Put(); err != nil {
 			return count, err
 		}
 		count++
@@ -170,11 +208,17 @@ func FindByOrder(ctx context.Context, order string) ([]*Entitlement, error) {
 		return nil, errors.New("entitlement: order required")
 	}
 	d := db(ctx)
-	rows := make([]*Entitlement, 0)
-	if _, err := d.Query("entitlement").Filter("Order=", order).GetAll(&rows); err != nil {
-		return nil, err
+	return queryRows(d, d.Query("entitlement").Filter("Order=", order))
+}
+
+// FindByPayment returns all entitlements recorded for a processor payment ID.
+func FindByPayment(ctx context.Context, payment string) ([]*Entitlement, error) {
+	payment = strings.TrimSpace(payment)
+	if payment == "" {
+		return nil, errors.New("entitlement: payment required")
 	}
-	return rows, nil
+	d := db(ctx)
+	return queryRows(d, d.Query("entitlement").Filter("Payment=", payment))
 }
 
 // FindByUser returns all entitlements for a user in an org (active or not).
@@ -185,11 +229,7 @@ func FindByUser(ctx context.Context, org, user string) ([]*Entitlement, error) {
 		return nil, errors.New("entitlement: org, user required")
 	}
 	d := db(ctx)
-	rows := make([]*Entitlement, 0)
-	if _, err := d.Query("entitlement").Filter("Org=", org).Filter("User=", user).GetAll(&rows); err != nil {
-		return nil, err
-	}
-	return rows, nil
+	return queryRows(d, d.Query("entitlement").Filter("Org=", org).Filter("User=", user))
 }
 
 // ListActiveByUser returns only active entitlements for a user in an org.
@@ -200,11 +240,7 @@ func ListActiveByUser(ctx context.Context, org, user string) ([]*Entitlement, er
 		return nil, errors.New("entitlement: org, user required")
 	}
 	d := db(ctx)
-	rows := make([]*Entitlement, 0)
-	if _, err := d.Query("entitlement").Filter("Org=", org).Filter("User=", user).Filter("Active=", true).GetAll(&rows); err != nil {
-		return nil, err
-	}
-	return rows, nil
+	return queryRows(d, d.Query("entitlement").Filter("Org=", org).Filter("User=", user).Filter("Active=", true))
 }
 
 // HasFoundersEdition is a convenience: does this user hold the founders-edition grant?
