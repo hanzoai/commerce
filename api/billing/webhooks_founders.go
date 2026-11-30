@@ -73,6 +73,22 @@ func applyFoundersEditionGrant(ctx context.Context, db *datastore.Datastore, org
 		log.Warn("founders-edition grant: payment %s amount=%d currency=%s does not match founders-edition (9900 USD)", paymentID, amount, cur)
 		return nil
 	}
+	if rm, ok := pay["refunded_money"].(map[string]interface{}); ok {
+		if refunded, ok := numberField(rm, "amount"); ok && refunded >= foundersEditionCents {
+			log.Warn("founders-edition grant: payment %s already refunded (%d cents) for order %s", paymentID, refunded, squareOrderID)
+			return nil
+		}
+	}
+	existingRows, err := entitlement.FindByOrder(ctx, squareOrderID)
+	if err != nil {
+		return fmt.Errorf("founders-edition grant: check existing order %s: %w", squareOrderID, err)
+	}
+	for _, r := range existingRows {
+		if r.RevokedAt != "" {
+			log.Warn("founders-edition grant: order %s was previously revoked at %s; ignoring replay", squareOrderID, r.RevokedAt)
+			return nil
+		}
+	}
 
 	var planSlug, userSub, orderOrg string
 	if ord.Metadata != nil {

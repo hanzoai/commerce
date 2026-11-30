@@ -73,7 +73,7 @@
     },
     "usage": {
       "multiple": null,
-      "policy": "unlimited"
+      "policy": "metered"
     },
     "price_ref": {
       "currency": "USD",

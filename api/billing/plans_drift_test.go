@@ -21,7 +21,7 @@ import (
 // current version breaks the current entry.
 var versionDigests = map[string]struct{ subscription, dns string }{
 	"1.14.0": {
-		subscription: "74fca229a213b593b773554ef8f6e45dbc4466a1ca1b255b0cf13b153b024719",
+		subscription: "0e81b1d82d72f6b945334c2d44503df4285bc950645251b0f9c6462cc4957dbf",
 		dns:          "620485fd5fcda4bb860021167f8f9c91a9b0dfe4dcc498d1b91cf8641bfcacbc",
 	},
 	"1.13.0": {

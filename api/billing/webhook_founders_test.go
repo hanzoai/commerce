@@ -346,6 +346,34 @@ func TestFoundersEdition_FullRefundRevokes(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("refund_completed event not found: err=%v found=%v", err, found)
 	}
+
+	// Subsequent payment.updated / replayed payment.completed after full refund must NOT resurrect the grant.
+	replayBody := []byte(fmt.Sprintf(`{
+		"merchant_id": "M1",
+		"type": "payment.updated",
+		"event_id": %q,
+		"created_at": %q,
+		"data": {
+			"type": "payment",
+			"id": %q,
+			"object": {
+				"payment": {
+					"id": %q,
+					"status": "COMPLETED",
+					"reference_id": %q,
+					"amount_money": {"amount": 9900, "currency": "USD"}
+				}
+			}
+		}
+	}`, "evt_replay_after_refund_"+orderID, time.Now().UTC().Format(time.RFC3339), paymentID, paymentID, orderID))
+	resp3 := deliverWebhook(ctx, "fe-full", secret, replayBody, "")
+	if resp3.StatusCode != http.StatusOK {
+		t.Fatalf("post-refund payment.updated returned %d: %s", resp3.StatusCode, readRespBody(resp3))
+	}
+	active3, err := entitlement.IsActive(ctx, org.Name, userSub, "founders-edition")
+	if err != nil || active3 {
+		t.Fatalf("expected STILL REVOKED after post-refund payment.updated: active=%v err=%v", active3, err)
+	}
 }
 
 func TestFoundersEdition_DuplicateWebhookIdempotent(t *testing.T) {

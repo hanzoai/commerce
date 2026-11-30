@@ -52,7 +52,7 @@ func planEntitlementKey(org, user, plan, order string) string {
 	return strings.Join([]string{org, user, plan, order}, ":")
 }
 
-func queryRows(d *datastore.Datastore, q *datastore.Query) ([]*Entitlement, error) {
+func queryRows(d *datastore.Datastore, q datastore.Query) ([]*Entitlement, error) {
 	rows := make([]*Entitlement, 0)
 	keys, err := q.GetAll(&rows)
 	if err != nil {
