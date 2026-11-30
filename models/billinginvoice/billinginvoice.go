@@ -73,6 +73,12 @@ type BillingInvoice struct {
 	// Subscription link (empty for one-off invoices)
 	SubscriptionId string `json:"subscriptionId,omitempty"`
 
+	// ClientRef is the caller's own reference for this invoice: a short opaque
+	// string stored as given and listed by, so a caller whose answer was lost can
+	// ask whether the invoice was made. It is scoped to the org by the store's
+	// namespace and is not unique: the idempotency key, not this, prevents a repeat.
+	ClientRef string `json:"clientRef,omitempty"`
+
 	// Billing period
 	PeriodStart time.Time `json:"periodStart"`
 	PeriodEnd   time.Time `json:"periodEnd"`

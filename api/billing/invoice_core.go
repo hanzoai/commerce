@@ -24,12 +24,17 @@ package billing
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"github.com/hanzoai/commerce/models/pendingintent"
 	"github.com/hanzoai/commerce/payment"
 	"github.com/hanzoai/commerce/payment/routing"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/hanzoai/commerce/billing/engine"
 	"github.com/hanzoai/commerce/datastore"
@@ -64,6 +69,33 @@ type InvoiceIn struct {
 	Currency string
 	// Lines are the charges. The subtotal and amount due are computed from them.
 	Lines []InvoiceLine
+	// ClientRef is the caller's own reference for the invoice, stored and listed
+	// by. Optional: a short opaque string of at most ClientRefMax characters.
+	ClientRef string
+	// IdempotencyKey names this act. The same key with the same invoice answers
+	// the invoice first raised and raises nothing; the same key with another
+	// invoice is refused 409. Optional: no key, no guard.
+	IdempotencyKey string
+}
+
+// ClientRefMax is the longest clientRef an invoice keeps. A reference is a
+// handle the caller makes up, not a document, so it stays short enough to read
+// in a list and to index.
+const ClientRefMax = 128
+
+// cleanClientRef trims a caller's reference and refuses one that is too long or
+// holds a control character, so what is stored and listed by is what was meant.
+func cleanClientRef(ref string) (string, *PaymentFault) {
+	ref = strings.TrimSpace(ref)
+	if utf8.RuneCountInString(ref) > ClientRefMax {
+		return "", fault(400, "clientRef must be at most 128 characters", nil)
+	}
+	for _, r := range ref {
+		if unicode.IsControl(r) {
+			return "", fault(400, "clientRef must not contain control characters", nil)
+		}
+	}
+	return ref, nil
 }
 
 // InvoiceView is an invoice as a TYPED value. The HTTP handlers answer with a
@@ -94,6 +126,8 @@ type InvoiceView struct {
 	PaymentRef string `json:"paymentRef,omitempty"`
 	// CreatedAt is when the draft was raised, RFC3339.
 	CreatedAt string `json:"createdAt,omitempty"`
+	// ClientRef is the caller's own reference the invoice was raised with, if any.
+	ClientRef string `json:"clientRef,omitempty"`
 	// Quote is the invoice's price in the buyer's own currency (see Invoice.Quote).
 	Quote *routing.Quote `json:"quote,omitempty"`
 }
@@ -130,6 +164,7 @@ func viewInvoice(inv *billinginvoice.BillingInvoice) *InvoiceView {
 		AmountDueCents:  inv.AmountDue,
 		AmountPaidCents: inv.AmountPaid,
 		PaymentRef:      inv.PaymentRef,
+		ClientRef:       inv.ClientRef,
 	}
 	for _, li := range inv.LineItems {
 		v.Lines = append(v.Lines, InvoiceLine{
@@ -187,10 +222,81 @@ func raiseInvoice(ctx context.Context, org *organization.Organization, in Invoic
 	if strings.TrimSpace(in.UserID) == "" {
 		return nil, fault(400, "userId is required", nil)
 	}
+	ref, f := cleanClientRef(in.ClientRef)
+	if f != nil {
+		return nil, f
+	}
+	in.ClientRef = ref
 	db := datastore.New(org.Namespaced(ctx))
+
+	key := strings.TrimSpace(in.IdempotencyKey)
+	if key == "" {
+		return makeInvoice(db, in)
+	}
+	// The guard lives in the org's own namespace, so a key is one org's: another
+	// org sending the same key meets its own guard, never this one.
+	facts := raiseFacts(in)
+	rec, replay, err := idemBegin(db, raiseScope, key)
+	switch {
+	case err != nil:
+		return nil, fault(503, "billing could not be reached; no invoice was raised, try again", err)
+	case rec.Facts != "" && rec.Facts != facts:
+		return nil, fault(409, "this X-Idempotency-Key was used for another invoice: send a new key for a new invoice", nil)
+	case replay && rec.Status == idempotencykey.StatusCompleted && rec.Response != "":
+		return loadRaised(ctx, org, rec.Response)
+	case replay:
+		return nil, fault(409, "this invoice is already being raised: ask again in a moment", nil)
+	}
+	// The facts are written to the guard before the invoice is made, so a second
+	// request racing this one under the same key with another body is told apart.
+	rec.Facts = facts
+	if err := idempotencykey.Mark(rec, "raising"); err != nil {
+		_ = rec.Delete()
+		return nil, fault(503, "billing could not be reached; no invoice was raised, try again", err)
+	}
+	inv, f := makeInvoice(db, in)
+	if f != nil {
+		// Nothing was made: release the guard so the retry raises it.
+		_ = rec.Delete()
+		return nil, f
+	}
+	if err := idempotencykey.Complete(rec, inv.Id()); err != nil {
+		// The invoice exists but the guard could not be sealed. Say so rather than
+		// answer success the key cannot replay: the caller finds it by its clientRef.
+		log.Error("Failed to seal invoice guard for %s: %v", inv.Id(), err)
+		return nil, fault(503, "the invoice was raised but could not be confirmed: look it up by its clientRef before raising it again", err)
+	}
+	return inv, nil
+}
+
+// raiseScope is the idempotency scope of raising an invoice.
+const raiseScope = "billing-invoice-raise"
+
+// raiseFacts digests the invoice a key was first used for, so the same key sent
+// with another invoice is told apart from a retry of the first.
+func raiseFacts(in InvoiceIn) string {
+	h := sha256.New()
+	fmt.Fprintf(h, "user=%s\nemail=%s\ncurrency=%s\nref=%s\n",
+		strings.TrimSpace(in.UserID), strings.TrimSpace(in.CustomerEmail), normalizeCurrency(in.Currency), in.ClientRef)
+	for _, l := range in.Lines {
+		fmt.Fprintf(h, "line=%q:%d:%d:%d\n", l.Description, l.Amount, l.Quantity, l.UnitPrice)
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// loadRaised answers a replay: the invoice the key first raised, read again as it
+// stands now.
+func loadRaised(ctx context.Context, org *organization.Organization, id string) (*billinginvoice.BillingInvoice, *PaymentFault) {
+	inv, _, f := loadInvoice(ctx, org, id)
+	return inv, f
+}
+
+// makeInvoice writes the draft. It is the one place an invoice is created.
+func makeInvoice(db *datastore.Datastore, in InvoiceIn) (*billinginvoice.BillingInvoice, *PaymentFault) {
 	inv := billinginvoice.New(db)
 	inv.UserId = strings.TrimSpace(in.UserID)
 	inv.CustomerEmail = strings.TrimSpace(in.CustomerEmail)
+	inv.ClientRef = in.ClientRef
 	if c := normalizeCurrency(in.Currency); c != "" {
 		inv.Currency = c
 	}
