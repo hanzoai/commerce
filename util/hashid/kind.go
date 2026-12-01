@@ -229,6 +229,10 @@ var kinds = map[string]int{
 	// and one production job per made-to-order order line.
 	"supply-source":  302,
 	"production-job": 303,
+
+	// Nightly processor reconciliation records (billing/reconciliation).
+	"payment-record": 307,
+	"recon-result":   308,
 }
 
 var kindsReversed = make(map[int]string)
