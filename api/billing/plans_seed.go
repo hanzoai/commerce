@@ -235,6 +235,13 @@ func SeedPlans(ctx context.Context) (created, corrected int, err error) {
 // row with that slug exists yet. Existing rows (including admin-edited or
 // archived rows) are never modified or resurrected.
 func ensureMissingOneTimeSKUs(db *datastore.Datastore, rows []*plan.Plan) (int, error) {
+	// Only backfill into an authority that carries the standard catalog (i.e. has
+	// the free rung); leave custom/single-row operator test authorities untouched.
+	base := plan.New(db)
+	hasBase, err := base.Query().Filter("Slug=", "free").Get()
+	if err != nil || !hasBase {
+		return 0, err
+	}
 	var missing []*plan.Plan
 	for _, r := range rows {
 		if r == nil || r.Slug == "" || r.Interval != types.OneTime {
