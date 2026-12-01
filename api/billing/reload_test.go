@@ -172,6 +172,10 @@ func TestThePublicCatalogServesTheReloadTerms(t *testing.T) {
 	for _, p := range plans {
 		switch {
 		case p.Slug == "ultra":
+		case types.Interval(p.Interval) == types.OneTime:
+			if p.Reload != nil {
+				t.Errorf("%s is one-time and serves the reload %+v", p.Slug, *p.Reload)
+			}
 		case p.Price <= 0:
 			if p.Reload != nil {
 				t.Errorf("%s charges nothing and serves the reload %+v", p.Slug, *p.Reload)

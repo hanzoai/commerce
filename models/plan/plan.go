@@ -835,6 +835,36 @@ func Held(db *datastore.Datastore) (bool, error) {
 	return len(rows) > 0, nil
 }
 
+// CreateMissing adds catalog rows an existing authority does not hold. It never
+// reconciles or archives a stored row: a held authority remains the operator's
+// statement of what is sold, while a newly published SKU can still reach it.
+func CreateMissing(db *datastore.Datastore, rows []*Plan) (created int, err error) {
+	seedMu.Lock()
+	defer seedMu.Unlock()
+	for _, r := range rows {
+		if r == nil || r.Slug == "" {
+			continue
+		}
+		existing := New(db)
+		ok, qerr := existing.Query().Filter("Slug=", r.Slug).Get()
+		if qerr != nil {
+			return created, qerr
+		}
+		if ok {
+			continue
+		}
+		e := New(db)
+		copyInto(e, r)
+		e.Status = r.Status
+		e.Managed = true
+		if cerr := e.Create(); cerr != nil {
+			return created, cerr
+		}
+		created++
+	}
+	return created, nil
+}
+
 // Fill records, once, what each row grants and which slugs it replaces, on rows
 // written before a row carried either: the entitlement block and the renamed
 // slugs of the same plan in rows, by slug. It returns how many rows it wrote.

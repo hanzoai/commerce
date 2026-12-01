@@ -20,7 +20,7 @@ func TestSeedPlans_SeedsAndIdempotent(t *testing.T) {
 		t.Fatalf("seed: %v", err)
 	}
 	if created != len(catalog) {
-		t.Fatalf("first seed created %d, want %d (17 subscription + 3 dns)", created, len(catalog))
+		t.Fatalf("first seed created %d, want %d (18 subscription + 3 dns)", created, len(catalog))
 	}
 
 	created2, _, err := SeedPlans(c)
@@ -29,6 +29,53 @@ func TestSeedPlans_SeedsAndIdempotent(t *testing.T) {
 	}
 	if created2 != 0 {
 		t.Fatalf("re-seed created %d, want 0 (idempotent)", created2)
+	}
+}
+
+func TestHeldStoreCreatesMissingCatalogRowsWithoutReconcilingExisting(t *testing.T) {
+	c := ae.NewContext()
+	defer c.Close()
+	db := plan.AuthorityDB(c)
+	free := plan.New(db)
+	free.Slug, free.Name, free.Category = "free", "Free", "personal"
+	free.Managed = true
+	if err := free.Create(); err != nil {
+		t.Fatal(err)
+	}
+	existing := plan.New(db)
+	existing.Slug, existing.Name, existing.Category = "go", "operator name", "personal"
+	existing.Price, existing.Managed = currencyCents(1700), true
+	if err := existing.Create(); err != nil {
+		t.Fatal(err)
+	}
+
+	created, _, err := SeedPlans(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created != 1 {
+		t.Fatalf("held standard authority created %d rows, want 1 (founders-edition)", created)
+	}
+	read := func(slug string) *plan.Plan {
+		t.Helper()
+		p := plan.New(db)
+		if ok, err := p.Query().Filter("Slug=", slug).Get(); err != nil || !ok {
+			t.Fatalf("read %s: ok=%v err=%v", slug, ok, err)
+		}
+		return p
+	}
+	if got := read("free"); !got.Listed() {
+		t.Fatalf("held free was unlisted/archived: status=%q", got.Status)
+	}
+	if got := read("go"); !got.Listed() || int64(got.Price) != 1700 || got.Name != "operator name" {
+		t.Fatalf("held go was reconciled or archived: %+v", got)
+	}
+	founders := read(foundersEditionSlug)
+	if founders.Price != 9900 || founders.Interval != "one_time" || founders.Licensing == nil {
+		t.Fatalf("missing founders row = %+v", founders)
+	}
+	if again, _, err := SeedPlans(c); err != nil || again != 0 {
+		t.Fatalf("second boot created %d rows, err=%v", again, err)
 	}
 }
 

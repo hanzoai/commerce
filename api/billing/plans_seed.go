@@ -175,22 +175,14 @@ func annualOf(p *plan.Plan) *int64 {
 }
 
 // SeedPlans imports the vendored subscription and DNS catalog into a plan
-// authority that holds no row, once. An authority that holds any row is never
-// reconciled to the vendored copy again: its rows are what is sold, and only a
-// SuperAdmin's edit at admin.hanzo.ai changes one. A new vendored catalog
-// therefore changes no price, no feature list and no status on a store that has
-// been imported.
+// authority that holds no row, once. An authority that already holds rows keeps
+// those rows unchanged except for newly published missing SKUs and the Fill /
+// licensing backfills below. This lets a new product reach production without
+// repricing, retiring, or relisting an operator's existing catalog.
 //
-// On an authority that already holds rows it does one thing: plan.Fill records
-// the entitlement block and the renamed slugs on rows written before a row
-// carried them, once per row, and touches nothing else.
 // Returns (created, corrected); corrected counts the rows Fill wrote and the
 // licensing backfilled onto rows retired before the row carried a licensing
-// block.
-//
-// Either way it then moves every holder of a retired personal rung onto the ladder
-// the catalog sells (MigrateRetired). A migration that cannot run is logged, never
-// fatal: the next boot moves whoever this one did not.
+// block. It then moves holders of retired rungs onto the published ladder.
 func SeedPlans(ctx context.Context) (created, corrected int, err error) {
 	db := plan.AuthorityDB(ctx)
 	held, err := plan.Held(db)
@@ -259,8 +251,9 @@ func ensureMissingOneTimeSKUs(db *datastore.Datastore, rows []*plan.Plan) (int, 
 	if len(missing) == 0 {
 		return 0, nil
 	}
-	created, _, err := plan.Seed(db, missing)
-	return created, err
+	// Use CreateMissing (not plan.Seed) so inserting a missing one-time SKU never
+	// archives existing non-AdminEdited rows in the production authority.
+	return plan.CreateMissing(db, missing)
 }
 
 // migrate moves the holders of a retired rung onto the ladder and logs the outcome.

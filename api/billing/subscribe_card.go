@@ -14,6 +14,8 @@ import (
 
 	"github.com/zap-proto/zip"
 
+	"github.com/hanzoai/account"
+
 	"github.com/hanzoai/commerce/api/promo"
 	"github.com/hanzoai/commerce/billing/creditledger"
 	"github.com/hanzoai/money"
@@ -36,6 +38,7 @@ import (
 	"github.com/hanzoai/commerce/payment"
 	"github.com/hanzoai/commerce/payment/processor"
 	"github.com/hanzoai/commerce/payment/routing"
+	pkgauth "github.com/hanzoai/commerce/pkg/auth"
 	types "github.com/hanzoai/commerce/types"
 	"github.com/hanzoai/commerce/util/json/http"
 )
@@ -49,6 +52,8 @@ import (
 // credentials are never loaded here (payment.Hydrate is for the org that receives
 // the money): ProcessorsForOrg falls back to the deployment's own Square account.
 var processorsForOrg = payment.ProcessorsForOrg
+
+const foundersEditionSlug = "founders-edition"
 
 // inOrgSubject narrows a requested billing subject to the caller's OWN org: it
 // returns the requested subject only when it is the org slug or a <org>/<user>
@@ -1087,6 +1092,7 @@ type priced struct {
 // price prices in's order, refusing everything the catalog does not sell, before
 // anything is held or charged.
 func price(db *datastore.Datastore, org *organization.Organization, in SubscribeIn, planID, sourceID string) (*priced, error) {
+	requestedPlanID := planID
 	// Server-authoritative plan + price. A client amount is NEVER consulted — the
 	// charge is the plan's catalog price × billable seats, so a scripted request
 	// cannot underpay.
@@ -1101,6 +1107,9 @@ func price(db *datastore.Datastore, org *organization.Organization, in Subscribe
 	// the same plan, so it is priced, seated and promoted as its slug is.
 	if p.Slug != "" {
 		planID = p.Slug
+	}
+	if planID == foundersEditionSlug && requestedPlanID != foundersEditionSlug {
+		return nil, saleRefusal{saleRefused, "founders-edition must be bought by its exact SKU"}
 	}
 	if !p.Listed() && p.Status != plan.StatusPrivate {
 		// Refused BEFORE the card is charged — a retired tier must never take money.
@@ -1120,6 +1129,10 @@ func price(db *datastore.Datastore, org *organization.Organization, in Subscribe
 	p, err = planAt(p, in.Level, in.Interval)
 	if err != nil {
 		return nil, saleRefusal{saleRefused, err.Error()}
+	}
+	if planID == foundersEditionSlug && (p.Interval != types.OneTime || p.Currency != currency.USD || p.PerSeat ||
+		in.Level != 0 || in.Quantity > 1 || len(in.Lines) != 0 || in.BalanceCents != 0 || in.Coupon != "" || in.Wallet) {
+		return nil, saleRefusal{saleRefused, "founders-edition is one named-user licence in USD at quantity 1"}
 	}
 	if int64(p.Price) <= 0 {
 		// A $0 plan needs no card — the free tier is self-serve via POST
@@ -1181,9 +1194,12 @@ func price(db *datastore.Datastore, org *organization.Organization, in Subscribe
 	// A price staff agreed for this customer and plan replaces the list price of
 	// the plan's own seats, today and at every renewal; no promotion applies
 	// beside it, since it is the price this customer pays.
-	customer, err := agreedPrice(db, in.Subject, planID, p)
-	if err != nil {
-		return nil, saleRefusal{saleUnavailable, "the price agreed for this account could not be read; nothing was charged, try again"}
+	customer := int64(0)
+	if planID != foundersEditionSlug {
+		customer, err = agreedPrice(db, in.Subject, planID, p)
+		if err != nil {
+			return nil, saleRefusal{saleUnavailable, "the price agreed for this account could not be read; nothing was charged, try again"}
+		}
 	}
 	// A private plan is made for one customer: it is sold by card only to a
 	// subject staff agreed a price of it with, and is no plan to anyone else.
@@ -1202,7 +1218,7 @@ func price(db *datastore.Datastore, org *organization.Organization, in Subscribe
 	// same function that discounts the invoice, so charge == AmountDue by
 	// construction rather than by two implementations agreeing.
 	promoPercent, promoName := 0, ""
-	if pr := in.Promo; customer == 0 && pr != nil && everyLine(planID, lines, pr.AppliesTo) {
+	if pr := in.Promo; planID != foundersEditionSlug && customer == 0 && pr != nil && everyLine(planID, lines, pr.AppliesTo) {
 		promoPercent, promoName = pr.PercentOff, pr.Name()
 		chargeCents = engine.Discounted(chargeCents, promoPercent)
 	}
@@ -1381,10 +1397,10 @@ func sell(ctx context.Context, db *datastore.Datastore, org *organization.Organi
 	}
 
 	sale.SubscriptionID, sale.InvoiceID = sub.Id(), inv.Id()
-	if sale.BalanceCents == 0 {
-		// Nothing is owed: a plan whose row states a reload switches the buyer's
-		// auto-recharge on now the first period is paid, before the receipt is
-		// sealed so a retry replays it.
+	if sale.BalanceCents == 0 && sub.Plan.Interval != types.OneTime {
+		// Nothing is owed: a recurring plan whose row states a reload switches the
+		// buyer's auto-recharge on now the first period is paid, before the receipt
+		// is sealed so a retry replays it.
 		sale.Reload = armSale(ctx, org, in, sale.PlanID, currency.Type(sale.Currency))
 	}
 	// Seal the guard with the exact success body so a retry replays it verbatim (no
@@ -1770,16 +1786,27 @@ func SubscribeWithCard(c *zip.Ctx) error {
 		return http.Fail(c, 400, "invalid request body", err)
 	}
 
-	// Billing subject: the org slug, or an in-org <org>/<user> ONLY when provably
-	// within the caller's own org (userId is honored only inside that bound).
+	// A founders licence is personal, never an org or delegated purchase. Its
+	// subject comes only from the verified IAM identity; a body userId is ignored.
+	founders := strings.TrimSpace(req.PlanID) == foundersEditionSlug
 	subject := subscribeSubject(c, req.UserID)
+	if founders {
+		userID := strings.TrimSpace(pkgauth.UserID(c.Context()))
+		if userID == "" {
+			return http.Fail(c, 401, "sign in as a named user to buy founders-edition", nil)
+		}
+		subject = account.Person(org.Name, userID).Subject()
+		req.Quantity, req.Level, req.Interval = 1, 0, types.OneTime
+		req.Currency, req.Coupon, req.BalanceCents = string(currency.USD), "", 0
+		req.Lines, req.Wallet = nil, false
+	}
 	if subject == "" {
 		return http.Fail(c, 401, "missing identity headers", nil)
 	}
 	// A member subscribes, and pays from, their own account whatever userId names.
 	// The org's own account, and another member's, are the org's to subscribe: its
 	// admins, a platform SuperAdmin or a service.
-	if !mayActForOrg(c) {
+	if !founders && !mayActForOrg(c) {
 		own := userBillingKey(c)
 		if own == "" || own == orgBillingKey(c) {
 			return http.Fail(c, 403, "only an admin of this organization may subscribe it", nil)
@@ -1788,6 +1815,10 @@ func SubscribeWithCard(c *zip.Ctx) error {
 	}
 
 	iamEmail, _ := c.Locals("iam_email").(string)
+	offer := promo.Active(c)
+	if founders {
+		offer = nil // the lifetime SKU has one server-published price
+	}
 	out, err := subscribe(c.Context(), org, SubscribeIn{
 		SourceID:       req.SourceID,
 		MethodID:       req.MethodID,
@@ -1804,7 +1835,7 @@ func SubscribeWithCard(c *zip.Ctx) error {
 		Wallet:         req.Wallet,
 		Provider:       req.Provider,
 		IdempotencyKey: strings.TrimSpace(c.Header("X-Idempotency-Key")),
-		Promo:          promo.Active(c),
+		Promo:          offer,
 		Events:         eventsOf(c),
 		Delegated:      subject != userBillingKey(c),
 		BalanceCents:   req.BalanceCents,

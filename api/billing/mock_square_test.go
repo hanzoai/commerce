@@ -58,6 +58,7 @@ type MockSquareProcessor struct {
 	lastChargeToken    string
 	lastChargeCustomer string
 	lastChargeAmount   int64
+	lastChargeCurrency currency.Type
 	chargedKeys        map[string]*processor.PaymentResult
 	// keyAsked is what each key was first asked for — amount and card — so a key
 	// asked again for anything else is refused as Square refuses it.
@@ -124,6 +125,7 @@ func (m *MockSquareProcessor) Charge(ctx context.Context, req processor.PaymentR
 	m.lastChargeToken = req.Token
 	m.lastChargeCustomer = req.CustomerID
 	m.lastChargeAmount = int64(req.Amount)
+	m.lastChargeCurrency = req.Currency
 
 	var res *processor.PaymentResult
 	if m.chargeErr != nil {

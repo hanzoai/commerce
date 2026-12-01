@@ -13,11 +13,13 @@ import (
 	"github.com/hanzoai/commerce/datastore"
 	"github.com/hanzoai/commerce/log"
 	"github.com/hanzoai/commerce/middleware"
+	"github.com/hanzoai/commerce/models/billinginvoice"
 	"github.com/hanzoai/commerce/models/organization"
 	"github.com/hanzoai/commerce/models/subscription"
 	"github.com/hanzoai/commerce/models/transaction"
 	txutil "github.com/hanzoai/commerce/models/transaction/util"
 	"github.com/hanzoai/commerce/models/types/currency"
+	types "github.com/hanzoai/commerce/types"
 	"github.com/hanzoai/commerce/util/json/http"
 )
 
@@ -94,6 +96,9 @@ func servedSubscription(db *datastore.Datastore, user string, test bool) *subscr
 		if engine.Over(s, now) {
 			continue // canceled at the end of a period that is over
 		}
+		if s.Plan.Interval == types.OneTime && !OneTimeInvoicePaid(db, s) {
+			continue // a lifetime grant stands only while its invoice still holds paid funds
+		}
 		// C1-a: a PAID tier's included allotment may anchor ONLY on a
 		// payment-backed subscription — never a zero-payment self-created internal
 		// Active sub (CreateBillingSubscription starts one instantly). A free ($0)
@@ -130,6 +135,26 @@ func subscriptionPaymentBacked(s *subscription.Subscription) bool {
 	}
 	// internal / bundle / unset: backed only once it has actually been invoiced.
 	return strings.TrimSpace(s.CurrentInvoiceId) != ""
+}
+
+// OneTimeInvoicePaid is the entitlement authority for a one-time purchase. The
+// subscription row records who bought; only its paid invoice says whether money
+// still stands. Cloud uses this same predicate so a refund or dispute cannot
+// leave a lifetime grant active. An unread or missing invoice fails closed.
+func OneTimeInvoicePaid(db *datastore.Datastore, s *subscription.Subscription) bool {
+	var invoices []*billinginvoice.BillingInvoice
+	if _, err := billinginvoice.Query(db).
+		Filter("SubscriptionId=", s.Id()).
+		Filter("UserId=", s.UserId).
+		GetAll(&invoices); err != nil {
+		return false
+	}
+	for _, inv := range invoices {
+		if inv != nil && inv.Status == billinginvoice.Paid && inv.AmountPaid > 0 && !inv.Disputed() && inv.Refunded() < inv.AmountPaid {
+			return true
+		}
+	}
+	return false
 }
 
 // resolvePlanSlug is the READ-side plan resolver (usage rollup): an explicit

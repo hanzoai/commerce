@@ -54,6 +54,9 @@ func RenewSubscription(ctx context.Context, db *datastore.Datastore, sub *subscr
 // renewAt is RenewSubscription as of now: what is due, owed and ended is judged
 // at that instant.
 func renewAt(ctx context.Context, db *datastore.Datastore, sub *subscription.Subscription, prepaid Prepaid, chargeProvider ProviderCharger, now time.Time) (*billinginvoice.BillingInvoice, *CollectionResult, error) {
+	if sub.Plan.Interval == types.OneTime {
+		return nil, &CollectionResult{Error: "one-time subscriptions do not renew"}, nil
+	}
 	// A row canceled at the end of its period ends when that period does, is never
 	// invoiced again, and owes nothing it will not be served.
 	if ended(sub, now) {
@@ -232,6 +235,9 @@ func owed(sub *subscription.Subscription, now time.Time) period {
 // A trial is never due, card or no card: commerce sells no trials, so one opened
 // before that converts to nothing and charges nobody. It ends at its end (Over).
 func IsDue(sub *subscription.Subscription, now time.Time) bool {
+	if sub.Plan.Interval == types.OneTime {
+		return false
+	}
 	if sub.Type == subscription.External {
 		return false
 	}
@@ -269,6 +275,9 @@ func servedTo(sub *subscription.Subscription) time.Time {
 // held period starts its window; the charge already taken was priced with it.
 func CreatePaidFirstInvoice(db *datastore.Datastore, sub *subscription.Subscription, method, providerRef string) (*billinginvoice.BillingInvoice, error) {
 	held := period{sub.PeriodStart, sub.PeriodEnd}
+	if sub.Plan.Interval == types.OneTime {
+		held = period{} // a one-time sale has no recurring billing period
+	}
 	if existing, err := findInvoiceForPeriod(db, sub, held); err != nil {
 		return nil, fmt.Errorf("failed to look up existing invoice for period: %w", err)
 	} else if existing != nil {
@@ -785,7 +794,8 @@ func seats(p *plan.Plan, quantity int) int64 {
 	return int64(quantity)
 }
 
-// Advance computes the next period end date based on the plan interval.
+// Advance computes the next period end date based on the plan interval. A
+// one-time plan has no next period; zero is the absence of a recurring end.
 func Advance(from time.Time, p *plan.Plan) time.Time {
 	// One-time plans do not advance — there is no renewal.
 	if p.Interval == types.OneTime {
