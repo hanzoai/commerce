@@ -30,7 +30,13 @@ import (
 	"github.com/hanzoai/commerce/models/transaction"
 	"github.com/hanzoai/commerce/util/nscontext"
 	"github.com/hanzoai/commerce/util/val"
+	"github.com/hanzoai/orm"
 )
+
+func init() {
+	orm.Register[PaymentRecord]("payment-record")
+	orm.Register[ReconResultRecord]("recon-result")
+}
 
 // Provider is a payment processor identifier
 type Provider string
@@ -136,7 +142,8 @@ type PaymentRecord struct {
 	UpdatedAt   time.Time              `json:"updatedAt"`
 	CustomerID  string                 `json:"customerId,omitempty"`
 	Description string                 `json:"description,omitempty"`
-	Metadata    map[string]interface{} `json:"metadata,omitempty"`
+	Metadata    map[string]interface{} `json:"metadata,omitempty" datastore:"-"`
+	Metadata_   string                 `json:"-" datastore:",noindex"`
 	Org         string                 `json:"org"`
 	Test        bool                   `json:"test"`
 	IngestedAt  time.Time              `json:"ingestedAt"`
@@ -145,8 +152,26 @@ type PaymentRecord struct {
 
 func (p *PaymentRecord) Kind() string { return "payment-record" }
 
-func (p *PaymentRecord) Load(ps []datastore.Property) error         { return datastore.LoadStruct(p, ps) }
-func (p *PaymentRecord) Save() (ps []datastore.Property, err error) { return datastore.SaveStruct(p) }
+func (p *PaymentRecord) Load(ps []datastore.Property) error {
+	if err := datastore.LoadStruct(p, ps); err != nil {
+		return err
+	}
+	if len(p.Metadata_) > 0 {
+		return json.Unmarshal([]byte(p.Metadata_), &p.Metadata)
+	}
+	return nil
+}
+
+func (p *PaymentRecord) Save() ([]datastore.Property, error) {
+	if p.Metadata != nil {
+		b, err := json.Marshal(p.Metadata)
+		if err != nil {
+			return nil, err
+		}
+		p.Metadata_ = string(b)
+	}
+	return datastore.SaveStruct(p)
+}
 
 func (p *PaymentRecord) Validator() *val.Validator { return nil }
 
@@ -175,24 +200,23 @@ func (s *ReconStore) IngestPayments(ctx context.Context, org string, payments []
 
 	for _, p := range payments {
 		key := s.paymentKey(p.Provider, p.ProcessorID)
+		db := datastore.New(nscontext.WithNamespace(ctx, "system"))
 
-		// Check if exists using query
-		existing := &PaymentRecord{}
-		existing.Init(datastore.New(nscontext.WithNamespace(ctx, "system")))
-		_, err := datastore.New(nscontext.WithNamespace(ctx, "system")).Query("payment-record").
+		var existing []*PaymentRecord
+		_, err := db.Query("payment-record").
 			Filter("ID=", key).
-			GetAll(&[]*PaymentRecord{existing})
-		if err == nil && existing.ID != "" {
-			// Already exists - idempotent skip
+			Limit(1).
+			GetAll(&existing)
+		if err == nil && len(existing) > 0 && existing[0].ID == key {
 			result.Skipped++
 			continue
 		}
 
 		// Create new record
 		record := &PaymentRecord{}
-		db := datastore.New(nscontext.WithNamespace(ctx, "system"))
 		record.Init(db)
 		record.SetId(key)
+		record.ID = key
 		record.Provider = p.Provider
 		record.ProcessorID = p.ProcessorID
 		record.PaymentType = p.PaymentType
@@ -377,31 +401,85 @@ func (s *ReconStore) getLedgerRecords(ctx context.Context, org string, test bool
 	return records
 }
 
-// saveReconResult persists the reconciliation result
+// ReconResultRecord persists a ReconResult in the system datastore namespace.
+type ReconResultRecord struct {
+	mixin.Model[ReconResultRecord]
+
+	ResultID string    `json:"id"`
+	Provider string    `json:"provider"`
+	RunAt    time.Time `json:"runAt"`
+	Payload  string    `json:"-" datastore:",noindex"`
+}
+
+func (r *ReconResultRecord) Kind() string                               { return "recon-result" }
+func (r *ReconResultRecord) Load(ps []datastore.Property) error         { return datastore.LoadStruct(r, ps) }
+func (r *ReconResultRecord) Save() (ps []datastore.Property, err error) { return datastore.SaveStruct(r) }
+func (r *ReconResultRecord) Validator() *val.Validator                  { return nil }
+func (r *ReconResultRecord) MintRequiresAuthorization() bool            { return false }
+
+var _ mintauth.Guarded = (*ReconResultRecord)(nil)
+
+// saveReconResult persists the reconciliation result in the system namespace.
 func (s *ReconStore) saveReconResult(db *datastore.Datastore, result *ReconResult) error {
-	// Store as a special entity type
 	data, err := json.Marshal(result)
 	if err != nil {
 		return err
 	}
-
-	// Store in system namespace with key recon-result-<runID>
-	key := fmt.Sprintf("recon-result-%s", result.ID)
-	_ = key
-	_ = data
-	return nil // Simplified for now
+	rec := &ReconResultRecord{}
+	rec.Init(db)
+	rec.SetId(result.ID)
+	rec.ResultID = result.ID
+	rec.Provider = string(result.Provider)
+	rec.RunAt = result.RunAt
+	rec.Payload = string(data)
+	return rec.Put()
 }
 
-// GetReconResult retrieves a reconciliation result by ID
+// GetReconResult retrieves a reconciliation result by ID from the system namespace.
 func (s *ReconStore) GetReconResult(ctx context.Context, id string) (*ReconResult, error) {
-	// Implementation would retrieve from store
-	return nil, fmt.Errorf("not implemented")
+	if id == "" {
+		return nil, fmt.Errorf("reconciliation result id required")
+	}
+	db := datastore.New(nscontext.WithNamespace(ctx, "system"))
+	var rows []*ReconResultRecord
+	if _, err := db.Query("recon-result").Filter("ResultID=", id).Limit(1).GetAll(&rows); err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("reconciliation result %q not found", id)
+	}
+	var out ReconResult
+	if err := json.Unmarshal([]byte(rows[0].Payload), &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
-// ListReconResults lists reconciliation results for a provider
+// ListReconResults lists reconciliation results (newest first), optionally filtered by provider.
 func (s *ReconStore) ListReconResults(ctx context.Context, provider Provider, limit int) ([]*ReconResult, error) {
-	// Implementation would list from store
-	return []*ReconResult{}, nil
+	db := datastore.New(nscontext.WithNamespace(ctx, "system"))
+	q := db.Query("recon-result")
+	if provider != "" {
+		q = q.Filter("Provider=", string(provider))
+	}
+	var rows []*ReconResultRecord
+	if _, err := q.GetAll(&rows); err != nil {
+		return nil, err
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		return rows[i].RunAt.After(rows[j].RunAt)
+	})
+	if limit > 0 && len(rows) > limit {
+		rows = rows[:limit]
+	}
+	out := make([]*ReconResult, 0, len(rows))
+	for _, r := range rows {
+		var parsed ReconResult
+		if err := json.Unmarshal([]byte(r.Payload), &parsed); err == nil {
+			out = append(out, &parsed)
+		}
+	}
+	return out, nil
 }
 
 // AdminPaymentsResponse is the response for the SuperAdmin payments endpoint

@@ -1,17 +1,19 @@
 package reconciliation
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/hanzoai/commerce/util/test/ae"
 )
 
 // TestReconResult_PaymentRecord verifies the idempotent upsert keyed by provider + processor ID
 func TestReconResult_PaymentRecord(t *testing.T) {
-	ctx := context.Background()
+	ctx := ae.NewContext()
+	defer ctx.Close()
 	store := NewReconStore()
 
 	payments := []ProcessorPayment{
@@ -234,17 +236,17 @@ func TestPaymentsEndpoint_GETOnly(t *testing.T) {
 
 	// POST/PUT/DELETE should not be allowed on this endpoint
 	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodPatch} {
-		req := httptest.NewRequest(method, "/v1/admin/payments", nil)
-		if method == http.MethodGet {
-			continue
+		r := httptest.NewRequest(method, "/v1/admin/payments", nil)
+		if r.Method == http.MethodGet {
+			t.Fatalf("unexpected GET method for %s", method)
 		}
-		t.Logf("Method %s should be rejected on payments endpoint", method)
 	}
 }
 
 // TestReconcile_PaysToCent verifies reconciliation matches to the cent
 func TestReconcile_PaysToCent(t *testing.T) {
-	ctx := context.Background()
+	ctx := ae.NewContext()
+	defer ctx.Close()
 	store := NewReconStore()
 
 	// Simulate processor records
@@ -274,10 +276,23 @@ func TestReconcile_PaysToCent(t *testing.T) {
 		t.Fatalf("reconcile failed: %v", err)
 	}
 
-	if result.Status != "completed" && result.Status != "failed" {
-		t.Fatalf("unexpected recon status: %s", result.Status)
+	if result.Status != "completed" {
+		t.Fatalf("expected completed recon status, got %s (err=%s)", result.Status, result.Error)
 	}
-	if result.MissingOnLedger != 1 {
-		t.Logf("Note: MissingOnLedger=%d (may vary based on ledger entries)", result.MissingOnLedger)
+	if result.MissingOnLedger < 1 {
+		t.Fatalf("expected at least 1 missing-on-ledger record, got %d", result.MissingOnLedger)
+	}
+
+	got, err := store.GetReconResult(ctx, result.ID)
+	if err != nil {
+		t.Fatalf("GetReconResult failed: %v", err)
+	}
+	if got.ID != result.ID || got.Provider != ProviderSquare {
+		t.Fatalf("unexpected GetReconResult: %+v", got)
+	}
+
+	listed, err := store.ListReconResults(ctx, ProviderSquare, 10)
+	if err != nil || len(listed) == 0 {
+		t.Fatalf("expected non-empty ListReconResults, got len=%d err=%v", len(listed), err)
 	}
 }
