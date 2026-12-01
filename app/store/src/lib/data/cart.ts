@@ -15,6 +15,10 @@ import {
 } from "./cookies"
 import { getRegion } from "./regions"
 import { getLocale } from "@lib/data/locale-actions"
+import {
+  placementOf,
+  type CompleteResponse,
+} from "@modules/checkout/lib/placement"
 
 /**
  * Retrieves a cart by its ID. If no ID is provided, it will use the cart ID from the cookies.
@@ -34,10 +38,9 @@ export async function retrieveCart(cartId?: string, fields?: string) {
     ...(await getAuthHeaders()),
   }
 
-  const next = {
-    ...(await getCacheOptions("carts")),
-  }
-
+  // A cart is money in motion: every read asks the server. A cached read after
+  // a quantity change, an address, or a payment session shows the person (and
+  // the Place order button) a cart the server no longer holds.
   return await sdk.client
     .fetch<HttpTypes.StoreCartResponse>(`/store/carts/${id}`, {
       method: "GET",
@@ -45,8 +48,7 @@ export async function retrieveCart(cartId?: string, fields?: string) {
         fields,
       },
       headers,
-      next,
-      cache: "force-cache",
+      cache: "no-store",
     })
     .then(({ cart }: { cart: HttpTypes.StoreCart }) => cart)
     .catch(() => null)
@@ -339,11 +341,6 @@ export async function setAddresses(currentState: unknown, formData: FormData) {
     if (!formData) {
       throw new Error("No form data found when setting addresses")
     }
-    const cartId = getCartId()
-    if (!cartId) {
-      throw new Error("No existing cart found when setting addresses")
-    }
-
     const data = {
       shipping_address: {
         first_name: formData.get("shipping_address.first_name"),
@@ -388,10 +385,15 @@ export async function setAddresses(currentState: unknown, formData: FormData) {
 
 /**
  * Places an order for a cart. If no cart ID is provided, it will use the cart ID from the cookies.
- * @param cartId - optional - The ID of the cart to place an order for.
- * @returns The cart object if the order was successful, or null if not.
+ *
+ * Redirects to the confirmation when the server answers an order. Anything
+ * else is returned as the reason the order was not placed, so the person is
+ * told rather than left on a spinner.
  */
-export async function placeOrder(cartId?: string) {
+export async function placeOrder(
+  cartId?: string,
+  countryCode?: string
+): Promise<string | undefined> {
   const id = cartId || (await getCartId())
 
   if (!id) {
@@ -402,27 +404,23 @@ export async function placeOrder(cartId?: string) {
     ...(await getAuthHeaders()),
   }
 
-  const cartRes = await sdk.store.cart
-    .complete(id, {}, headers)
-    .then(async (cartRes) => {
-      const cartCacheTag = await getCacheTag("carts")
-      revalidateTag(cartCacheTag)
-      return cartRes
-    })
-    .catch(commerceError)
+  const res = await sdk.store.cart.complete(id, {}, headers).catch(commerceError)
 
-  if (cartRes?.type === "order") {
-    const countryCode =
-      cartRes.order.shipping_address?.country_code?.toLowerCase()
+  const cartCacheTag = await getCacheTag("carts")
+  revalidateTag(cartCacheTag)
 
-    const orderCacheTag = await getCacheTag("orders")
-    revalidateTag(orderCacheTag)
-
-    removeCartId()
-    redirect(`/${countryCode}/order/${cartRes?.order.id}/confirmed`)
+  const placement = placementOf(res as CompleteResponse, countryCode)
+  if (placement.kind === "incomplete") {
+    return placement.message
   }
 
-  return cartRes.cart
+  const orderCacheTag = await getCacheTag("orders")
+  revalidateTag(orderCacheTag)
+
+  // Awaited: the cookie must be gone before the redirect, or a reload of the
+  // checkout completes a cart that already became an order.
+  await removeCartId()
+  redirect(placement.path)
 }
 
 /**

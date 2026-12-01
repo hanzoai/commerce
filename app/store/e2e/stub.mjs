@@ -9,6 +9,8 @@
  */
 import { createServer } from "node:http"
 
+const PORT = Number(process.env.STUB_PORT || 9800)
+
 const region = {
   id: "reg_us",
   name: "United States",
@@ -72,6 +74,52 @@ const routes = {
   "/store/customers/me": null, // 401 below
 }
 
+// A cart for the cart and checkout pages: two lines, one holding 14 (more than
+// the select's usual 1-10), a destination, and a manual payment session. The
+// manual provider keeps Stripe (and any key) out of the picture.
+const line = (id, n, quantity) => {
+  const p = products[n - 1]
+  const unit = p.variants[0].calculated_price.calculated_amount
+  return {
+    id,
+    title: p.variants[0].title,
+    product_title: p.title,
+    product_handle: p.handle,
+    variant_id: p.variants[0].id,
+    variant: { ...p.variants[0], options: [{ id: "o", option_id: `opt_${n}`, value: "One Size", option: { title: "Size" } }], product: p },
+    quantity,
+    unit_price: unit,
+    subtotal: unit * quantity,
+    total: unit * quantity,
+    original_total: unit * quantity,
+    thumbnail: null,
+    metadata: {},
+  }
+}
+const cart = {
+  id: "cart_1",
+  region_id: "reg_us",
+  region,
+  currency_code: "usd",
+  email: "fixture@example.com",
+  items: [line("li_1", 1, 2), line("li_2", 2, 14)],
+  item_subtotal: 2000 * 2 + 2100 * 14,
+  subtotal: 2000 * 2 + 2100 * 14,
+  shipping_subtotal: 0,
+  tax_total: 0,
+  discount_total: 0,
+  gift_card_total: 0,
+  total: 2000 * 2 + 2100 * 14,
+  promotions: [],
+  shipping_address: { first_name: "Test", last_name: "Fixture", address_1: "1 Fixture St", city: "Dublin", postal_code: "D01", country_code: "us", phone: "" },
+  billing_address: { first_name: "Test", last_name: "Fixture", address_1: "1 Fixture St", city: "Dublin", postal_code: "D01", country_code: "us", phone: "" },
+  shipping_methods: [{ id: "sm_1", name: "Standard", amount: 0, shipping_option_id: "so_1" }],
+  payment_collection: { id: "pc_1", payment_sessions: [{ id: "ps_1", provider_id: "pp_system_default", status: "pending", data: {} }] },
+}
+routes["/store/carts/cart_1"] = { cart }
+routes["/store/shipping-options"] = { shipping_options: [{ id: "so_1", name: "Standard", amount: 0, price_type: "flat", service_zone: { fulfillment_set: { type: "shipping" } }, insufficient_inventory: false }] }
+routes["/store/payment-providers"] = { payment_providers: [{ id: "pp_system_default" }] }
+
 createServer((req, res) => {
   const path = new URL(req.url, "http://x").pathname
   const q = new URL(req.url, "http://x").searchParams
@@ -120,4 +168,4 @@ createServer((req, res) => {
   }
   res.writeHead(200, { "content-type": "application/json" })
   res.end(JSON.stringify(body))
-}).listen(Number(process.env.STUB_PORT || 9800), () => console.log("commerce stub up"))
+}).listen(PORT, () => console.log(`commerce stub on :${PORT}`))
