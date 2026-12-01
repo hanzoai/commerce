@@ -19,6 +19,7 @@ import (
 	"github.com/hanzoai/commerce/log"
 	"github.com/hanzoai/commerce/middleware"
 	"github.com/hanzoai/commerce/models/checkoutsession"
+	"github.com/hanzoai/commerce/models/entitlement"
 	"github.com/hanzoai/commerce/models/organization"
 	"github.com/hanzoai/commerce/models/paymentmethod"
 	"github.com/hanzoai/commerce/models/pendingintent"
@@ -532,16 +533,65 @@ func subjectOfIntent(intent string) string {
 	return p.Subject
 }
 
-// ReadOrder is the confirmation of a completed checkout.
+func entitlementMatchesSubject(orgName, subject, rowUser string) bool {
+	s := strings.TrimSpace(subject)
+	u := strings.TrimSpace(rowUser)
+	if s == "" || u == "" {
+		return false
+	}
+	if strings.EqualFold(s, u) {
+		return true
+	}
+	prefix := strings.ToLower(strings.TrimSpace(orgName)) + "/"
+	trim := func(v string) string {
+		low := strings.ToLower(v)
+		if strings.HasPrefix(low, prefix) {
+			return v[len(prefix):]
+		}
+		return v
+	}
+	return strings.EqualFold(trim(s), trim(u))
+}
+
+// ReadOrder is the confirmation of a completed checkout or one-time entitlement order.
 func ReadOrder(ctx context.Context, org *organization.Organization, subject, id string) (*OrderView, *PaymentFault) {
 	v, f := ReadCheckout(ctx, org, subject, id)
-	if f != nil {
+	if f == nil {
+		if v.Order == nil {
+			return nil, fault(404, "this checkout has no order yet", nil)
+		}
+		return v.Order, nil
+	}
+	if f.Status != 404 || org == nil || strings.TrimSpace(subject) == "" {
 		return nil, f
 	}
-	if v.Order == nil {
-		return nil, fault(404, "this checkout has no order yet", nil)
+	rows, err := entitlement.FindByOrder(ctx, id)
+	if err != nil {
+		return nil, fault(503, "billing is temporarily unavailable; please retry", err)
 	}
-	return v.Order, nil
+	for _, row := range rows {
+		if !strings.EqualFold(strings.TrimSpace(row.Org), strings.TrimSpace(org.Name)) {
+			continue
+		}
+		if !entitlementMatchesSubject(org.Name, subject, row.User) {
+			continue
+		}
+		status := "paid"
+		if !row.Active || row.RevokedAt != "" {
+			status = "refunded"
+		}
+		return &OrderView{
+			ID:             row.Order,
+			CheckoutID:     row.Order,
+			Status:         status,
+			Currency:       "usd",
+			TotalCents:     row.AmountCents,
+			PaymentID:      row.Payment,
+			SubscriptionID: row.Order,
+			Plan:           row.Plan,
+		}, nil
+	}
+	return nil, f
 }
 
 // ---- completion ----

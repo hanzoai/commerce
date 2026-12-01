@@ -26,6 +26,7 @@ import (
 	"github.com/hanzoai/commerce/models/plan"
 	"github.com/hanzoai/commerce/models/subscription"
 	"github.com/hanzoai/commerce/models/types/currency"
+	types "github.com/hanzoai/commerce/types"
 	jsonhttp "github.com/hanzoai/commerce/util/json/http"
 	"github.com/hanzoai/commerce/util/nscontext"
 )
@@ -500,7 +501,7 @@ const (
 // fix, which is logged. It never fails the purchase.
 func armForPlan(ctx context.Context, org *organization.Organization, payer, slug string, cur currency.Type) *Arming {
 	row := rowOf(ctx, slug)
-	if row == nil {
+	if row == nil || row.Interval == types.OneTime {
 		return nil
 	}
 	reload := planReload(row.Price, row.Limits)

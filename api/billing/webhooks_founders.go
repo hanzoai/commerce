@@ -7,12 +7,15 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/hanzoai/commerce/billing/engine"
 	"github.com/hanzoai/commerce/datastore"
 	"github.com/hanzoai/commerce/log"
 	"github.com/hanzoai/commerce/models/billingevent"
+	"github.com/hanzoai/commerce/models/billinginvoice"
 	"github.com/hanzoai/commerce/models/entitlement"
 	ordermodel "github.com/hanzoai/commerce/models/order"
 	"github.com/hanzoai/commerce/models/organization"
+	"github.com/hanzoai/commerce/models/subscription"
 	"github.com/hanzoai/commerce/models/types/currency"
 	"github.com/hanzoai/commerce/payment/processor"
 	"github.com/hanzoai/commerce/util/nscontext"
@@ -216,5 +219,80 @@ func applyFoundersEditionRefund(ctx context.Context, _ *datastore.Datastore, org
 		}
 	}
 
+	return nil
+}
+
+// revokeOneTimeEntitlementsOnClawback revokes any durable one-time plan
+// entitlement (e.g. Founders Edition) funded by paymentID/invoiceID once the
+// invoice is fully refunded (cumulative refunded >= paid) or its dispute is lost.
+// Works uniformly across Square, Stripe, and wallet/PayPal sales.
+func revokeOneTimeEntitlementsOnClawback(ctx context.Context, db *datastore.Datastore, org *organization.Organization, paymentID, invoiceID, refID string, isDispute bool, state string) error {
+	if isDispute && state != "LOST" && state != "ACCEPTED" {
+		return nil
+	}
+	inv := billinginvoice.New(db)
+	if invoiceID != "" {
+		if err := inv.GetById(invoiceID); err != nil {
+			return nil
+		}
+		if !isDispute && (inv.AmountPaid <= 0 || inv.Refunded() < inv.AmountPaid) {
+			return nil // partial refund leaves entitlement active
+		}
+	}
+
+	rows, err := entitlement.FindByPayment(ctx, paymentID)
+	if err != nil {
+		return fmt.Errorf("one-time entitlement lookup payment %s: %w", paymentID, err)
+	}
+	if len(rows) == 0 && inv.SubscriptionId != "" {
+		rows, err = entitlement.FindByOrder(ctx, inv.SubscriptionId)
+		if err != nil {
+			return fmt.Errorf("one-time entitlement lookup order %s: %w", inv.SubscriptionId, err)
+		}
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+
+	revokedOrders := map[string]bool{}
+	for _, row := range rows {
+		if !row.Active || revokedOrders[row.Order] {
+			continue
+		}
+		revokedOrders[row.Order] = true
+		count, rerr := entitlement.RevokeByOrder(ctx, row.Order)
+		if rerr != nil {
+			return fmt.Errorf("one-time entitlement revoke order %s: %w", row.Order, rerr)
+		}
+		if sub := subscription.New(db); sub.GetById(row.Order) == nil && sub.Status != subscription.Canceled {
+			_ = engine.CancelSubscription(sub, false)
+			_ = sub.Update()
+		}
+		if count > 0 {
+			orderOrg := strings.ToLower(strings.TrimSpace(row.Org))
+			if orderOrg == "" && org != nil {
+				orderOrg = strings.ToLower(strings.TrimSpace(org.Name))
+			}
+			evtDB := datastore.New(nscontext.WithNamespace(ctx, orderOrg))
+			evt := billingevent.New(evtDB)
+			evt.Type = "refund_completed"
+			evt.ObjectType = row.Plan
+			evt.ObjectId = row.Order
+			if org != nil {
+				evt.Livemode = !org.TestMode()
+			}
+			evt.Data = map[string]interface{}{
+				"plan":          row.Plan,
+				"order":         row.Order,
+				"payment":       paymentID,
+				"revoked_count": count,
+				"refund_id":     refID,
+				"amount_cents":  row.AmountCents,
+			}
+			if err := evt.Create(); err != nil {
+				log.Warn("one-time entitlement refund: failed to emit refund_completed for %s: %v", row.Order, err)
+			}
+		}
+	}
 	return nil
 }

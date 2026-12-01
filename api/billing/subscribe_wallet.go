@@ -47,6 +47,7 @@ import (
 	"github.com/hanzoai/commerce/billing/engine"
 	"github.com/hanzoai/commerce/datastore"
 	"github.com/hanzoai/commerce/log"
+	"github.com/hanzoai/commerce/models/entitlement"
 	"github.com/hanzoai/commerce/models/idempotencykey"
 	"github.com/hanzoai/commerce/models/organization"
 	"github.com/hanzoai/commerce/models/paymentorg"
@@ -54,6 +55,7 @@ import (
 	"github.com/hanzoai/commerce/models/subscription"
 	"github.com/hanzoai/commerce/models/types/currency"
 	"github.com/hanzoai/commerce/payment/processor"
+	types "github.com/hanzoai/commerce/types"
 )
 
 // walletRail is a processor that can hold a payment, take it, or let it go.
@@ -405,6 +407,11 @@ func walletSale(ctx context.Context, db *datastore.Datastore, org *organization.
 	}
 	if err := sub.Update(); err != nil {
 		log.Error("subscribe: failed to update subscription after first invoice (subject=%s): %v", in.Subject, err)
+	}
+	if t.plan.Interval == types.OneTime {
+		if _, _, eerr := entitlement.GrantWithPayment(work, org.Name, in.Subject, t.planID, sub.Id(), ref, t.charge); eerr != nil {
+			log.Error("subscribe: failed to grant one-time entitlement (subject=%s, sub=%s): %v", in.Subject, sub.Id(), eerr)
+		}
 	}
 
 	invoiceID := ""

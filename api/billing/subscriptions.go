@@ -350,6 +350,14 @@ func planAtLevel(p *plan.Plan, level int) (*plan.Plan, error) {
 // was never on sale. Naming the real reason is the whole difference.
 func planAtInterval(p *plan.Plan, interval types.Interval) (*plan.Plan, error) {
 	at := *p
+	if p.Interval == types.OneTime {
+		switch interval {
+		case "", types.OneTime:
+			return &at, nil
+		default:
+			return nil, fmt.Errorf("plan %q is a one-time purchase, not sold by the %q", p.Slug, interval)
+		}
+	}
 	switch interval {
 	case "", types.Monthly:
 		// The plan exactly as published. Every client that predates this field
@@ -741,6 +749,9 @@ func Unlocks(ctx context.Context, s *subscription.Subscription, at time.Time) bo
 	case subscription.Trialing:
 		return s.TrialEnd.After(at) && !s.TrialStart.IsZero() && s.TrialEnd.Sub(s.TrialStart) <= trialMost
 	case subscription.Active:
+		if s.Plan.Interval == types.OneTime {
+			return subscriptionPaymentBacked(s) || s.ProviderType == giftProvider
+		}
 		return s.PeriodEnd.After(at) && !engine.Over(s, at) && (subscriptionPaymentBacked(s) || s.ProviderType == giftProvider)
 	}
 	return false
@@ -748,9 +759,13 @@ func Unlocks(ctx context.Context, s *subscription.Subscription, at time.Time) bo
 
 // holdsPlan reports whether s is a subject's one paid plan, the row a second
 // paid sale is refused over (billingSubscription): active or trialing, not a
-// bundle child, a paid tier, and payment-backed. Every subscription view states
-// it (Subscription.Held), so a reader asks commerce rather than restating it.
+// bundle child, not a one-time lifetime license, a paid tier, and payment-backed.
+// Every subscription view states it (Subscription.Held), so a reader asks
+// commerce rather than restating it.
 func holdsPlan(s *subscription.Subscription) bool {
+	if s.Plan.Interval == types.OneTime {
+		return false
+	}
 	switch s.Status {
 	case subscription.Active, subscription.Trialing:
 	default:

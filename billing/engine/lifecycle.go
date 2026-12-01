@@ -232,7 +232,7 @@ func owed(sub *subscription.Subscription, now time.Time) period {
 // A trial is never due, card or no card: commerce sells no trials, so one opened
 // before that converts to nothing and charges nobody. It ends at its end (Over).
 func IsDue(sub *subscription.Subscription, now time.Time) bool {
-	if sub.Type == subscription.External {
+	if sub.Type == subscription.External || sub.Plan.Interval == types.OneTime {
 		return false
 	}
 	switch sub.Status {

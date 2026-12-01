@@ -24,6 +24,7 @@ import (
 	"github.com/hanzoai/commerce/log"
 	"github.com/hanzoai/commerce/middleware"
 	"github.com/hanzoai/commerce/models/billinginvoice"
+	"github.com/hanzoai/commerce/models/entitlement"
 	"github.com/hanzoai/commerce/models/idempotencykey"
 	"github.com/hanzoai/commerce/models/organization"
 	"github.com/hanzoai/commerce/models/paymentmethod"
@@ -702,64 +703,81 @@ func subscribe(ctx context.Context, org *organization.Organization, in Subscribe
 	// is a lost-response retry of the attempt that created the subscription, and it
 	// must replay that receipt — asking first would answer a conflict to the customer
 	// whose payment actually went through.
-	held := billingSubscription(db, in.Subject, org.TestMode())
-	// A card plan already waiting to start is this subject's next plan, so a second
-	// one is refused as a second paid plan is.
-	if waiting := scheduledFor(db, in.Subject, org.TestMode()); waiting != nil {
-		abandon()
-		return nil, saleRefusal{saleHeld, fmt.Sprintf(
-			"this account's %q plan already starts by card on %s (subscription %s); cancel it to buy another",
-			subscriptionSlug(waiting), waiting.PeriodStart.UTC().Format(time.DateOnly), waiting.Id())}
-	}
-	// A plan paid outside checkout, or one the balance used to renew, does not renew
-	// by card. Bought by card while it runs, the card plan starts when it ends, so
-	// nothing is paid twice: the card is kept now and charged at that start.
-	starts := time.Time{}
-	if held != nil && followed(held) {
-		starts = held.PeriodEnd
-	}
-	switch {
-	case starts.IsZero():
-	case in.Wallet:
-		abandon()
-		return nil, saleRefusal{saleRefused, fmt.Sprintf(
-			"this account's plan runs to %s, and a plan that starts then is charged to a card on file: a wallet keeps none, so pay with a card",
-			starts.UTC().Format(time.DateOnly))}
-	case bal > 0:
-		abandon()
-		return nil, coded(saleRefused, "balance_out_of_range", fmt.Sprintf(
-			"this account's plan runs to %s and the card plan starts then, charging nothing today, so it takes no starting balance",
-			starts.UTC().Format(time.DateOnly)))
-	case couponCode != "":
-		abandon()
-		return nil, saleRefusal{saleRefused, fmt.Sprintf(
-			"this account's plan runs to %s and the card plan starts then, charging nothing today; a coupon is redeemed on a charge made today",
-			starts.UTC().Format(time.DateOnly))}
-	}
-	if held != nil && starts.IsZero() {
-		heldSlug := held.Plan.Slug
-		if heldSlug == "" {
-			heldSlug = held.PlanId
-		}
-		isYear := in.Interval == types.Yearly
-		heldYear := held.Plan.Interval == types.Yearly || string(held.Plan.Interval) == "year"
-		samePlan := (heldSlug == planID || held.PlanId == planID) && held.Plan.Price == p.Price
-		sameInterval := (isYear == heldYear)
-		sameQty := in.Quantity <= 1 || held.Quantity == in.Quantity
-		// A trial opened before commerce stopped selling them converts to nothing, so
-		// its holder buys the plan like anyone else: the sale replaces the trial once
-		// its payment settles.
-		if held.Status != subscription.Trialing && samePlan && sameInterval && sameQty {
-			abandon()
-			return nil, saleRefusal{saleHeld, fmt.Sprintf(
-				"this account already pays for the %q plan (subscription %s); change that subscription instead of buying a second one",
-				heldSlug, held.Id())}
-		}
-	}
-
 	slug := p.Slug
 	if slug == "" {
 		slug = planID
+	}
+
+	var held *subscription.Subscription
+	starts := time.Time{}
+	if p.Interval == types.OneTime {
+		// One-time lifetime licenses (e.g. Founders Edition) coexist with recurring
+		// AI subscriptions: never cancel or defer behind a recurring plan, and refuse
+		// a duplicate purchase BEFORE touching the card once an active grant exists.
+		active, eerr := entitlement.IsActive(ctx, org.Name, in.Subject, slug)
+		if eerr != nil {
+			abandon()
+			return nil, saleRefusal{saleUnavailable, "entitlement check unavailable; nothing was charged, try again"}
+		}
+		if active {
+			abandon()
+			return nil, saleRefusal{saleHeld, fmt.Sprintf(
+				"this account already holds an active %q lifetime license", slug)}
+		}
+	} else {
+		held = billingSubscription(db, in.Subject, org.TestMode())
+		// A card plan already waiting to start is this subject's next plan, so a second
+		// one is refused as a second paid plan is.
+		if waiting := scheduledFor(db, in.Subject, org.TestMode()); waiting != nil {
+			abandon()
+			return nil, saleRefusal{saleHeld, fmt.Sprintf(
+				"this account's %q plan already starts by card on %s (subscription %s); cancel it to buy another",
+				subscriptionSlug(waiting), waiting.PeriodStart.UTC().Format(time.DateOnly), waiting.Id())}
+		}
+		// A plan paid outside checkout, or one the balance used to renew, does not renew
+		// by card. Bought by card while it runs, the card plan starts when it ends, so
+		// nothing is paid twice: the card is kept now and charged at that start.
+		if held != nil && followed(held) {
+			starts = held.PeriodEnd
+		}
+		switch {
+		case starts.IsZero():
+		case in.Wallet:
+			abandon()
+			return nil, saleRefusal{saleRefused, fmt.Sprintf(
+				"this account's plan runs to %s, and a plan that starts then is charged to a card on file: a wallet keeps none, so pay with a card",
+				starts.UTC().Format(time.DateOnly))}
+		case bal > 0:
+			abandon()
+			return nil, coded(saleRefused, "balance_out_of_range", fmt.Sprintf(
+				"this account's plan runs to %s and the card plan starts then, charging nothing today, so it takes no starting balance",
+				starts.UTC().Format(time.DateOnly)))
+		case couponCode != "":
+			abandon()
+			return nil, saleRefusal{saleRefused, fmt.Sprintf(
+				"this account's plan runs to %s and the card plan starts then, charging nothing today; a coupon is redeemed on a charge made today",
+				starts.UTC().Format(time.DateOnly))}
+		}
+		if held != nil && starts.IsZero() {
+			heldSlug := held.Plan.Slug
+			if heldSlug == "" {
+				heldSlug = held.PlanId
+			}
+			isYear := in.Interval == types.Yearly
+			heldYear := held.Plan.Interval == types.Yearly || string(held.Plan.Interval) == "year"
+			samePlan := (heldSlug == planID || held.PlanId == planID) && held.Plan.Price == p.Price
+			sameInterval := (isYear == heldYear)
+			sameQty := in.Quantity <= 1 || held.Quantity == in.Quantity
+			// A trial opened before commerce stopped selling them converts to nothing, so
+			// its holder buys the plan like anyone else: the sale replaces the trial once
+			// its payment settles.
+			if held.Status != subscription.Trialing && samePlan && sameInterval && sameQty {
+				abandon()
+				return nil, saleRefusal{saleHeld, fmt.Sprintf(
+					"this account already pays for the %q plan (subscription %s); change that subscription instead of buying a second one",
+					heldSlug, held.Id())}
+			}
+		}
 	}
 
 	// The coupon, resolved now that the guard is held: it must stand, cover this
@@ -1378,6 +1396,13 @@ func sell(ctx context.Context, db *datastore.Datastore, org *organization.Organi
 	}
 	if err := sub.Update(); err != nil {
 		log.Error("subscribe: failed to update subscription after first invoice (subject=%s): %v", in.Subject, err)
+	}
+	if p.Interval == types.OneTime {
+		if _, _, eerr := entitlement.GrantWithPayment(ctx, org.Name, in.Subject, sale.PlanID, sub.Id(), d.Payment, sale.AmountCents-sale.BalanceCents); eerr != nil {
+			uncredited(ctx, in.Events, org.Name, in.Subject, d.Payment,
+				"the one-time charge settled and its lifetime entitlement was not recorded: "+eerr.Error(), sale.AmountCents, false)
+			return nil, unfinished
+		}
 	}
 
 	sale.SubscriptionID, sale.InvoiceID = sub.Id(), inv.Id()

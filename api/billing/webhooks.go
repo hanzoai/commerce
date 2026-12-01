@@ -1365,6 +1365,9 @@ func applyClawbackEvent(ctx context.Context, booked *datastore.Datastore, org *o
 		if err := invoiced(err, event.Type, id, paymentID, where); err != nil {
 			return err
 		}
+		if err := revokeOneTimeEntitlementsOnClawback(ctx, db, org, paymentID, where.Invoice, id, isDispute, state); err != nil {
+			return err
+		}
 		// A sale's payment that is refunded, or that a dispute withholds, stops the
 		// automatic reload the sale switched on, as a reload's own payment does.
 		if moves && !won {
@@ -1493,6 +1496,9 @@ func takeOrder(ctx context.Context, db *datastore.Datastore, where *paymentorg.P
 			return fmt.Errorf("%s %s returns %d of payment %s beyond its starting balance, and the sale has not recorded its invoice yet", what, id, rest, paymentID)
 		}
 		if err := invoiced(engine.RecordRefund(db, where.Invoice, id, rest), what, id, paymentID, where); err != nil {
+			return err
+		}
+		if err := revokeOneTimeEntitlementsOnClawback(ctx, db, nil, paymentID, where.Invoice, id, false, ""); err != nil {
 			return err
 		}
 	}

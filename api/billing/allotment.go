@@ -18,6 +18,7 @@ import (
 	"github.com/hanzoai/commerce/models/transaction"
 	txutil "github.com/hanzoai/commerce/models/transaction/util"
 	"github.com/hanzoai/commerce/models/types/currency"
+	types "github.com/hanzoai/commerce/types"
 	"github.com/hanzoai/commerce/util/json/http"
 )
 
@@ -86,6 +87,9 @@ func servedSubscription(db *datastore.Datastore, user string, test bool) *subscr
 	var best *subscription.Subscription
 	now := time.Now()
 	for _, s := range subs {
+		if s.Plan.Interval == types.OneTime {
+			continue // one-time lifetime software licenses do not anchor monthly AI allotments
+		}
 		switch s.Status {
 		case subscription.Active, subscription.Trialing:
 		default:
@@ -247,6 +251,9 @@ func grantOrgAllotments(c *zip.Ctx, db *datastore.Datastore, now time.Time, live
 	planByUser := make(map[string]string)
 	startByUser := make(map[string]time.Time)
 	for _, s := range subs {
+		if s.Plan.Interval == types.OneTime {
+			continue // one-time lifetime software licenses do not anchor monthly AI allotments
+		}
 		switch s.Status {
 		case subscription.Active, subscription.Trialing:
 		default:
