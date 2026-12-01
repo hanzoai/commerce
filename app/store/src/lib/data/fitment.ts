@@ -1,0 +1,80 @@
+import "server-only"
+
+import { sdk } from "@lib/config"
+import { HttpTypes } from "@hanzo/commerce-types"
+import { storefrontHeaders } from "@modules/garage/token"
+
+/**
+ * Fitment reads, the one place the storefront asks the Go API which cars it
+ * carries and which parts fit them (`/v1/vehicle`, `/v1/fitment/eligible`).
+ * Every answer is either the data or an honest reason it is not available: the
+ * garage never invents a vehicle or a fit to fill a gap.
+ *
+ * The reads carry the merchant org's storefront token only:
+ * `HANZO_COMMERCE_STOREFRONT_TOKEN` (server only). Without it nothing is sent
+ * and the pages say fitment is unavailable; a shopper's own token is never
+ * used, because fitment is scoped to the caller's org.
+ */
+
+export type Unavailable = {
+  ok: false
+  /** `missing`: the vehicle is not in the catalogue (any more). */
+  kind: "missing" | "unauthorized" | "unavailable"
+  message: string
+}
+
+export type Fetched<T> = ({ ok: true } & T) | Unavailable
+
+const noToken: Unavailable = {
+  ok: false,
+  kind: "unauthorized",
+  message: "Vehicle fitment is not available to this storefront yet.",
+}
+
+const fail = (e: unknown): Unavailable => {
+  const status = (e as { status?: number })?.status
+  if (status === 404)
+    return { ok: false, kind: "missing", message: "This vehicle is no longer in the catalogue." }
+  if (status === 401 || status === 403)
+    return {
+      ok: false,
+      kind: "unauthorized",
+      message: "Vehicle fitment is not available to this storefront yet.",
+    }
+  return {
+    ok: false,
+    kind: "unavailable",
+    message: "Vehicle fitment could not be reached. Try again shortly.",
+  }
+}
+
+export const listVehicles = async (): Promise<
+  Fetched<{ vehicles: HttpTypes.StoreVehicle[] }>
+> => {
+  const headers = storefrontHeaders(process.env)
+  if (!headers) return noToken
+  try {
+    const vehicles = await sdk.store.fitment.vehicles(headers)
+    return { ok: true, vehicles: Array.isArray(vehicles) ? vehicles : [] }
+  } catch (e) {
+    return fail(e)
+  }
+}
+
+export const listEligible = async (
+  vehicleId: string,
+  includeUnknown = false
+): Promise<Fetched<{ eligible: HttpTypes.StoreEligibleResponse }>> => {
+  const headers = storefrontHeaders(process.env)
+  if (!headers) return noToken
+  try {
+    const eligible = await sdk.store.fitment.eligible(
+      vehicleId,
+      { includeUnknown },
+      headers
+    )
+    return { ok: true, eligible }
+  } catch (e) {
+    return fail(e)
+  }
+}

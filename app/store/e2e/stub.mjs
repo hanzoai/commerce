@@ -120,9 +120,62 @@ routes["/store/carts/cart_1"] = { cart }
 routes["/store/shipping-options"] = { shipping_options: [{ id: "so_1", name: "Standard", amount: 0, price_type: "flat", service_zone: { fulfillment_set: { type: "shipping" } }, insufficient_inventory: false }] }
 routes["/store/payment-providers"] = { payment_providers: [{ id: "pp_system_default" }] }
 
+// ---- BEGIN fitment fixtures (CFE-02): /v1/vehicle and /v1/fitment, shaped like
+// api/fitment/handlers.go answers. Test fixture data, not the live catalogue.
+// Like the Go API, every read needs a bearer token.
+const FITMENT_TOKEN = "stub-token"
+const veh = (id, v) => ({ id, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z", ...v })
+const vehicles = [
+  veh("examplar.series-3.g80.saloon.sport.sport-bumper", {
+    make: "Examplar", model: "Series 3", generation: "G80", bodyStyle: "Saloon",
+    trim: "Sport", bumperVariant: "Sport bumper", yearFrom: 2019,
+  }),
+  veh("examplar.series-3.g80.saloon.base", {
+    make: "Examplar", model: "Series 3", generation: "G80", bodyStyle: "Saloon",
+    trim: "Base", yearFrom: 2019, yearTo: 2022,
+  }),
+  veh("examplar.series-3.f30", {
+    make: "Examplar", model: "Series 3", generation: "F30", yearFrom: 2012, yearTo: 2019,
+  }),
+  veh("examplar.series-5.g60", { make: "Examplar", model: "Series 5", generation: "G60", yearFrom: 2023 }),
+  veh("sampleco.roadster.r1", { make: "Sampleco", model: "Roadster", generation: "R1", yearFrom: 2018, yearTo: 2021 }),
+]
+const eligibleRows = (vehicleId) =>
+  vehicleId === vehicles[0].id
+    ? [
+        { id: `prod_1:*:${vehicleId}`, productId: "prod_1", verdict: "verified", evidence: 2 },
+        {
+          id: `prod_2:*:${vehicleId}`, productId: "prod_2", verdict: "conditional", evidence: 1,
+          conditions: "Fits cars built after 03/2021 only; earlier cars need the longer bracket.",
+        },
+        { id: `prod_3:*:${vehicleId}`, productId: "prod_3", verdict: "unknown", evidence: 0 },
+        { id: `prod_999:*:${vehicleId}`, productId: "prod_999", verdict: "verified", evidence: 1 },
+      ]
+    : []
+const fitmentRoute = (path, query, auth) => {
+  if (!path.startsWith("/v1/vehicle") && !path.startsWith("/v1/fitment")) return undefined
+  if (auth !== `Bearer ${FITMENT_TOKEN}`) return [401, { error: { type: "api-error", message: "No access token provided." } }]
+  if (path === "/v1/vehicle") return [200, vehicles]
+  if (path === "/v1/fitment/eligible") {
+    const v = vehicles.find((x) => x.id === query.get("vehicle"))
+    if (!v) return [404, { error: { type: "api-error", message: "Eligibility: not found" } }]
+    const include = query.get("includeUnknown") === "true"
+    const items = eligibleRows(v.id).filter((r) => include || r.verdict !== "unknown")
+    return [200, { vehicleId: v.id, includeUnknown: include, count: items.length, items, vehicle: v }]
+  }
+  return [404, { error: { type: "api-error", message: "stub: no fitment route" } }]
+}
+// ---- END fitment fixtures
+
 createServer((req, res) => {
-  const path = new URL(req.url, "http://x").pathname
-  const q = new URL(req.url, "http://x").searchParams
+  const url = new URL(req.url, "http://x")
+  const path = url.pathname
+  const q = url.searchParams
+  const fit = fitmentRoute(path, q, req.headers.authorization)
+  if (fit) {
+    res.writeHead(fit[0], { "content-type": "application/json" })
+    return res.end(JSON.stringify(fit[1]))
+  }
   if (path === "/store/collections" && q.get("handle")) {
     const hit = [collection, collection2].filter((c) => c.handle === q.get("handle"))
     res.writeHead(200, { "content-type": "application/json" })

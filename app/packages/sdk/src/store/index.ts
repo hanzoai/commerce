@@ -1,6 +1,7 @@
 import { FindParams, HttpTypes, SelectParams } from "@hanzo/commerce-types"
 import { Client } from "../client"
 import { ClientHeaders } from "../types"
+import { Fitment } from "./fitment"
 
 export class Store {
   /**
@@ -13,7 +14,13 @@ export class Store {
    */
   constructor(client: Client) {
     this.client = client
+    this.fitment = new Fitment(client)
   }
+
+  /**
+   * @tags fitment
+   */
+  public fitment: Fitment
 
   /**
    * @tags region

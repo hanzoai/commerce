@@ -9,6 +9,7 @@ import { StoreRegion } from "@hanzo/commerce-types"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import BrandLinkView from "@modules/layout/components/brand-link"
 import BrandMark from "@modules/layout/components/brand-mark"
+import GarageNav from "@modules/garage/garage-nav"
 import CartButton from "@modules/layout/components/cart-button"
 import MegaMenu from "@modules/layout/components/mega-menu"
 import RegionControls from "@modules/layout/components/region-controls"
@@ -75,6 +76,7 @@ export default async function Nav() {
                 currentLocale={currentLocale}
               />
             </div>
+            <GarageNav />
             {brand.searchPath && (
               <LocalizedClientLink
                 className="hidden small:inline hover:text-[var(--brand-accent)]"
