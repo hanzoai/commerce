@@ -157,14 +157,23 @@ export default function InvestorDashboardPage() {
         gaps: data.gaps || [],
       }
 
-      // Also fetch subscriptions for MRR
-      const subsResponse = await fetch(
-        `${process.env.NEXT_PUBLIC_COMMERCE_API_URL || 'https://api.hanzo.ai'}/v1/billing/subscriptions?org=${currentOrgId}`,
-      )
-      if (subsResponse.ok) {
-        const subsData = await subsResponse.json()
-        // Calculate MRR from active subscriptions
-        // This is a simplified version - real implementation would use the metrics endpoint
+      // Fetch active subscriptions via the shared authenticated client for MRR/ARR
+      try {
+        const subs = await list<Record<string, unknown>>('/v1/billing/subscriptions', currentOrgId)
+        const activeSubs = subs.rows.filter((s) => s.status === 'active')
+        const paidSubs = activeSubs.filter(
+          (s) => s.providerType !== 'comp' && Number(s.mrrCents ?? s.priceCents ?? 0) > 0,
+        )
+        const mrrCents = paidSubs.reduce(
+          (sum, s) => sum + Number(s.mrrCents ?? s.priceCents ?? 0),
+          0,
+        )
+        investorMetrics.mrrCents = mrrCents
+        investorMetrics.arrCents = mrrCents * 12
+        investorMetrics.activeSubscriptions = activeSubs.length
+        investorMetrics.activePaidSubscriptions = paidSubs.length
+      } catch {
+        // Subscription endpoint errors are non-fatal to reconciliation status display
       }
 
       setMetrics(investorMetrics)

@@ -4,18 +4,18 @@ package admin
 import (
 	"context"
 	"fmt"
+	nethttp "net/http"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/zap-proto/zip"
 
-	"github.com/hanzoai/commerce/api/billing"
 	"github.com/hanzoai/commerce/billing/reconciliation"
 	"github.com/hanzoai/commerce/middleware"
 	"github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/permission"
 	"github.com/hanzoai/commerce/util/nscontext"
+	"github.com/hanzoai/commerce/util/permission"
 )
 
 // Route registers the SuperAdmin admin endpoints
@@ -26,12 +26,12 @@ func Route(r *zip.Group, args ...zip.Handler) {
 	admin.Use(adminRequired)
 
 	// SuperAdmin-only payments proxy endpoint
-	admin.Raw(http.MethodGet, "/payments", GetPayments)
+	admin.Raw(nethttp.MethodGet, "/payments", GetPayments)
 
 	// Reconciliation endpoints
-	admin.Raw(http.MethodGet, "/reconciliation", ListReconciliations)
-	admin.Raw(http.MethodGet, "/reconciliation/:id", GetReconciliation)
-	admin.Raw(http.MethodPost, "/reconciliation/run", RunReconciliation)
+	admin.Raw(nethttp.MethodGet, "/reconciliation", ListReconciliations)
+	admin.Raw(nethttp.MethodGet, "/reconciliation/:id", GetReconciliation)
+	admin.Raw(nethttp.MethodPost, "/reconciliation/run", RunReconciliation)
 }
 
 // GetPayments is the SuperAdmin-only, read-only endpoint that lists real processor
@@ -189,17 +189,17 @@ func toAdminSummary(payments []reconciliation.ProcessorPayment) []reconciliation
 	result := make([]reconciliation.AdminPaymentSummary, len(payments))
 	for i, p := range payments {
 		result[i] = reconciliation.AdminPaymentSummary{
-			ID:           string(p.Provider) + ":" + p.ProcessorID,
-			Provider:     p.Provider,
-			ProcessorID:  p.ProcessorID,
-			PaymentType:  p.PaymentType,
-			AmountCents:  p.AmountCents,
-			Currency:     p.Currency,
-			Status:       p.Status,
-			CreatedAt:    p.CreatedAt,
-			Org:          p.Org,
-			Test:         p.Test,
-			ReconStatus:  "unknown", // Would be filled from recon results
+			ID:          string(p.Provider) + ":" + p.ProcessorID,
+			Provider:    p.Provider,
+			ProcessorID: p.ProcessorID,
+			PaymentType: p.PaymentType,
+			AmountCents: p.AmountCents,
+			Currency:    p.Currency,
+			Status:      p.Status,
+			CreatedAt:   p.CreatedAt,
+			Org:         p.Org,
+			Test:        p.Test,
+			ReconStatus: "unknown", // Would be filled from recon results
 		}
 	}
 	return result
@@ -240,8 +240,6 @@ func getProviderStatuses(ctx context.Context, org string, test bool) []reconcili
 
 // getReconStatus returns the reconciliation status summary
 func getReconStatus(ctx context.Context, provider reconciliation.Provider, org string, test bool) reconciliation.ReconStatusSummary {
-	store := reconciliation.NewReconStore()
-	// Would fetch latest recon result
 	return reconciliation.ReconStatusSummary{
 		Status: "unknown",
 	}

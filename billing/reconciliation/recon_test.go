@@ -7,8 +7,6 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
-
-	"github.com/zap-proto/zip"
 )
 
 // TestReconResult_PaymentRecord verifies the idempotent upsert keyed by provider + processor ID
@@ -18,16 +16,16 @@ func TestReconResult_PaymentRecord(t *testing.T) {
 
 	payments := []ProcessorPayment{
 		{
-			Provider:      ProviderSquare,
-			ProcessorID:   "sq_payment_001",
-			PaymentType:   PaymentTypeCharge,
-			AmountCents:   1000,
-			Currency:      "USD",
-			Status:        "completed",
-			CreatedAt:     time.Now(),
-			Org:           "hanzo",
-			Test:          false,
-			Metadata:      map[string]interface{}{"source": "square"},
+			Provider:    ProviderSquare,
+			ProcessorID: "sq_payment_001",
+			PaymentType: PaymentTypeCharge,
+			AmountCents: 1000,
+			Currency:    "USD",
+			Status:      "completed",
+			CreatedAt:   time.Now(),
+			Org:         "hanzo",
+			Test:        false,
+			Metadata:    map[string]interface{}{"source": "square"},
 		},
 	}
 
@@ -93,7 +91,7 @@ func TestFloatGrantExclusion(t *testing.T) {
 		Amount:    10000000, // 100,000 USD cents
 		CreatedAt: time.Date(2026, 7, 12, 0, 0, 0, 0, time.UTC),
 		Metadata: map[string]interface{}{
-			"notes": "finance prepaid float — cutover",
+			"notes":  "finance prepaid float — cutover",
 			"source": "admin",
 		},
 	}
@@ -157,24 +155,24 @@ func TestFilterNonRevenue(t *testing.T) {
 // TestReconciliationStatus verifies recon result shape
 func TestReconciliationStatus(t *testing.T) {
 	result := ReconResult{
-		ID:                "recon-1",
-		RunAt:             time.Now(),
-		Provider:          ProviderSquare,
-		Matched:           10,
-		MissingOnLedger:   2,
+		ID:                 "recon-1",
+		RunAt:              time.Now(),
+		Provider:           ProviderSquare,
+		Matched:            10,
+		MissingOnLedger:    2,
 		MissingOnProcessor: 1,
-		AmountMismatches:  0,
-		Status:            "completed",
+		AmountMismatches:   0,
+		Status:             "completed",
 		Details: []ReconDetail{
 			{
-				ProcessorID:    "sq_payment_001",
-				PaymentType:    PaymentTypeCharge,
+				ProcessorID:     "sq_payment_001",
+				PaymentType:     PaymentTypeCharge,
 				ProcessorAmount: 1000,
-				LedgerAmount:   1000,
-				Currency:       "USD",
-				Match:          "matched",
-				Org:            "hanzo",
-				Test:           false,
+				LedgerAmount:    1000,
+				Currency:        "USD",
+				Match:           "matched",
+				Org:             "hanzo",
+				Test:            false,
 			},
 		},
 	}
@@ -198,8 +196,6 @@ func TestReconciliationStatus(t *testing.T) {
 
 // TestMissingCredentialsReturnsError verifies missing provider returns gap
 func TestMissingCredentialsReturnsError(t *testing.T) {
-	ctx := context.Background()
-
 	// Square client with no credentials configured should report gap
 	client := &SquareClient{}
 	if client.IsConfigured("hanzo") {
@@ -229,16 +225,6 @@ func TestMissingCredentialsReturnsError(t *testing.T) {
 	}
 }
 
-// --- Test helper types ---
-
-// TransactionMock mimics models/transaction.Transaction for testing
-type TransactionMock struct {
-	Amount    int64
-	CreatedAt time.Time
-	Metadata  map[string]interface{}
-	Tags      string
-}
-
 // TestPaymentsEndpoint_GETOnly verifies only GET is allowed
 func TestPaymentsEndpoint_GETOnly(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/v1/admin/payments", nil)
@@ -264,15 +250,15 @@ func TestReconcile_PaysToCent(t *testing.T) {
 	// Simulate processor records
 	processorPayments := []ProcessorPayment{
 		{
-			Provider:     ProviderSquare,
-			ProcessorID:  "sq_payment_match_1",
-			PaymentType:  PaymentTypeCharge,
-			AmountCents:  1500,
-			Currency:     "USD",
-			Status:       "completed",
-			CreatedAt:    time.Now(),
-			Org:          "hanzo",
-			Test:         false,
+			Provider:    ProviderSquare,
+			ProcessorID: "sq_payment_match_1",
+			PaymentType: PaymentTypeCharge,
+			AmountCents: 1500,
+			Currency:    "USD",
+			Status:      "completed",
+			CreatedAt:   time.Now(),
+			Org:         "hanzo",
+			Test:        false,
 		},
 	}
 

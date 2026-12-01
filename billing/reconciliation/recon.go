@@ -25,20 +25,21 @@ import (
 	"time"
 
 	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/transaction"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/util/nscontext"
 	"github.com/hanzoai/commerce/mintauth"
+	"github.com/hanzoai/commerce/models/mixin"
+	"github.com/hanzoai/commerce/models/transaction"
+	"github.com/hanzoai/commerce/util/nscontext"
+	"github.com/hanzoai/commerce/util/val"
 )
 
 // Provider is a payment processor identifier
 type Provider string
 
 const (
-	ProviderSquare  Provider = "square"
-	ProviderPayPal  Provider = "paypal"
-	ProviderCircle  Provider = "circle"
-	ProviderCrypto  Provider = "crypto"
+	ProviderSquare Provider = "square"
+	ProviderPayPal Provider = "paypal"
+	ProviderCircle Provider = "circle"
+	ProviderCrypto Provider = "crypto"
 )
 
 // PaymentType classifies the processor record type
@@ -53,46 +54,46 @@ const (
 
 // ProcessorPayment is a payment/settlement/payout record from a processor API
 type ProcessorPayment struct {
-	Provider        Provider     `json:"provider"`
-	ProcessorID     string       `json:"processorId"`     // unique within provider
-	PaymentType     PaymentType  `json:"paymentType"`
-	AmountCents     int64        `json:"amountCents"`
-	Currency        string       `json:"currency"`
-	Status          string       `json:"status"`
-	CreatedAt       time.Time    `json:"createdAt"`
-	UpdatedAt       time.Time    `json:"updatedAt"`
-	CustomerID      string       `json:"customerId,omitempty"`
-	Description     string       `json:"description,omitempty"`
-	Metadata        map[string]interface{} `json:"metadata,omitempty"`
-	Org             string       `json:"org"` // org this belongs to
-	Test            bool         `json:"test"`
+	Provider    Provider               `json:"provider"`
+	ProcessorID string                 `json:"processorId"` // unique within provider
+	PaymentType PaymentType            `json:"paymentType"`
+	AmountCents int64                  `json:"amountCents"`
+	Currency    string                 `json:"currency"`
+	Status      string                 `json:"status"`
+	CreatedAt   time.Time              `json:"createdAt"`
+	UpdatedAt   time.Time              `json:"updatedAt"`
+	CustomerID  string                 `json:"customerId,omitempty"`
+	Description string                 `json:"description,omitempty"`
+	Metadata    map[string]interface{} `json:"metadata,omitempty"`
+	Org         string                 `json:"org"` // org this belongs to
+	Test        bool                   `json:"test"`
 }
 
 // ReconResult is the durable, replayable reconciliation result
 type ReconResult struct {
-	ID              string           `json:"id"`
-	RunAt           time.Time        `json:"runAt"`
-	Provider        Provider         `json:"provider"`
-	Matched         int              `json:"matched"`          // count matching to cent
-	MissingOnLedger int              `json:"missingOnLedger"`  // processor has, ledger doesn't
+	ID                 string        `json:"id"`
+	RunAt              time.Time     `json:"runAt"`
+	Provider           Provider      `json:"provider"`
+	Matched            int           `json:"matched"`            // count matching to cent
+	MissingOnLedger    int           `json:"missingOnLedger"`    // processor has, ledger doesn't
 	MissingOnProcessor int           `json:"missingOnProcessor"` // ledger has, processor doesn't
-	AmountMismatches  int           `json:"amountMismatches"`    // cents don't match
-	Details         []ReconDetail    `json:"details"`
-	Status          string           `json:"status"` // completed, failed, partial
-	Error           string           `json:"error,omitempty"`
+	AmountMismatches   int           `json:"amountMismatches"`   // cents don't match
+	Details            []ReconDetail `json:"details"`
+	Status             string        `json:"status"` // completed, failed, partial
+	Error              string        `json:"error,omitempty"`
 }
 
 // ReconDetail is one line in the reconciliation
 type ReconDetail struct {
-	ProcessorID      string    `json:"processorId"`
-	PaymentType      PaymentType `json:"paymentType"`
-	ProcessorAmount  int64     `json:"processorAmountCents"`
-	LedgerAmount     int64     `json:"ledgerAmountCents"`
-	Currency         string    `json:"currency"`
-	Match            string    `json:"match"` // matched, missing-ledger, missing-processor, amount-mismatch
-	Org              string    `json:"org"`
-	Test             bool      `json:"test"`
-	Notes            string    `json:"notes,omitempty"`
+	ProcessorID     string      `json:"processorId"`
+	PaymentType     PaymentType `json:"paymentType"`
+	ProcessorAmount int64       `json:"processorAmountCents"`
+	LedgerAmount    int64       `json:"ledgerAmountCents"`
+	Currency        string      `json:"currency"`
+	Match           string      `json:"match"` // matched, missing-ledger, missing-processor, amount-mismatch
+	Org             string      `json:"org"`
+	Test            bool        `json:"test"`
+	Notes           string      `json:"notes,omitempty"`
 }
 
 // IngestResult tracks what was ingested
@@ -124,30 +125,34 @@ type ReconStore struct {
 type PaymentRecord struct {
 	mixin.Model[PaymentRecord]
 
-	ID              string                 `json:"id"`
-	Provider        Provider               `json:"provider"`
-	ProcessorID     string                 `json:"processorId"`
-	PaymentType     PaymentType            `json:"paymentType"`
-	AmountCents     int64                  `json:"amountCents"`
-	Currency        string                 `json:"currency"`
-	Status          string                 `json:"status"`
-	CreatedAt       time.Time              `json:"createdAt"`
-	UpdatedAt       time.Time              `json:"updatedAt"`
-	CustomerID      string                 `json:"customerId,omitempty"`
-	Description     string                 `json:"description,omitempty"`
-	Metadata        map[string]interface{} `json:"metadata,omitempty"`
-	Org             string                 `json:"org"`
-	Test            bool                   `json:"test"`
-	IngestedAt      time.Time              `json:"ingestedAt"`
-	ReconRunID      string                 `json:"reconRunId,omitempty"`
+	ID          string                 `json:"id"`
+	Provider    Provider               `json:"provider"`
+	ProcessorID string                 `json:"processorId"`
+	PaymentType PaymentType            `json:"paymentType"`
+	AmountCents int64                  `json:"amountCents"`
+	Currency    string                 `json:"currency"`
+	Status      string                 `json:"status"`
+	CreatedAt   time.Time              `json:"createdAt"`
+	UpdatedAt   time.Time              `json:"updatedAt"`
+	CustomerID  string                 `json:"customerId,omitempty"`
+	Description string                 `json:"description,omitempty"`
+	Metadata    map[string]interface{} `json:"metadata,omitempty"`
+	Org         string                 `json:"org"`
+	Test        bool                   `json:"test"`
+	IngestedAt  time.Time              `json:"ingestedAt"`
+	ReconRunID  string                 `json:"reconRunId,omitempty"`
 }
 
 func (p *PaymentRecord) Kind() string { return "payment-record" }
 
-func (p *PaymentRecord) Load(ps []datastore.Property) error  { return datastore.LoadStruct(p, ps) }
+func (p *PaymentRecord) Load(ps []datastore.Property) error         { return datastore.LoadStruct(p, ps) }
 func (p *PaymentRecord) Save() (ps []datastore.Property, err error) { return datastore.SaveStruct(p) }
 
 func (p *PaymentRecord) Validator() *val.Validator { return nil }
+
+// MintRequiresAuthorization implements mintauth.Guarded. PaymentRecord is a
+// processor reconciliation record, never a spendable balance mint.
+func (p *PaymentRecord) MintRequiresAuthorization() bool { return false }
 
 var (
 	_ mintauth.Guarded = (*PaymentRecord)(nil)
@@ -170,7 +175,7 @@ func (s *ReconStore) IngestPayments(ctx context.Context, org string, payments []
 
 	for _, p := range payments {
 		key := s.paymentKey(p.Provider, p.ProcessorID)
-		
+
 		// Check if exists using query
 		existing := &PaymentRecord{}
 		existing.Init(datastore.New(nscontext.WithNamespace(ctx, "system")))
@@ -230,11 +235,11 @@ func (s *ReconStore) Reconcile(ctx context.Context, provider Provider, org strin
 	runID := fmt.Sprintf("recon-%s-%s-%d", provider, org, time.Now().Unix())
 
 	result := &ReconResult{
-		ID:        runID,
-		RunAt:     time.Now().UTC(),
-		Provider:  provider,
-		Status:    "completed",
-		Details:   []ReconDetail{},
+		ID:       runID,
+		RunAt:    time.Now().UTC(),
+		Provider: provider,
+		Status:   "completed",
+		Details:  []ReconDetail{},
 	}
 
 	// Get all processor records for this provider/org/test since the cutoff
@@ -401,10 +406,10 @@ func (s *ReconStore) ListReconResults(ctx context.Context, provider Provider, li
 
 // AdminPaymentsResponse is the response for the SuperAdmin payments endpoint
 type AdminPaymentsResponse struct {
-	Status  string              `json:"status"`
-	Data    AdminPaymentsData   `json:"data"`
-	Error   string              `json:"error,omitempty"`
-	Gaps    []string            `json:"gaps,omitempty"`
+	Status string            `json:"status"`
+	Data   AdminPaymentsData `json:"data"`
+	Error  string            `json:"error,omitempty"`
+	Gaps   []string          `json:"gaps,omitempty"`
 }
 
 // AdminPaymentsData contains the paginated payments data
@@ -417,24 +422,24 @@ type AdminPaymentsData struct {
 
 // AdminPaymentSummary is a summary view of a processor payment
 type AdminPaymentSummary struct {
-	ID              string     `json:"id"`
-	Provider        Provider   `json:"provider"`
-	ProcessorID     string     `json:"processorId"`
-	PaymentType     PaymentType `json:"paymentType"`
-	AmountCents     int64      `json:"amountCents"`
-	Currency        string     `json:"currency"`
-	Status          string     `json:"status"`
-	CreatedAt       time.Time  `json:"createdAt"`
-	Org             string     `json:"org"`
-	Test            bool       `json:"test"`
-	ReconStatus     string     `json:"reconStatus"` // matched, missing-ledger, missing-processor, amount-mismatch, unknown
+	ID          string      `json:"id"`
+	Provider    Provider    `json:"provider"`
+	ProcessorID string      `json:"processorId"`
+	PaymentType PaymentType `json:"paymentType"`
+	AmountCents int64       `json:"amountCents"`
+	Currency    string      `json:"currency"`
+	Status      string      `json:"status"`
+	CreatedAt   time.Time   `json:"createdAt"`
+	Org         string      `json:"org"`
+	Test        bool        `json:"test"`
+	ReconStatus string      `json:"reconStatus"` // matched, missing-ledger, missing-processor, amount-mismatch, unknown
 }
 
 // ProviderStatus shows the status of a provider's credentials
 type ProviderStatus struct {
-	Provider     Provider `json:"provider"`
-	Configured   bool     `json:"configured"`
-	Error        string   `json:"error,omitempty"`
+	Provider     Provider   `json:"provider"`
+	Configured   bool       `json:"configured"`
+	Error        string     `json:"error,omitempty"`
 	LastIngested *time.Time `json:"lastIngested,omitempty"`
 	LastRecon    *time.Time `json:"lastRecon,omitempty"`
 }
