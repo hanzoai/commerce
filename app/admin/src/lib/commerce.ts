@@ -149,17 +149,21 @@ export const act = <T>(req: ActionRequest, org: string | null): Promise<T> =>
 export const remove = (kind: string, id: string, org: string | null): Promise<void> =>
   call<void>(`${endpointPath(kind)}/${id}`, org, { method: 'DELETE' })
 
-/** The caller-org's active store, or `null` when it has none yet (a 404 is not a failure). */
-export async function currentStore(org: string | null): Promise<Store | null> {
-  try {
-    const body = await call<{ store?: Store } & Store>(`${V1}/store/current`, org)
-    const store = body?.store ?? body
-    return store?.id ? store : null
-  } catch (e) {
-    if (e instanceof CommerceError && e.status === 404) return null
-    throw e
-  }
+/**
+ * The caller-org's store, exactly as `GET /store/current` answers it. A refusal is
+ * THROWN with its status (401, 403, 409 currency_required, 503 unavailable) so the
+ * screen shows that answer; a 200 with no store in it is not a store.
+ */
+export async function currentStore(org: string | null): Promise<Store> {
+  const body = await call<{ store?: Store } & Store>(`${V1}/store/current`, org)
+  const store = body?.store ?? body
+  if (!store?.id) throw new CommerceError('store/current answered 200 with no store', 502)
+  return store
 }
+
+/** `GET /store/access`: whether the org may use the commerce admin, and why not. */
+export const storeAccess = (org: string | null): Promise<{ allowed: boolean; status: string }> =>
+  call(`${V1}/store/access`, org)
 
 export type OrgBalance = {
   balance: number
@@ -195,5 +199,8 @@ export type Store = {
   slug: string
   domain?: string
   currency?: string
+  email?: string
+  phone?: string
+  timezone?: string
   createdAt?: string
 }

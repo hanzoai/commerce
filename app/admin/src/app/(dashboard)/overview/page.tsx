@@ -23,8 +23,11 @@ import {
   Store as StoreIcon,
   Wallet,
 } from '@hanzogui/lucide-icons-2'
-import { BackendStateCard, MetricCard, PageHeader, classifyBackend, type BackendState } from '@hanzo/ui/product'
+import { MetricCard, PageHeader } from '@hanzo/ui/product'
 
+import { AnswerCard } from '@/components/answer'
+import { answerOf, type Answer } from '@/lib/answer'
+import { today, type Today } from '@/lib/today'
 import { currentStore, list, orgBalance, type OrgBalance, type Store } from '@/lib/commerce'
 import { useActiveOrg } from '@/lib/org'
 
@@ -39,15 +42,20 @@ const TILES = [
   { slug: 'stores', kind: 'store', label: 'Stores', icon: StoreIcon },
 ] as const
 
+type Failure = { answer: Answer; message: string }
+const failure = (e: unknown): Failure => ({ answer: answerOf(e), message: e instanceof Error ? e.message : '' })
+
 type State =
   | { phase: 'loading' }
-  | { phase: 'error'; error: BackendState }
+  | { phase: 'error'; error: Failure }
   | {
       phase: 'ready'
       counts: (number | null)[]
       store: Store | null
-      storeError: BackendState | null
+      /** Why the store is not shown: its own answer, never folded into "no store". */
+      storeError: Failure | null
       balance: OrgBalance | null
+      today: Today | Failure
     }
 
 function formatMoney(cents: number, currency = 'usd'): string {
@@ -68,35 +76,37 @@ export default function OverviewPage() {
     Promise.all([
       Promise.allSettled(TILES.map((t) => list(t.kind, currentOrgId).then((r) => r.count))),
       currentStore(currentOrgId).then(
-        (store) => ({ store, storeError: null }),
-        (e: unknown) => ({ store: null, storeError: classifyBackend(e) }),
+        (store) => ({ store, storeError: null as Failure | null }),
+        (e: unknown) => ({ store: null as Store | null, storeError: failure(e) as Failure | null }),
       ),
       orgBalance(currentOrgId).catch(() => null),
+      list<{ createdAt?: unknown }>('order', currentOrgId, 200).then(
+        (r): Today | Failure => today(r.rows, r.count, new Date()),
+        failure,
+      ),
     ])
-      .then(([settled, { store, storeError }, balance]) => {
+      .then(([settled, { store, storeError }, balance, todayView]) => {
         const allFailed = settled.every((s) => s.status === 'rejected')
         if (allFailed && settled[0]?.status === 'rejected') {
-          setState({ phase: 'error', error: classifyBackend(settled[0].reason) })
+          setState({ phase: 'error', error: failure(settled[0].reason) })
           return
         }
         const counts = settled.map((s) => (s.status === 'fulfilled' ? s.value : null))
-        setState({ phase: 'ready', counts, store, storeError, balance })
+        setState({ phase: 'ready', counts, store, storeError, balance, today: todayView })
       })
-      .catch((e) => setState({ phase: 'error', error: classifyBackend(e) }))
+      .catch((e) => setState({ phase: 'error', error: failure(e) }))
   }, [currentOrgId])
 
   useEffect(() => reload(), [reload])
 
   const orgLabel = currentOrg?.displayName || currentOrgId || 'Organization'
-  const title = state.phase === 'ready' && state.store && state.store.name !== 'Default Store'
-    ? state.store.name
-    : `${orgLabel} · Commerce`
+  const title = state.phase === 'ready' && state.store ? state.store.name : `${orgLabel} · Commerce`
 
   return (
     <>
       <PageHeader
         title={title}
-        subtitle={`Live Hanzo Commerce & Billing data for org "${currentOrgId ?? 'default'}".`}
+        subtitle={state.phase === 'ready' ? `Live Hanzo Commerce & Billing data for org "${currentOrgId}".` : undefined}
         actions={
           <Button size="$2" icon={<RefreshCw size={15} />} onPress={reload}>
             Refresh
@@ -104,16 +114,23 @@ export default function OverviewPage() {
         }
       />
       {state.phase === 'error' ? (
-        <BackendStateCard state={state.error} onRetry={reload} hint="endpoint · GET /v1/billing/transactions (Hanzo Commerce)" />
+        <AnswerCard
+          answer={state.error.answer}
+          message={state.error.message}
+          onRetry={reload}
+          hint="endpoint · GET /v1/billing/transactions (Hanzo Commerce)"
+        />
       ) : (
         <YStack gap="$3">
           {state.phase === 'ready' && state.storeError ? (
-            <BackendStateCard
-              state={state.storeError}
+            <AnswerCard
+              answer={state.storeError.answer}
+              message={state.storeError.message}
               onRetry={reload}
-              hint="endpoint · GET /v1/commerce/store/current (Hanzo Commerce)"
+              hint="endpoint · GET /v1/commerce/store/current"
             />
           ) : null}
+          {state.phase === 'ready' ? <TodayCard view={state.today} onOpen={() => router.push('/orders')} /> : null}
           <XStack gap="$3" flexWrap="wrap">
             <YStack minW={200} flex={1} cursor="pointer" onPress={() => router.push('/ledger')}>
               <MetricCard
@@ -139,5 +156,23 @@ export default function OverviewPage() {
         </YStack>
       )}
     </>
+  )
+}
+
+/** Today: orders the API served, or the reason there is no number. Never a sample. */
+function TodayCard({ view, onOpen }: { view: Today | Failure; onOpen: () => void }) {
+  if ('answer' in view) {
+    return <AnswerCard answer={view.answer} message={view.message} hint="endpoint · GET /v1/commerce/order" />
+  }
+  const [value, caption] =
+    view.kind === 'counted'
+      ? [String(view.orders), view.orders === 0 ? 'No orders placed yet today.' : 'Orders placed today']
+      : view.kind === 'empty'
+        ? ['—', 'This organization has no orders yet.']
+        : ['—', `${view.total} orders exist; today is counted only when they fit one page (showing ${view.shown}).`]
+  return (
+    <XStack cursor="pointer" onPress={onOpen} maxW={420}>
+      <MetricCard icon={<ShoppingBag size={15} color="$color10" />} label="Orders today" value={value} caption={caption} />
+    </XStack>
   )
 }

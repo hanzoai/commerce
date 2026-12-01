@@ -178,6 +178,8 @@ test:
       cd app
       pnpm install --frozen-lockfile
       node_modules/.bin/turbo run typecheck --filter=@hanzo/commerce-dashboard
+      # The state mapping (API answer -> screen), org selection, role nav, Today.
+      pnpm --filter @hanzo/commerce-dashboard test
 
   # The storefront image is built by a delegated runner whose result this
   # pipeline does not wait on, so a store that stopped building went unseen on

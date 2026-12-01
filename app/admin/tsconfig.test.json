@@ -17,7 +17,15 @@
   },
   "include": [
     "src/lib/fulfil.ts",
-    "src/lib/fulfil.test.ts"
+    "src/lib/fulfil.test.ts",
+    "src/lib/answer.ts",
+    "src/lib/answer.test.ts",
+    "src/lib/orgs.ts",
+    "src/lib/orgs.test.ts",
+    "src/lib/nav.ts",
+    "src/lib/nav.test.ts",
+    "src/lib/today.ts",
+    "src/lib/today.test.ts"
   ],
   "exclude": [
     "node_modules",

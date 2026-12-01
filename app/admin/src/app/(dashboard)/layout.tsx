@@ -9,7 +9,7 @@
  * admins across `hanzo`, `hanzo-inc`, `lecce`, `lux`, `zoo`, `pars`, etc.) and
  * `UserMenu` on the same `useActiveOrg()` state.
  */
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { Text, XStack, YStack, useMedia } from '@hanzo/gui'
 import { OrgProjectSwitcher, UserMenu, useIam } from '@hanzo/iam/react'
@@ -28,6 +28,7 @@ import {
   Percent,
   Receipt,
   Repeat,
+  Settings,
   RotateCcw,
   ShoppingBag,
   ShoppingCart,
@@ -36,13 +37,17 @@ import {
 } from '@hanzogui/lucide-icons-2'
 
 import { Palette, openPalette } from '@/components/palette'
-import { setAccessToken } from '@/lib/commerce'
+import { AnswerCard } from '@/components/answer'
+import { answerForAccess, answerOf, type Answer } from '@/lib/answer'
+import { setAccessToken, storeAccess } from '@/lib/commerce'
+import { surfacesFor } from '@/lib/nav'
 import { useActiveOrg } from '@/lib/org'
 import { RESOURCES } from '@/lib/resources'
 
 /** Glyph per surface — the catalog stays glyph-free, the chrome draws it. */
 const ICONS: Record<string, typeof Package> = {
   overview: LayoutDashboard,
+  settings: Settings,
   payments: CreditCard,
   ledger: Wallet,
   orders: ShoppingBag,
@@ -63,7 +68,37 @@ const ICONS: Record<string, typeof Package> = {
   claims: Receipt,
 }
 
-const NAV = [{ slug: 'overview', label: 'Overview' }, ...RESOURCES.map((r) => ({ slug: r.slug, label: r.label }))]
+const NAV = [
+  { slug: 'overview', label: 'Overview', kind: null as string | null },
+  ...RESOURCES.map((r) => ({ slug: r.slug, label: r.label, kind: r.kind as string | null })),
+  { slug: 'settings', label: 'Settings', kind: null as string | null },
+]
+
+/**
+ * What the API says about the org's entitlement (`GET /store/access`), shown above
+ * the page and never in place of it: billing and the pages themselves answer their
+ * own way, so a refusal here must not hide a surface the API still serves. A 404
+ * (a deployment without the route) says nothing; any other failure is shown.
+ */
+function useEntitlement(org: string | null, token: string | null): Answer | null {
+  const [answer, setAnswer] = useState<Answer | null>(null)
+  useEffect(() => {
+    setAnswer(null)
+    if (!org || !token) return
+    let live = true
+    storeAccess(org).then(
+      (a) => live && setAnswer(answerForAccess(a)),
+      (e: unknown) => {
+        const next = answerOf(e)
+        if (live) setAnswer(next.kind === 'not_mounted' ? null : next)
+      },
+    )
+    return () => {
+      live = false
+    }
+  }, [org, token])
+  return answer
+}
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   const { isAuthenticated, isLoading, accessToken } = useIam()
@@ -73,6 +108,8 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? ''
 
   useEffect(() => setAccessToken(accessToken), [accessToken])
+  const nav = useMemo(() => surfacesFor(NAV, orgs.currentRole ?? null), [orgs.currentRole])
+  const entitlement = useEntitlement(orgs.currentOrgId, accessToken)
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) router.replace('/login')
@@ -82,7 +119,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 
   return (
     <XStack minH="100vh" bg="$background">
-      <Palette surfaces={NAV} />
+      <Palette surfaces={nav} />
       {media.sm ? (
         <YStack width={232} borderRightWidth={1} borderColor="$borderColor" p="$3" gap="$1">
           <XStack items="center" gap="$2" px="$2" py="$3">
@@ -91,7 +128,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
               Commerce
             </Text>
           </XStack>
-          {NAV.map((item) => {
+          {nav.map((item) => {
             const href = `/${item.slug}`
             const active = pathname === href || pathname.startsWith(`${href}/`)
             const Icon = ICONS[item.slug] ?? Package
@@ -164,7 +201,14 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           </XStack>
         </XStack>
         <YStack flex={1} p="$5" gap="$4">
-          {children}
+          {orgs.currentOrgId === null ? (
+            orgs.isLoading ? null : <AnswerCard answer={{ kind: 'org_required' }} />
+          ) : (
+            <>
+              {entitlement ? <AnswerCard answer={entitlement} hint="endpoint · GET /v1/commerce/store/access" /> : null}
+              {children}
+            </>
+          )}
         </YStack>
       </YStack>
     </XStack>
