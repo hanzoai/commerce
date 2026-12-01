@@ -41,7 +41,7 @@ func (e *Engine) PublishCampaignActivity(ctx context.Context, orgId, originSourc
 	}
 	hash := HashValue(act)
 	for _, dst := range sources {
-		if dst.SourceId == originSourceId || !canPublish(dst) {
+		if dst.SourceId == originSourceId || !CanPublish(dst) {
 			continue
 		}
 		_ = e.enqueueAndDeliver(ctx, orgDB, dst, OpCampaignActivity, EntityCampaign, act.CampaignId, "", "", act, hash)
@@ -227,7 +227,7 @@ func (e *Engine) ReconcileSource(ctx context.Context, orgId, sourceId string) (m
 		return nil, err
 	}
 	counts := map[string]int{"products": 0, "coupons": 0}
-	if !canPublish(src) {
+	if !CanPublish(src) {
 		return counts, nil
 	}
 	prods := make([]*product.Product, 0)

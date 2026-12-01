@@ -1,9 +1,7 @@
 #!/usr/bin/env node
 /**
  * The storefront's class-coverage gate, end to end: stub backend up, store
- * BUILT against it (generateStaticParams needs a live /store/*, and a page
- * prerendered without one cannot SSR later — DYNAMIC_SERVER_USAGE), store
- * served, `gui-css-check --render` over the pages a shopper actually sees.
+ * BUILT against it, store served, `gui-css-check --render` over the pages a shopper actually sees.
  * A green `next build` cannot see a class with no rule — Gui drops unknown
  * style props silently and a browser renders unknown classes as nothing — so
  * the only honest gate is a rendered page. Needs Playwright's chromium

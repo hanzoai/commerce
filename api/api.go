@@ -12,6 +12,7 @@ import (
 	"github.com/hanzoai/commerce/models/payment"
 	"github.com/hanzoai/commerce/models/site"
 	"github.com/hanzoai/commerce/models/token"
+	"github.com/hanzoai/commerce/api/admin"
 
 	// "github.com/hanzoai/commerce/models/transaction"
 
@@ -41,6 +42,7 @@ import (
 	deployApi "github.com/hanzoai/commerce/api/deploy"
 	draftorderApi "github.com/hanzoai/commerce/api/draftorder"
 	exchangeApi "github.com/hanzoai/commerce/api/exchange"
+	fitmentApi "github.com/hanzoai/commerce/api/fitment"
 	fulfillmentApi "github.com/hanzoai/commerce/api/fulfillment"
 	giftcardApi "github.com/hanzoai/commerce/api/giftcard"
 	inventoryApi "github.com/hanzoai/commerce/api/inventory"
@@ -52,6 +54,7 @@ import (
 	orderApi "github.com/hanzoai/commerce/api/order"
 	organizationApi "github.com/hanzoai/commerce/api/organization"
 	payablesApi "github.com/hanzoai/commerce/api/payables"
+	productionApi "github.com/hanzoai/commerce/api/production"
 	planApi "github.com/hanzoai/commerce/api/plan"
 	pricingApi "github.com/hanzoai/commerce/api/pricing"
 	producttaxonomyApi "github.com/hanzoai/commerce/api/producttaxonomy"
@@ -86,11 +89,10 @@ func Route(api *zip.Group) {
 	tokenRequired := middleware.TokenRequired()
 	adminRequired := middleware.TokenRequired(permission.Admin)
 
-	// Subscription paywall — the org-level admin gate ($20/mo pro plan OR live
-	// trial OR redeemed invite). Mounted as a sibling to tokenRequired, AFTER it
-	// so the org is resolved, on the merchant admin surface. It supersedes the
-	// store-bound requireAccess (a strict superset: same subscription
-	// check across both money stores, plus trial-credit and invite paths).
+	// Subscription paywall — the org-level admin gate (paywall.Allowed: a paid
+	// plan, a plan the host links the org to, a live trial, or a redeemed
+	// invite). Mounted AFTER tokenRequired so the org is resolved, on the
+	// merchant admin surface; GET /store/access answers through the same rule.
 	// billing/subscribe/trial/invite/catalog routes are NOT behind it — those are
 	// how an org acquires access, or are public reads.
 	requireAccess := paywall.Require
@@ -149,6 +151,7 @@ func Route(api *zip.Group) {
 	inviteApi.Route(api, tokenRequired)
 	deployApi.Route(api, tokenRequired)
 	inventoryApi.Route(api, tokenRequired, requireAccess)
+	productionApi.Route(api, tokenRequired, requireAccess) // made-to-order: supply sources, production jobs, board, order timeline
 	orderApi.Route(api, tokenRequired, requireAccess)
 	referralApi.Route(api, tokenRequired)
 	payablesApi.Route(api, adminRequired) // what we owe + manual payment records (RequirePlatformAdmin inside)
@@ -180,6 +183,7 @@ func Route(api *zip.Group) {
 	claimApi.Route(api, tokenRequired)                     // order claims (damaged/wrong/missing → refund or replacement)
 	draftorderApi.Route(api, tokenRequired, requireAccess) // admin order builder: draft orders + line items → complete into a real order
 	producttaxonomyApi.Route(api, tokenRequired)           // product options/values, categories, tags, types, return/refund reasons
+	fitmentApi.Route(api, tokenRequired)                   // automotive vehicles + evidence-based fitment verdicts + /fitment/eligible
 	catalogApi.AdminRoute(api, adminRequired)              // platform product catalog CMS (SuperAdmin gated inside)
 	// Public catalog projection GET /v1/commerce/catalog is wired on the
 	// commerce public group (commerce.go) so it serves that exact path.
@@ -256,4 +260,7 @@ func Route(api *zip.Group) {
 
 	// Extra routes registered by optional sub-modules (e.g. luxfi/cevm)
 	applyExtraRoutes(api)
+
+	// Admin routes (SuperAdmin only)
+	admin.Route(api)
 }

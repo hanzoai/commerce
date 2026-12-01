@@ -117,7 +117,38 @@ type Item struct {
 	ID         string `json:"id"`
 	Name       string `json:"name,omitempty"`
 	UnitAmount *int64 `json:"unit_amount,omitempty"`
+	// Quantity is how many units an agent asks for. The released 2026-04-17 schema
+	// does not define it on a request item, though the spec's discount examples send
+	// it; a seller that sells baskets (Cart) accepts it, one that does not refuses
+	// it as the schema does, with the same error as any undefined field. A response
+	// states the quantity on the line item, never here.
+	Quantity Quantity `json:"quantity,omitzero"`
 }
+
+// Quantity is the quantity member of a request item, with whether the request carried
+// the member at all, in any form: a seller of single items refuses its presence (null,
+// a string or a number alike) as the schema, which defines none, refuses any undefined
+// field; a Cart takes an integer of at least one.
+type Quantity struct {
+	// Set is true when the member was present.
+	Set bool
+	// Valid is true when it was a whole number, N its value.
+	Valid bool
+	N     int
+}
+
+// UnmarshalJSON records presence, and the value when it is a whole number.
+func (q *Quantity) UnmarshalJSON(b []byte) error {
+	q.Set, q.Valid, q.N = true, false, 0
+	var n int
+	if err := json.Unmarshal(b, &n); err == nil && string(b) != "null" {
+		q.Valid, q.N = true, n
+	}
+	return nil
+}
+
+// MarshalJSON writes the whole number, for a request a client builds.
+func (q Quantity) MarshalJSON() ([]byte, error) { return json.Marshal(q.N) }
 
 // Disclosure is a legal disclosure shown with a line item.
 type Disclosure struct {
@@ -505,6 +536,7 @@ type CheckoutSession struct {
 
 // Session statuses (schema CheckoutSessionBase.status).
 const (
+	StatusNotReadyForPayment = "not_ready_for_payment"
 	StatusReadyForPayment    = "ready_for_payment"
 	StatusCompleteInProgress = "complete_in_progress"
 	StatusCompleted          = "completed"

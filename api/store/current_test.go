@@ -6,10 +6,12 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/zap-proto/zip"
@@ -19,6 +21,7 @@ import (
 	"github.com/hanzoai/commerce/db"
 	"github.com/hanzoai/commerce/models/organization"
 	commercestore "github.com/hanzoai/commerce/models/store"
+	"github.com/hanzoai/commerce/models/types/currency"
 )
 
 // withResolver installs the SAME per-org DB resolver the production commerce
@@ -61,22 +64,23 @@ func withResolver(t *testing.T) func() {
 
 type storeResp struct {
 	Store struct {
-		ID   string `json:"id"`
-		Name string `json:"name"`
-		Slug string `json:"slug"`
+		ID       string        `json:"id"`
+		Name     string        `json:"name"`
+		Slug     string        `json:"slug"`
+		Currency currency.Type `json:"currency"`
 	} `json:"store"`
 }
 
-// callCurrent drives the real getCurrent handler with the given org bound in
-// context exactly as middleware.TokenRequired does (c.Set("organization", …)),
-// and returns the decoded response. An empty org omits the binding.
-func callCurrent(t *testing.T, org string) storeResp {
+// serveCurrent drives the real getCurrent handler with the given org bound in
+// context exactly as middleware.TokenRequired does (c.Locals("organization", …)),
+// and returns the status and raw body. A nil org omits the binding.
+func serveCurrent(t *testing.T, org *organization.Organization) (int, []byte) {
 	t.Helper()
 	app := zip.New(zip.Config{DisableStartupMessage: true})
 	app.Raw(http.MethodGet, "/v1/store/current",
 		func(c *zip.Ctx) error {
-			if org != "" {
-				c.Locals("organization", &organization.Organization{Name: org})
+			if org != nil {
+				c.Locals("organization", org)
 			}
 			return c.Next()
 		},
@@ -84,11 +88,19 @@ func callCurrent(t *testing.T, org string) storeResp {
 	)
 	resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/v1/store/current", nil))
 	if err != nil {
-		t.Fatalf("org %q: Test: %v", org, err)
+		t.Fatalf("Test: %v", err)
 	}
 	raw, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("org %q: getCurrent status = %d, want 200", org, resp.StatusCode)
+	return resp.StatusCode, raw
+}
+
+// callCurrent is serveCurrent for an org with a configured currency, which must
+// answer 200 with its store.
+func callCurrent(t *testing.T, org string) storeResp {
+	t.Helper()
+	status, raw := serveCurrent(t, &organization.Organization{Name: org, Currency: currency.EUR})
+	if status != http.StatusOK {
+		t.Fatalf("org %q: getCurrent status = %d, want 200 (body %s)", org, status, raw)
 	}
 	var out storeResp
 	if err := json.Unmarshal(raw, &out); err != nil {
@@ -126,14 +138,70 @@ func TestGetCurrentProvisionsOrgScopedStore(t *testing.T) {
 	}
 }
 
-// TestGetCurrentNoOrgFallsBackToDefault proves the endpoint degrades cleanly (no
-// panic, no 500) when reached with no org in context.
-func TestGetCurrentNoOrgFallsBackToDefault(t *testing.T) {
+// A request with no org is unauthenticated. It used to answer 200 with a store
+// named "Default Store", id "default", in USD: a store that looked real and was
+// nobody's.
+func TestGetCurrentNoOrgIsUnauthorized(t *testing.T) {
 	defer withResolver(t)()
 
-	resp := callCurrent(t, "")
-	if resp.Store.ID != "default" {
-		t.Fatalf("no-org store id = %q, want \"default\"", resp.Store.ID)
+	status, raw := serveCurrent(t, nil)
+	if status != http.StatusUnauthorized {
+		t.Fatalf("no-org status = %d, want 401 (body %s)", status, raw)
+	}
+	if strings.Contains(string(raw), `"default"`) {
+		t.Fatalf("no-org answer carries the phantom store: %s", raw)
+	}
+}
+
+// When the org's store cannot be read or provisioned, the answer is 503
+// {"status":"unavailable"}, never a 200 carrying a made-up store.
+func TestGetCurrentProvisioningFailureIsUnavailable(t *testing.T) {
+	defer withResolver(t)()
+	datastore.SetOrgDBResolver(func(string) (db.DB, error) {
+		return nil, errors.New("store down")
+	})
+
+	status, raw := serveCurrent(t, &organization.Organization{Name: "karma", Currency: currency.EUR})
+	if status != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503 (body %s)", status, raw)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(raw, &body); err != nil {
+		t.Fatalf("decode %q: %v", raw, err)
+	}
+	if body["status"] != "unavailable" {
+		t.Fatalf("body = %s, want status \"unavailable\"", raw)
+	}
+	if strings.Contains(string(raw), `"default"`) {
+		t.Fatalf("unavailable answer carries the phantom store: %s", raw)
+	}
+}
+
+// An org with no configured currency has no currency to give a new store, so
+// provisioning one is refused (409 currency_required), never a silent USD.
+func TestGetCurrentOrgWithoutCurrencyIsRefused(t *testing.T) {
+	defer withResolver(t)()
+
+	status, raw := serveCurrent(t, &organization.Organization{Name: "karma"})
+	if status != http.StatusConflict {
+		t.Fatalf("status = %d, want 409 (body %s)", status, raw)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(raw, &body); err != nil {
+		t.Fatalf("decode %q: %v", raw, err)
+	}
+	if body["error"] != "currency_required" {
+		t.Fatalf("body = %s, want error \"currency_required\"", raw)
+	}
+}
+
+// A provisioned store takes the org's configured currency.
+func TestGetCurrentStoreTakesTheOrgCurrency(t *testing.T) {
+	defer withResolver(t)()
+
+	got := callCurrent(t, "carbon")
+	if got.Store.Currency != currency.EUR {
+		t.Fatalf("store currency = %q, want %q", got.Store.Currency, currency.EUR)
 	}
 }
 
@@ -144,11 +212,11 @@ func TestEnsureDefaultIsIdempotent(t *testing.T) {
 	defer withResolver(t)()
 
 	ctxA := (&organization.Organization{Name: "org-a"}).Namespaced(context.Background())
-	a1, err := commercestore.EnsureDefault(datastore.NewNamespaced(ctxA))
+	a1, err := commercestore.EnsureDefault(datastore.NewNamespaced(ctxA), currency.EUR)
 	if err != nil {
 		t.Fatalf("EnsureDefault org-a: %v", err)
 	}
-	a2, err := commercestore.EnsureDefault(datastore.NewNamespaced(ctxA))
+	a2, err := commercestore.EnsureDefault(datastore.NewNamespaced(ctxA), currency.EUR)
 	if err != nil {
 		t.Fatalf("EnsureDefault org-a (2): %v", err)
 	}
@@ -157,7 +225,7 @@ func TestEnsureDefaultIsIdempotent(t *testing.T) {
 	}
 
 	ctxB := (&organization.Organization{Name: "org-b"}).Namespaced(context.Background())
-	b1, err := commercestore.EnsureDefault(datastore.NewNamespaced(ctxB))
+	b1, err := commercestore.EnsureDefault(datastore.NewNamespaced(ctxB), currency.EUR)
 	if err != nil {
 		t.Fatalf("EnsureDefault org-b: %v", err)
 	}

@@ -6,6 +6,8 @@
  * Reads live Hanzo Commerce & Billing endpoints scoped by `X-Org-Id`. Each tile
  * settles independently so one empty or unavailable resource never hides the
  * rest of the organization's numbers, and clicking any tile opens that surface.
+ * The store is read the same way: a store that could not be read is shown as
+ * that (its own state card), never folded into "this org has no store".
  */
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -130,7 +132,7 @@ export default function OverviewPage() {
           ) : null}
           {state.phase === 'ready' ? <TodayCard view={state.today} onOpen={() => router.push('/orders')} /> : null}
           <XStack gap="$3" flexWrap="wrap">
-            <XStack minW={200} flex={1} cursor="pointer" onPress={() => router.push('/ledger')}>
+            <YStack minW={200} flex={1} cursor="pointer" onPress={() => router.push('/ledger')}>
               <MetricCard
                 icon={<Wallet size={15} color="$color10" />}
                 label="Available Balance"
@@ -140,15 +142,15 @@ export default function OverviewPage() {
                     : '—'
                 }
               />
-            </XStack>
+            </YStack>
             {TILES.map((t, i) => (
-              <XStack key={t.slug} minW={200} flex={1} cursor="pointer" onPress={() => router.push(`/${t.slug}`)}>
+              <YStack key={t.slug} minW={200} flex={1} cursor="pointer" onPress={() => router.push(`/${t.slug}`)}>
                 <MetricCard
                   icon={<t.icon size={15} color="$color10" />}
                   label={t.label}
                   value={state.phase === 'ready' && state.counts[i] !== null ? String(state.counts[i]) : '—'}
                 />
-              </XStack>
+              </YStack>
             ))}
           </XStack>
         </YStack>

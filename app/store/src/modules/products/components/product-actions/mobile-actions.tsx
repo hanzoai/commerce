@@ -158,7 +158,8 @@ const MobileActions: React.FC<MobileActionsProps> = ({
                   <OptionSelect
                     key={option.id}
                     option={option}
-                    current={options[option.id]}
+                    variants={product.variants}
+                    selection={options}
                     updateOption={updateOptions}
                     title={option.title ?? ""}
                     disabled={optionsDisabled}

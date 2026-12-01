@@ -142,7 +142,7 @@ func TestGoldenFixturesNormalizeAndIngest(t *testing.T) {
 	svc.MountRoutes(srcGrp)
 
 	// Connect shop using gateway-validated org admin headers.
-	connBody := []byte(`{"shop":"5d0c3f0e-8a7b-4c39-9a51-2f6a3b7e1c11","domain":"shop.example.com","currency":"USD"}`)
+	connBody := []byte(`{"shop":"5d0c3f0e-8a7b-4c39-9a51-2f6a3b7e1c11","domain":"shop.example.com","currency":"USD","sync_mode":"bidirectional"}`)
 	connReq := httptest.NewRequest(http.MethodPost, "/v1/source/woocommerce/connect", bytes.NewReader(connBody))
 	connReq.Header.Set("Content-Type", "application/json")
 	connReq.Header.Set("X-Org-Id", "acme-woo")

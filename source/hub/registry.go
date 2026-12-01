@@ -8,11 +8,14 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/hanzoai/commerce/datastore"
+	"github.com/hanzoai/commerce/log"
 	"github.com/hanzoai/commerce/models/stocklocation"
 )
 
@@ -38,6 +41,54 @@ type RegisterInput struct {
 	Credentials        *SourceCredentials
 }
 
+// ErrTokenNotReadOnly refuses an access token that can do more than read, on a
+// source connected ingest-only.
+var ErrTokenNotReadOnly = errors.New("source: access token is not read-only")
+
+// ErrTokenUnverified refuses an access token whose granted scopes could not be
+// read, on a source connected ingest-only.
+var ErrTokenUnverified = errors.New("source: could not verify the access token is read-only")
+
+// ReadOnlyGuard verifies that token can only read src's store, returning an
+// error wrapping ErrTokenNotReadOnly or ErrTokenUnverified otherwise. A
+// provider installs its own (SetReadOnlyGuard): only it can ask its platform
+// what a token was granted.
+type ReadOnlyGuard func(ctx context.Context, src *StoreSource, token string) error
+
+var (
+	readOnlyGuardsMu sync.RWMutex
+	readOnlyGuards   = map[string]ReadOnlyGuard{}
+)
+
+// SetReadOnlyGuard installs provider's ReadOnlyGuard for the whole process
+// (not per Bundle); nil removes it.
+func SetReadOnlyGuard(provider string, g ReadOnlyGuard) {
+	readOnlyGuardsMu.Lock()
+	defer readOnlyGuardsMu.Unlock()
+	if g == nil {
+		delete(readOnlyGuards, provider)
+		return
+	}
+	readOnlyGuards[provider] = g
+}
+
+// checkReadOnly asks src's provider whether token is read-only, for an
+// ingest-only source. RegisterSource calls it whichever route registered the
+// source, so a token that can write never sits on a source that says it is
+// only read. A provider with no guard cannot prove a token read-only.
+func checkReadOnly(ctx context.Context, src *StoreSource, token string) error {
+	if src.SyncMode != SyncIngestOnly || token == "" {
+		return nil
+	}
+	readOnlyGuardsMu.RLock()
+	g := readOnlyGuards[src.Provider]
+	readOnlyGuardsMu.RUnlock()
+	if g == nil {
+		return fmt.Errorf("%w: no read-only check is installed for %s", ErrTokenUnverified, src.Provider)
+	}
+	return g(ctx, src, token)
+}
+
 // RegisterSource creates or updates a StoreSource in (OrgId, SourceId), enforcing
 // that an external (Provider, Shop) cannot be bound to two different orgs while
 // allowing one org to connect arbitrarily many Shopify, WooCommerce, and Hanzo stores.
@@ -54,7 +105,7 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 	if in.Provider == "" || in.Shop == "" {
 		return nil, errors.New("source: provider and shop are required")
 	}
-	if !ValidSyncMode(in.SyncMode) {
+	if in.SyncMode != "" && !ValidSyncMode(in.SyncMode) {
 		return nil, ErrBadSyncMode
 	}
 	if in.SourceId == "" {
@@ -80,6 +131,16 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 	getErr := src.Get(orgDB.NewKey(src.Kind(), srcID, 0, nil))
 	if getErr != nil && !errors.Is(getErr, datastore.ErrNoSuchEntity) {
 		return nil, getErr
+	}
+	// The direction is stated, or kept from a source that is still connected;
+	// never assumed. A disconnected or uninstalled store that comes back says
+	// again which way it syncs, so a reinstall cannot resume writing to it.
+	mode := in.SyncMode
+	if mode == "" && getErr == nil && src.Status == StatusActive {
+		mode = src.SyncMode
+	}
+	if !ValidSyncMode(mode) {
+		return nil, fmt.Errorf("%w: syncMode is required (%s, %s or %s)", ErrBadSyncMode, SyncIngestOnly, SyncPublishOnly, SyncBidirectional)
 	}
 
 	src.SetId(srcID)
@@ -117,9 +178,9 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 	if in.Timezone != "" {
 		src.Timezone = in.Timezone
 	}
-	if in.SyncMode != "" || src.SyncMode == "" {
-		src.SyncMode = NormalizeSyncMode(in.SyncMode)
-	}
+	wasReadOnly := getErr == nil && src.Status == StatusActive && src.SyncMode == SyncIngestOnly
+	wasEndpoint := src.EndpointURL
+	src.SyncMode = mode
 	if in.Status != "" {
 		src.Status = in.Status
 	} else if src.Status == "" || src.Status == StatusDisconnected || src.Status == StatusUninstalled {
@@ -130,6 +191,33 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 	}
 	if in.EndpointURL != "" {
 		src.EndpointURL = in.EndpointURL
+	}
+
+	// A new token on an ingest-only source must be read-only, at the endpoint
+	// the source will use, or the register is refused. A held token is never
+	// a reason to refuse: when a source becomes ingest-only, or its endpoint
+	// moves, a held token that is not proved read-only is dropped and the
+	// change still applies, so moving toward less access always succeeds.
+	if in.Credentials != nil && in.Credentials.AccessToken != "" {
+		if err := checkReadOnly(ctx, src, in.Credentials.AccessToken); err != nil {
+			return nil, err
+		}
+	} else if src.SyncMode == SyncIngestOnly && src.SealedCredential != "" && (!wasReadOnly || wasEndpoint != src.EndpointURL) {
+		held, err := OpenCredentials(ctx, src.OrgId, src.SourceId, src.SealedCredential)
+		if err != nil {
+			log.Warn("source %s/%s: dropped its unreadable credentials on becoming ingest-only: %v", src.OrgId, src.SourceId, err)
+			src.SealedCredential = "" // unreadable: nothing in it can be used
+		} else if held.AccessToken != "" {
+			if gerr := checkReadOnly(ctx, src, held.AccessToken); gerr != nil {
+				log.Warn("source %s/%s: dropped its access token on becoming ingest-only: %v", src.OrgId, src.SourceId, gerr)
+				held.AccessToken = ""
+				sealed, err := SealCredentials(ctx, src.OrgId, src.SourceId, held)
+				if err != nil {
+					return nil, err
+				}
+				src.SealedCredential = sealed
+			}
+		}
 	}
 
 	// Ensure every connected store is bound to a canonical StockLocation in the org.

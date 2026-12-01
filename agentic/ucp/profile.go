@@ -481,6 +481,10 @@ type ProfileConfig struct {
 	Keys []Key
 	// Order advertises the Order capability.
 	Order bool
+	// Fulfillment advertises the Fulfillment extension of Checkout
+	// (CapFulfillment), which a retail seller (Retail) needs for a buyer to state
+	// a destination and choose a shipping option.
+	Fulfillment bool
 }
 
 // NewProfile builds the business profile for cfg and validates it.
@@ -494,6 +498,10 @@ func NewProfile(cfg ProfileConfig) (*Profile, error) {
 	if cfg.Order {
 		caps[CapOrder] = []Capability{{Entity: Entity{Version: Version, Spec: ucpURL("specification", "shopping/order"),
 			Schema: ucpURL("schemas", "shopping/order.json")}}}
+	}
+	if cfg.Fulfillment {
+		caps[CapFulfillment] = []Capability{{Entity: Entity{Version: Version, Spec: ucpURL("specification", "shopping/extensions/fulfillment"),
+			Schema: ucpURL("schemas", "shopping/fulfillment.json")}, Extends: json.RawMessage(`"` + CapCheckout + `"`)}}
 	}
 	handlers := cfg.Handlers
 	if handlers == nil {

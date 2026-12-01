@@ -299,8 +299,11 @@ func (p *Provider) CancelAuthorization(ctx context.Context, authorizationID stri
 		return processor.ErrInvalidPaymentRequest
 	}
 	path := fmt.Sprintf("%s/%s/void", authCapture, authorizationID)
-	_, err := p.doRequest(ctx, http.MethodPost, path, nil)
-	return err
+	_, status, err := p.doRequestDetailed(ctx, http.MethodPost, path, nil, "")
+	// A 4xx with a PayPal error name (AUTHORIZATION_VOIDED, AUTHORIZATION_EXPIRED)
+	// is PayPal's own answer: the void was not done. A 5xx, a timeout and a lost
+	// connection are no answer.
+	return said(status, err)
 }
 
 // Capture captures a previously authorized payment.
@@ -313,26 +316,30 @@ func (p *Provider) Capture(ctx context.Context, transactionID string, amount mon
 		return nil, processor.ErrInvalidPaymentRequest
 	}
 
-	body := map[string]interface{}{
-		"amount": map[string]string{
+	// The capture is the final one: nothing more will be captured against this
+	// authorization. Its request id is derived from the authorization and the amount,
+	// never random, so a retried capture is the same request to PayPal and is
+	// answered once rather than captured twice.
+	body := map[string]interface{}{"final_capture": true}
+	requestID := "capture:" + transactionID + ":full"
+	if amount.Sign() > 0 {
+		body["amount"] = map[string]string{
 			"value":         amount.MajorString(),
 			"currency_code": amount.Currency().Code,
-		},
-	}
-	// If amount is 0, capture the full authorized amount (omit body).
-	var payload []byte
-	var err error
-	if amount.Sign() > 0 {
-		payload, err = json.Marshal(body)
-		if err != nil {
-			return nil, p.payErr("MARSHAL_ERROR", "failed to marshal capture body", err)
 		}
+		requestID = "capture:" + transactionID + ":" + amount.MinorString() + ":" + amount.Currency().Code
+	}
+	payload, err := json.Marshal(body)
+	if err != nil {
+		return nil, p.payErr("MARSHAL_ERROR", "failed to marshal capture body", err)
 	}
 
 	path := fmt.Sprintf("%s/%s/capture", authCapture, transactionID)
-	resp, err := p.doRequest(ctx, http.MethodPost, path, payload)
+	resp, status, err := p.doRequestDetailed(ctx, http.MethodPost, path, payload, requestID)
 	if err != nil {
-		return nil, err
+		// 4xx with a PayPal error name is PayPal's refusal (an answer); anything else
+		// is no answer.
+		return nil, said(status, err)
 	}
 
 	var capture paypalCapture
@@ -423,6 +430,14 @@ func (p *Provider) Refund(ctx context.Context, req processor.RefundRequest) (*pr
 	}
 	return result, nil
 }
+
+// PayPal is deliberately NOT a processor.CaptureReader. Whether an authorization was
+// captured, and under which capture id (the id a refund is made against), is not
+// readable from the authorization itself by PayPal's documented API: the capture is
+// found only through the order's payments, by a link the authorization is not
+// documented to carry, and an authorization reads CAPTURED while its capture may
+// still be PENDING. A caller that needs to reconcile a capture must not be given a
+// reader that guesses; checkout/retail does not offer PayPal (ErrProcessorNotOffered).
 
 // GetTransaction retrieves order details by order ID, falling back to a payment
 // authorization lookup when txID is a PayPal authorization ID (e.g. during

@@ -13,6 +13,8 @@
 /** Any row the API returns — resources are described by columns, not by types. */
 export type Row = Record<string, unknown>
 
+import type { Join } from './fulfil'
+
 /** How a cell reads: emphasised first column, muted text, date, money (minor units), count, status tag, or flag. */
 export type ColumnSpec = {
   key: string
@@ -22,6 +24,9 @@ export type ColumnSpec = {
   on?: string
   off?: string
 }
+
+/** A row action the list offers beside its columns: inventory adjust, or fulfilment ship/cancel. */
+export type RowAction = 'adjust' | 'fulfil'
 
 export type Resource = {
   /** URL slug AND the sidebar key. */
@@ -33,6 +38,9 @@ export type Resource = {
   /** Honest empty copy for an org that has none of these yet. */
   empty: string
   columns: ColumnSpec[]
+  /** Optional: an action column, and a name join (`join`) read from a second list. */
+  act?: RowAction
+  join?: Join
 }
 
 export const RESOURCES: Resource[] = [
@@ -234,6 +242,14 @@ export const RESOURCES: Resource[] = [
     ],
   },
   {
+    slug: 'investor',
+    kind: '/v1/admin/payments',
+    label: 'Investor Dashboard',
+    subtitle: 'Reconciled business metrics: MRR, ARR, paid invoices, top-ups, active subscriptions (SuperAdmin only)',
+    empty: 'No investor data available.',
+    columns: [],
+  },
+  {
     slug: 'sales-channels',
     kind: 'saleschannel',
     label: 'Sales channels',
@@ -258,6 +274,38 @@ export const RESOURCES: Resource[] = [
       { key: 'country', header: 'Country', as: 'text' },
       { key: 'createdAt', header: 'Added', as: 'date' },
     ],
+  },
+  {
+    slug: 'inventory',
+    kind: 'inventorylevel',
+    label: 'Inventory',
+    subtitle: 'Stock on hand, reserved and incoming for each item at each stock location',
+    empty: 'No inventory levels yet. A level exists once an item is stocked at a location.',
+    columns: [
+      { key: 'locationName', header: 'Stock location', as: 'name' },
+      { key: 'inventoryItemId', header: 'Item', as: 'text' },
+      { key: 'stockedQuantity', header: 'In stock', as: 'num' },
+      { key: 'reservedQuantity', header: 'Reserved', as: 'num' },
+      { key: 'availableQuantity', header: 'Available', as: 'num' },
+      { key: 'incomingQuantity', header: 'Incoming', as: 'num' },
+    ],
+    act: 'adjust',
+    join: { kind: 'stocklocation', key: 'locationId', field: 'name', as: 'locationName' },
+  },
+  {
+    slug: 'fulfilments',
+    kind: 'fulfillment',
+    label: 'Fulfilments',
+    subtitle: 'Shipments for your orders: ship one, or cancel it. Status is whatever the server last recorded.',
+    empty: 'No fulfilments recorded for this organization.',
+    columns: [
+      { key: 'orderId', header: 'Order', as: 'name' },
+      { key: 'state', header: 'Status', as: 'status' },
+      { key: 'tracking', header: 'Tracking', as: 'text' },
+      { key: 'shippedAt', header: 'Shipped', as: 'date' },
+      { key: 'canceledAt', header: 'Canceled', as: 'date' },
+    ],
+    act: 'fulfil',
   },
   {
     slug: 'transfers',

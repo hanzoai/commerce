@@ -1,6 +1,9 @@
 package store
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 // The first listing upsert on a brand-new store 500'd with "assignment to entry in
 // nil map": Listings is a map, `orm:"default:{}"` only applies on a DB round-trip, and
@@ -22,5 +25,23 @@ func TestDefaultsMakesListingsWritable(t *testing.T) {
 	existing.Defaults()
 	if _, ok := existing.Listings["keep"]; !ok {
 		t.Fatal("Defaults() must never discard existing listings")
+	}
+}
+
+// A fresh store states no currency: an empty one used to become USD in
+// Defaults(), so a euro shop provisioned without one priced in dollars and
+// nothing said so.
+func TestDefaultsInventsNoCurrency(t *testing.T) {
+	var s Store
+	s.Defaults()
+	if s.Currency != "" {
+		t.Fatalf("Defaults() set currency %q; a store's currency is the org's, never a default", s.Currency)
+	}
+}
+
+// Provisioning with no currency is refused before anything is written.
+func TestEnsureDefaultRefusesNoCurrency(t *testing.T) {
+	if _, err := EnsureDefault(nil, ""); !errors.Is(err, ErrNoCurrency) {
+		t.Fatalf("EnsureDefault(no currency) err = %v, want ErrNoCurrency", err)
 	}
 }

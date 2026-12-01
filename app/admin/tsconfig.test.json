@@ -16,6 +16,8 @@
     ]
   },
   "include": [
+    "src/lib/fulfil.ts",
+    "src/lib/fulfil.test.ts",
     "src/lib/answer.ts",
     "src/lib/answer.test.ts",
     "src/lib/orgs.ts",

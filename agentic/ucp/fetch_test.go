@@ -241,10 +241,14 @@ func TestSpecialUseAddressesAreRefused(t *testing.T) {
 }
 
 // The default client refuses a special-use address at connect time, so a profile
-// or webhook URL that resolves to one is never reached.
+// or webhook URL that resolves to one is never reached. The refusal is the dialer's
+// Control hook, which the kernel runs after it has made the socket. IPv4 addresses
+// are dialed through the client. An IPv6 address needs an IPv6-capable network
+// stack just to get that far, so those are put to the same hook directly, as the
+// dialer would call it, and the test holds on a runner with no IPv6.
 func TestClientRefusesTheResolvedAddress(t *testing.T) {
 	dial := NewClient(time.Second).Transport.(*http.Transport).DialContext
-	for _, a := range []string{"127.0.0.1:9", "[::1]:9", "169.254.169.254:80", "10.0.0.5:443", "[fe80::1]:443"} {
+	for _, a := range []string{"127.0.0.1:9", "169.254.169.254:80", "10.0.0.5:443"} {
 		c, err := dial(context.Background(), "tcp", a)
 		if err == nil {
 			c.Close()
@@ -252,6 +256,14 @@ func TestClientRefusesTheResolvedAddress(t *testing.T) {
 		} else if !strings.Contains(err.Error(), "special-use") {
 			t.Errorf("%s: %v", a, err)
 		}
+	}
+	for _, a := range []string{"[::1]:9", "[fe80::1]:443", "[::ffff:10.0.0.1]:80"} {
+		if err := refuse("tcp6", a, nil); err == nil || !strings.Contains(err.Error(), "special-use") {
+			t.Errorf("%s: the dialer hook answered %v", a, err)
+		}
+	}
+	if err := refuse("tcp6", "[2606:4700:4700::1111]:443", nil); err != nil {
+		t.Errorf("a public IPv6 address was refused: %v", err)
 	}
 }
 

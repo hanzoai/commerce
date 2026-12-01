@@ -156,6 +156,11 @@ func (p *Provider) LocationID() string { return p.config.LocationID }
 // Environment returns "sandbox" or "production".
 func (p *Provider) Environment() string { return p.config.Environment }
 
+// InnerProcessor returns the underlying SquareProcessor for advanced operations
+func (p *Provider) InnerProcessor() *thirdparty.SquareProcessor {
+	return p.inner
+}
+
 var (
 	_ processor.PaymentProcessor  = (*Provider)(nil)
 	_ processor.CustomerProcessor = (*Provider)(nil)

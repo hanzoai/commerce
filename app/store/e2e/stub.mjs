@@ -9,6 +9,8 @@
  */
 import { createServer } from "node:http"
 
+const PORT = Number(process.env.STUB_PORT || 9800)
+
 const region = {
   id: "reg_us",
   name: "United States",
@@ -23,7 +25,7 @@ const price = (amount) => ({
   calculated_price: { price_list_type: "sale" },
 })
 
-const product = (n) => ({
+const product = (n, collection_id = "col_1") => ({
   id: `prod_${n}`,
   title: `Sample Product ${n}`,
   subtitle: null,
@@ -31,39 +33,184 @@ const product = (n) => ({
   description: "A product the stub serves so the storefront draws.",
   thumbnail: null,
   images: [],
-  collection_id: "col_1",
+  collection_id,
   options: [{ id: `opt_${n}`, title: "Size", values: [{ id: `optv_${n}`, value: "One Size" }] }],
   tags: [],
   variants: [
     {
       id: `var_${n}`,
       title: "One Size",
-      manage_inventory: false,
-      allow_backorder: true,
+      // every third product is out of stock, the rest stocked, so the grid
+      // draws both states; every fifth manages no inventory (no stock line)
+      manage_inventory: n % 5 !== 0,
+      allow_backorder: false,
+      inventory_quantity: n % 3 === 0 ? 0 : 4 + n,
       options: [{ option_id: `opt_${n}`, value: "One Size" }],
       calculated_price: price(1900 + n * 100),
     },
   ],
 })
 
-const products = [1, 2, 3, 4].map(product)
-const collection = { id: "col_1", handle: "featured", title: "Featured", products }
+const NOUNS = ["Brake Pad Set", "Oil Filter", "Wheel Spacer", "Coilover Kit", "Air Intake", "Exhaust Tip"]
+// 30 products across two collections, so paging (12 per page) is exercised.
+const products = Array.from({ length: 30 }, (_, i) => {
+  const n = i + 1
+  const p = product(n, n % 2 ? "col_1" : "col_2")
+  p.title = `${NOUNS[i % NOUNS.length]} ${n}`
+  p.created_at = new Date(Date.UTC(2026, 0, 1) + n * 86400000).toISOString()
+  return p
+})
+const collection = { id: "col_1", handle: "featured", title: "Featured", products: products.filter((p) => p.collection_id === "col_1") }
+const collection2 = { id: "col_2", handle: "performance", title: "Performance", products: products.filter((p) => p.collection_id === "col_2") }
+
+const category = { id: "cat_1", handle: "wheels", name: "Wheels", description: null, parent_category: null, category_children: [], products: products.filter((p) => p.collection_id === "col_1") }
 
 const routes = {
   "/store/regions": { regions: [region] },
   "/store/regions/reg_us": { region },
-  "/store/collections": { collections: [collection], count: 1 },
+  "/store/collections": { collections: [collection, collection2], count: 2 },
   "/store/collections/col_1": { collection },
-  "/store/product-categories": { product_categories: [] },
-  "/store/products": { products, count: products.length },
+  "/store/product-categories": { product_categories: [category] },
   "/store/customers/me": null, // 401 below
 }
 
+// A cart for the cart and checkout pages: two lines, one holding 14 (more than
+// the select's usual 1-10), a destination, and a manual payment session. The
+// manual provider keeps Stripe (and any key) out of the picture.
+const line = (id, n, quantity) => {
+  const p = products[n - 1]
+  const unit = p.variants[0].calculated_price.calculated_amount
+  return {
+    id,
+    title: p.variants[0].title,
+    product_title: p.title,
+    product_handle: p.handle,
+    variant_id: p.variants[0].id,
+    variant: { ...p.variants[0], options: [{ id: "o", option_id: `opt_${n}`, value: "One Size", option: { title: "Size" } }], product: p },
+    quantity,
+    unit_price: unit,
+    subtotal: unit * quantity,
+    total: unit * quantity,
+    original_total: unit * quantity,
+    thumbnail: null,
+    metadata: {},
+  }
+}
+const cart = {
+  id: "cart_1",
+  region_id: "reg_us",
+  region,
+  currency_code: "usd",
+  email: "fixture@example.com",
+  items: [line("li_1", 1, 2), line("li_2", 2, 14)],
+  item_subtotal: 2000 * 2 + 2100 * 14,
+  subtotal: 2000 * 2 + 2100 * 14,
+  shipping_subtotal: 0,
+  tax_total: 0,
+  discount_total: 0,
+  gift_card_total: 0,
+  total: 2000 * 2 + 2100 * 14,
+  promotions: [],
+  shipping_address: { first_name: "Test", last_name: "Fixture", address_1: "1 Fixture St", city: "Dublin", postal_code: "D01", country_code: "us", phone: "" },
+  billing_address: { first_name: "Test", last_name: "Fixture", address_1: "1 Fixture St", city: "Dublin", postal_code: "D01", country_code: "us", phone: "" },
+  shipping_methods: [{ id: "sm_1", name: "Standard", amount: 0, shipping_option_id: "so_1" }],
+  payment_collection: { id: "pc_1", payment_sessions: [{ id: "ps_1", provider_id: "pp_system_default", status: "pending", data: {} }] },
+}
+routes["/store/carts/cart_1"] = { cart }
+routes["/store/shipping-options"] = { shipping_options: [{ id: "so_1", name: "Standard", amount: 0, price_type: "flat", service_zone: { fulfillment_set: { type: "shipping" } }, insufficient_inventory: false }] }
+routes["/store/payment-providers"] = { payment_providers: [{ id: "pp_system_default" }] }
+
+// ---- BEGIN fitment fixtures (CFE-02): /v1/vehicle and /v1/fitment, shaped like
+// api/fitment/handlers.go answers. Test fixture data, not the live catalogue.
+// Like the Go API, every read needs a bearer token.
+const FITMENT_TOKEN = "stub-token"
+const veh = (id, v) => ({ id, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z", ...v })
+const vehicles = [
+  veh("examplar.series-3.g80.saloon.sport.sport-bumper", {
+    make: "Examplar", model: "Series 3", generation: "G80", bodyStyle: "Saloon",
+    trim: "Sport", bumperVariant: "Sport bumper", yearFrom: 2019,
+  }),
+  veh("examplar.series-3.g80.saloon.base", {
+    make: "Examplar", model: "Series 3", generation: "G80", bodyStyle: "Saloon",
+    trim: "Base", yearFrom: 2019, yearTo: 2022,
+  }),
+  veh("examplar.series-3.f30", {
+    make: "Examplar", model: "Series 3", generation: "F30", yearFrom: 2012, yearTo: 2019,
+  }),
+  veh("examplar.series-5.g60", { make: "Examplar", model: "Series 5", generation: "G60", yearFrom: 2023 }),
+  veh("sampleco.roadster.r1", { make: "Sampleco", model: "Roadster", generation: "R1", yearFrom: 2018, yearTo: 2021 }),
+]
+const eligibleRows = (vehicleId) =>
+  vehicleId === vehicles[0].id
+    ? [
+        { id: `prod_1:*:${vehicleId}`, productId: "prod_1", verdict: "verified", evidence: 2 },
+        {
+          id: `prod_2:*:${vehicleId}`, productId: "prod_2", verdict: "conditional", evidence: 1,
+          conditions: "Fits cars built after 03/2021 only; earlier cars need the longer bracket.",
+        },
+        { id: `prod_3:*:${vehicleId}`, productId: "prod_3", verdict: "unknown", evidence: 0 },
+        { id: `prod_999:*:${vehicleId}`, productId: "prod_999", verdict: "verified", evidence: 1 },
+      ]
+    : []
+const fitmentRoute = (path, query, auth) => {
+  if (!path.startsWith("/v1/vehicle") && !path.startsWith("/v1/fitment")) return undefined
+  if (auth !== `Bearer ${FITMENT_TOKEN}`) return [401, { error: { type: "api-error", message: "No access token provided." } }]
+  if (path === "/v1/vehicle") return [200, vehicles]
+  if (path === "/v1/fitment/eligible") {
+    const v = vehicles.find((x) => x.id === query.get("vehicle"))
+    if (!v) return [404, { error: { type: "api-error", message: "Eligibility: not found" } }]
+    const include = query.get("includeUnknown") === "true"
+    const items = eligibleRows(v.id).filter((r) => include || r.verdict !== "unknown")
+    return [200, { vehicleId: v.id, includeUnknown: include, count: items.length, items, vehicle: v }]
+  }
+  return [404, { error: { type: "api-error", message: "stub: no fitment route" } }]
+}
+// ---- END fitment fixtures
+
 createServer((req, res) => {
-  const path = new URL(req.url, "http://x").pathname
+  const url = new URL(req.url, "http://x")
+  const path = url.pathname
+  const q = url.searchParams
+  const fit = fitmentRoute(path, q, req.headers.authorization)
+  if (fit) {
+    res.writeHead(fit[0], { "content-type": "application/json" })
+    return res.end(JSON.stringify(fit[1]))
+  }
+  if (path === "/store/collections" && q.get("handle")) {
+    const hit = [collection, collection2].filter((c) => c.handle === q.get("handle"))
+    res.writeHead(200, { "content-type": "application/json" })
+    return res.end(JSON.stringify({ collections: hit, count: hit.length }))
+  }
+  if (path === "/store/product-categories" && q.get("handle")) {
+    const hit = [category].filter((c) => c.handle === q.get("handle"))
+    res.writeHead(200, { "content-type": "application/json" })
+    return res.end(JSON.stringify({ product_categories: hit, count: hit.length }))
+  }
+  if (path === "/store/products") {
+    // honours q, collection_id, order, limit and offset like the real list
+    const needle = (q.get("q") || "").toLowerCase()
+    const cols = [...q.entries()].filter(([k]) => k.startsWith("collection_id")).map(([, v]) => v)
+    const handles = [...q.entries()].filter(([k]) => k.startsWith("handle")).map(([, v]) => v)
+    let list = products.filter(
+      (p) =>
+        (!handles.length || handles.includes(p.handle)) &&
+        (!needle || p.title.toLowerCase().includes(needle)) &&
+        (!cols.length || cols.includes(p.collection_id))
+    )
+    if (q.get("order") === "-created_at") list = [...list].reverse()
+    const off = Number(q.get("offset") || 0)
+    const lim = Number(q.get("limit") || 12)
+    res.writeHead(200, { "content-type": "application/json" })
+    return res.end(JSON.stringify({ products: list.slice(off, off + lim), count: list.length }))
+  }
   const body =
     routes[path] ??
-    (path.startsWith("/store/products/") ? { product: products[0] } : undefined)
+    (path.startsWith("/store/products/")
+      ? (() => {
+          const hit = products.find((p) => p.id === path.split("/").pop())
+          return hit ? { product: hit } : undefined
+        })()
+      : undefined)
   if (path === "/store/customers/me") {
     res.writeHead(401, { "content-type": "application/json" })
     return res.end(JSON.stringify({ message: "unauthorized" }))
@@ -74,4 +221,4 @@ createServer((req, res) => {
   }
   res.writeHead(200, { "content-type": "application/json" })
   res.end(JSON.stringify(body))
-}).listen(9800, () => console.log("commerce stub on :9800"))
+}).listen(PORT, () => console.log(`commerce stub on :${PORT}`))

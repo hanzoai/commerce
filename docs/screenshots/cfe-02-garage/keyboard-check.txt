@@ -1,0 +1,18 @@
+PASS model step is disabled before a make is chosen
+PASS makes are only the ones the catalogue has
+PASS ArrowDown on make chooses the first make
+PASS Tab moves to model
+PASS models narrowed to the chosen make
+PASS generation offered for the model
+PASS generation G80 chosen
+PASS years stay inside the real span (2019..current)
+PASS typing a year chooses it
+PASS two vehicles cover that year, so a trim step appears
+PASS add is disabled until the vehicle is pinned down
+PASS Tab reaches the add button
+PASS Enter adds the vehicle to the garage
+PASS the header names it
+PASS Enter opens the header disclosure
+PASS Tab moves into the panel (parts link first)
+PASS Escape closes it
+PASS and returns focus to the button

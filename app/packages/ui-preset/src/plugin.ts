@@ -18,7 +18,19 @@ export default plugin(
       },
     })
 
-    addComponents(typography)
+    // The type scale is a component-tier default: the kit's own rules for the
+    // same properties must beat it (as they did under Tailwind 3, where the kit
+    // sat after the components layer), and any real utility must beat both.
+    // :where(&) gives each class zero specificity, so a one-class kit rule
+    // imported ahead of the utilities wins and a later utility still wins.
+    addComponents(
+      Object.fromEntries(
+        Object.entries(typography).map(([selector, rule]) => [
+          selector,
+          { ":where(&)": rule },
+        ])
+      )
+    )
 
     addBase({
       ":root": { ...colors.light, ...effects.light },

@@ -17,6 +17,8 @@
 import type { Organization } from '@hanzo/iam'
 import type { CommerceList } from '@hanzo/ui/product'
 
+import { available, fulfilState, trackingOf, type ActionRequest } from './fulfil'
+
 const API_BASE = process.env.NEXT_PUBLIC_COMMERCE_API_URL || 'https://api.hanzo.ai'
 
 /** Every merchant store resource hangs off the commerce plugin's one prefix. */
@@ -80,6 +82,12 @@ function normalizeRow(path: string, raw: unknown): RecordRow {
   } else if (path === '/v1/commerce/order') {
     if (!r.number && r.id) r.number = r.id
     if (r.total == null && typeof r.totalCents === 'number') r.total = r.totalCents
+  } else if (path === '/v1/commerce/inventorylevel') {
+    const a = available(r)
+    if (r.availableQuantity == null && a !== null) r.availableQuantity = a
+  } else if (path === '/v1/commerce/fulfillment') {
+    r.state = fulfilState(r)
+    r.tracking = trackingOf(r).join(', ')
   } else if (path === '/v1/commerce/cart') {
     if (r.itemCount == null && Array.isArray(r.items)) r.itemCount = r.items.length
   } else if (path === '/v1/billing/transactions' || path === '/v1/billing/ledger') {
@@ -133,6 +141,10 @@ export async function list<T>(kind: string, org: string | null, display = 50): P
 
 export const create = <T>(kind: string, data: Partial<T>, org: string | null): Promise<T> =>
   call<T>(endpointPath(kind), org, { method: 'POST', body: JSON.stringify(data) })
+
+/** A POST to `<kind>/<suffix>` — the inventory adjust and fulfilment ship/cancel actions. Throws with the status like every call. */
+export const act = <T>(req: ActionRequest, org: string | null): Promise<T> =>
+  call<T>(`${endpointPath(req.kind)}/${req.suffix}`, org, { method: 'POST', body: req.body ? JSON.stringify(req.body) : undefined })
 
 export const remove = (kind: string, id: string, org: string | null): Promise<void> =>
   call<void>(`${endpointPath(kind)}/${id}`, org, { method: 'DELETE' })

@@ -92,6 +92,10 @@ type canonicalPlan struct {
 			// prices, and priceAnnual beside it is only that total over twelve.
 			AnnualTotalUSD *float64 `json:"annual_total_usd,omitempty"`
 		} `json:"recurring,omitempty"`
+		// OneTime marks a plan sold as a single non-recurring charge (e.g. a lifetime
+		// license). The price is the one-time amount in cents. A one-time plan
+		// contributes no MRR.
+		OneTime *bool `json:"one_time,omitempty"`
 	} `json:"price_ref,omitempty"`
 	Payouts *struct {
 		IdleResalePercent int    `json:"idleResalePercent"`
@@ -428,6 +432,9 @@ func parsePlans(data []byte) ([]staticPlan, error) {
 			if t := cp.PriceRef.Recurring.AnnualTotalUSD; t != nil {
 				sp.AnnualTotal = int64(math.Round(*t * 100))
 			}
+		}
+		if cp.PriceRef != nil && cp.PriceRef.OneTime != nil && *cp.PriceRef.OneTime {
+			sp.Interval = string(types.OneTime)
 		}
 		// A row that states no total is sold by the year at twelve of its annual
 		// price — the dns rows, whose per-month figures are whole dollars. The

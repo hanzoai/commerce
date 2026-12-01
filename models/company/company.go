@@ -37,6 +37,16 @@ type Company struct {
 
 	CurrencyCode currency.Type `json:"currencyCode" orm:"default:usd"`
 
+	// Supplier marks a company the store BUYS FROM (a workshop or a parts
+	// supplier) rather than sells to. It is the same row with a role: contact,
+	// address and currency are what a supplier needs too, so there is no second
+	// supplier model. ContactName and LeadTimeDays (the days a made-to-order part
+	// takes from start to ready, unless a supply source states its own) only mean
+	// something when Supplier is true.
+	Supplier     bool   `json:"supplier,omitempty"`
+	ContactName  string `json:"contactName,omitempty"`
+	LeadTimeDays int    `json:"leadTimeDays,omitempty"`
+
 	// SpendingLimitResetFrequency governs how often committed spend resets
 	// against employee limits: never/daily/weekly/monthly/yearly.
 	SpendingLimitResetFrequency string `json:"spendingLimitResetFrequency" orm:"default:never"`

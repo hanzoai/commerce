@@ -5,8 +5,14 @@ package hub_test
 
 import (
 	"context"
+	"errors"
+	"path/filepath"
 	"testing"
+	"time"
 
+	"github.com/hanzoai/commerce/datastore"
+	"github.com/hanzoai/commerce/db"
+	"github.com/hanzoai/commerce/delay"
 	"github.com/hanzoai/commerce/source/hub"
 )
 
@@ -54,5 +60,225 @@ func TestHashProductOrderIndependence(t *testing.T) {
 	b.ExternalId = "different-external-id"
 	if hub.HashProduct(a) != hub.HashProduct(b) {
 		t.Fatal("HashProduct must be invariant to variant slice order and external IDs")
+	}
+}
+
+func setupHubTestDB(t *testing.T) {
+	t.Helper()
+	cfg := db.DefaultConfig()
+	cfg.DataDir = filepath.Join(t.TempDir(), "orgs")
+	cfg.UserDataDir = filepath.Join(t.TempDir(), "users")
+	mgr, err := db.NewManager(cfg)
+	if err != nil {
+		t.Fatalf("db.NewManager: %v", err)
+	}
+	sysDB, err := mgr.Org("system")
+	if err != nil {
+		t.Fatalf("mgr.Org(system): %v", err)
+	}
+	datastore.SetDefaultDB(sysDB)
+	datastore.SetOrgDBResolver(mgr.Org)
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = delay.Drain(ctx)
+		datastore.SetOrgDBResolver(nil)
+		_ = mgr.Close()
+	})
+}
+
+// An empty syncMode used to be read as bidirectional, so a store connected
+// without one was written to. Connecting a store must name its direction.
+func TestRegisterSourceRefusesEmptySyncMode(t *testing.T) {
+	setupHubTestDB(t)
+	ctx := context.Background()
+
+	_, err := hub.RegisterSource(ctx, hub.RegisterInput{
+		OrgId:    "carbon-district",
+		Provider: hub.ProviderShopify,
+		Shop:     "carbondistrict.myshopify.com",
+	})
+	if !errors.Is(err, hub.ErrBadSyncMode) {
+		t.Fatalf("RegisterSource with empty syncMode = %v, want ErrBadSyncMode", err)
+	}
+	if _, err := hub.LookupByShop(ctx, hub.ProviderShopify, "carbondistrict.myshopify.com"); !errors.Is(err, hub.ErrSourceNotFound) {
+		t.Fatalf("a refused connect left a source behind: %v", err)
+	}
+
+	// An update that names no mode keeps the one the source was connected with.
+	hub.SetReadOnlyGuard(hub.ProviderShopify, func(context.Context, *hub.StoreSource, string) error { return nil })
+	t.Cleanup(func() { hub.SetReadOnlyGuard(hub.ProviderShopify, nil) })
+	if _, err := hub.RegisterSource(ctx, hub.RegisterInput{
+		OrgId:    "carbon-district",
+		Provider: hub.ProviderShopify,
+		Shop:     "carbondistrict.myshopify.com",
+		SyncMode: hub.SyncIngestOnly,
+	}); err != nil {
+		t.Fatalf("connect ingest_only: %v", err)
+	}
+	src, err := hub.RegisterSource(ctx, hub.RegisterInput{
+		OrgId:       "carbon-district",
+		Provider:    hub.ProviderShopify,
+		Shop:        "carbondistrict.myshopify.com",
+		Credentials: &hub.SourceCredentials{AccessToken: "shpat_read_only"},
+	})
+	if err != nil {
+		t.Fatalf("update without syncMode: %v", err)
+	}
+	if src.SyncMode != hub.SyncIngestOnly {
+		t.Fatalf("update without syncMode changed mode to %q", src.SyncMode)
+	}
+	if hub.ValidSyncMode("") {
+		t.Fatal("ValidSyncMode(\"\") = true; an empty mode is not a mode")
+	}
+
+	// A store that was disconnected says again which way it syncs: its old
+	// mode does not come back with it.
+	if err := hub.DisconnectSource(ctx, "carbon-district", src.SourceId, hub.StatusUninstalled); err != nil {
+		t.Fatalf("DisconnectSource: %v", err)
+	}
+	if _, err := hub.RegisterSource(ctx, hub.RegisterInput{
+		OrgId:    "carbon-district",
+		Provider: hub.ProviderShopify,
+		Shop:     "carbondistrict.myshopify.com",
+	}); !errors.Is(err, hub.ErrBadSyncMode) {
+		t.Fatalf("reconnecting an uninstalled store without a mode = %v, want ErrBadSyncMode", err)
+	}
+}
+
+// Every register of an ingest-only source holding a token asks the provider
+// whether the token is read-only, whichever route registered it: a connect
+// with a token, an update that only changes the mode, or a provider with no
+// way to tell (refused).
+func TestIngestOnlyTokenIsCheckedOnEveryRegister(t *testing.T) {
+	setupHubTestDB(t)
+	ctx := context.Background()
+	const org, shop = "carbon-district", "carbondistrict.myshopify.com"
+	t.Cleanup(func() { hub.SetReadOnlyGuard(hub.ProviderShopify, nil) })
+
+	// No guard installed: the token cannot be proved read-only.
+	hub.SetReadOnlyGuard(hub.ProviderShopify, nil)
+	_, err := hub.RegisterSource(ctx, hub.RegisterInput{
+		OrgId: org, Provider: hub.ProviderShopify, Shop: shop, SyncMode: hub.SyncIngestOnly,
+		Credentials: &hub.SourceCredentials{AccessToken: "shpat_unknown"},
+	})
+	if !errors.Is(err, hub.ErrTokenUnverified) {
+		t.Fatalf("ingest-only connect with no guard = %v, want ErrTokenUnverified", err)
+	}
+	if _, err := hub.LookupByShop(ctx, hub.ProviderShopify, shop); !errors.Is(err, hub.ErrSourceNotFound) {
+		t.Fatalf("a refused connect left a source behind: %v", err)
+	}
+
+	var seen []string
+	hub.SetReadOnlyGuard(hub.ProviderShopify, func(_ context.Context, src *hub.StoreSource, token string) error {
+		seen = append(seen, token+"@"+src.EndpointURL)
+		if token == "shpat_can_write" {
+			return hub.ErrTokenNotReadOnly
+		}
+		return nil
+	})
+
+	// A bidirectional source needs write scopes and is not checked.
+	if _, err := hub.RegisterSource(ctx, hub.RegisterInput{
+		OrgId: org, Provider: hub.ProviderShopify, Shop: shop, SyncMode: hub.SyncBidirectional,
+		EndpointURL: "https://shop.test", Credentials: &hub.SourceCredentials{AccessToken: "shpat_can_write"},
+	}); err != nil {
+		t.Fatalf("bidirectional connect: %v", err)
+	}
+	if len(seen) != 0 {
+		t.Fatalf("a bidirectional connect ran the read-only guard: %v", seen)
+	}
+
+	// Switching it to ingest-only is never refused: the held token, which
+	// can write, is checked at the stored endpoint and dropped.
+	src, err := hub.RegisterSource(ctx, hub.RegisterInput{
+		OrgId: org, Provider: hub.ProviderShopify, Shop: shop, SyncMode: hub.SyncIngestOnly,
+	})
+	if err != nil {
+		t.Fatalf("switching to ingest-only = %v, want it applied", err)
+	}
+	if src.SyncMode != hub.SyncIngestOnly {
+		t.Fatalf("switch left syncMode %q", src.SyncMode)
+	}
+	if len(seen) != 1 || seen[0] != "shpat_can_write@https://shop.test" {
+		t.Fatalf("guard saw %v, want the held token at the stored endpoint", seen)
+	}
+	if creds, _ := hub.OpenCredentials(ctx, org, src.SourceId, src.SealedCredential); creds.AccessToken != "" {
+		t.Fatal("an ingest-only source kept a token that can write")
+	}
+
+	// An unrelated edit of an ingest-only source does not ask the store again.
+	if _, err := hub.RegisterSource(ctx, hub.RegisterInput{
+		OrgId: org, Provider: hub.ProviderShopify, Shop: shop, Name: "Carbon District",
+	}); err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	if len(seen) != 1 {
+		t.Fatalf("a rename ran the guard: %v", seen)
+	}
+
+	// A new token that can write is refused, and nothing changes.
+	if _, err := hub.RegisterSource(ctx, hub.RegisterInput{
+		OrgId: org, Provider: hub.ProviderShopify, Shop: shop,
+		Credentials: &hub.SourceCredentials{AccessToken: "shpat_can_write"},
+	}); !errors.Is(err, hub.ErrTokenNotReadOnly) {
+		t.Fatalf("a write token on an ingest-only source = %v, want ErrTokenNotReadOnly", err)
+	}
+	stored, err := hub.LookupByShop(ctx, hub.ProviderShopify, shop)
+	if err != nil {
+		t.Fatalf("LookupByShop: %v", err)
+	}
+	if creds, _ := hub.OpenCredentials(ctx, org, stored.SourceId, stored.SealedCredential); creds.AccessToken != "" {
+		t.Fatal("a refused token was stored")
+	}
+
+	// A read-only token is accepted.
+	if _, err := hub.RegisterSource(ctx, hub.RegisterInput{
+		OrgId: org, Provider: hub.ProviderShopify, Shop: shop, SyncMode: hub.SyncIngestOnly,
+		Credentials: &hub.SourceCredentials{AccessToken: "shpat_read_only"},
+	}); err != nil {
+		t.Fatalf("ingest-only with a read-only token: %v", err)
+	}
+}
+
+// A product write fans out to every store that may publish. An ingest-only
+// store must receive nothing; a bidirectional sibling in the same org is the
+// control that proves the fan-out ran.
+func TestIngestOnlySourceEnqueuesNoOutboundJobs(t *testing.T) {
+	setupHubTestDB(t)
+	ctx := context.Background()
+	const org = "carbon-district"
+
+	for _, s := range []struct{ id, shop, mode string }{
+		{"shopify_live", "carbondistrict.myshopify.com", hub.SyncIngestOnly},
+		{"shopify_sandbox", "carbondistrict-dev.myshopify.com", hub.SyncBidirectional},
+	} {
+		if _, err := hub.RegisterSource(ctx, hub.RegisterInput{
+			OrgId: org, SourceId: s.id, Provider: hub.ProviderShopify, Shop: s.shop, SyncMode: s.mode,
+		}); err != nil {
+			t.Fatalf("connect %s: %v", s.id, err)
+		}
+	}
+
+	eng := hub.NewEngine() // no driver: jobs are recorded, nothing is sent
+	if err := eng.FanOutProduct(ctx, org, "", hub.CanonicalProduct{
+		CanonicalId: "prod_hood", SKU: "CD-HOOD", Name: "Carbon Bonnet", Currency: "EUR", PriceCents: 120000, Available: true,
+	}); err != nil {
+		t.Fatalf("FanOutProduct: %v", err)
+	}
+
+	live, err := hub.ListPendingJobs(ctx, org, "shopify_live", 0)
+	if err != nil {
+		t.Fatalf("ListPendingJobs live: %v", err)
+	}
+	if len(live) != 0 {
+		t.Fatalf("ingest-only source got %d outbound jobs, want 0", len(live))
+	}
+	sandbox, err := hub.ListPendingJobs(ctx, org, "shopify_sandbox", 0)
+	if err != nil {
+		t.Fatalf("ListPendingJobs sandbox: %v", err)
+	}
+	if len(sandbox) != 1 {
+		t.Fatalf("bidirectional control got %d outbound jobs, want 1", len(sandbox))
 	}
 }

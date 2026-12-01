@@ -41,6 +41,11 @@ type Config struct {
 	Skew   time.Duration
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
+	// Host says which host a request addressed, for a gateway that rewrites Host. Nil is
+	// the request's own Host. It is the host a retail backend finds its store by, so it
+	// must come from the gateway or the TLS terminator, never from a header a caller
+	// can set.
+	Host func(*http.Request) string
 }
 
 // Service is the seller side of the Agentic Checkout API.
@@ -76,7 +81,12 @@ func (s *Service) Create(ctx context.Context, who Caller, req *CreateRequest) (*
 	if err != nil {
 		return nil, err
 	}
-	c, err := s.cfg.Backend.Open(ctx, who, req.LineItems[0].ID)
+	var c *Checkout
+	if cart, ok := s.cfg.Backend.(Cart); ok {
+		c, err = cart.OpenCart(ctx, who, req)
+	} else {
+		c, err = s.cfg.Backend.Open(ctx, who, req.LineItems[0].ID)
+	}
 	if err != nil {
 		return nil, s.refusal(err, "$.line_items[0].item.id", req.LineItems[0].ID)
 	}
@@ -85,21 +95,29 @@ func (s *Service) Create(ctx context.Context, who Caller, req *CreateRequest) (*
 
 // Update changes a checkout session (POST /checkout_sessions/{id}).
 func (s *Service) Update(ctx context.Context, who Caller, id string, req *UpdateRequest) (*CheckoutSession, error) {
-	if f := validateUpdate(req); f != nil {
+	cart, isCart := s.cfg.Backend.(Cart)
+	if f := s.validateUpdate(req); f != nil {
 		return nil, f
 	}
 	hs, err := s.handlers(ctx, who)
 	if err != nil {
 		return nil, err
 	}
-	c, err := s.cfg.Backend.Read(ctx, who, id)
+	c, err := s.cfg.Backend.Read(quiet(ctx), who, id)
 	if err != nil {
 		return nil, s.refusal(err, "", "")
 	}
 	if c.State != Open && c.State != Failed {
 		return nil, Conflict("The checkout session is " + string(c.State) + " and can no longer be changed.")
 	}
-	if len(req.LineItems) > 0 {
+	switch {
+	case isCart:
+		if changes(req) {
+			if c, err = cart.ChangeCart(ctx, who, id, req); err != nil {
+				return nil, s.refusal(err, "$.line_items[0].item.id", "")
+			}
+		}
+	case len(req.LineItems) > 0:
 		if c, err = s.cfg.Backend.Change(ctx, who, id, req.LineItems[0].ID); err != nil {
 			return nil, s.refusal(err, "$.line_items[0].item.id", req.LineItems[0].ID)
 		}
@@ -145,6 +163,7 @@ func (s *Service) Complete(ctx context.Context, who Caller, id, key string, req 
 		return nil, Invalid("$.payment_data.instrument.handler_id", "The instrument names another handler than payment_data.handler_id.")
 	}
 	pay.Instrument, pay.Credential, pay.Token = pd.Instrument.Type, pd.Instrument.Credential.Type, pd.Instrument.Credential.Token
+	pay.Buyer, pay.Billing = req.Buyer, pd.BillingAddress
 	c, err := s.cfg.Backend.Pay(ctx, who, id, key, pay)
 	if err != nil {
 		return nil, s.refusal(err, "", "")
@@ -194,6 +213,9 @@ func (s *Service) handlers(ctx context.Context, who Caller) ([]PaymentHandler, e
 
 // session states a checkout as a CheckoutSession; extra are the messages the request earned.
 func (s *Service) session(c *Checkout, handlers []PaymentHandler, extra ...Message) *CheckoutSession {
+	if c.Basket != nil {
+		return s.basketSession(c, handlers, extra)
+	}
 	line := "line_item_" + c.Item.ID
 	unit := c.Total
 	out := &CheckoutSession{
@@ -233,6 +255,66 @@ func (s *Service) session(c *Checkout, handlers []PaymentHandler, extra ...Messa
 	return out
 }
 
+// basketSession states a Cart backend's checkout: its lines, totals, fulfillment
+// options and messages are the backend's, in the wire's shapes.
+func (s *Service) basketSession(c *Checkout, handlers []PaymentHandler, extra []Message) *CheckoutSession {
+	b := c.Basket
+	out := &CheckoutSession{
+		ID:       c.ID,
+		Protocol: &ProtocolVersion{Version: Version},
+		Capabilities: Capabilities{
+			Payment:       &Payment{Handlers: handlers},
+			Interventions: &Interventions{Supported: []string{}},
+		},
+		Status:                     status(c.State),
+		Currency:                   b.Currency,
+		Buyer:                      b.Buyer,
+		LineItems:                  b.Lines,
+		FulfillmentDetails:         b.FulfillmentDetails,
+		FulfillmentOptions:         b.FulfillmentOptions,
+		SelectedFulfillmentOptions: b.Selected,
+		Totals:                     b.Totals,
+		Messages:                   append(append([]Message{}, b.Messages...), extra...),
+		Links:                      s.cfg.Links,
+	}
+	if out.FulfillmentOptions == nil {
+		out.FulfillmentOptions = []FulfillmentOption{}
+	}
+	if b.NotReady && c.State == Open {
+		out.Status = StatusNotReadyForPayment
+	}
+	switch {
+	case c.State == Canceled:
+		out.Messages = append(out.Messages, Message{Type: "info", ContentType: "plain", Content: "Checkout session has been canceled."})
+	case c.Refusal != nil:
+		r := c.Refusal
+		out.Messages = append(out.Messages, Message{Type: "error", Code: r.Code, Param: r.Param, Resolution: r.Resolution, ContentType: "plain", Content: r.Message})
+	}
+	if c.State == Paid && c.Receipt != nil {
+		o := s.order(c, "")
+		out.Order = &o
+	}
+	return out
+}
+
+// OrderEvent announces a change to an order the Backend placed (a shipment, a
+// refund) to the agent: it reads the order as the caller's, gives it its type and
+// permalink and sends it as typ, order_update. It needs a Backend that is Placed
+// and an Events sender. The host calls it after the change; nothing here watches
+// the seller's own systems.
+func (s *Service) OrderEvent(ctx context.Context, who Caller, typ, orderID string) error {
+	p, ok := s.cfg.Backend.(Placed)
+	if !ok || s.cfg.Events == nil {
+		return errors.New("acp: OrderEvent needs a Backend that states its orders and an Events sender")
+	}
+	o, err := p.Order(ctx, who, orderID)
+	if err != nil {
+		return err
+	}
+	o.Type, o.PermalinkURL = "order", s.cfg.Order(o.ID)
+	return s.cfg.Events.Send(ctx, Event{Type: typ, Data: *o})
+}
+
 // status maps a checkout state to a session status.
 func status(st State) string {
 	switch st {
@@ -257,6 +339,11 @@ func breakdown(total int64, base string) []Total {
 
 // order states a paid checkout as an order, "confirmed" (rfc.orders.md §4.1); typ is "order" in a webhook.
 func (s *Service) order(c *Checkout, typ string) Order {
+	if c.Basket != nil && c.Basket.Order != nil {
+		o := *c.Basket.Order
+		o.Type, o.PermalinkURL = typ, s.cfg.Order(o.ID)
+		return o
+	}
 	total := c.Total
 	return Order{
 		Type:              typ,
@@ -287,7 +374,9 @@ func (s *Service) emit(ctx context.Context, typ string, c *Checkout) {
 // (price_change), and discount codes (discount_code_invalid) since no discount extension runs.
 func advise(items []Item, coupons []string, discounts *DiscountsRequest, c *Checkout) []Message {
 	var out []Message
-	if len(items) > 0 && items[0].UnitAmount != nil && *items[0].UnitAmount != c.Total {
+	if c.Basket != nil {
+		out = append(out, adviseBasket(items, c.Basket)...)
+	} else if len(items) > 0 && items[0].UnitAmount != nil && *items[0].UnitAmount != c.Total {
 		out = append(out, Message{
 			Type: "warning", Code: "price_change", Resolution: "requires_buyer_review",
 			Param: "$.line_items[0].unit_amount", ContentType: "plain",
@@ -305,12 +394,39 @@ func advise(items []Item, coupons []string, discounts *DiscountsRequest, c *Chec
 	return out
 }
 
+// adviseBasket warns of each item whose unit_amount is not the price of its line.
+func adviseBasket(items []Item, b *Basket) []Message {
+	var out []Message
+	for i, it := range items {
+		if it.UnitAmount == nil {
+			continue
+		}
+		for _, l := range b.Lines {
+			if l.Item.ID == it.ID && l.UnitAmount != nil && *l.UnitAmount != *it.UnitAmount {
+				out = append(out, Message{
+					Type: "warning", Code: "price_change", Resolution: "requires_buyer_review",
+					Param: fmt.Sprintf("$.line_items[%d].unit_amount", i), ContentType: "plain",
+					Content: fmt.Sprintf("The price of '%s' is %d, not %d.", l.Name, *l.UnitAmount, *it.UnitAmount),
+				})
+				break
+			}
+		}
+	}
+	return out
+}
+
 func noDiscount(param string) Message {
 	return Message{Type: "warning", Code: "discount_code_invalid", Resolution: "recoverable", Param: param,
 		ContentType: "plain", Content: "This seller does not accept discount codes."}
 }
 
 func (s *Service) validateCreate(r *CreateRequest) *Fault {
+	_, isCart := s.cfg.Backend.(Cart)
+	if !isCart {
+		if f := noQuantity(r.LineItems); f != nil {
+			return f
+		}
+	}
 	switch {
 	case len(r.LineItems) == 0:
 		return missing("$.line_items", "line_items must hold at least one item.")
@@ -318,6 +434,8 @@ func (s *Service) validateCreate(r *CreateRequest) *Fault {
 		return missing("$.currency", "currency is required.")
 	case r.Capabilities == nil:
 		return missing("$.capabilities", "capabilities is required.")
+	case isCart:
+		// A Cart states its market's currency itself, once the destination picks it.
 	case len(r.LineItems) > 1:
 		return Unsupported("$.line_items", "This seller sells one item per checkout session.")
 	case !strings.EqualFold(r.Currency, s.cfg.Backend.Currency()):
@@ -328,7 +446,13 @@ func (s *Service) validateCreate(r *CreateRequest) *Fault {
 
 // validateUpdate refuses any selected fulfillment option: the session offers none
 // (rfc.agentic_checkout.md §8: option_id MUST match a fulfillment option).
-func validateUpdate(r *UpdateRequest) *Fault {
+func (s *Service) validateUpdate(r *UpdateRequest) *Fault {
+	if _, ok := s.cfg.Backend.(Cart); ok {
+		return items(r.LineItems)
+	}
+	if f := noQuantity(r.LineItems); f != nil {
+		return f
+	}
 	switch {
 	case len(r.LineItems) > 1:
 		return Unsupported("$.line_items", "This seller sells one item per checkout session.")
@@ -376,6 +500,26 @@ func items(its []Item) *Fault {
 		if it.ID == "" {
 			return missing(fmt.Sprintf("$.line_items[%d].id", i), "id is required.")
 		}
+		if it.Quantity.Set && (!it.Quantity.Valid || it.Quantity.N < 1) {
+			return Invalid(fmt.Sprintf("$.line_items[%d].quantity", i), "quantity must be a whole number of at least 1.")
+		}
 	}
 	return nil
+}
+
+// noQuantity refuses a quantity a seller of single items cannot take, as the released
+// schema (which defines none on a request item) does for any undefined field.
+func noQuantity(its []Item) *Fault {
+	for _, it := range its {
+		if it.Quantity.Set {
+			return Invalid("", `The field "quantity" is not defined.`)
+		}
+	}
+	return nil
+}
+
+// changes reports whether an update asks for anything a Cart must apply.
+func changes(r *UpdateRequest) bool {
+	return r.Buyer != nil || len(r.LineItems) > 0 || r.FulfillmentDetails != nil ||
+		len(r.FulfillmentGroups) > 0 || len(r.SelectedFulfillmentOptions) > 0
 }

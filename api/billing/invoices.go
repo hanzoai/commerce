@@ -28,9 +28,14 @@ type createInvoiceRequest struct {
 	Currency       string                    `json:"currency"`
 	LineItems      []billinginvoice.LineItem `json:"lineItems"`
 	Metadata       map[string]interface{}    `json:"metadata"`
+	ClientRef      string                    `json:"clientRef"`
 }
 
 // CreateInvoice creates a new draft billing invoice.
+//
+// X-Idempotency-Key makes a retry the same request: the key with the same body
+// answers the invoice first raised and raises nothing; the key with another body
+// is 409. clientRef is stored and returned, and ?clientRef= on the list finds it.
 //
 //	POST /v1/billing/invoices
 func CreateInvoice(c *zip.Ctx) error {
@@ -42,9 +47,11 @@ func CreateInvoice(c *zip.Ctx) error {
 	}
 
 	in := InvoiceIn{
-		UserID:        req.UserId,
-		CustomerEmail: req.CustomerEmail,
-		Currency:      req.Currency,
+		UserID:         req.UserId,
+		CustomerEmail:  req.CustomerEmail,
+		Currency:       req.Currency,
+		ClientRef:      req.ClientRef,
+		IdempotencyKey: c.Header("X-Idempotency-Key"),
 	}
 	for _, li := range req.LineItems {
 		in.Lines = append(in.Lines, InvoiceLine{
@@ -81,7 +88,7 @@ func CreateInvoice(c *zip.Ctx) error {
 // implementation of one question. Two invoice filters is how a billing page and
 // a dunning run come to disagree about what is owed.
 //
-// Empty userID, status or subscriptionID means "do not filter on it", which is
+// Empty userID, status, subscriptionID or clientRef means "do not filter on it", which is
 // what an absent query parameter has always meant here.
 //
 // The list is paged: newest first, bounded by (limit, offset). A page that
@@ -92,7 +99,7 @@ func CreateInvoice(c *zip.Ctx) error {
 // The rows come back as the same view the HTTP endpoints render, so a peer reads the
 // fields it already knows. The ENVELOPE around them is each endpoint's own; putting
 // it here would make every future caller inherit one endpoint's shape.
-func ListInvoices(ctx context.Context, org *organization.Organization, userID, status, subscriptionID string, limit, offset int) ([]Invoice, error) {
+func ListInvoices(ctx context.Context, org *organization.Organization, userID, status, subscriptionID, clientRef string, limit, offset int) ([]Invoice, error) {
 	if org == nil {
 		return nil, fmt.Errorf("invoices: %w", errNoOrg)
 	}
@@ -109,6 +116,9 @@ func ListInvoices(ctx context.Context, org *organization.Organization, userID, s
 	}
 	if subscriptionID != "" {
 		q = q.Filter("SubscriptionId=", subscriptionID)
+	}
+	if clientRef != "" {
+		q = q.Filter("ClientRef=", clientRef)
 	}
 	q = q.Order("-CreatedAt").Limit(limit).Offset(offset)
 
@@ -174,7 +184,7 @@ func PageOffset(cursor string) (int, error) {
 }
 
 // ListBillingInvoices lists billing invoices, filtered by userId/status/
-// subscriptionId and paged: ?limit= (default 50, max 200) and ?cursor=
+// subscriptionId/clientRef and paged: ?limit= (default 50, max 200) and ?cursor=
 // (the page a previous answer returned — absent starts at the newest row).
 //
 //	GET /v1/billing/invoices?userId=...&status=...&limit=...&cursor=...
@@ -200,6 +210,7 @@ func ListBillingInvoices(c *zip.Ctx) error {
 		strings.TrimSpace(c.Query("userId")),
 		strings.TrimSpace(c.Query("status")),
 		strings.TrimSpace(c.Query("subscriptionId")),
+		strings.TrimSpace(c.Query("clientRef")),
 		limit, offset)
 	if err != nil {
 		log.Error("Failed to list invoices: %v", err, c)
@@ -337,6 +348,7 @@ type Invoice struct {
 	UserID         string                    `json:"userId"`
 	CustomerEmail  string                    `json:"customerEmail"`
 	SubscriptionID string                    `json:"subscriptionId"`
+	ClientRef      string                    `json:"clientRef,omitempty"`
 	PeriodStart    time.Time                 `json:"periodStart"`
 	PeriodEnd      time.Time                 `json:"periodEnd"`
 	Subtotal       int64                     `json:"subtotal"`
@@ -378,6 +390,7 @@ func invoiceResponse(inv *billinginvoice.BillingInvoice) Invoice {
 		UserID:         inv.UserId,
 		CustomerEmail:  inv.CustomerEmail,
 		SubscriptionID: inv.SubscriptionId,
+		ClientRef:      inv.ClientRef,
 		PeriodStart:    inv.PeriodStart,
 		PeriodEnd:      inv.PeriodEnd,
 		Subtotal:       inv.Subtotal,
