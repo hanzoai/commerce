@@ -56,6 +56,7 @@ func TestEarlyAccessIsAboveGo(t *testing.T) {
 		t.Fatalf("seed: %v", err)
 	}
 	early := map[string]bool{
+		"founders-edition": true,
 		"pro-3x": true, "dev-5x": true, "max-15x": true, "ultra": true, "ultimate": true, "unlimited": true,
 		"max-5x": true, "max-20x": true, "max-50x": true,
 	}

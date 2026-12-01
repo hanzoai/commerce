@@ -13,6 +13,7 @@ import (
 	"github.com/hanzoai/commerce/models/entitlement"
 	ordermodel "github.com/hanzoai/commerce/models/order"
 	"github.com/hanzoai/commerce/models/organization"
+	"github.com/hanzoai/commerce/models/plan"
 	"github.com/hanzoai/commerce/models/types/currency"
 	"github.com/hanzoai/commerce/util/test/ae"
 )
@@ -484,5 +485,68 @@ func TestFoundersEdition_PlanListExactFields(t *testing.T) {
 	}
 	if !fe.Licensing.EarlyAccess {
 		t.Error("Licensing.EarlyAccess = false, want true")
+	}
+}
+
+func TestFoundersEdition_SeededIntoExistingAuthority(t *testing.T) {
+	ctx := ae.NewContext()
+	defer ctx.Close()
+
+	// Simulate an already-seeded production authority predating founders-edition.
+	db := plan.AuthorityDB(ctx)
+	var preFounders []*plan.Plan
+	for _, r := range SeedRows() {
+		if r.Slug != "founders-edition" {
+			preFounders = append(preFounders, r)
+		}
+	}
+	if _, _, err := plan.Seed(db, preFounders); err != nil {
+		t.Fatalf("pre-seed: %v", err)
+	}
+
+	// Boot SeedPlans on the held authority: founders-edition must be inserted once.
+	created, _, err := SeedPlans(ctx)
+	if err != nil {
+		t.Fatalf("SeedPlans on existing authority: %v", err)
+	}
+	if created != 1 {
+		t.Fatalf("created = %d, want 1 (founders-edition)", created)
+	}
+
+	plans, err := ReadPlans(ctx, "pay.hanzo.ai", "personal", nil)
+	if err != nil {
+		t.Fatalf("ReadPlans: %v", err)
+	}
+	found := false
+	for _, p := range plans {
+		if p.Slug == "founders-edition" && p.Interval == "one_time" && p.Price == 9900 {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("founders-edition missing from ReadPlans after SeedPlans on existing authority")
+	}
+
+	// If a SuperAdmin later archives founders-edition, re-running SeedPlans must NOT resurrect it.
+	row := plan.New(db)
+	ok, err := row.Query().Filter("Slug=", "founders-edition").Get()
+	if err != nil || !ok {
+		t.Fatalf("load founders-edition: ok=%v err=%v", ok, err)
+	}
+	row.Status = plan.StatusArchived
+	if err := row.Update(); err != nil {
+		t.Fatalf("archive founders-edition: %v", err)
+	}
+	created2, _, err := SeedPlans(ctx)
+	if err != nil {
+		t.Fatalf("re-seed after archive: %v", err)
+	}
+	if created2 != 0 {
+		t.Fatalf("created after archive = %d, want 0", created2)
+	}
+	row2 := plan.New(db)
+	if ok, err := row2.Query().Filter("Slug=", "founders-edition").Get(); err != nil || !ok || row2.Status != plan.StatusArchived {
+		t.Fatalf("archived founders-edition must stay archived: ok=%v status=%q err=%v", ok, row2.Status, err)
 	}
 }

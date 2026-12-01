@@ -4,6 +4,7 @@ import (
 	"context"
 	"sort"
 
+	"github.com/hanzoai/commerce/datastore"
 	"github.com/hanzoai/commerce/log"
 	"github.com/hanzoai/commerce/models/plan"
 	"github.com/hanzoai/commerce/models/types/currency"
@@ -200,14 +201,22 @@ func SeedPlans(ctx context.Context) (created, corrected int, err error) {
 		if corrected, err = plan.Fill(db, SeedRows()); err != nil {
 			return 0, corrected, err
 		}
+		// Ensure newly introduced one-time launch SKUs (e.g. founders-edition) are
+		// inserted once into an already-seeded production authority without touching
+		// or resurrecting any existing/archived row (if an admin later edits or
+		// archives founders-edition, the row still exists so ok == true).
+		added, aerr := ensureMissingOneTimeSKUs(db, SeedRows())
+		if aerr != nil {
+			return 0, corrected, aerr
+		}
 		// Backfill is the same kind of thing as Fill: a closed migration that
 		// writes licensing once onto a retired row that never carried any.
 		filled, err := plan.Backfill(db, retiredLicensing)
 		if err != nil {
-			return 0, corrected + filled, err
+			return added, corrected + filled, err
 		}
 		migrate(ctx)
-		return 0, corrected + filled, nil
+		return added, corrected + filled, nil
 	}
 	created, corrected, err = plan.Seed(db, SeedRows())
 	if err != nil {
@@ -219,6 +228,32 @@ func SeedPlans(ctx context.Context) (created, corrected int, err error) {
 	}
 	migrate(ctx)
 	return created, corrected + filled, nil
+}
+
+// ensureMissingOneTimeSKUs inserts newly added one-time SKUs (such as
+// founders-edition) into an already-seeded production plan authority when no
+// row with that slug exists yet. Existing rows (including admin-edited or
+// archived rows) are never modified or resurrected.
+func ensureMissingOneTimeSKUs(db *datastore.Datastore, rows []*plan.Plan) (int, error) {
+	var missing []*plan.Plan
+	for _, r := range rows {
+		if r == nil || r.Slug == "" || r.Interval != types.OneTime {
+			continue
+		}
+		existing := plan.New(db)
+		ok, err := existing.Query().Filter("Slug=", r.Slug).Get()
+		if err != nil {
+			return 0, err
+		}
+		if !ok {
+			missing = append(missing, r)
+		}
+	}
+	if len(missing) == 0 {
+		return 0, nil
+	}
+	created, _, err := plan.Seed(db, missing)
+	return created, err
 }
 
 // migrate moves the holders of a retired rung onto the ladder and logs the outcome.

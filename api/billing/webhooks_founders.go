@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/hanzoai/commerce/datastore"
@@ -52,6 +53,13 @@ func applyFoundersEditionGrant(ctx context.Context, db *datastore.Datastore, org
 		return nil
 	}
 
+	amount, _ := settlementAmount(pay)
+	cur := explicitPaymentCurrency(pay)
+	if amount != foundersEditionCents || cur != currency.USD {
+		log.Warn("founders-edition grant: payment %s amount=%d currency=%s does not match founders-edition (9900 USD)", paymentID, amount, cur)
+		return nil
+	}
+
 	squareOrderID := stringField(pay, "reference_id")
 	if squareOrderID == "" {
 		log.Warn("founders-edition grant: payment %s has no reference_id (Square order ID)", paymentID)
@@ -60,18 +68,15 @@ func applyFoundersEditionGrant(ctx context.Context, db *datastore.Datastore, org
 
 	ord := ordermodel.New(db)
 	if err := ord.GetById(squareOrderID); err != nil {
-		if errors.Is(err, datastore.ErrNoSuchEntity) {
-			log.Warn("founders-edition grant: order %s not found in org %s", squareOrderID, org.Name)
+		// Non-Founders Square payments (e.g. balance reloads, starting-balance top-ups)
+		// set reference_id to org/user/reload tokens that are neither Order hashids nor
+		// present in the orders table. Treat missing or non-order reference_ids as
+		// non-Founders payments so unrelated webhooks never 503.
+		if errors.Is(err, datastore.ErrNoSuchEntity) || errors.Is(err, datastore.ErrInvalidKey) || errors.Is(err, strconv.ErrSyntax) {
+			log.Warn("founders-edition grant: order %s not found in org %s (%v)", squareOrderID, org.Name, err)
 			return nil
 		}
 		return fmt.Errorf("founders-edition grant: read order %s: %w", squareOrderID, err)
-	}
-
-	amount, _ := settlementAmount(pay)
-	cur := explicitPaymentCurrency(pay)
-	if amount != foundersEditionCents || cur != currency.USD {
-		log.Warn("founders-edition grant: payment %s amount=%d currency=%s does not match founders-edition (9900 USD)", paymentID, amount, cur)
-		return nil
 	}
 	if rm, ok := pay["refunded_money"].(map[string]interface{}); ok {
 		if refunded, ok := numberField(rm, "amount"); ok && refunded >= foundersEditionCents {
