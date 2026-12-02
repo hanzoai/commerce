@@ -116,6 +116,10 @@ export class Client {
 
   private locale_ = ""
 
+  get baseUrl() {
+    return this.config.baseUrl
+  }
+
   get locale() {
     if (hasStorage("localStorage")) {
       const storedLocale = window.localStorage.getItem(LOCALE_STORAGE_KEY)

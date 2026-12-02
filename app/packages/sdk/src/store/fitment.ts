@@ -1,6 +1,7 @@
 import { HttpTypes } from "@hanzo/commerce-types"
 import { Client } from "../client"
 import { ClientHeaders } from "../types"
+import { fitmentPath } from "./fitment-path"
 
 /**
  * Automotive fitment reads. Unlike the rest of the store client, which speaks
@@ -25,9 +26,12 @@ export class Fitment {
    * Every vehicle the org carries. The API does not paginate this yet.
    */
   public vehicles = (headers?: ClientHeaders) =>
-    this.client.fetch<HttpTypes.StoreVehicleListResponse>(`/v1/vehicle`, {
-      headers,
-    })
+    this.client.fetch<HttpTypes.StoreVehicleListResponse>(
+      fitmentPath(this.client.baseUrl, "/vehicle"),
+      {
+        headers,
+      }
+    )
 
   /**
    * The products and variants that may be offered for a vehicle: verified and
@@ -38,11 +42,14 @@ export class Fitment {
     options?: { includeUnknown?: boolean },
     headers?: ClientHeaders
   ) =>
-    this.client.fetch<HttpTypes.StoreEligibleResponse>(`/v1/fitment/eligible`, {
-      query: {
-        vehicle: vehicleId,
-        ...(options?.includeUnknown ? { includeUnknown: true } : {}),
-      },
-      headers,
-    })
+    this.client.fetch<HttpTypes.StoreEligibleResponse>(
+      fitmentPath(this.client.baseUrl, "/fitment/eligible"),
+      {
+        query: {
+          vehicle: vehicleId,
+          ...(options?.includeUnknown ? { includeUnknown: true } : {}),
+        },
+        headers,
+      }
+    )
 }
