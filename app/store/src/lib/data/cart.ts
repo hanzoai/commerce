@@ -3,14 +3,13 @@
 import { sdk } from "@lib/config"
 import commerceError from "@lib/util/commerce-error"
 import { HttpTypes } from "@hanzo/commerce-types"
-import { revalidateTag } from "next/cache"
 import { redirect } from "next/navigation"
 import {
   getAuthHeaders,
   getCacheOptions,
-  getCacheTag,
   getCartId,
   removeCartId,
+  revalidateCacheTag,
   setCartId,
 } from "./cookies"
 import { getRegion } from "./regions"
@@ -78,14 +77,12 @@ export async function getOrSetCart(countryCode: string) {
 
     await setCartId(cart.id)
 
-    const cartCacheTag = await getCacheTag("carts")
-    revalidateTag(cartCacheTag)
+    await revalidateCacheTag("carts")
   }
 
   if (cart && cart?.region_id !== region.id) {
     await sdk.store.cart.update(cart.id, { region_id: region.id }, {}, headers)
-    const cartCacheTag = await getCacheTag("carts")
-    revalidateTag(cartCacheTag)
+    await revalidateCacheTag("carts")
   }
 
   return cart
@@ -105,11 +102,8 @@ export async function updateCart(data: HttpTypes.StoreUpdateCart) {
   return sdk.store.cart
     .update(cartId, data, {}, headers)
     .then(async ({ cart }: { cart: HttpTypes.StoreCart }) => {
-      const cartCacheTag = await getCacheTag("carts")
-      revalidateTag(cartCacheTag)
-
-      const fulfillmentCacheTag = await getCacheTag("fulfillment")
-      revalidateTag(fulfillmentCacheTag)
+      await revalidateCacheTag("carts")
+      await revalidateCacheTag("fulfillment")
 
       return cart
     })
@@ -150,11 +144,8 @@ export async function addToCart({
       headers
     )
     .then(async () => {
-      const cartCacheTag = await getCacheTag("carts")
-      revalidateTag(cartCacheTag)
-
-      const fulfillmentCacheTag = await getCacheTag("fulfillment")
-      revalidateTag(fulfillmentCacheTag)
+      await revalidateCacheTag("carts")
+      await revalidateCacheTag("fulfillment")
     })
     .catch(commerceError)
 }
@@ -183,11 +174,8 @@ export async function updateLineItem({
   await sdk.store.cart
     .updateLineItem(cartId, lineId, { quantity }, {}, headers)
     .then(async () => {
-      const cartCacheTag = await getCacheTag("carts")
-      revalidateTag(cartCacheTag)
-
-      const fulfillmentCacheTag = await getCacheTag("fulfillment")
-      revalidateTag(fulfillmentCacheTag)
+      await revalidateCacheTag("carts")
+      await revalidateCacheTag("fulfillment")
     })
     .catch(commerceError)
 }
@@ -210,11 +198,8 @@ export async function deleteLineItem(lineId: string) {
   await sdk.store.cart
     .deleteLineItem(cartId, lineId, {}, headers)
     .then(async () => {
-      const cartCacheTag = await getCacheTag("carts")
-      revalidateTag(cartCacheTag)
-
-      const fulfillmentCacheTag = await getCacheTag("fulfillment")
-      revalidateTag(fulfillmentCacheTag)
+      await revalidateCacheTag("carts")
+      await revalidateCacheTag("fulfillment")
     })
     .catch(commerceError)
 }
@@ -233,8 +218,7 @@ export async function setShippingMethod({
   return sdk.store.cart
     .addShippingMethod(cartId, { option_id: shippingMethodId }, {}, headers)
     .then(async () => {
-      const cartCacheTag = await getCacheTag("carts")
-      revalidateTag(cartCacheTag)
+      await revalidateCacheTag("carts")
     })
     .catch(commerceError)
 }
@@ -250,8 +234,7 @@ export async function initiatePaymentSession(
   return sdk.store.payment
     .initiatePaymentSession(cart, data, {}, headers)
     .then(async (resp) => {
-      const cartCacheTag = await getCacheTag("carts")
-      revalidateTag(cartCacheTag)
+      await revalidateCacheTag("carts")
       return resp
     })
     .catch(commerceError)
@@ -271,11 +254,8 @@ export async function applyPromotions(codes: string[]) {
   return sdk.store.cart
     .update(cartId, { promo_codes: codes }, {}, headers)
     .then(async () => {
-      const cartCacheTag = await getCacheTag("carts")
-      revalidateTag(cartCacheTag)
-
-      const fulfillmentCacheTag = await getCacheTag("fulfillment")
-      revalidateTag(fulfillmentCacheTag)
+      await revalidateCacheTag("carts")
+      await revalidateCacheTag("fulfillment")
     })
     .catch(commerceError)
 }
@@ -406,16 +386,14 @@ export async function placeOrder(
 
   const res = await sdk.store.cart.complete(id, {}, headers).catch(commerceError)
 
-  const cartCacheTag = await getCacheTag("carts")
-  revalidateTag(cartCacheTag)
+  await revalidateCacheTag("carts")
 
   const placement = placementOf(res as CompleteResponse, countryCode)
   if (placement.kind === "incomplete") {
     return placement.message
   }
 
-  const orderCacheTag = await getCacheTag("orders")
-  revalidateTag(orderCacheTag)
+  await revalidateCacheTag("orders")
 
   // Awaited: the cookie must be gone before the redirect, or a reload of the
   // checkout completes a cart that already became an order.
@@ -438,15 +416,11 @@ export async function updateRegion(countryCode: string, currentPath: string) {
 
   if (cartId) {
     await updateCart({ region_id: region.id })
-    const cartCacheTag = await getCacheTag("carts")
-    revalidateTag(cartCacheTag)
+    await revalidateCacheTag("carts")
   }
 
-  const regionCacheTag = await getCacheTag("regions")
-  revalidateTag(regionCacheTag)
-
-  const productsCacheTag = await getCacheTag("products")
-  revalidateTag(productsCacheTag)
+  await revalidateCacheTag("regions")
+  await revalidateCacheTag("products")
 
   redirect(`/${countryCode}${currentPath}`)
 }

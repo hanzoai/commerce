@@ -190,6 +190,8 @@ test:
       set -e
       cd app
       pnpm install --frozen-lockfile
+      node_modules/.bin/turbo run typecheck --filter=hanzo-commerce-storefront
+      pnpm --filter hanzo-commerce-storefront test
       SKIP_ENV_VALIDATION=1 node_modules/.bin/turbo run build --filter=hanzo-commerce-storefront
 
 # NO deploy: block by design. commerce is an operator-MANAGED system service —

@@ -1,5 +1,6 @@
 import { Metadata } from "next"
 
+import { resolveConfiguredBaseUrl } from "@lib/config-url"
 import { listProducts } from "@lib/data/products"
 import {
   canonicalUrl,
@@ -42,7 +43,7 @@ export async function generateMetadata(props: Params): Promise<Metadata> {
     count === undefined
       ? undefined
       : canonicalUrl({
-          baseUrl: process.env.NEXT_PUBLIC_BASE_URL,
+          baseUrl: resolveConfiguredBaseUrl(),
           path: `/${countryCode}/store`,
           state,
           count,

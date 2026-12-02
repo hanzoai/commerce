@@ -1,5 +1,7 @@
 import { Metadata } from "next"
 import { notFound } from "next/navigation"
+import { getBrand } from "@lib/brand"
+import { resolveConfiguredBaseUrl } from "@lib/config-url"
 import { listProducts } from "@lib/data/products"
 import { getRegion } from "@lib/data/regions"
 import ProductTemplate from "@modules/products/templates"
@@ -32,11 +34,12 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
     notFound()
   }
 
+  const brandName = getBrand().name
   return {
-    title: `${product.title} | Hanzo Commerce`,
+    title: `${product.title} | ${brandName}`,
     description: `${product.title}`,
     openGraph: {
-      title: `${product.title} | Hanzo Commerce`,
+      title: `${product.title} | ${brandName}`,
       description: `${product.title}`,
       images: product.thumbnail ? [product.thumbnail] : [],
     },
@@ -67,7 +70,7 @@ export default async function ProductPage(props: Props) {
 
   // The canonical URL exists only when the deployment states its public base
   // URL; otherwise the structured data carries none rather than a made-up one.
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL?.replace(/\/$/, "")
+  const baseUrl = resolveConfiguredBaseUrl()
   const jsonLd = buildProductJsonLd({
     product: pricedProduct,
     url: baseUrl

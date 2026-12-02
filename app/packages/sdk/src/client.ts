@@ -1,3 +1,4 @@
+/// <reference path="./qs.d.ts" />
 import { events } from "fetch-event-stream"
 import { stringify } from "qs"
 import {
@@ -114,6 +115,10 @@ export class Client {
   private token = ""
 
   private locale_ = ""
+
+  get baseUrl() {
+    return this.config.baseUrl
+  }
 
   get locale() {
     if (hasStorage("localStorage")) {

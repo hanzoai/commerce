@@ -1,10 +1,10 @@
+import {
+  resolveCommerceApiUrl,
+  resolveDefaultRegion,
+  resolvePublishableKey,
+} from "@lib/config-url"
 import { HttpTypes } from "@hanzo/commerce-types"
 import { NextRequest, NextResponse } from "next/server"
-
-const BACKEND_URL =
-  process.env.HANZO_COMMERCE_API_URL || "https://api.commerce.hanzo.ai"
-const PUBLISHABLE_API_KEY = process.env.NEXT_PUBLIC_HANZO_COMMERCE_KEY
-const DEFAULT_REGION = process.env.NEXT_PUBLIC_DEFAULT_REGION || "us"
 
 const regionMapCache = {
   regionMap: new Map<string, HttpTypes.StoreRegion>(),
@@ -13,8 +13,10 @@ const regionMapCache = {
 
 async function getRegionMap(cacheId: string) {
   const { regionMap, regionMapUpdated } = regionMapCache
+  const backendUrl = resolveCommerceApiUrl()
+  const publishableKey = resolvePublishableKey()
 
-  if (!BACKEND_URL) {
+  if (!backendUrl) {
     throw new Error(
       "Middleware.ts: Error fetching regions. Did you set up regions in your admin and define a HANZO_COMMERCE_API_URL environment variable?"
     )
@@ -25,10 +27,12 @@ async function getRegionMap(cacheId: string) {
     regionMapUpdated < Date.now() - 3600 * 1000
   ) {
     // Fetch regions from the commerce backend. We can't use the JS client here because middleware is running on Edge and the client needs a Node environment.
-    const { regions } = await fetch(`${BACKEND_URL}/store/regions`, {
-      headers: {
-        "x-publishable-api-key": PUBLISHABLE_API_KEY!,
-      },
+    const headers: Record<string, string> = {}
+    if (publishableKey) {
+      headers["x-publishable-api-key"] = publishableKey
+    }
+    const { regions } = await fetch(`${backendUrl}/store/regions`, {
+      headers,
       next: {
         revalidate: 3600,
         tags: [`regions-${cacheId}`],
@@ -81,12 +85,13 @@ async function getCountryCode(
 
     const urlCountryCode = request.nextUrl.pathname.split("/")[1]?.toLowerCase()
 
+    const defaultRegion = resolveDefaultRegion()
     if (urlCountryCode && regionMap.has(urlCountryCode)) {
       countryCode = urlCountryCode
     } else if (vercelCountryCode && regionMap.has(vercelCountryCode)) {
       countryCode = vercelCountryCode
-    } else if (regionMap.has(DEFAULT_REGION)) {
-      countryCode = DEFAULT_REGION
+    } else if (regionMap.has(defaultRegion)) {
+      countryCode = defaultRegion
     } else if (regionMap.keys().next().value) {
       countryCode = regionMap.keys().next().value
     }
