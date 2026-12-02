@@ -15,12 +15,22 @@ import { useEffect, useState } from "react"
 const PICKUP_OPTION_ON = "__PICKUP_ON"
 const PICKUP_OPTION_OFF = "__PICKUP_OFF"
 
-type ShippingProps = {
-  cart: HttpTypes.StoreCart
-  availableShippingMethods: HttpTypes.StoreCartShippingOption[] | null
+type ShippingOptionCandidate = HttpTypes.StoreCartShippingOption & {
+  service_zone?: HttpTypes.StoreCartShippingOptionWithServiceZone["service_zone"]
 }
 
-function formatAddress(address: HttpTypes.StoreCartAddress) {
+type ShippingProps = {
+  cart: HttpTypes.StoreCart
+  availableShippingMethods: ShippingOptionCandidate[] | null
+}
+
+function formatAddress(address?: {
+  address_1?: string | null
+  address_2?: string | null
+  postal_code?: string | null
+  city?: string | null
+  country_code?: string | null
+} | null) {
   if (!address) {
     return ""
   }

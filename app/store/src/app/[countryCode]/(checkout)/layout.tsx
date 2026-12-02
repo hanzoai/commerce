@@ -1,3 +1,4 @@
+import { getBrand } from "@lib/brand"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import ChevronDown from "@modules/common/icons/chevron-down"
 import HanzoCTA from "@modules/layout/components/hanzo-cta"
@@ -7,6 +8,7 @@ export default function CheckoutLayout({
 }: {
   children: React.ReactNode
 }) {
+  const brand = getBrand()
   return (
     <div className="w-full bg-white relative small:min-h-screen">
       <div className="h-16 bg-white border-b ">
@@ -29,7 +31,11 @@ export default function CheckoutLayout({
             className="txt-compact-xlarge-plus text-ui-fg-subtle hover:text-ui-fg-base uppercase"
             data-testid="store-link"
           >
-            Hanzo Commerce
+            {brand.logoUrl ? (
+              <img src={brand.logoUrl} alt={brand.name} className="h-7 w-auto" />
+            ) : (
+              brand.name
+            )}
           </LocalizedClientLink>
           <div className="flex-1 basis-0" />
         </nav>

@@ -1,6 +1,7 @@
 import { Metadata } from "next"
 import { notFound } from "next/navigation"
 
+import { getBrand } from "@lib/brand"
 import { getCategoryByHandle } from "@lib/data/categories"
 import CategoryTemplate from "@modules/categories/templates"
 import { parseCatalogState } from "@lib/util/catalog-url"
@@ -15,7 +16,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   try {
     const productCategory = await getCategoryByHandle(params.category)
 
-    const title = productCategory.name + " | Hanzo Commerce"
+    const title = `${productCategory.name} | ${getBrand().name}`
 
     const description = productCategory.description ?? `${title} category.`
 

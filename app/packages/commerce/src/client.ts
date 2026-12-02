@@ -2,7 +2,7 @@
  * Commerce API client for Hanzo billing operations.
  *
  * Pure TypeScript -- no framework dependencies.
- * Default base URL: https://api.commerce.hanzo.ai
+ * Default base URL: https://api.hanzo.ai/v1/commerce
  */
 
 import type {

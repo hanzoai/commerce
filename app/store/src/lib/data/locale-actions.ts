@@ -1,9 +1,8 @@
 "use server"
 
 import { sdk } from "@lib/config"
-import { revalidateTag } from "next/cache"
 import { cookies as nextCookies } from "next/headers"
-import { getAuthHeaders, getCacheTag, getCartId } from "./cookies"
+import { getAuthHeaders, getCartId, revalidateCacheTag } from "./cookies"
 
 const LOCALE_COOKIE_NAME = "_hanzo_locale"
 
@@ -47,28 +46,13 @@ export const updateLocale = async (localeCode: string): Promise<string> => {
     }
 
     await sdk.store.cart.update(cartId, { locale: localeCode }, {}, headers)
-
-    const cartCacheTag = await getCacheTag("carts")
-    if (cartCacheTag) {
-      revalidateTag(cartCacheTag)
-    }
+    await revalidateCacheTag("carts")
   }
 
   // Revalidate relevant caches to refresh content
-  const productsCacheTag = await getCacheTag("products")
-  if (productsCacheTag) {
-    revalidateTag(productsCacheTag)
-  }
-
-  const categoriesCacheTag = await getCacheTag("categories")
-  if (categoriesCacheTag) {
-    revalidateTag(categoriesCacheTag)
-  }
-
-  const collectionsCacheTag = await getCacheTag("collections")
-  if (collectionsCacheTag) {
-    revalidateTag(collectionsCacheTag)
-  }
+  await revalidateCacheTag("products")
+  await revalidateCacheTag("categories")
+  await revalidateCacheTag("collections")
 
   return localeCode
 }

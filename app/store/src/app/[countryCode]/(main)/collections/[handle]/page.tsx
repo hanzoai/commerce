@@ -1,6 +1,8 @@
 import { Metadata } from "next"
 import { notFound } from "next/navigation"
 
+import { getBrand } from "@lib/brand"
+import { resolveConfiguredBaseUrl } from "@lib/config-url"
 import { getCollectionByHandle } from "@lib/data/collections"
 import { StoreCollection } from "@hanzo/commerce-types"
 import CollectionTemplate from "@modules/collections/templates"
@@ -41,7 +43,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
     count === undefined
       ? undefined
       : canonicalUrl({
-          baseUrl: process.env.NEXT_PUBLIC_BASE_URL,
+          baseUrl: resolveConfiguredBaseUrl(),
           path: `/${params.countryCode}/collections/${params.handle}`,
           state,
           count,
@@ -49,7 +51,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
         })
 
   const metadata = {
-    title: `${collection.title} | Hanzo Commerce`,
+    title: `${collection.title} | ${getBrand().name}`,
     description: `${collection.title} collection`,
     ...(canonical ? { alternates: { canonical } } : {}),
   } as Metadata

@@ -1,3 +1,4 @@
+/// <reference path="./qs.d.ts" />
 import { events } from "fetch-event-stream"
 import { stringify } from "qs"
 import {

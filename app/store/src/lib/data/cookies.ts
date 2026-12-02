@@ -1,4 +1,5 @@
 import "server-only"
+import { revalidateTag } from "next/cache"
 import { cookies as nextCookies } from "next/headers"
 
 export const getAuthHeaders = async (): Promise<
@@ -47,6 +48,13 @@ export const getCacheOptions = async (
   }
 
   return { tags: [`${cacheTag}`] }
+}
+
+export const revalidateCacheTag = async (tag: string): Promise<void> => {
+  const cacheTag = await getCacheTag(tag)
+  if (cacheTag) {
+    revalidateTag(cacheTag, { expire: 0 })
+  }
 }
 
 export const setAuthToken = async (token: string) => {

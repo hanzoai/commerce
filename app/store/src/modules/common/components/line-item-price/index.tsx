@@ -1,7 +1,7 @@
-import { getPercentageDiff } from "@lib/util/get-percentage-diff"
 import { convertToLocale } from "@lib/util/money"
 import { HttpTypes } from "@hanzo/commerce-types"
 import { clx } from "@hanzo/commerce-ui"
+import { lineTotalPricing } from "@modules/common/lib/line-item-math"
 
 type LineItemPriceProps = {
   item: HttpTypes.StoreCartLineItem | HttpTypes.StoreOrderLineItem
@@ -14,15 +14,16 @@ const LineItemPrice = ({
   style = "default",
   currencyCode,
 }: LineItemPriceProps) => {
-  const { total, original_total } = item
-  const originalPrice = original_total
-  const currentPrice = total
-  const hasReducedPrice = currentPrice < originalPrice
+  const pricing = lineTotalPricing(item.total, item.original_total)
+  if (!pricing) {
+    return null
+  }
+  const hasReducedPrice = pricing.originalPrice !== null
 
   return (
     <div className="flex flex-col gap-x-2 text-ui-fg-subtle items-end">
       <div className="text-left">
-        {hasReducedPrice && (
+        {pricing.originalPrice !== null && (
           <>
             <p>
               {style === "default" && (
@@ -33,14 +34,14 @@ const LineItemPrice = ({
                 data-testid="product-original-price"
               >
                 {convertToLocale({
-                  amount: originalPrice,
+                  amount: pricing.originalPrice,
                   currency_code: currencyCode,
                 })}
               </span>
             </p>
             {style === "default" && (
               <span className="text-ui-fg-interactive">
-                -{getPercentageDiff(originalPrice, currentPrice || 0)}%
+                -{pricing.percentageDiff}%
               </span>
             )}
           </>
@@ -52,7 +53,7 @@ const LineItemPrice = ({
           data-testid="product-price"
         >
           {convertToLocale({
-            amount: currentPrice,
+            amount: pricing.currentPrice,
             currency_code: currencyCode,
           })}
         </span>

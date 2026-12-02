@@ -12,7 +12,7 @@ import { retrieveCustomer } from "@lib/data/customer"
 
 export const metadata: Metadata = {
   title: "Profile",
-  description: "View and edit your Hanzo account profile.",
+  description: "View and edit your account profile.",
 }
 
 export default async function Profile() {

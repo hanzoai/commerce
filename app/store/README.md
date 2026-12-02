@@ -9,13 +9,13 @@
 </h1>
 
 <p align="center">
-A Next.js 15 storefront powered by the Hanzo Commerce API at api.commerce.hanzo.ai.</p>
+A Next.js storefront powered by the Hanzo Commerce API at api.hanzo.ai/v1/commerce.</p>
 
 ### Prerequisites
 
 To use the Hanzo Commerce Storefront, you need access to the Hanzo Commerce API.
 
-The storefront connects to `https://api.commerce.hanzo.ai` by default, or you can set `HANZO_COMMERCE_API_URL` to point to a local or custom backend.
+The storefront connects to `https://api.hanzo.ai/v1/commerce` by default, or you can set `HANZO_COMMERCE_API_URL` to point to a local or custom backend.
 
 # Overview
 
