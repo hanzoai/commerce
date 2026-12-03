@@ -2512,6 +2512,12 @@ generic CRUD cannot validate or keep lineage), wired in `api/api.go` with the SA
   thousand; a query-side filter is the next step); `/store/current` returns the
   org's first store, so an org with several stores cannot pick one yet. Cart and
   checkout in app/store are still Medusa-shaped (#1089 remains open for them).
+  The catalogue shows a product's EMBEDDED variants (`Product.Variants_` JSON),
+  while a line item prices from the separate variant record by `VariantId`
+  (`models/lineitem`); if the two disagree a shopper sees one price and is
+  charged another. Keep them written together until there is one variant store.
+  A variant decoded from that JSON has no datastore: never call `Id()` on it
+  (it allocates a key and panics); read `Id_`, as `UpdateFromListing` does.
 
 ## Un-fork: THIS repo is canonical; cloud imports it (v1.47.0)
 Cloud's inlined fork (`hanzoai/cloud clients/commerce/`, no go.mod) is being

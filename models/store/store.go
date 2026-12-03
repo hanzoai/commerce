@@ -204,8 +204,10 @@ func (s *Store) Listing(keys ...string) (Listing, bool) {
 // bundle to it, then prices it in the store's currency. An item with no listing
 // is left as it is.
 func (s *Store) UpdateFromListing(entity mixin.Entity) {
+	// The stored id, read without entity.Id(): a variant decoded from its
+	// product's JSON has no datastore, and Id() would allocate a key through it.
 	ev := reflect.Indirect(reflect.ValueOf(entity))
-	listing, ok := s.Listing(entity.Id(), stringField(ev, "Slug"), stringField(ev, "SKU"))
+	listing, ok := s.Listing(stringField(ev, "Id_"), stringField(ev, "Slug"), stringField(ev, "SKU"))
 	if !ok {
 		return
 	}
