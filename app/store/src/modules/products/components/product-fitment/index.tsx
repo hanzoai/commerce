@@ -2,6 +2,7 @@ import { HttpTypes } from "@hanzo/commerce-types"
 import { cache } from "react"
 
 import {
+  eligibleFits,
   listEligible,
   listProductFitment,
   listVehicles,
@@ -13,8 +14,8 @@ import { vehiclePartsHref } from "@lib/util/catalog-url"
 import { getProductPrice } from "@lib/util/get-product-price"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import { activeEntry, type GarageEntry } from "@modules/garage/garage"
-import { idsFitQuery } from "@modules/garage/scope"
-import { fitCard, fitsByProduct, type FitCard } from "@modules/garage/verdict"
+import { compareIds, compareKeep } from "@modules/garage/scope"
+import { fitCard, type FitCard } from "@modules/garage/verdict"
 import {
   conditionsOf,
   optionLine,
@@ -67,14 +68,13 @@ export default async function ProductFitment({
   const { active, fitment, vehicles } = await load(product.id!)
   const variants = product.variants ?? []
 
-  const down = !fitment.ok ? fitment : !vehicles.ok ? vehicles : null
-  if (down || !fitment.ok || !vehicles.ok) {
+  if (!fitment.ok || !vehicles.ok) {
     // Without a car in the garage there is nothing to check against yet.
     if (!active) return null
     return (
       <Section>
         <p role="status" data-testid="fitment-unavailable">
-          {down?.message}
+          {!fitment.ok ? fitment.message : !vehicles.ok && vehicles.message}
         </p>
       </Section>
     )
@@ -104,12 +104,7 @@ export default async function ProductFitment({
           </LocalizedClientLink>
         </p>
       )}
-      <VehicleList
-        title="Fits"
-        testId="fitment-fits"
-        items={fits}
-        detail={(f) => (f as VehicleFit).view}
-      />
+      <VehicleList title="Fits" testId="fitment-fits" items={fits} />
       <VehicleList
         title="Does not fit"
         testId="fitment-excluded"
@@ -120,7 +115,7 @@ export default async function ProductFitment({
           className="txt-compact-small text-ui-fg-subtle"
           data-testid="fitment-none"
         >
-          No fitment has been recorded for this part yet.
+          No car is confirmed to fit this part, or excluded from it, yet.
         </p>
       )}
     </Section>
@@ -176,13 +171,17 @@ function YourVehicle({
         <p className="txt-compact-small-plus">
           Whether this fits your {name} depends on the option.
         </p>
-        <ul>
-          {fit.options.map((o, i) => (
-            <li key={i} data-testid="fitment-yours-option">
-              {optionLine(o)}
-            </li>
-          ))}
-        </ul>
+        {fit.options ? (
+          <ul>
+            {fit.options.map((o, i) => (
+              <li key={i} data-testid="fitment-yours-option">
+                {optionLine(o)}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>Choose an option to see whether it fits.</p>
+        )}
       </div>
     )
   }
@@ -228,40 +227,49 @@ function YourVehicle({
   )
 }
 
+/** How many cars a list shows before the rest fold away. */
+const SHOWN = 6
+
 function VehicleList({
   title,
   testId,
   items,
-  detail,
 }: {
   title: string
   testId: string
-  items: VehicleExclusion[]
-  detail?: (item: VehicleExclusion) => { label: string; conditions?: string }
+  items: (VehicleFit | VehicleExclusion)[]
 }) {
   if (!items.length) return null
+  const item = (i: VehicleFit | VehicleExclusion, n: number) => {
+    const view = "view" in i ? i.view : undefined
+    return (
+      <li key={`${i.vehicleId}:${n}`} data-testid={`${testId}-item`}>
+        <span>{i.label}</span>
+        {view && view.tone !== "fit" && (
+          <span className="text-ui-fg-subtle"> · {view.label}</span>
+        )}
+        {i.options && <span className="text-ui-fg-subtle"> · {i.options}</span>}
+        {view?.conditions && (
+          <span className="block text-ui-fg-subtle">{view.conditions}</span>
+        )}
+      </li>
+    )
+  }
+  const list = "flex flex-col gap-y-2 txt-compact-small"
   return (
     <div data-testid={testId}>
       <h3 className="txt-compact-small-plus mb-2">{title}</h3>
-      <ul className="flex flex-col gap-y-2 txt-compact-small">
-        {items.map((i, n) => {
-          const d = detail?.(i)
-          return (
-            <li key={`${i.vehicleId}:${n}`} data-testid={`${testId}-item`}>
-              <span>{i.label}</span>
-              {d && d.label !== "Verified fit" && (
-                <span className="text-ui-fg-subtle"> · {d.label}</span>
-              )}
-              {i.options && (
-                <span className="text-ui-fg-subtle"> · {i.options}</span>
-              )}
-              {d?.conditions && (
-                <span className="block text-ui-fg-subtle">{d.conditions}</span>
-              )}
-            </li>
-          )
-        })}
-      </ul>
+      <ul className={list}>{items.slice(0, SHOWN).map(item)}</ul>
+      {items.length > SHOWN && (
+        <details className="mt-2">
+          <summary className="txt-compact-small cursor-pointer underline">
+            {items.length - SHOWN} more
+          </summary>
+          <ul className={`${list} mt-2`}>
+            {items.slice(SHOWN).map((i, n) => item(i, n + SHOWN))}
+          </ul>
+        </details>
+      )}
     </div>
   )
 }
@@ -280,41 +288,30 @@ export async function FitmentCompare({
   countryCode: string
 }) {
   const { active, fitment } = await load(product.id!)
-  if (!active) return null
-  const own = fitment.ok
-    ? yourFit(
-        fitment.fitment,
-        active.id,
-        product.variants ?? [],
-        chosenVariant(product, variantId)
-      )
-    : null
+  // This part's own column needs its records: without them, no comparison.
+  if (!active || !fitment.ok) return null
+  const own = yourFit(
+    fitment.fitment,
+    active.id,
+    product.variants ?? [],
+    chosenVariant(product, variantId)
+  )
   const eligible = await listEligible(active.id)
   if (!eligible.ok) return null
-  const fits = fitsByProduct(eligible.eligible.items, false)
-  const ids: string[] = []
-  for (const id of fits.keys()) {
-    if (id === product.id) continue
-    if (!idsFitQuery([...ids, id])) break
-    ids.push(id)
-  }
+  const fits = await eligibleFits(eligible.eligible.items, false, countryCode)
+  const ids = compareIds(fits.keys(), product.id!)
   if (!ids.length) return null
+  const collection = product.collection_id ?? undefined
   const others = await listProducts({
     countryCode,
     queryParams: {
       id: ids,
       limit: COMPARE,
-      ...(product.collection_id
-        ? { collection_id: [product.collection_id] }
-        : {}),
+      ...(collection ? { collection_id: [collection] } : {}),
     },
   })
     .then(({ response }) =>
-      // Only parts we asked for: a catalogue that ignores the filter must not
-      // put a part beside this one as fitting when it was never named.
-      response.products
-        .filter((p) => p.id && ids.includes(p.id))
-        .slice(0, COMPARE)
+      compareKeep(response.products, ids, collection, COMPARE)
     )
     .catch(() => [])
   if (!others.length) return null
@@ -326,10 +323,9 @@ export async function FitmentCompare({
     ...card.options,
   ]
   // This part from its own records, which say more than the eligible list.
-  const ownFit = !own
-    ? ["Fit not confirmed"]
-    : own.kind === "options"
-      ? ["Depends on the option", ...own.options.map(optionLine)]
+  const ownFit =
+    own.kind === "options"
+      ? ["Depends on the option", ...(own.options ?? []).map(optionLine)]
       : [
           verdictPhrase(own.row),
           ...(conditionsOf(own.row) ? [conditionsOf(own.row)!] : []),
@@ -372,19 +368,19 @@ export async function FitmentCompare({
       data-testid="fitment-compare"
     >
       <h2 id="compare-heading" className="txt-compact-medium-plus mb-4">
-        Also fits your {active.label}
+        Compare with parts that fit your {active.label}
       </h2>
       {/* Scrolls sideways on a narrow screen; the row names stay in view. */}
       <div
         className="overflow-x-auto"
         role="region"
-        aria-labelledby="compare-heading"
+        aria-label="Comparison table, scrolls sideways"
         tabIndex={0}
         data-testid="fitment-compare-scroll"
       >
         <table className="w-full txt-compact-small text-left">
           <caption className="sr-only">
-            This part compared with other parts that fit your {active.label}
+            This part beside other parts that fit your {active.label}
           </caption>
           <thead>
             <tr>

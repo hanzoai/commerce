@@ -209,3 +209,35 @@ test("yourFit: an unknown row and no row are the same answer", () => {
     "Any: fit not confirmed"
   )
 })
+
+test("an option with no title is named by its option values, never a made-up label", () => {
+  const rows = [
+    r({ vehicleId: g80.id, verdict: "verified" }),
+    r({ vehicleId: g80.id, variantId: "v2", verdict: "incompatible" }),
+  ]
+  const valued = [
+    { id: "v1", title: "", options: [{ value: "Gloss" }, { value: "Left" }] },
+    { id: "v2", title: null, options: [{ value: "Matte" }] },
+  ]
+  const fit = yourFit(rows, g80.id, valued)
+  assert.ok(fit.kind === "options" && fit.options)
+  assert.deepEqual(fit.kind === "options" && fit.options?.map(optionLine), [
+    "Gloss / Left: verified fit",
+    "Matte: does not fit",
+  ])
+  assert.equal(vehicleFits(rows, [g80], valued).excluded[0].options, "Matte")
+})
+
+test("options that cannot be named are not listed by a placeholder", () => {
+  const rows = [
+    r({ vehicleId: g80.id, verdict: "verified" }),
+    r({ vehicleId: g80.id, variantId: "v2", verdict: "incompatible" }),
+  ]
+  const bare = [{ id: "v1" }, { id: "v2" }]
+  const fit = yourFit(rows, g80.id, bare)
+  assert.deepEqual(fit, { kind: "options", options: null })
+  const { fits, excluded } = vehicleFits(rows, [g80], bare)
+  assert.equal(fits[0].options, "some options only")
+  assert.equal(excluded[0].options, "some options only")
+  assert.ok(!JSON.stringify({ fits, excluded }).includes("Untitled"))
+})

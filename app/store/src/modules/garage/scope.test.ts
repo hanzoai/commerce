@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 
 import { stringify } from "qs"
 
-import { MAX_ID_QUERY_BYTES, idsFitQuery, unmatched, withinScope } from "./scope.ts"
+import { MAX_ID_QUERY_BYTES, compareIds, compareKeep, idsFitQuery, unmatched, withinScope } from "./scope.ts"
 
 const ids = new Set(["p1", "p2", "p3"])
 
@@ -34,4 +34,31 @@ test("the id filter is bounded by its encoded size, not a guessed count", () => 
   assert.equal(idsFitQuery(ids(200, 30)), false) // ~9KB encoded
   const fits = ids(400, 4).filter((_, i, all) => idsFitQuery(all.slice(0, i + 1)))
   assert.ok(stringify({ id: fits }).length <= MAX_ID_QUERY_BYTES)
+})
+
+test("compareIds: the parts that fit, never this one, as many as one request can name", () => {
+  assert.deepEqual(compareIds(["a", "self", "b"], "self"), ["a", "b"])
+  const many = Array.from({ length: 2000 }, (_, i) => `prod_${i}`)
+  const ids = compareIds(many, "self")
+  assert.ok(ids.length > 0 && ids.length < many.length)
+  assert.ok(idsFitQuery(ids))
+  assert.equal(idsFitQuery(many.slice(0, ids.length + 1)), false)
+})
+
+test("compareKeep: only parts asked for, in the collection asked for, at most n", () => {
+  const products = [
+    { id: "a", collection_id: "c1" },
+    { id: "x", collection_id: "c1" }, // never asked for
+    { id: "b", collection_id: "c2" }, // another collection
+    { id: "c", collection_id: "c1" },
+    { id: "d", collection_id: "c1" },
+  ]
+  assert.deepEqual(
+    compareKeep(products, ["a", "b", "c", "d"], "c1", 2).map((p) => p.id),
+    ["a", "c"]
+  )
+  assert.deepEqual(
+    compareKeep(products, ["a", "b"], undefined, 3).map((p) => p.id),
+    ["a", "b"]
+  )
 })
