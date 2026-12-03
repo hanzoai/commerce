@@ -126,15 +126,32 @@ func (s *Service) syncPoolProcessor(ctx context.Context, st *state, dp processor
 	seenPair := make(map[string]bool)
 	contractPrefix := fmt.Sprintf("%s%s:", poolContractPrefix, dp.Type())
 
+	var allWatched map[string][]depositwatch.Watched
+	if aw, ok := s.store.(interface {
+		WatchedAll(context.Context) (map[string][]depositwatch.Watched, error)
+	}); ok {
+		var err error
+		allWatched, err = aw.WatchedAll(ctx)
+		if err != nil {
+			return 0, err
+		}
+	}
+
 	for _, a := range st.assets {
-		key := a.Chain + ":" + a.Token
+		key := strings.ToLower(strings.TrimSpace(a.Chain)) + ":" + strings.ToLower(strings.TrimSpace(a.Token))
 		if seenPair[key] {
 			continue
 		}
 		seenPair[key] = true
-		watched, err := s.store.Watched(ctx, a.Chain, a.Token)
-		if err != nil {
-			return 0, err
+		var watched []depositwatch.Watched
+		if allWatched != nil {
+			watched = allWatched[key]
+		} else {
+			var err error
+			watched, err = s.store.Watched(ctx, a.Chain, a.Token)
+			if err != nil {
+				return 0, err
+			}
 		}
 		var owned []depositwatch.Watched
 		for _, w := range watched {

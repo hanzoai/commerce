@@ -160,7 +160,7 @@ func orgDB(org string) *datastore.Datastore {
 //
 // Organizations are global (DefaultNamespace), so ONE enumeration reaches every
 // tenant.
-func (intentStore) Watched(_ context.Context, chain, token string) ([]depositwatch.Watched, error) {
+func (intentStore) Watched(ctx context.Context, chain, token string) ([]depositwatch.Watched, error) {
 	orgs := make([]*organization.Organization, 0)
 	if _, err := organization.Query(datastore.New(context.Background())).GetAll(&orgs); err != nil {
 		return nil, fmt.Errorf("depositledger: list organizations: %w", err)
@@ -168,6 +168,9 @@ func (intentStore) Watched(_ context.Context, chain, token string) ([]depositwat
 
 	var out []depositwatch.Watched
 	for _, o := range orgs {
+		if ctx != nil && ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		name := strings.TrimSpace(o.Name)
 		if name == "" {
 			continue
@@ -198,6 +201,58 @@ func (intentStore) Watched(_ context.Context, chain, token string) ([]depositwat
 				// Empty on every chain that mints one address per payer; the
 				// destination tag on XRPL, where the address is shared and this
 				// is the only thing that says whose deposit it is.
+				Tag:       in.AddressTag,
+				Status:    in.Status,
+				TxHash:    in.TxHash,
+				Block:     uint64(in.BlockNumber),
+				CreatedAt: in.CreatedAt,
+			})
+		}
+	}
+	return out, nil
+}
+
+// WatchedAll enumerates every minted deposit address across all orgs in ONE pass
+// (keyed by lower(chain)+":"+lower(token)), avoiding O(assets * orgs) DB scans
+// when a DepositPoolProcessor watches dozens of pairs.
+func (intentStore) WatchedAll(ctx context.Context) (map[string][]depositwatch.Watched, error) {
+	orgs := make([]*organization.Organization, 0)
+	if _, err := organization.Query(datastore.New(context.Background())).GetAll(&orgs); err != nil {
+		return nil, fmt.Errorf("depositledger: list organizations: %w", err)
+	}
+
+	seen := make(map[string]bool, len(orgs))
+	out := make(map[string][]depositwatch.Watched)
+	for _, o := range orgs {
+		if ctx != nil && ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if o == nil {
+			continue
+		}
+		name := strings.TrimSpace(o.Name)
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		db := orgDB(name)
+		intents := make([]*cryptopaymentintent.CryptoPaymentIntent, 0)
+		keys, err := cryptopaymentintent.Query(db).GetAll(&intents)
+		if err != nil {
+			return nil, fmt.Errorf("depositledger: list deposit intents for org %s: %w", name, err)
+		}
+		for i, in := range intents {
+			if in == nil || in.DepositAddress == "" || in.CustomerRef == "" || i >= len(keys) || keys[i] == nil {
+				continue
+			}
+			k := strings.ToLower(strings.TrimSpace(string(in.Chain))) + ":" + strings.ToLower(strings.TrimSpace(in.Token))
+			out[k] = append(out[k], depositwatch.Watched{
+				Org:       name,
+				Test:      o.TestMode(),
+				IntentID:  db.EncodeKey(keys[i]),
+				Subject:   in.CustomerRef,
+				Address:   in.DepositAddress,
+				Wallet:    in.WalletID,
 				Tag:       in.AddressTag,
 				Status:    in.Status,
 				TxHash:    in.TxHash,
