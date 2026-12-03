@@ -125,6 +125,16 @@ func GetCryptoDeposit(ctx context.Context, org *organization.Organization, payer
 			_ = intent.GetById(id)
 		}
 	}
+	now := time.Now().UTC()
+	if intent.Status == cryptopaymentintent.Pending &&
+		strings.TrimSpace(intent.TxHash) == "" &&
+		intent.Confirmations == 0 &&
+		intent.SettlementAmount == 0 &&
+		intent.IsExpiredAt(now) {
+		if err := intent.MarkExpiredAt(now); err == nil {
+			_ = intent.Update()
+		}
+	}
 	return toCryptoDepositResponse(intent), nil
 }
 
@@ -168,19 +178,20 @@ func ListCryptoDeposits(ctx context.Context, org *organization.Organization, pay
 	}
 
 	db := datastore.New(org.Namespaced(ctx))
-	queryIntents := func() ([]*cryptopaymentintent.CryptoPaymentIntent, error) {
+	queryIntents := func() ([]*cryptopaymentintent.CryptoPaymentIntent, []datastore.Key, error) {
 		rows := make([]*cryptopaymentintent.CryptoPaymentIntent, 0)
-		if _, err := cryptopaymentintent.Query(db).
+		keys, err := cryptopaymentintent.Query(db).
 			Filter("CustomerRef=", payer).
 			Order("-CreatedAt").
 			Limit(limit).
-			GetAll(&rows); err != nil {
-			return nil, err
+			GetAll(&rows)
+		if err != nil {
+			return nil, nil, err
 		}
-		return rows, nil
+		return rows, keys, nil
 	}
 
-	rows, err := queryIntents()
+	rows, keys, err := queryIntents()
 	if err != nil {
 		return nil, err
 	}
@@ -199,16 +210,37 @@ func ListCryptoDeposits(ctx context.Context, org *organization.Organization, pay
 	if needsPoolSync {
 		if svc := depositledger.Default(); svc != nil && svc.Running() {
 			_, _ = svc.SyncPoolsIfStale(ctx, 10*time.Second)
-			if refreshed, rerr := queryIntents(); rerr == nil {
-				rows = refreshed
+			if refreshed, rkeys, rerr := queryIntents(); rerr == nil {
+				rows, keys = refreshed, rkeys
 			}
 		}
 	}
 
+	now := time.Now().UTC()
 	out := make([]CryptoDeposit, 0, len(rows))
-	for _, intent := range rows {
+	for idx, intent := range rows {
 		if intent == nil {
 			continue
+		}
+		if intent.Status == cryptopaymentintent.Pending &&
+			strings.TrimSpace(intent.TxHash) == "" &&
+			intent.Confirmations == 0 &&
+			intent.SettlementAmount == 0 &&
+			intent.IsExpiredAt(now) &&
+			idx < len(keys) && keys[idx] != nil {
+			loaded := cryptopaymentintent.New(db)
+			if gerr := loaded.GetById(db.EncodeKey(keys[idx])); gerr == nil {
+				intent = loaded
+				if intent.Status == cryptopaymentintent.Pending &&
+					strings.TrimSpace(intent.TxHash) == "" &&
+					intent.Confirmations == 0 &&
+					intent.SettlementAmount == 0 &&
+					intent.IsExpiredAt(now) {
+					if merr := intent.MarkExpiredAt(now); merr == nil {
+						_ = intent.Update()
+					}
+				}
+			}
 		}
 		out = append(out, toCryptoDepositResponse(intent))
 	}

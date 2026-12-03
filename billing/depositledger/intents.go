@@ -48,6 +48,97 @@ type intentStore struct{}
 
 var _ depositwatch.Store = intentStore{}
 
+// ExpireStalePending sweeps every organization namespace and transitions all
+// unfunded pending crypto deposit intents whose ExpiresAt <= now (or
+// CreatedAt + 24h <= now when ExpiresAt is zero) to Expired, persisting
+// Status, CancelledAt, and UpdatedAt cleanly in the datastore.
+//
+// Intents that are already confirming, succeeded/credited, refunded, failed,
+// or have any sighted TxHash / confirmations / settlement amount are NEVER
+// touched. On-chain deposits arriving later at an expired address are still
+// credited because Watched enumerates by asset regardless of status.
+func ExpireStalePending(ctx context.Context, now time.Time) (int, error) {
+	return intentStore{}.ExpireStalePending(ctx, now)
+}
+
+func (intentStore) ExpireStalePending(ctx context.Context, now time.Time) (int, error) {
+	if now.IsZero() {
+		now = time.Now().UTC()
+	} else {
+		now = now.UTC()
+	}
+	orgs := make([]*organization.Organization, 0)
+	if _, err := organization.Query(datastore.New(context.Background())).GetAll(&orgs); err != nil {
+		return 0, fmt.Errorf("depositledger: list organizations for expiry sweep: %w", err)
+	}
+
+	seen := make(map[string]bool, len(orgs))
+	expired := 0
+	var errs []error
+	for _, o := range orgs {
+		if ctx != nil && ctx.Err() != nil {
+			errs = append(errs, ctx.Err())
+			break
+		}
+		if o == nil {
+			continue
+		}
+		name := strings.TrimSpace(o.Name)
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+
+		db := orgDB(name)
+		intents := make([]*cryptopaymentintent.CryptoPaymentIntent, 0)
+		keys, err := cryptopaymentintent.Query(db).
+			Filter("Status=", string(cryptopaymentintent.Pending)).
+			GetAll(&intents)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("depositledger: list pending intents for org %s: %w", name, err))
+			continue
+		}
+		for i, in := range intents {
+			if in == nil || i >= len(keys) || keys[i] == nil {
+				continue
+			}
+			if in.Status != cryptopaymentintent.Pending ||
+				strings.TrimSpace(in.TxHash) != "" ||
+				in.Confirmations > 0 ||
+				in.SettlementAmount > 0 ||
+				!in.IsExpiredAt(now) {
+				continue
+			}
+			id := db.EncodeKey(keys[i])
+			loaded := cryptopaymentintent.New(db)
+			if err := loaded.GetById(id); err != nil {
+				log.Warn("depositledger: load stale pending intent %s in org %s: %v", id, name, err)
+				continue
+			}
+			if loaded.Status != cryptopaymentintent.Pending ||
+				strings.TrimSpace(loaded.TxHash) != "" ||
+				loaded.Confirmations > 0 ||
+				loaded.SettlementAmount > 0 ||
+				!loaded.IsExpiredAt(now) {
+				continue
+			}
+			if err := loaded.MarkExpiredAt(now); err != nil {
+				continue
+			}
+			if err := loaded.Update(); err != nil {
+				log.Warn("depositledger: persist expired intent %s in org %s: %v", loaded.Id(), name, err)
+				errs = append(errs, fmt.Errorf("depositledger: update expired intent %s in org %s: %w", loaded.Id(), name, err))
+				continue
+			}
+			expired++
+		}
+	}
+	if expired > 0 {
+		log.Info("depositledger: auto-expired %d stale pending crypto deposit intent(s)", expired)
+	}
+	return expired, errors.Join(errs...)
+}
+
 // orgDB scopes the CENTRAL store to an org by namespace — the same store and
 // scoping the card top-up, the HUSD projection and every balance read use. NOT
 // NewNamespaced, which would split these credits into per-org SQLite files the

@@ -40,10 +40,15 @@ type Service struct {
 	interval time.Duration
 	reader   func(depositwatch.Asset) (depositwatch.Reader, error)
 
+	nowFn            func() time.Time
 	mu               sync.Mutex
 	cancel           context.CancelFunc
 	done             chan struct{}
 	lastPoolSyncNano atomic.Int64
+}
+
+type stalePendingExpirer interface {
+	ExpireStalePending(ctx context.Context, now time.Time) (int, error)
 }
 
 // state is one reading of the policy's deposit accounts: the assets, the chain watcher
@@ -63,6 +68,7 @@ type builder struct {
 	cursor   depositwatch.Cursor
 	reader   func(depositwatch.Asset) (depositwatch.Reader, error)
 	interval time.Duration
+	nowFn    func() time.Time
 }
 
 // WithStore overrides the intent/ledger store.
@@ -79,6 +85,9 @@ func WithReader(fn func(depositwatch.Asset) (depositwatch.Reader, error)) Option
 
 // WithInterval overrides the schedule period.
 func WithInterval(d time.Duration) Option { return func(b *builder) { b.interval = d } }
+
+// WithClock overrides the clock used by SyncOnce (for deterministic tests).
+func WithClock(fn func() time.Time) Option { return func(b *builder) { b.nowFn = fn } }
 
 // New builds the watcher from the policy's accounts.
 //
@@ -98,7 +107,7 @@ func New(accounts []routing.Account, opts ...Option) (*Service, error) {
 		o(b)
 	}
 
-	s := &Service{store: b.store, cursor: b.cursor, interval: b.interval, reader: b.reader}
+	s := &Service{store: b.store, cursor: b.cursor, interval: b.interval, reader: b.reader, nowFn: b.nowFn}
 	st, err := s.build(context.Background(), accounts)
 	if err != nil {
 		return nil, err
@@ -277,9 +286,10 @@ func rpcHost(raw string) string {
 
 const (
 	// Per-pass bounds so a stalled on-chain RPC never blocks or starves
-	// exchange/pool deposit polling (e.g. Kraken) on the same tick.
+	// exchange/pool deposit polling (e.g. Kraken) or stale-intent expiration on the same tick.
 	watcherSyncTimeout = 45 * time.Second
 	poolSyncTimeout    = 25 * time.Second
+	expireSyncTimeout  = 45 * time.Second
 )
 
 // applyEnvRPCOverrides lets runtime CRYPTO_DEPOSIT_RPC_<CHAIN> env overrides
@@ -338,7 +348,31 @@ func (s *Service) SyncOnce(ctx context.Context) (int, error) {
 		}()
 	}
 	wg.Wait()
-	return watcherN + poolN, errors.Join(wErr, pErr)
+
+	var eErr error
+	if exp, ok := s.store.(stalePendingExpirer); ok {
+		now := time.Now().UTC()
+		if s.nowFn != nil {
+			now = s.nowFn().UTC()
+		}
+		eCtx, cancel := context.WithTimeout(ctx, expireSyncTimeout)
+		_, eErr = exp.ExpireStalePending(eCtx, now)
+		cancel()
+	}
+	return watcherN + poolN, errors.Join(wErr, pErr, eErr)
+}
+
+// ExpireStalePending sweeps all stale pending deposit intents using the
+// service's configured store (a no-op when the store does not support expiry).
+func (s *Service) ExpireStalePending(ctx context.Context, now time.Time) (int, error) {
+	if s == nil {
+		return 0, nil
+	}
+	exp, ok := s.store.(stalePendingExpirer)
+	if !ok {
+		return 0, nil
+	}
+	return exp.ExpireStalePending(ctx, now)
 }
 
 // SyncPoolsIfStale runs only the DepositPoolProcessor status / pool pass (without
