@@ -18,6 +18,7 @@ test("empty params give the defaults", () => {
     page: 1,
     collection: undefined,
     category: undefined,
+    vehicle: undefined,
   })
 })
 
@@ -62,6 +63,7 @@ test("a state round-trips through its own URL", () => {
     page: 4,
     collection: "brakes",
     category: "discs",
+    vehicle: "examplar.series-3.g80.saloon._.m-sport",
   }
   const qs = new URLSearchParams(catalogQuery(state))
   assert.deepEqual(parseCatalogState(Object.fromEntries(qs)), state)
@@ -127,4 +129,38 @@ test("no canonical on a page past the end or an empty result", () => {
   assert.equal(at({ q: "zzz" }, 0), undefined) // search miss
   assert.equal(at({ page: "3" }, 30), "https://shop.example/us/store?page=3")
   assert.equal(at({}, 0), "https://shop.example/us/store") // empty catalogue page 1 stays
+})
+
+test("a vehicle id survives the URL; anything not shaped like one is dropped", () => {
+  const id = "examplar.series-3.g80.saloon.sport.sport-bumper"
+  const s = parseCatalogState({ vehicle: id, q: "lip" })
+  assert.equal(s.vehicle, id)
+  assert.equal(catalogQuery(s), `q=lip&vehicle=${id}`)
+  assert.equal(parseCatalogState({ vehicle: "mazda.mx-5._.café" }).vehicle, "mazda.mx-5._.café")
+  for (const bad of ["", ".g80", "-x", "a b", "a/b", "a?b", "a\nb", "x".repeat(600)]) {
+    assert.equal(parseCatalogState({ vehicle: bad }).vehicle, undefined, JSON.stringify(bad))
+  }
+})
+
+test("a vehicle refines the list and changing it returns to page 1", () => {
+  const s = parseCatalogState({ page: "3", q: "lip" })
+  assert.equal(isRefined(parseCatalogState({ vehicle: "a.b.c" })), true)
+  assert.equal(catalogHref("/us/store", s, { vehicle: "a.b.c" }), "/us/store?q=lip&vehicle=a.b.c")
+  assert.equal(
+    catalogHref("/us/store", { ...s, vehicle: "a.b.c" }, { vehicle: undefined }),
+    "/us/store?q=lip"
+  )
+})
+
+test("a vehicle view gets no canonical: its count is the eligible set's", () => {
+  assert.equal(
+    canonicalUrl({
+      baseUrl: "https://shop.example",
+      path: "/us/store",
+      state: parseCatalogState({ vehicle: "a.b.c" }),
+      count: 30,
+      perPage: 12,
+    }),
+    undefined
+  )
 })

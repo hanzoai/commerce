@@ -2477,6 +2477,15 @@ generic CRUD cannot validate or keep lineage), wired in `api/api.go` with the SA
 - Tests: `models/vehicle`, `models/fitment` (rules, append-only, concurrency, tenant
   boundary against namespaced contexts), `api/fitment` (HTTP flow, authz, tenant
   boundary).
+- **Storefront (`app/store`, CFE-02/03).** The garage is a first-party cookie
+  (`modules/garage/garage.ts`). A catalogue listing scoped to a car is the URL
+  `?vehicle=<id>` (`lib/util/catalog-url.ts`): `PaginatedProducts` asks
+  `/fitment/eligible` FIRST and only then searches/filters/pages that id set; a
+  catalogue that returns a product outside the set is refused, never shown as a
+  fit. Chassis search (`modules/garage/chassis.ts`) matches search words against
+  the real `/v1/vehicle` list (case/space/hyphen-insensitive) and OFFERS the
+  vehicles; it never applies one on its own. There are no merchant synonyms:
+  no API field holds them.
 
 ## Un-fork: THIS repo is canonical; cloud imports it (v1.47.0)
 Cloud's inlined fork (`hanzoai/cloud clients/commerce/`, no go.mod) is being

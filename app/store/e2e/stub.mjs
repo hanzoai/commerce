@@ -150,8 +150,11 @@ const eligibleRows = (vehicleId) =>
         },
         { id: `prod_3:*:${vehicleId}`, productId: "prod_3", verdict: "unknown", evidence: 0 },
         { id: `prod_999:*:${vehicleId}`, productId: "prod_999", verdict: "verified", evidence: 1 },
+        { id: `prod_4:var_4:${vehicleId}`, productId: "prod_4", variantId: "var_4", verdict: "verified", evidence: 1 },
       ]
-    : []
+    : vehicleId === vehicles[1].id
+      ? [{ id: `prod_5:*:${vehicleId}`, productId: "prod_5", verdict: "verified", evidence: 1 }]
+      : []
 const fitmentRoute = (path, query, auth) => {
   if (!path.startsWith("/v1/vehicle") && !path.startsWith("/v1/fitment")) return undefined
   if (auth !== `Bearer ${FITMENT_TOKEN}`) return [401, { error: { type: "api-error", message: "No access token provided." } }]
@@ -187,13 +190,15 @@ createServer((req, res) => {
     return res.end(JSON.stringify({ product_categories: hit, count: hit.length }))
   }
   if (path === "/store/products") {
-    // honours q, collection_id, order, limit and offset like the real list
+    // honours q, id, collection_id, order, limit and offset like the real list
     const needle = (q.get("q") || "").toLowerCase()
+    const ids = [...q.entries()].filter(([k]) => /^id(\[\d*\])?$/.test(k)).map(([, v]) => v)
     const cols = [...q.entries()].filter(([k]) => k.startsWith("collection_id")).map(([, v]) => v)
     const handles = [...q.entries()].filter(([k]) => k.startsWith("handle")).map(([, v]) => v)
     let list = products.filter(
       (p) =>
         (!handles.length || handles.includes(p.handle)) &&
+        (!ids.length || ids.includes(p.id)) &&
         (!needle || p.title.toLowerCase().includes(needle)) &&
         (!cols.length || cols.includes(p.collection_id))
     )
