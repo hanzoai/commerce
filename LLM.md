@@ -2487,7 +2487,10 @@ generic CRUD cannot validate or keep lineage), wired in `api/api.go` with the SA
   encoded size (`MAX_ID_QUERY_BYTES`; a bigger car needs a catalogue-side
   vehicle filter). Cards say the verdict, its conditions, and which options the
   fit covers or excludes (`verdict.ts fitCard`); a product row that every
-  option overrides is never the headline. Chassis search (`modules/garage/chassis.ts`) matches
+  option overrides is never the headline. `lib/data/fitment.ts eligibleFits`
+  is the one way to get a car's fits: it drops parts that fit in none of the
+  options on sale (reads just the candidates' options; drops them if it can't).
+  Options are named by title, else option values (`verdict.ts optionName`). Chassis search (`modules/garage/chassis.ts`) matches
   search words against the real `/v1/vehicle` list (case/space/hyphen-
   insensitive) and OFFERS the vehicles, never applies one; version words
   (trim, body) only rank and stay in the search. No merchant synonyms: no API

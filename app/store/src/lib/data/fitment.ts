@@ -7,7 +7,8 @@ import { idsFitQuery } from "@modules/garage/scope"
 import { storefrontHeaders } from "@modules/garage/token"
 import {
   fitsByProduct,
-  fitsNoOption,
+  optionlessCandidates,
+  withoutOptionless,
   type EligibleRow,
   type ProductFit,
 } from "@modules/garage/verdict"
@@ -89,11 +90,10 @@ export const listEligible = async (
 
 /**
  * The products eligible for a vehicle, one fit each (`fitsByProduct`), less any
- * that fit in none of their options (`fitsNoOption`). The API cannot tell
- * those apart, as it does not know a product's options, so the few products
- * whose own row has exceptions and no option of their own are read from the
- * catalogue for their options. If that read fails they are kept, and their
- * cards say no option is confirmed.
+ * that fit in none of their options. The API cannot tell those apart, as it
+ * does not know a product's options, so the few candidates are read from the
+ * catalogue for theirs (`optionlessCandidates`, `withoutOptionless`); if that
+ * read fails, the candidates are left out rather than offered on a guess.
  */
 export async function eligibleFits(
   items: EligibleRow[],
@@ -101,19 +101,15 @@ export async function eligibleFits(
   countryCode: string
 ): Promise<Map<string, ProductFit>> {
   const fits = fitsByProduct(items, includeUnknown)
-  const doubtful = [...fits]
-    .filter(([, f]) => f.own && !f.variants.length && f.exceptVariants)
-    .map(([id]) => id)
-  if (!doubtful.length || !idsFitQuery(doubtful)) return fits
-  const products = await listProducts({
-    countryCode,
-    queryParams: { id: doubtful, limit: doubtful.length },
-  })
-    .then(({ response }) => response.products)
-    .catch(() => [])
-  for (const p of products) {
-    const fit = p.id && doubtful.includes(p.id) ? fits.get(p.id) : undefined
-    if (fit && fitsNoOption(fit, p.variants ?? [])) fits.delete(p.id!)
-  }
-  return fits
+  const candidates = optionlessCandidates(fits)
+  if (!candidates.length) return fits
+  const read = idsFitQuery(candidates)
+    ? await listProducts({
+        countryCode,
+        queryParams: { id: candidates, limit: candidates.length },
+      })
+        .then(({ response }) => response.products)
+        .catch(() => null)
+    : null
+  return withoutOptionless(fits, candidates, read)
 }

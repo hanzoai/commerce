@@ -110,13 +110,14 @@ const same = (a: VerdictView, b: VerdictView) =>
  * every one is known; a shopper is never told an option fits as the card says
  * when its own verdict is weaker or excludes it.
  */
-export function fitCard(
-  given: ProductFit,
-  variants: { id?: string | null; title?: string | null }[] = []
-): FitCard {
-  const title = (id: string) => variants.find((v) => v.id === id)?.title?.trim()
+export function fitCard(given: ProductFit, variants: OptionRef[] = []): FitCard {
+  const title = (id: string) => {
+    const v = variants.find((x) => x.id === id)
+    return v ? optionName(v) : ""
+  }
   const known = (ids: string[]) => ids.every((id) => !!title(id))
-  const fit = ownAppliesToNone(given, variants) ? byVariants(given) : given
+  const live = onSale(given, variants)
+  const fit = !live.own || ownAppliesToNone(live, variants) ? byVariants(live) : live
   const options: string[] = []
   if (!fit.own && fit.variants.length) {
     const ids = fit.variants.map((v) => v.id)
@@ -143,23 +144,85 @@ export function fitCard(
   return { ...fit.view, options }
 }
 
+/** An option on sale, as the catalogue gives it. */
+export type OptionRef = {
+  id?: string | null
+  title?: string | null
+  options?: { value?: string | null }[] | null
+}
+
+/** An option as a shopper knows it: its title, else its option values; "" if neither. */
+export const optionName = (v: OptionRef) =>
+  v.title?.trim() ||
+  (v.options ?? [])
+    .map((o) => o.value?.trim())
+    .filter(Boolean)
+    .join(" / ")
+
+/**
+ * The fit as it stands for the options on sale: rows and exceptions for
+ * options no longer sold say nothing about the ones that are. Unchanged when
+ * the options are not known.
+ */
+const onSale = (fit: ProductFit, variants: OptionRef[]): ProductFit => {
+  if (!variants.length) return fit
+  const sold = new Set(variants.map((v) => v.id).filter(Boolean))
+  const { exceptVariants, ...rest } = fit
+  const except = exceptVariants?.filter((id) => sold.has(id))
+  return {
+    ...rest,
+    variants: fit.variants.filter((v) => sold.has(v.id)),
+    ...(except?.length ? { exceptVariants: except } : {}),
+  }
+}
+
 /**
  * A product row answers only for the options with no row of their own. When
  * every option on sale has one (or is left out), it answers for none of them.
  */
-const ownAppliesToNone = (fit: ProductFit, variants: { id?: string | null }[]) => {
+const ownAppliesToNone = (fit: ProductFit, variants: OptionRef[]) => {
   if (!fit.own || !variants.length) return false
   const overridden = new Set([...fit.variants.map((v) => v.id), ...(fit.exceptVariants ?? [])])
   return variants.every((v) => !!v.id && overridden.has(v.id))
 }
 
 /**
- * Whether a product fits in none of its options: its own row is overridden by
- * every option on sale, and no option has an offered row of its own. Such a
- * product is not a part for the car, whatever its product row says.
+ * Whether a product fits in none of its options on sale: no option has an
+ * offered row of its own, and its product row (if any) answers for none of
+ * them. Such a product is not a part for the car, whatever its product row
+ * says. Unknown options: nothing can be said, so false.
  */
-export const fitsNoOption = (fit: ProductFit, variants: { id?: string | null }[]) =>
-  ownAppliesToNone(fit, variants) && !fit.variants.length
+export const fitsNoOption = (given: ProductFit, variants: OptionRef[]) => {
+  if (!variants.length) return false
+  const fit = onSale(given, variants)
+  return !fit.variants.length && (!fit.own || ownAppliesToNone(fit, variants))
+}
+
+/**
+ * The products whose fit may cover none of their options, which only their
+ * options can settle: a product row with exceptions. Few, so they are read.
+ */
+export const optionlessCandidates = (fits: Map<string, ProductFit>) =>
+  [...fits].filter(([, f]) => f.own && !!f.exceptVariants).map(([id]) => id)
+
+/**
+ * The fits less the candidates that fit in none of their options, given those
+ * candidates as the catalogue answered (`null`: it could not be read). A
+ * candidate that could not be checked (the read failed, or did not return it)
+ * is dropped: a part is never offered as a fit on a guess.
+ */
+export function withoutOptionless(
+  fits: Map<string, ProductFit>,
+  candidates: string[],
+  read: { id?: string | null; variants?: OptionRef[] | null }[] | null
+): Map<string, ProductFit> {
+  const out = new Map(fits)
+  for (const id of candidates) {
+    const p = read?.find((x) => x.id === id)
+    if (!p || fitsNoOption(fits.get(id)!, p.variants ?? [])) out.delete(id)
+  }
+  return out
+}
 
 /** The fit led by its best option, as for a product with no row of its own. */
 const byVariants = (fit: ProductFit): ProductFit => ({

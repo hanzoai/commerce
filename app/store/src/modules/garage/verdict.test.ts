@@ -1,7 +1,16 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
-import { fitCard, fitsByProduct, fitsNoOption, offered, verdictView, type EligibleRow } from "./verdict.ts"
+import {
+  fitCard,
+  fitsByProduct,
+  fitsNoOption,
+  offered,
+  optionlessCandidates,
+  verdictView,
+  withoutOptionless,
+  type EligibleRow,
+} from "./verdict.ts"
 
 const row = (verdict: string, o: Partial<EligibleRow> = {}): EligibleRow => ({
   id: `p:*:v:${verdict}`,
@@ -183,4 +192,58 @@ test("fitsNoOption: a product row every option overrides with no fit of its own 
   assert.equal(fitsNoOption(own, variants), false)
   // Options unknown to the page: nothing can be said, so nothing is dropped.
   assert.equal(fitsNoOption(none, []), false)
+})
+
+test("fitCard and fitsNoOption: rows for options no longer on sale do not count", () => {
+  // A verified row for variant "z", which is no longer sold; the one option on
+  // sale is left out. Nothing on sale fits.
+  const fit = fitsByProduct(
+    [
+      row("verified", { productId: "p", exceptVariants: ["lhd"] }),
+      row("verified", { id: "z", productId: "p", variantId: "z" }),
+    ],
+    false
+  ).get("p")!
+  const onSale = [{ id: "lhd", title: "Left-hand drive" }]
+  assert.equal(fitsNoOption(fit, onSale), true)
+  assert.deepEqual(fitCard(fit, onSale), {
+    label: "Fit not confirmed",
+    tone: "unconfirmed",
+    options: ["Not confirmed to fit: Left-hand drive"],
+  })
+  // An exception for an option no longer sold says nothing about the rest.
+  const stale = fitsByProduct([row("verified", { productId: "p", exceptVariants: ["gone"] })], false).get("p")!
+  assert.deepEqual(fitCard(stale, variants), { label: "Verified fit", tone: "fit", options: [] })
+})
+
+test("fitCard: an untitled option is named by its option values, as on the product page", () => {
+  const fit = fitsByProduct([row("verified", { productId: "p", exceptVariants: ["v2"] })], false).get("p")!
+  const valued = [
+    { id: "v1", title: "Gloss" },
+    { id: "v2", title: "", options: [{ value: "Matte" }, { value: "Left" }] },
+  ]
+  assert.deepEqual(fitCard(fit, valued).options, ["Not confirmed to fit: Matte / Left"])
+})
+
+test("withoutOptionless: drops what fits no option, and every doubtful part when they could not be read", () => {
+  const fits = fitsByProduct(
+    [
+      row("verified", { id: "a", productId: "a", exceptVariants: ["a1"] }),
+      row("verified", { id: "b", productId: "b", exceptVariants: ["b1"] }),
+      row("verified", { id: "c", productId: "c" }),
+    ],
+    false
+  )
+  const doubtful = optionlessCandidates(fits)
+  assert.deepEqual(doubtful, ["a", "b"])
+  const read = [
+    { id: "a", variants: [{ id: "a1" }] }, // its only option is left out
+    { id: "b", variants: [{ id: "b1" }, { id: "b2" }] }, // b2 takes the product row
+  ]
+  assert.deepEqual([...withoutOptionless(fits, doubtful, read).keys()], ["b", "c"])
+  // The read failed: a part that might fit no option is not offered as a fit.
+  assert.deepEqual([...withoutOptionless(fits, doubtful, null).keys()], ["c"])
+  // One the read did not return cannot be checked either.
+  assert.deepEqual([...withoutOptionless(fits, doubtful, read.slice(1)).keys()], ["b", "c"])
+  assert.deepEqual([...withoutOptionless(fits, doubtful, read.slice(0, 1)).keys()], ["c"])
 })
