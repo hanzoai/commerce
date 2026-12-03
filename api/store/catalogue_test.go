@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/zap-proto/zip"
 
 	"github.com/hanzoai/commerce/datastore"
+	"github.com/hanzoai/commerce/middleware/iammiddleware"
 	"github.com/hanzoai/commerce/models/bundle"
 	"github.com/hanzoai/commerce/models/collection"
 	"github.com/hanzoai/commerce/models/organization"
@@ -26,7 +28,6 @@ import (
 	"github.com/hanzoai/commerce/models/variant"
 	"github.com/hanzoai/commerce/util/bit"
 	"github.com/hanzoai/commerce/util/permission"
-	"github.com/hanzoai/commerce/util/rest"
 	"github.com/hanzoai/commerce/util/test/ae"
 )
 
@@ -494,44 +495,44 @@ func TestCurrentShowsAShopfrontToANonAdmin(t *testing.T) {
 }
 
 // A storefront's Published key reads a store as its shopfront, as at
-// /store/current: never its listings, contacts or integration keys. It used to
-// get the store whole from GET /store/:storeid. It does not list stores. The
-// org's admin gets the store whole.
+// /store/current: never its listings, contacts or integration keys. Through the
+// store's routes it used to get the store whole from GET /store/:storeid, and
+// could list stores. The org's admin still gets the store whole.
 func TestAStorefrontReadsAStoreAsItsShopfront(t *testing.T) {
-	defer withResolver(t)()
-	s := newShop(t, "getorg")
-	s.store.Email = "owner@example.com"
-	s.store.Mailchimp.APIKey = "mc-secret"
-	hide := true
-	s.store.Listings = commercestore.Listings{"secret-wing": {Hidden: &hide}}
-	if err := s.store.Put(); err != nil {
-		t.Fatal(err)
-	}
-	api := rest.New(commercestore.Store{})
-	api.Permissions = rest.DefaultPermissions["store"]
-	path := "/v1/store/" + s.store.Id()
+	ctx := ae.NewContext()
+	defer ctx.Close()
+	cl := newStoreAPI(ctx)
 
-	status, front := s.get("/v1/store/:storeid", getStore(api), path)
-	if status != 200 || !bytes.Contains(front, []byte(`"id":"`+s.store.Id()+`"`)) {
-		t.Fatalf("status %d (%s), want 200 with the store's id", status, front)
+	w := sendStore(cl, http.MethodPost, "/store", `{"name":"s","currency":"eur","email":"owner@example.com",`+
+		`"mailchimp":{"apiKey":"mc-secret"},"listings":{"secret-wing":{"hidden":true}}}`, "frontgetorg")
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create: got %d\nbody: %s", w.Code, w.Body.String())
+	}
+	id := createdID(t, w.Body.Bytes())
+
+	storefront := func(path string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("X-Org-Id", "frontgetorg")
+		req.Header.Set("X-User-Id", "storefront-frontgetorg")
+		req.Header.Set(iammiddleware.HeaderUserPermissions, strconv.FormatInt(int64(permission.Published), 10))
+		return cl.Do(req)
+	}
+
+	w = storefront("/store/" + id)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"id":"`+id+`"`) {
+		t.Fatalf("storefront get: got %d %s, want 200 with the store's id", w.Code, w.Body.String())
 	}
 	for _, leak := range []string{"mc-secret", "owner@example.com", "secret-wing", "listings"} {
-		if bytes.Contains(front, []byte(leak)) {
-			t.Errorf("storefront's store carries %q: %s", leak, front)
+		if strings.Contains(w.Body.String(), leak) {
+			t.Errorf("storefront's store carries %q: %s", leak, w.Body.String())
 		}
 	}
-	if _, whole := s.getAs(bit.Field(permission.Admin), "/v1/store/:storeid", getStore(api), path); !bytes.Contains(whole, []byte("mc-secret")) {
-		t.Errorf("admin's store %s, want it whole", whole)
+	if w = storefront("/store"); w.Code != http.StatusForbidden {
+		t.Errorf("storefront list: got %d %s, want 403", w.Code, w.Body.String())
 	}
 
-	listed := func(c *zip.Ctx) error {
-		if !api.CheckPermissions(c, "list") {
-			return nil
-		}
-		return c.JSON(200, map[string]string{})
-	}
-	if status, _ := s.get("/v1/store", listed, "/v1/store"); status != 403 {
-		t.Errorf("storefront listing stores: status %d, want 403", status)
+	if w = sendStore(cl, http.MethodGet, "/store/"+id, "", "frontgetorg"); !strings.Contains(w.Body.String(), "mc-secret") {
+		t.Errorf("admin get: got %d %s, want the store whole", w.Code, w.Body.String())
 	}
 }
 

@@ -1881,6 +1881,7 @@ paths:
       tags:
         - Store
       summary: List stores
+      description: The org's admin only; a storefront's Published key gets 403.
       operationId: listStores
       parameters:
         - $ref: '#/components/parameters/page'
@@ -1918,6 +1919,10 @@ paths:
       tags:
         - Store
       summary: Get store
+      description: >-
+        The store whole for the org's admin. Any other caller, such as a
+        storefront's Published key, gets its shopfront: no listings, contacts
+        or integration keys.
       operationId: getStore
       parameters:
         - name: storeid
@@ -1927,11 +1932,13 @@ paths:
             type: string
       responses:
         '200':
-          description: Store details
+          description: The store (admin) or its shopfront (anyone else)
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Store'
+                oneOf:
+                  - $ref: '#/components/schemas/Store'
+                  - $ref: '#/components/schemas/Shopfront'
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -3239,6 +3246,23 @@ components:
         trialPeriodDays:
           type: integer
 
+    Shopfront:
+      type: object
+      description: A store as a caller that is not its admin sees it.
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        currency:
+          type: string
+        countries:
+          type: array
+          items:
+            type: string
+          description: ISO 3166-1 alpha-2 codes, lower case.
     Store:
       type: object
       properties:

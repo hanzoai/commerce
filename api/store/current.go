@@ -65,9 +65,9 @@ func getStore(api *rest.Rest) zip.Handler {
 		if !api.CheckPermissions(c, "get") {
 			return nil
 		}
-		s := store.New(orgNamespacedDB(c))
-		if err := s.GetById(c.Param(api.ParamId)); err != nil {
-			return api.Fail(c, http.StatusNotFound, "Failed to get store", err)
+		s := storeFor(c)
+		if s == nil {
+			return nil
 		}
 		return api.Render(c, http.StatusOK, viewOf(c, s))
 	}

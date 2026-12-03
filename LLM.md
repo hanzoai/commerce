@@ -2521,11 +2521,11 @@ generic CRUD cannot validate or keep lineage), wired in `api/api.go` with the SA
   id, slug or SKU (`store.KeysOf`; stored key first, then the least stored key
   naming the slug/SKU) and `Lookup.Apply` applies it. `shown`, `visible`,
   `getListing`, `shopperListings` and `order.UpdateEntitiesFromStore` all use it.
-  One exception remains: the hosted Square checkout (`api/checkout/sessions.go`
-  `catalogPrice`) prices from the first store's listings alone, matching their
-  `ProductId`/`VariantId`/`Slug`/`SKU` fields in map order and never reading the
-  product, so it can price or sell differently from the catalogue. Move it onto
-  `Lookup` before a storefront checks out through it. A listing never rewrites what names its item (ProductId, Slug,
+  One reader is not on it: the hosted Square checkout (`api/checkout/sessions.go`
+  `catalogPrice`, open to the Published key) prices from the first store's
+  listings alone, matching their `ProductId`/`VariantId`/`Slug`/`SKU` fields in
+  map order and never reading the product, so it can price or sell differently
+  from the catalogue, including a product hidden on its own record. A listing never rewrites what names its item (ProductId, Slug,
   VariantId, SKU: "Not customizable"); it used to, so a listing could move a
   hidden product's variant under a shown one. A product's
   listing applies to the product, a variant's to the variant, as an order prices
