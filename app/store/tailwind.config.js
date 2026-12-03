@@ -4,7 +4,8 @@ module.exports = {
   darkMode: "class",
   presets: [require("@hanzo/commerce-ui-preset")],
   content: [
-    "./src/app/**/*.{js,ts,jsx,tsx}",
+    "./src/spa/**/*.{js,ts,jsx,tsx}",
+    "./src/main.tsx",
     "./src/pages/**/*.{js,ts,jsx,tsx}",
     "./src/components/**/*.{js,ts,jsx,tsx}",
     "./src/modules/**/*.{js,ts,jsx,tsx}",

@@ -1,7 +1,7 @@
 "use client"
 
 import { ReactNode, useEffect, useMemo } from "react"
-import { usePathname } from "next/navigation"
+import { usePathname } from "@lib/router"
 import { createAnalytics } from "@hanzo/event"
 import { AnalyticsProvider, useAnalytics, usePageview } from "@hanzo/event/react"
 

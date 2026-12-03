@@ -7,7 +7,6 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@hanzo/ui"
-import Image from "next/image"
 import { useEffect, useRef, useState } from "react"
 
 import { step } from "./step"
@@ -72,13 +71,11 @@ const ImageGallery = ({ title, images }: ImageGalleryProps) => {
         className="relative aspect-[29/34] w-full cursor-zoom-in overflow-hidden rounded-rounded bg-ui-bg-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
         data-testid="gallery-main"
       >
-        <Image
+        <img
           src={current.url}
           alt={`${title}, image ${index + 1} of ${shown.length}`}
-          fill
-          priority
-          sizes={SIZES}
-          style={{ objectFit: "cover" }}
+          className="absolute inset-0 h-full w-full object-cover"
+          loading="eager"
         />
       </button>
 
@@ -101,12 +98,11 @@ const ImageGallery = ({ title, images }: ImageGalleryProps) => {
                 }
                 data-testid="gallery-thumb"
               >
-                <Image
+                <img
                   src={image.url}
                   alt=""
-                  fill
-                  sizes="120px"
-                  style={{ objectFit: "cover" }}
+                  className="absolute inset-0 h-full w-full object-cover"
+                  loading="lazy"
                 />
               </button>
             </li>

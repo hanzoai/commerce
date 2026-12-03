@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
     "allowImportingTsExtensions": true,
-    "target": "es2017",
+    "target": "es2022",
     "lib": [
       "dom",
       "dom.iterable",
@@ -20,11 +20,6 @@
     "jsx": "react-jsx",
     "incremental": true,
     "paths": {
-      // @hanzo/ui's declarations name @hanzogui/web and @hanzogui/core without
-      // depending on them, so they resolve to whatever pnpm happened to hoist —
-      // the admin's 7.3.0. Two copies of a type is two different types, and the
-      // config this app passes GuiProvider stops matching the one it wants.
-      // Point them at the copies this app does depend on.
       "@hanzogui/web": [
         "./node_modules/@hanzogui/web"
       ],
@@ -43,25 +38,18 @@
       "types/*": [
         "./src/types/*"
       ]
-    },
-    "plugins": [
-      {
-        "name": "next"
-      }
-    ]
+    }
   },
   "include": [
-    "next-env.d.ts",
     "gui.d.ts",
-    "**/*.ts",
-    "**/*.tsx",
-    ".next/types/**/*.ts",
-    ".next/dev/types/**/*.ts"
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "scripts/**/*.ts"
   ],
   "exclude": [
     "node_modules",
     "src/**/*.test.ts",
-    ".next",
+    "out",
     ".nyc_output",
     "coverage",
     "jest-coverage"

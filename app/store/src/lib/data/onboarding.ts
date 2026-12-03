@@ -1,9 +1,7 @@
-"use server"
-import { cookies as nextCookies } from "next/headers"
-import { redirect } from "next/navigation"
+import { redirect } from "@lib/router"
+import { removeBrowserCookie } from "./cookies"
 
 export async function resetOnboardingState(orderId: string) {
-  const cookies = await nextCookies()
-  cookies.set("_hanzo_onboarding", "false", { maxAge: -1 })
+  removeBrowserCookie("_hanzo_onboarding")
   redirect(`http://localhost:7001/a/orders/${orderId}`)
 }

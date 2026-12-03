@@ -1,12 +1,9 @@
-"use server"
-
 import { sdk } from "@lib/config"
 import commerceError from "@lib/util/commerce-error"
 import { HttpTypes } from "@hanzo/commerce-types"
-import { redirect } from "next/navigation"
+import { redirect } from "@lib/router"
 import {
   getAuthHeaders,
-  getCacheOptions,
   getCartId,
   removeCartId,
   revalidateCacheTag,
@@ -430,16 +427,11 @@ export async function listCartOptions() {
   const headers = {
     ...(await getAuthHeaders()),
   }
-  const next = {
-    ...(await getCacheOptions("shippingOptions")),
-  }
 
   return await sdk.client.fetch<{
     shipping_options: HttpTypes.StoreCartShippingOption[]
   }>("/store/shipping-options", {
     query: { cart_id: cartId },
-    next,
     headers,
-    cache: "force-cache",
-  })
+      })
 }

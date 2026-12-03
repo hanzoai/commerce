@@ -1,5 +1,8 @@
 import { resolveConfiguredBaseUrl } from "@lib/config-url"
 
 export const getBaseURL = () => {
-  return resolveConfiguredBaseUrl() || "https://localhost:8000"
+  return (
+    resolveConfiguredBaseUrl() ||
+    (typeof window !== "undefined" ? window.location.origin : "https://localhost:3410")
+  )
 }

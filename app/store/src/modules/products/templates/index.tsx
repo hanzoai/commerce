@@ -6,7 +6,6 @@ import ProductTabs from "@modules/products/components/product-tabs"
 import RelatedProducts from "@modules/products/components/related-products"
 import ProductInfo from "@modules/products/templates/product-info"
 import SkeletonRelatedProducts from "@modules/skeletons/templates/skeleton-related-products"
-import { notFound } from "next/navigation"
 import { HttpTypes } from "@hanzo/commerce-types"
 
 import ProductActionsWrapper from "./product-actions-wrapper"
@@ -25,7 +24,7 @@ const ProductTemplate: React.FC<ProductTemplateProps> = ({
   images,
 }) => {
   if (!product || !product.id) {
-    return notFound()
+    return null
   }
 
   return (
@@ -48,7 +47,7 @@ const ProductTemplate: React.FC<ProductTemplateProps> = ({
               />
             }
           >
-            <ProductActionsWrapper id={product.id} region={region} />
+            <ProductActionsWrapper id={product.id} region={region} initialProduct={product} />
           </Suspense>
           <ProductTabs product={product} />
         </div>

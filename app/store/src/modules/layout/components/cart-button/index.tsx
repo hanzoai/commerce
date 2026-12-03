@@ -1,8 +1,13 @@
 import { retrieveCart } from "@lib/data/cart"
+import { useStoreData } from "@lib/hooks/use-store-data"
 import CartDropdown from "../cart-dropdown"
 
-export default async function CartButton() {
-  const cart = await retrieveCart().catch(() => null)
+export default function CartButton() {
+  const { data: cart } = useStoreData(
+    () => retrieveCart().catch(() => null),
+    [],
+    ["carts"]
+  )
 
-  return <CartDropdown cart={cart} />
+  return <CartDropdown cart={cart ?? null} />
 }

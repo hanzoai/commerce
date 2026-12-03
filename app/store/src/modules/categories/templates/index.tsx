@@ -1,4 +1,3 @@
-import { notFound } from "next/navigation"
 import { Suspense } from "react"
 
 import InteractiveLink from "@modules/common/components/interactive-link"
@@ -18,7 +17,7 @@ export default function CategoryTemplate({
   state: CatalogState
   countryCode: string
 }) {
-  if (!category || !countryCode) notFound()
+  if (!category || !countryCode) return null
 
   const parents = [] as HttpTypes.StoreProductCategory[]
 

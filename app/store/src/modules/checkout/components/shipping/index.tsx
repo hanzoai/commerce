@@ -9,7 +9,7 @@ import { HttpTypes } from "@hanzo/commerce-types"
 import { Button, clx, Heading, Text } from "@hanzo/commerce-ui"
 import ErrorMessage from "@modules/checkout/components/error-message"
 import Divider from "@modules/common/components/divider"
-import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { usePathname, useRouter, useSearchParams } from "@lib/router"
 import { useEffect, useState } from "react"
 
 const PICKUP_OPTION_ON = "__PICKUP_ON"

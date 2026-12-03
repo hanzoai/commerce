@@ -1,38 +1,39 @@
-import { Suspense } from "react"
-
 import { listCollections } from "@lib/data/collections"
 import { listCategories } from "@lib/data/categories"
+import { useStoreData } from "@lib/hooks/use-store-data"
 import { CatalogState } from "@lib/util/catalog-url"
-import SkeletonProductGrid from "@modules/skeletons/templates/skeleton-product-grid"
 import RefinementList from "@modules/store/components/refinement-list"
 
 import PaginatedProducts from "./paginated-products"
 
-/** A facet list the API could not give us is null: not offered, and said so. */
-const orNull = async <T,>(p: Promise<T[]>): Promise<T[] | null> => {
-  try {
-    return await p
-  } catch {
-    return null
-  }
-}
-
-const StoreTemplate = async ({
+const StoreTemplate = ({
   state,
   countryCode,
 }: {
   state: CatalogState
   countryCode: string
 }) => {
-  const [collections, categories] = await Promise.all([
-    orNull(listCollections().then((r) => r.collections)),
-    orNull(listCategories({ fields: "id,handle,name" })),
-  ])
-  const facetsDown = collections === null || categories === null
+  const { data } = useStoreData(
+    async () => {
+      const [collections, categories] = await Promise.all([
+        listCollections()
+          .then((r) => r.collections)
+          .catch(() => null),
+        listCategories({ fields: "id,handle,name" }).catch(() => null),
+      ])
+      return { collections, categories }
+    },
+    [],
+    ["collections", "categories"]
+  )
+
+  const collections = data?.collections ?? []
+  const categories = data?.categories ?? []
+  const facetsDown = data !== undefined && (data.collections === null || data.categories === null)
   const filtered = !!(state.collection || state.category)
 
-  const collection = (collections ?? []).find((c) => c.handle === state.collection)
-  const category = (categories ?? []).find((c) => c.handle === state.category)
+  const collection = collections.find((c) => c.handle === state.collection)
+  const category = categories.find((c) => c.handle === state.category)
 
   return (
     <div
@@ -41,8 +42,8 @@ const StoreTemplate = async ({
     >
       <RefinementList
         state={state}
-        collections={(collections ?? []).map((c) => ({ handle: c.handle, label: c.title }))}
-        categories={(categories ?? []).map((c) => ({ handle: c.handle, label: c.name }))}
+        collections={collections.map((c) => ({ handle: c.handle, label: c.title }))}
+        categories={categories.map((c) => ({ handle: c.handle, label: c.name }))}
       />
       <div className="w-full">
         <div className="mb-8 text-2xl-semi">
@@ -56,19 +57,18 @@ const StoreTemplate = async ({
             cannot be applied right now. Try again shortly.
           </p>
         ) : (
-        <Suspense fallback={<SkeletonProductGrid />}>
           <PaginatedProducts
             state={state}
             basePath={`/${countryCode}/store`}
             collectionId={collection?.id}
             categoryId={category?.id}
             unresolved={
-              (!!state.collection && !collection) ||
-              (!!state.category && !category)
+              data !== undefined &&
+              ((!!state.collection && !collection) ||
+                (!!state.category && !category))
             }
             countryCode={countryCode}
           />
-        </Suspense>
         )}
       </div>
     </div>
