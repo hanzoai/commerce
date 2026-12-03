@@ -2500,12 +2500,13 @@ generic CRUD cannot validate or keep lineage), wired in `api/api.go` with the SA
   (`api/store/shop.go`: no stock counts, reservations, refs, costs or metadata);
   `/:storeid/listing[/:key]` show a listing only when it applies to an item a
   shopper sees (`shopperListings`): a shown product, a variant it holds, a variant
-  record of a shown product, or a shown bundle, each matched by
+  record that `visible` passes, or a shown bundle, each matched by
   `Store.ListingKey` as `shown` and an order match it. `getListing` judges the
-  key the listing is STORED under, never the key asked for, so a slug that names
-  a hidden product's listing does not reach it through a shown product. A
-  non-admin listing read costs one full read of the org's products, variant
-  records and bundles.
+  key the listing is STORED under, never the key asked for: a listing is served
+  exactly when it is the one that applies to a shown item, whichever key reached
+  it. A non-admin listing read costs one full read of the org's products,
+  variant records and bundles (none when the store has no listings), plus one
+  product read per variant record that has a listing.
 - **An id names one kind.** `query.ById` uses a decoded key only when its kind is
   the query's. Both SQLite and Postgres `Get` by the key's own kind, so
   `product.GetById(<bundle id>)` used to load the bundle into a Product on both.

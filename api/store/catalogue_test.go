@@ -534,8 +534,9 @@ func TestListingsFollowTheirItems(t *testing.T) {
 
 // A storefront sees a listing exactly when it applies to an item a shopper
 // sees, found as shown and an order find it (Store.ListingKey): a variant's by
-// its SKU or id, whether its product holds it or it is a record of its own; and
-// never one that names a shown product's slug but applies to a hidden product.
+// its SKU or id, whether its product holds it or it is a record of its own; a
+// published bundle's; and never one that names a shown product's slug but
+// applies to a hidden product.
 func TestAShopperSeesTheListingsThatApplyToWhatTheyBuy(t *testing.T) {
 	defer withResolver(t)()
 	s := newShop(t, "seenorg")
@@ -552,6 +553,11 @@ func TestAShopperSeesTheListingsThatApplyToWhatTheyBuy(t *testing.T) {
 	gloss := record(lip, "REC-gloss")
 	record(lip, "REC-matte")
 	hidden := record(draft, "REC-draft")
+	kit := bundle.New(s.db)
+	kit.Slug, kit.Name, kit.Published = "kit", "Kit", true
+	if err := kit.Create(); err != nil {
+		t.Fatal(err)
+	}
 
 	price, other := currency.Cents(42000), currency.Cents(1)
 	s.store.Listings = commercestore.Listings{
@@ -560,6 +566,8 @@ func TestAShopperSeesTheListingsThatApplyToWhatTheyBuy(t *testing.T) {
 		gloss.Id():  {Price: &price},
 		"matte":     {SKU: "REC-matte", Price: &price},
 		hidden.Id(): {Price: &price},
+		"VAR-draft": {Price: &price},
+		kit.Id():    {Price: &price},
 		draft.Id():  {Slug: "lip", Price: &other},
 	}
 	if err := s.store.Put(); err != nil {
@@ -568,8 +576,8 @@ func TestAShopperSeesTheListingsThatApplyToWhatTheyBuy(t *testing.T) {
 	base := "/v1/store/" + s.store.Id() + "/listing"
 
 	for key, want := range map[string]int{
-		lip.Id(): 200, "VAR-lip": 200, gloss.Id(): 200, "matte": 200, "REC-matte": 200,
-		hidden.Id(): 404, draft.Id(): 404,
+		lip.Id(): 200, "VAR-lip": 200, gloss.Id(): 200, "matte": 200, "REC-matte": 200, kit.Id(): 200,
+		hidden.Id(): 404, "VAR-draft": 404, draft.Id(): 404,
 		// "lip" is stored under no key; it names the draft's listing by slug.
 		"lip": 404,
 	} {
@@ -579,8 +587,8 @@ func TestAShopperSeesTheListingsThatApplyToWhatTheyBuy(t *testing.T) {
 	}
 	_, list := s.get("/v1/store/:storeid/listing", listListing, base)
 	for key, want := range map[string]bool{
-		lip.Id(): true, "VAR-lip": true, gloss.Id(): true, "matte": true,
-		hidden.Id(): false, draft.Id(): false,
+		lip.Id(): true, "VAR-lip": true, gloss.Id(): true, "matte": true, kit.Id(): true,
+		hidden.Id(): false, "VAR-draft": false, draft.Id(): false,
 	} {
 		if got := bytes.Contains(list, []byte(`"`+key+`":`)); got != want {
 			t.Errorf("storefront listings %s: %q listed %v, want %v", list, key, got, want)
@@ -653,6 +661,23 @@ func TestAnIdOfAnotherKindIsNotFound(t *testing.T) {
 		if status, body := s.get("/v1/store/:storeid/product/:key", getItem("product"), "/v1/store/"+s.store.Id()+"/product/"+id); status != 404 {
 			t.Errorf("product route with a %s's id: status %d (%s), want 404", name, status, body)
 		}
+	}
+
+	// An id of no kind (a string id) names a row of one kind too: a bundle
+	// stored under "kit-by-name" is no product's.
+	named := bundle.New(s.db)
+	named.Name = "Named Kit"
+	if err := named.SetKey("kit-by-name"); err != nil {
+		t.Fatal(err)
+	}
+	if err := named.Put(); err != nil {
+		t.Fatal(err)
+	}
+	if err := bundle.New(s.db).GetById("kit-by-name"); err != nil {
+		t.Fatalf("bundle by its own string id: %v, want found", err)
+	}
+	if err := product.New(s.db).GetById("kit-by-name"); err == nil {
+		t.Errorf("product read by a bundle's string id: found, want not found")
 	}
 
 	// A listing stored under the unpublished bundle's id applies to it alone:

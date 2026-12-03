@@ -60,15 +60,20 @@ func listListing(c *zip.Ctx) error {
 
 // shopperListings is the stored key of every listing that applies to an item a
 // shopper sees in stor: a shown product, each variant it holds, a variant record
-// of a shown product, and a shown bundle. It applies listings as shown does,
-// by Store.ListingKey, so a listing is a shopper's exactly when it prices or
-// shows what a shopper buys. It reads the org's products, variant records and
-// bundles in full, once per call.
+// that is visible, and a shown bundle. A listing applies to an item when
+// Store.ListingKey finds it by the item's keys, as shown and an order find it,
+// so a listing is a shopper's exactly when it prices or shows what a shopper
+// buys. It reads the org's products, variant records and bundles in full, and
+// judges an item (visible: one more product read per variant record) only when
+// a listing applies to it.
 func shopperListings(db *datastore.Datastore, stor *store.Store) (map[string]bool, error) {
 	seen := map[string]bool{}
-	// Keys are read before shown applies a listing, which may rewrite them.
-	mark := func(keys []string) {
-		if k, ok := stor.ListingKey(keys...); ok {
+	if len(stor.Listings) == 0 {
+		return seen, nil
+	}
+	// Keys are read before isShown, which applies the listing and may rewrite them.
+	mark := func(keys []string, isShown func() bool) {
+		if k, ok := stor.ListingKey(keys...); ok && !seen[k] && isShown() {
 			seen[k] = true
 		}
 	}
@@ -77,7 +82,6 @@ func shopperListings(db *datastore.Datastore, stor *store.Store) (map[string]boo
 	if _, err := product.Query(db).GetAll(&products); err != nil {
 		return nil, err
 	}
-	parents := map[string]bool{}
 	for _, p := range products {
 		keys := [][]string{store.KeysOf(p)}
 		for _, v := range p.Variants {
@@ -85,12 +89,16 @@ func shopperListings(db *datastore.Datastore, stor *store.Store) (map[string]boo
 				keys = append(keys, store.KeysOf(v))
 			}
 		}
-		if !shown(stor, p) {
-			continue
+		var on *bool
+		isShown := func() bool {
+			if on == nil {
+				ok := shown(stor, p)
+				on = &ok
+			}
+			return *on
 		}
-		parents[p.Id_] = true
 		for _, k := range keys {
-			mark(k)
+			mark(k, isShown)
 		}
 	}
 
@@ -99,9 +107,7 @@ func shopperListings(db *datastore.Datastore, stor *store.Store) (map[string]boo
 		return nil, err
 	}
 	for _, v := range variants {
-		if keys := store.KeysOf(v); parents[v.ProductId] && shown(stor, v) {
-			mark(keys)
-		}
+		mark(store.KeysOf(v), func() bool { return visible(db, stor, v) })
 	}
 
 	var bundles []*bundle.Bundle
@@ -109,9 +115,7 @@ func shopperListings(db *datastore.Datastore, stor *store.Store) (map[string]boo
 		return nil, err
 	}
 	for _, b := range bundles {
-		if keys := store.KeysOf(b); shown(stor, b) {
-			mark(keys)
-		}
+		mark(store.KeysOf(b), func() bool { return shown(stor, b) })
 	}
 	return seen, nil
 }
