@@ -265,29 +265,34 @@ func (intentStore) Credit(ctx context.Context, c depositwatch.Credit) (bool, err
 		return false, fmt.Errorf("depositledger: check existing credit %s: %w", c.DedupKey, err)
 	}
 
+	var intent *cryptopaymentintent.CryptoPaymentIntent
+	if c.IntentID != "" {
+		in := cryptopaymentintent.New(db)
+		if err := in.GetById(c.IntentID); err == nil {
+			intent = in
+		}
+	}
+
 	subID := alreadySubID
 	consumed := alreadyConsumed
-	if subID == "" && planActivator != nil && c.IntentID != "" {
-		in := cryptopaymentintent.New(db)
-		if err := in.GetById(c.IntentID); err == nil && in.Metadata != nil {
-			if existingSub, _ := in.Metadata["subscriptionId"].(string); existingSub != "" {
-				subID = existingSub
-				switch v := in.Metadata["chargeCents"].(type) {
-				case float64:
-					consumed = int64(v)
-				case int64:
-					consumed = v
-				}
-			} else if pid, _ := in.Metadata["planId"].(string); strings.TrimSpace(pid) != "" {
-				openedSub, used, perr := planActivator(ctx, c.Org, c.Subject, in, amount, c.TxHash)
-				if perr != nil {
-					return false, fmt.Errorf("depositledger: activate plan %s for %s: %w", pid, c.DedupKey, perr)
-				}
-				if openedSub != "" {
-					subID, consumed = openedSub, used
-					in.Metadata["subscriptionId"] = openedSub
-					_ = in.Update()
-				}
+	if subID == "" && planActivator != nil && intent != nil && intent.Metadata != nil {
+		if existingSub, _ := intent.Metadata["subscriptionId"].(string); existingSub != "" {
+			subID = existingSub
+			switch v := intent.Metadata["chargeCents"].(type) {
+			case float64:
+				consumed = int64(v)
+			case int64:
+				consumed = v
+			}
+		} else if pid, _ := intent.Metadata["planId"].(string); strings.TrimSpace(pid) != "" {
+			openedSub, used, perr := planActivator(ctx, c.Org, c.Subject, intent, amount, c.TxHash)
+			if perr != nil {
+				return false, fmt.Errorf("depositledger: activate plan %s for %s: %w", pid, c.DedupKey, perr)
+			}
+			if openedSub != "" {
+				subID, consumed = openedSub, used
+				intent.Metadata["subscriptionId"] = openedSub
+				_ = intent.Update()
 			}
 		}
 	}
@@ -364,6 +369,13 @@ func (intentStore) Credit(ctx context.Context, c depositwatch.Credit) (bool, err
 		// Cannot tell a first credit from a repeat: refuse rather than risk
 		// either double-crediting or losing the deposit.
 		return false, fmt.Errorf("depositledger: check existing credit %s: %w", c.DedupKey, err)
+	}
+
+	// Emit an idempotent paid BillingInvoice receipt keyed by deposit ID so
+	// GET /v1/billing/invoices and GET /v1/billing/invoices/:id/pdf immediately
+	// serve an official downloadable receipt without duplicating on retries.
+	if _, ierr := ensureDepositReceiptInvoice(db, c, intent, subID, amount, consumed); ierr != nil {
+		log.Warn("depositledger: credit %s written, receipt invoice not persisted: %v", c.DedupKey, ierr)
 	}
 
 	// The money is safe from here. An intent that will not advance is a DISPLAY

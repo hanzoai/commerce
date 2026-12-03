@@ -124,6 +124,12 @@ type CryptoDeposit struct {
 	// ExpectedAmount is the quoted coin amount in whole units (e.g. "0.00170425")
 	// required so that after SpreadBps the net USD equals AmountCents.
 	ExpectedAmount string `json:"expectedAmount,omitempty"`
+
+	// TxHash is the on-chain transaction hash once a transfer has been sighted.
+	TxHash string `json:"txHash,omitempty"`
+
+	// CreatedAt is when the deposit intent was created (RFC3339).
+	CreatedAt string `json:"createdAt,omitempty"`
 }
 
 // CryptoOptions is the menu of what the crypto rails accept. Chains, Tokens

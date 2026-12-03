@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -142,6 +143,106 @@ func GetBillingCryptoDeposit(c *zip.Ctx) error {
 	return c.JSON(200, out)
 }
 
+const (
+	cryptoDepositsDefaultLimit = 20
+	cryptoDepositsMaxLimit     = 100
+)
+
+// ListCryptoDeposits returns the payer's recent crypto deposit intents, newest first.
+//
+// Scoped to (org namespace, CustomerRef == payer): a caller can only ever list
+// their own deposit intents.
+func ListCryptoDeposits(ctx context.Context, org *organization.Organization, payer string, limit int) ([]CryptoDeposit, error) {
+	if org == nil {
+		return nil, errors.New("crypto deposit: no organization")
+	}
+	payer = strings.TrimSpace(payer)
+	if payer == "" {
+		return nil, errors.New("crypto deposit: no payer")
+	}
+	switch {
+	case limit <= 0:
+		limit = cryptoDepositsDefaultLimit
+	case limit > cryptoDepositsMaxLimit:
+		limit = cryptoDepositsMaxLimit
+	}
+
+	db := datastore.New(org.Namespaced(ctx))
+	queryIntents := func() ([]*cryptopaymentintent.CryptoPaymentIntent, error) {
+		rows := make([]*cryptopaymentintent.CryptoPaymentIntent, 0)
+		if _, err := cryptopaymentintent.Query(db).
+			Filter("CustomerRef=", payer).
+			Order("-CreatedAt").
+			Limit(limit).
+			GetAll(&rows); err != nil {
+			return nil, err
+		}
+		return rows, nil
+	}
+
+	rows, err := queryIntents()
+	if err != nil {
+		return nil, err
+	}
+
+	needsPoolSync := false
+	for _, intent := range rows {
+		if intent == nil {
+			continue
+		}
+		if (intent.Status == cryptopaymentintent.Pending || intent.Status == cryptopaymentintent.Confirming) &&
+			processor.PoolOwnerOfWallet(intent.WalletID) != nil {
+			needsPoolSync = true
+			break
+		}
+	}
+	if needsPoolSync {
+		if svc := depositledger.Default(); svc != nil && svc.Running() {
+			_, _ = svc.SyncPoolsIfStale(ctx, 10*time.Second)
+			if refreshed, rerr := queryIntents(); rerr == nil {
+				rows = refreshed
+			}
+		}
+	}
+
+	out := make([]CryptoDeposit, 0, len(rows))
+	for _, intent := range rows {
+		if intent == nil {
+			continue
+		}
+		out = append(out, toCryptoDepositResponse(intent))
+	}
+	return out, nil
+}
+
+// ListBillingCryptoDeposits returns the authenticated caller's recent crypto deposits.
+//
+//	GET /v1/billing/crypto/deposits
+func ListBillingCryptoDeposits(c *zip.Ctx) error {
+	payer := userBillingKey(c)
+	if payer == "" {
+		return jsonhttp.Fail(c, 401, "Authentication required", nil)
+	}
+	org, ok := middleware.GetOrganizationOK(c)
+	if !ok || org == nil {
+		return jsonhttp.Fail(c, 401, "Authentication required", nil)
+	}
+	limit := cryptoDepositsDefaultLimit
+	if raw := strings.TrimSpace(c.Query("limit")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			limit = n
+		}
+	}
+	items, err := ListCryptoDeposits(c.Context(), org, payer, limit)
+	if err != nil {
+		return jsonhttp.Fail(c, 500, "could not load crypto deposits", err)
+	}
+	return c.JSON(200, map[string]interface{}{
+		"deposits": items,
+		"count":    len(items),
+	})
+}
+
 func toCryptoDepositResponse(i *cryptopaymentintent.CryptoPaymentIntent) CryptoDeposit {
 	out := CryptoDeposit{
 		ID:                    i.Id(),
@@ -154,6 +255,10 @@ func toCryptoDepositResponse(i *cryptopaymentintent.CryptoPaymentIntent) CryptoD
 		AmountCents:           i.Amount,
 		RequiredConfirmations: cryptopaymentintent.RequiredConfirmationsForChain(i.Chain),
 		Confirmations:         i.Confirmations,
+		TxHash:                i.TxHash,
+	}
+	if !i.CreatedAt.IsZero() {
+		out.CreatedAt = i.CreatedAt.UTC().Format(time.RFC3339)
 	}
 	if i.Status == cryptopaymentintent.Succeeded {
 		out.CreditedCents = i.SettlementAmount
