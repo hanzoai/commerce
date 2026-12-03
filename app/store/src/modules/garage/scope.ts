@@ -60,8 +60,9 @@ export function compareIds(fitting: Iterable<string>, self: string): string[] {
 
 /**
  * Of what the catalogue answered, only parts that were asked for (and in the
- * collection asked for, if any), at most n: a catalogue that ignores a filter
- * must not set a part beside this one as fitting when it was never named.
+ * collection asked for, if any) and that `fits` accepts, at most n: a
+ * catalogue that ignores a filter must not set a part beside this one as
+ * fitting when it was never named.
  */
 export function compareKeep<
   P extends { id?: string | null; collection_id?: string | null },
@@ -69,10 +70,12 @@ export function compareKeep<
   products: P[],
   ids: string[],
   collectionId: string | undefined,
-  n: number
+  n: number,
+  fits: (p: P & { id: string }) => boolean = () => true
 ): P[] {
   return products
-    .filter((p) => !!p.id && ids.includes(p.id))
+    .filter((p): p is P & { id: string } => !!p.id && ids.includes(p.id))
     .filter((p) => !collectionId || p.collection_id === collectionId)
+    .filter(fits)
     .slice(0, n)
 }

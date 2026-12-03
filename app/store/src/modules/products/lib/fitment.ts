@@ -7,7 +7,12 @@
  * verified and conditional are fits; incompatible is an exclusion; unknown is
  * neither and is never listed as either.
  */
-import { verdictView, type VerdictView } from "../../garage/verdict.ts"
+import {
+  optionName,
+  verdictView,
+  type OptionRef,
+  type VerdictView,
+} from "../../garage/verdict.ts"
 import { vehicleLabel, type PickerVehicle } from "../../garage/picker.ts"
 
 export type FitRow = {
@@ -19,20 +24,6 @@ export type FitRow = {
   conditions?: string
   evidence: { kind: string }[]
 }
-
-export type VariantRef = {
-  id?: string | null
-  title?: string | null
-  options?: { value?: string | null }[] | null
-}
-
-/** An option as a shopper knows it: its title, else its option values. */
-const optionName = (v: VariantRef) =>
-  v.title?.trim() ||
-  (v.options ?? [])
-    .map((o) => o.value?.trim())
-    .filter(Boolean)
-    .join(" / ")
 
 /** The row that answers for one variant (or the product) on one vehicle. */
 export function verdictFor(
@@ -78,7 +69,7 @@ export type VehicleFit = VehicleExclusion & {
   view: VerdictView
 }
 
-const names = (vs: VariantRef[]) =>
+const names = (vs: OptionRef[]) =>
   vs.every(optionName) ? vs.map(optionName).join(", ") : "some options only"
 
 /**
@@ -89,9 +80,9 @@ const names = (vs: VariantRef[]) =>
 export function vehicleFits(
   rows: FitRow[],
   vehicles: PickerVehicle[],
-  variants: VariantRef[]
+  variants: OptionRef[]
 ): { fits: VehicleFit[]; excluded: VehicleExclusion[] } {
-  const options: VariantRef[] = variants.length ? variants : [{ id: null }]
+  const options: OptionRef[] = variants.length ? variants : [{ id: null }]
   const fits: VehicleFit[] = []
   const excluded: VehicleExclusion[] = []
   const byId = new Map(vehicles.map((v) => [v.id, v]))
@@ -173,7 +164,7 @@ export type YourFit =
 export function yourFit(
   rows: FitRow[],
   vehicleId: string,
-  variants: VariantRef[],
+  variants: OptionRef[],
   chosen?: string
 ): YourFit {
   const one = (list: (FitRow | null)[]): YourFit => {
