@@ -793,6 +793,144 @@
     }
   },
   {
+    "id": "agency-starter",
+    "name": "Agency Starter",
+    "category": "agency",
+    "description": "One managed AI workflow or automation, built and maintained by Hanzo.",
+    "priceMonthly": 995,
+    "priceAnnual": null,
+    "features": [
+      "$995 per month, billed monthly",
+      "1 managed AI workflow or automation",
+      "Bounded scope with production deployment",
+      "Work directly in your existing tools and repositories",
+      "Full source code and IP ownership",
+      "Ongoing monitoring and maintenance",
+      "Hanzo AI Cloud included"
+    ],
+    "payouts": {
+      "idleResalePercent": 20,
+      "description": "Earn up to 20% on any resold compute or LLM usage when your account is idle"
+    },
+    "entitlements": {
+      "ai.premium_models": true,
+      "ai.priority_inference": true,
+      "ai.models": [
+        "*"
+      ],
+      "licensing.app_ids": [
+        "hanzo"
+      ],
+      "licensing.product_ids": [
+        "crm",
+        "engine",
+        "team"
+      ],
+      "licensing.seats": 1,
+      "licensing.engine_features": [
+        "inference",
+        "embeddings",
+        "vision",
+        "audio"
+      ],
+      "commerce.support_tier": "priority",
+      "commerce.idle_resale_percent": 20,
+      "team.guests": 3,
+      "ai.agents": 10,
+      "ai.bots": 1
+    },
+    "limits": {
+      "teamGuests": 3,
+      "agents": 10,
+      "bots": 1
+    },
+    "price_ref": {
+      "currency": "USD",
+      "recurring": {
+        "monthly_usd": 995,
+        "per_seat": false,
+        "stripe_lookup_key": "hanzo_agency_starter_995"
+      },
+      "metered": [
+        {
+          "entitlement": "ai.tokens_per_min",
+          "unit": "per_mtok",
+          "source": "zen-gateway",
+          "included": -1
+        }
+      ]
+    }
+  },
+  {
+    "id": "agency-build",
+    "name": "Agency Build",
+    "category": "agency",
+    "description": "Have Hanzo build it — active build priority and ongoing delivery.",
+    "priceMonthly": 1495,
+    "priceAnnual": null,
+    "features": [
+      "$1,495 per month, billed monthly",
+      "Have Hanzo build your AI product, site, or workflow",
+      "Active build priority and ongoing delivery",
+      "Weekly shipping milestones in your repositories",
+      "Full source code and IP ownership",
+      "Production deployment and monitoring",
+      "Hanzo AI Cloud included"
+    ],
+    "payouts": {
+      "idleResalePercent": 20,
+      "description": "Earn up to 20% on any resold compute or LLM usage when your account is idle"
+    },
+    "entitlements": {
+      "ai.premium_models": true,
+      "ai.priority_inference": true,
+      "ai.models": [
+        "*"
+      ],
+      "licensing.app_ids": [
+        "hanzo"
+      ],
+      "licensing.product_ids": [
+        "crm",
+        "engine",
+        "team"
+      ],
+      "licensing.seats": 1,
+      "licensing.engine_features": [
+        "inference",
+        "embeddings",
+        "vision",
+        "audio"
+      ],
+      "commerce.support_tier": "dedicated",
+      "commerce.idle_resale_percent": 20,
+      "team.guests": 3,
+      "ai.agents": 10,
+      "ai.bots": 1
+    },
+    "limits": {
+      "teamGuests": 3,
+      "agents": 10,
+      "bots": 1
+    },
+    "price_ref": {
+      "currency": "USD",
+      "recurring": {
+        "monthly_usd": 1495,
+        "per_seat": false,
+        "stripe_lookup_key": "hanzo_agency_build_1495"
+      },
+      "metered": [
+        {
+          "entitlement": "ai.tokens_per_min",
+          "unit": "per_mtok",
+          "source": "zen-gateway",
+          "included": -1
+        }
+      ]
+    }
+  },
+  {
     "id": "advisory",
     "name": "Advisory",
     "category": "agency",
