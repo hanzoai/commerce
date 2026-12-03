@@ -62,6 +62,10 @@ export type ProductFit = {
 
 const RANK = { fit: 0, conditional: 1, unconfirmed: 2 } as const
 
+/** The strongest of some variants' verdicts, if there are any. */
+const best = (variants: ProductFit["variants"]) =>
+  [...variants].sort((a, b) => RANK[a.view.tone] - RANK[b.view.tone])[0]?.view
+
 /**
  * One fit per product from the eligible rows. A variant's own row beats its
  * product's (the API's rule), so every variant row is kept beside the product
@@ -82,9 +86,8 @@ export function fitsByProduct(
     const variants = list
       .filter((r) => r.variantId)
       .map((r) => ({ id: r.variantId!, view: verdictView(r)! }))
-    const best = [...variants].sort((a, b) => RANK[a.view.tone] - RANK[b.view.tone])[0]
     out.set(productId, {
-      view: own ? verdictView(own)! : best.view,
+      view: own ? verdictView(own)! : best(variants)!,
       own: !!own,
       variants,
       ...(own?.exceptVariants?.length ? { exceptVariants: own.exceptVariants } : {}),
@@ -108,13 +111,14 @@ const same = (a: VerdictView, b: VerdictView) =>
  * when its own verdict is weaker or excludes it.
  */
 export function fitCard(
-  fit: ProductFit,
+  given: ProductFit,
   variants: { id?: string | null; title?: string | null }[] = []
 ): FitCard {
   const title = (id: string) => variants.find((v) => v.id === id)?.title?.trim()
   const known = (ids: string[]) => ids.every((id) => !!title(id))
+  const fit = ownAppliesToNone(given, variants) ? byVariants(given) : given
   const options: string[] = []
-  if (!fit.own) {
+  if (!fit.own && fit.variants.length) {
     const ids = fit.variants.map((v) => v.id)
     options.push(known(ids) ? `Fits: ${ids.map(title).join(", ")}` : "Fits some options only")
   }
@@ -138,3 +142,20 @@ export function fitCard(
   }
   return { ...fit.view, options }
 }
+
+/**
+ * A product row answers only for the options with no row of their own. When
+ * every option on sale has one (or is left out), it answers for none of them.
+ */
+const ownAppliesToNone = (fit: ProductFit, variants: { id?: string | null }[]) => {
+  if (!fit.own || !variants.length) return false
+  const overridden = new Set([...fit.variants.map((v) => v.id), ...(fit.exceptVariants ?? [])])
+  return variants.every((v) => !!v.id && overridden.has(v.id))
+}
+
+/** The fit led by its best option, as for a product with no row of its own. */
+const byVariants = (fit: ProductFit): ProductFit => ({
+  ...fit,
+  own: false,
+  view: best(fit.variants) ?? verdictView({ verdict: "unknown" })!,
+})

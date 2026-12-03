@@ -138,3 +138,30 @@ test("fitCard: an option left out only for being unconfirmed is not called incom
   assert.equal(line, "Not confirmed to fit: Right-hand drive")
   assert.doesNotMatch(line, /Does not fit/)
 })
+
+test("fitCard: a product row that every option overrides is not the headline", () => {
+  // The product row says verified, but one option has its own conditional row
+  // and the other is left out: no option on sale takes the product's verdict.
+  const fit = fitsByProduct(
+    [
+      row("verified", { productId: "p", exceptVariants: ["lhd"] }),
+      row("conditional", { id: "b", productId: "p", variantId: "rhd", conditions: "Needs the clip kit" }),
+    ],
+    false
+  ).get("p")!
+  assert.deepEqual(fitCard(fit, variants), {
+    label: "Fits with conditions",
+    tone: "conditional",
+    conditions: "Needs the clip kit",
+    options: ["Fits: Right-hand drive", "Not confirmed to fit: Left-hand drive"],
+  })
+})
+
+test("fitCard: a product row with every option left out is not a fit", () => {
+  const fit = fitsByProduct([row("verified", { productId: "p", exceptVariants: ["rhd", "lhd"] })], false).get("p")!
+  assert.deepEqual(fitCard(fit, variants), {
+    label: "Fit not confirmed",
+    tone: "unconfirmed",
+    options: ["Not confirmed to fit: Right-hand drive, Left-hand drive"],
+  })
+})
