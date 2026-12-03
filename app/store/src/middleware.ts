@@ -1,8 +1,7 @@
-import {
-  resolveCommerceApiUrl,
-  resolveDefaultRegion,
-  resolvePublishableKey,
-} from "@lib/config-url"
+import { resolveCommerceApiUrl, resolveDefaultRegion } from "@lib/config-url"
+import { regionOf } from "@lib/util/catalogue"
+import { storefrontHeaders } from "@modules/garage/token"
+import { v1Path } from "@hanzo/commerce-sdk/v1-path"
 import { HttpTypes } from "@hanzo/commerce-types"
 import { NextRequest, NextResponse } from "next/server"
 
@@ -11,54 +10,55 @@ const regionMapCache = {
   regionMapUpdated: Date.now(),
 }
 
+/**
+ * Country code -> region, from the org's store (`GET /store/current`, read with
+ * the storefront token): the countries it sells to, in its currency. Edge code,
+ * so a plain fetch rather than the SDK client.
+ */
 async function getRegionMap(cacheId: string) {
   const { regionMap, regionMapUpdated } = regionMapCache
   const backendUrl = resolveCommerceApiUrl()
-  const publishableKey = resolvePublishableKey()
-
-  if (!backendUrl) {
-    throw new Error(
-      "Middleware.ts: Error fetching regions. Did you set up regions in your admin and define a HANZO_COMMERCE_API_URL environment variable?"
-    )
-  }
 
   if (
     !regionMap.keys().next().value ||
     regionMapUpdated < Date.now() - 3600 * 1000
   ) {
-    // Fetch regions from the commerce backend. We can't use the JS client here because middleware is running on Edge and the client needs a Node environment.
-    const headers: Record<string, string> = {}
-    if (publishableKey) {
-      headers["x-publishable-api-key"] = publishableKey
+    const headers = storefrontHeaders(process.env)
+    if (!headers) {
+      throw new Error(
+        "Middleware.ts: HANZO_COMMERCE_STOREFRONT_TOKEN is not set, so the store's countries cannot be read."
+      )
     }
-    const { regions } = await fetch(`${backendUrl}/store/regions`, {
-      headers,
-      next: {
-        revalidate: 3600,
-        tags: [`regions-${cacheId}`],
-      },
-      cache: "force-cache",
-    }).then(async (response) => {
+    const { store } = await fetch(
+      `${backendUrl}${v1Path(backendUrl, "/store/current")}`,
+      {
+        headers,
+        next: {
+          revalidate: 3600,
+          tags: [`regions-${cacheId}`],
+        },
+        cache: "force-cache",
+      }
+    ).then(async (response) => {
       const json = await response.json()
 
       if (!response.ok) {
-        throw new Error(json.message)
+        throw new Error(json.message || json.error || response.statusText)
       }
 
-      return json
+      return json as { store: HttpTypes.StoreCatalogueStore }
     })
 
-    if (!regions?.length) {
+    const region = regionOf(store)
+    if (!region.countries?.length) {
       throw new Error(
-        "No regions found. Please set up regions in your commerce admin."
+        "Middleware.ts: the store names no countries it sells to. Set them on the store (PATCH /store/:id {\"countries\": [...]})."
       )
     }
 
-    // Create a map of country codes to regions.
-    regions.forEach((region: HttpTypes.StoreRegion) => {
-      region.countries?.forEach((c) => {
-        regionMapCache.regionMap.set(c.iso_2 ?? "", region)
-      })
+    regionMapCache.regionMap = new Map()
+    region.countries.forEach((c) => {
+      regionMapCache.regionMap.set(c.iso_2 ?? "", region)
     })
 
     regionMapCache.regionMapUpdated = Date.now()
@@ -154,9 +154,9 @@ export async function middleware(request: NextRequest) {
     redirectUrl = `${request.nextUrl.origin}/${countryCode}${redirectPath}${queryString}`
     response = NextResponse.redirect(`${redirectUrl}`, 307)
   } else if (!urlHasCountryCode && !countryCode) {
-    // Handle case where no valid country code exists (empty regions)
+    // The store sells to no country this request can be served in.
     return new NextResponse(
-      "No valid regions configured. Please set up regions with countries in your commerce admin.",
+      "This store names no countries it sells to.",
       { status: 500 }
     )
   }

@@ -14,6 +14,7 @@ const PORT = 8000
 const env = {
   ...process.env,
   HANZO_COMMERCE_API_URL: `http://127.0.0.1:${STUB}`,
+  HANZO_COMMERCE_STOREFRONT_TOKEN: "stub-token",
   NEXT_PUBLIC_HANZO_COMMERCE_KEY: process.env.NEXT_PUBLIC_HANZO_COMMERCE_KEY || "pk_stub",
   NEXT_PUBLIC_DEFAULT_REGION: "us",
 }
@@ -51,7 +52,7 @@ const up = async (url, tries = 60) => {
 
 try {
   run("node", ["e2e/stub.mjs"])
-  await up(`http://127.0.0.1:${STUB}/store/regions`)
+  await up(`http://127.0.0.1:${STUB}/v1/store/current`)
 
   const build = run("pnpm", ["run", "build"])
   const built = await new Promise((res) => build.on("exit", res))

@@ -22,7 +22,6 @@ export default async function PaginatedProducts({
   state,
   basePath,
   collectionId,
-  categoryId,
   productsIds,
   unresolved,
   countryCode,
@@ -31,16 +30,14 @@ export default async function PaginatedProducts({
   /** Path of the listing, country code included; page links are built on it. */
   basePath: string
   collectionId?: string
-  categoryId?: string
   productsIds?: string[]
-  /** A collection or category in the URL that the catalogue does not have. */
+  /** A collection in the URL that the catalogue does not have. */
   unresolved?: boolean
   countryCode: string
 }) {
   const queryParams: Record<string, unknown> = {
     ...catalogListParams(state, {
       collectionId,
-      categoryId,
       limit: PRODUCT_LIMIT,
     }),
     ...(productsIds ? { id: productsIds } : {}),

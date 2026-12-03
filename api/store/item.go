@@ -2,7 +2,6 @@ package store
 
 import (
 	"fmt"
-	"reflect"
 
 	"github.com/zap-proto/zip"
 
@@ -15,24 +14,24 @@ import (
 	"github.com/hanzoai/commerce/util/json/http"
 )
 
-var types = map[string]reflect.Type{
-	"bundle":  reflect.ValueOf(bundle.Bundle{}).Type(),
-	"product": reflect.ValueOf(product.Product{}).Type(),
-	"variant": reflect.ValueOf(variant.Variant{}).Type(),
+// items makes an empty item of each kind a store can list, bound to db.
+var items = map[string]func(db *datastore.Datastore) mixin.Entity{
+	"bundle":  func(db *datastore.Datastore) mixin.Entity { return bundle.New(db) },
+	"product": func(db *datastore.Datastore) mixin.Entity { return product.New(db) },
+	"variant": func(db *datastore.Datastore) mixin.Entity { return variant.New(db) },
 }
 
 // Return product/variant updated against store listing
 func getItem(itemType string) zip.Handler {
-
-	// Get underlying type
-	typ, ok := types[itemType]
+	newItem, ok := items[itemType]
 	if !ok {
 		panic("Unable to get listing with item of that type.")
 	}
 
 	return func(c *zip.Ctx) error {
-		ctx := c.Context()
-		db := datastore.New(ctx)
+		// The org's own namespace, where its stores and items live. The shared
+		// system DB holds neither, so reading it 404ed every real store.
+		db := orgNamespacedDB(c)
 		id := c.Param("storeid")
 		key := c.Param("key")
 
@@ -42,13 +41,8 @@ func getItem(itemType string) zip.Handler {
 			return http.Fail(c, 404, fmt.Sprintf("Failed to retrieve store '%v': %v", id, err), err)
 		}
 
-		// Create new entity instance
-		entity := reflect.New(typ).Interface().(mixin.Entity)
-		model := mixin.BaseModel{Db: db, Entity: entity}
-		field := reflect.Indirect(reflect.ValueOf(entity)).FieldByName("Model")
-		field.Set(reflect.ValueOf(model))
-
 		// Try to get entity using key
+		entity := newItem(db)
 		if err := entity.GetById(key); err != nil {
 			return http.Fail(c, 404, fmt.Sprintf("Failed to retrieve '%s' using '%s': %v", itemType, key, err), err)
 		}

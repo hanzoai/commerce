@@ -1,7 +1,6 @@
 /**
  * Catalog URL state: the one place a listing page's query string is read and
- * written. Every refinement (search text, page, collection / category
- * facet) lives in the URL, so a filtered view is linkable, back-button safe
+ * written. Every refinement (search text, page, collection facet) lives in the URL, so a filtered view is linkable, back-button safe
  * and crawlable. Pure: no framework imports, so it is unit-tested directly.
  */
 
@@ -14,8 +13,6 @@ export type CatalogState = {
   page: number
   /** Collection handle (store page only). */
   collection?: string
-  /** Category handle (store page only). */
-  category?: string
 }
 
 type RawParams = Record<string, string | string[] | undefined>
@@ -41,7 +38,6 @@ export function parseCatalogState(raw: RawParams = {}): CatalogState {
     q: (first(raw.q) ?? "").trim().slice(0, MAX_QUERY_LENGTH),
     page,
     collection: handle(first(raw.collection)),
-    category: handle(first(raw.category)),
   }
 }
 
@@ -53,7 +49,6 @@ export function catalogQuery(state: CatalogState): string {
   const p = new URLSearchParams()
   if (state.q) p.set("q", state.q)
   if (state.collection) p.set("collection", state.collection)
-  if (state.category) p.set("category", state.category)
   if (state.page > 1) p.set("page", String(state.page))
   return p.toString()
 }
@@ -75,7 +70,7 @@ export function catalogHref(
 
 /** Whether any refinement narrows the list (drives the no-result wording). */
 export function isRefined(state: CatalogState): boolean {
-  return !!(state.q || state.collection || state.category)
+  return !!(state.q || state.collection)
 }
 
 export function totalPages(count: number, perPage: number): number {
@@ -97,19 +92,17 @@ export function pageWindow(page: number, totalPages: number): (number | "gap")[]
 }
 
 /**
- * The product-list params a listing asks the API for. Newest first is the
- * API's own descending order (`-created_at`); paging is the caller's offset.
+ * The product-list params a listing asks the API for. The catalogue lists
+ * newest first; paging is the caller's offset.
  */
 export function catalogListParams(
   state: Pick<CatalogState, "q">,
-  filters: { collectionId?: string; categoryId?: string; limit: number }
+  filters: { collectionId?: string; limit: number }
 ) {
   return {
     limit: filters.limit,
-    order: "-created_at",
     ...(state.q ? { q: state.q } : {}),
     ...(filters.collectionId ? { collection_id: [filters.collectionId] } : {}),
-    ...(filters.categoryId ? { category_id: [filters.categoryId] } : {}),
   }
 }
 

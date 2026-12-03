@@ -2,58 +2,33 @@
 
 import { sdk } from "@lib/config"
 import { HttpTypes } from "@hanzo/commerce-types"
-import { getCacheOptions } from "./cookies"
+import { toStoreCollection } from "@lib/util/catalogue"
+import { catalogueHeaders, currentStore } from "./catalogue"
 
-export const retrieveCollection = async (id: string) => {
-  const next = {
-    ...(await getCacheOptions("collections")),
-  }
-
-  return sdk.client
-    .fetch<{ collection: HttpTypes.StoreCollection }>(
-      `/store/collections/${id}`,
-      {
-        next,
-        cache: "force-cache",
-      }
-    )
-    .then(({ collection }) => collection)
+/** Every published collection, by name. */
+export const listCollections = async (): Promise<{
+  collections: HttpTypes.StoreCollection[]
+  count: number
+}> => {
+  const store = await currentStore()
+  const { models, count } = await sdk.store.catalogue.collections(
+    store.id,
+    catalogueHeaders()
+  )
+  return { collections: models.map(toStoreCollection), count }
 }
 
-export const listCollections = async (
-  queryParams: Record<string, string> = {}
-): Promise<{ collections: HttpTypes.StoreCollection[]; count: number }> => {
-  const next = {
-    ...(await getCacheOptions("collections")),
-  }
-
-  queryParams.limit = queryParams.limit || "100"
-  queryParams.offset = queryParams.offset || "0"
-
-  return sdk.client
-    .fetch<{ collections: HttpTypes.StoreCollection[]; count: number }>(
-      "/store/collections",
-      {
-        query: queryParams,
-        next,
-        cache: "force-cache",
-      }
-    )
-    .then(({ collections }) => ({ collections, count: collections.length }))
-}
-
+/** One published collection by id or handle, or null when there is none. */
 export const getCollectionByHandle = async (
   handle: string
-): Promise<HttpTypes.StoreCollection> => {
-  const next = {
-    ...(await getCacheOptions("collections")),
+): Promise<HttpTypes.StoreCollection | null> => {
+  const store = await currentStore()
+  try {
+    return toStoreCollection(
+      await sdk.store.catalogue.collection(store.id, handle, catalogueHeaders())
+    )
+  } catch (e) {
+    if ((e as { status?: number })?.status === 404) return null
+    throw e
   }
-
-  return sdk.client
-    .fetch<HttpTypes.StoreCollectionListResponse>(`/store/collections`, {
-      query: { handle, fields: "*products" },
-      next,
-      cache: "force-cache",
-    })
-    .then(({ collections }) => collections[0])
 }

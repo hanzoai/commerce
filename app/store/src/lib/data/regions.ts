@@ -1,66 +1,31 @@
 "use server"
 
-import { sdk } from "@lib/config"
-import commerceError from "@lib/util/commerce-error"
 import { HttpTypes } from "@hanzo/commerce-types"
-import { getCacheOptions } from "./cookies"
+import { regionOf } from "@lib/util/catalogue"
+import { currentStore } from "./catalogue"
 
-export const listRegions = async () => {
-  const next = {
-    ...(await getCacheOptions("regions")),
-  }
+/**
+ * The storefront has one region: the store, in its currency, for the countries
+ * it sells to (`regionOf`).
+ */
+export const listRegions = async (): Promise<HttpTypes.StoreRegion[]> => [
+  regionOf(await currentStore()),
+]
 
-  return sdk.client
-    .fetch<{ regions: HttpTypes.StoreRegion[] }>(`/store/regions`, {
-      method: "GET",
-      next,
-      cache: "force-cache",
-    })
-    .then(({ regions }) => regions)
-    .catch(commerceError)
+export const retrieveRegion = async (
+  id: string
+): Promise<HttpTypes.StoreRegion | null> => {
+  const [region] = await listRegions()
+  return region.id === id ? region : null
 }
 
-export const retrieveRegion = async (id: string) => {
-  const next = {
-    ...(await getCacheOptions(["regions", id].join("-"))),
-  }
-
-  return sdk.client
-    .fetch<{ region: HttpTypes.StoreRegion }>(`/store/regions/${id}`, {
-      method: "GET",
-      next,
-      cache: "force-cache",
-    })
-    .then(({ region }) => region)
-    .catch(commerceError)
-}
-
-const regionMap = new Map<string, HttpTypes.StoreRegion>()
-
-export const getRegion = async (countryCode: string) => {
-  try {
-    if (regionMap.has(countryCode)) {
-      return regionMap.get(countryCode)
-    }
-
-    const regions = await listRegions()
-
-    if (!regions) {
-      return null
-    }
-
-    regions.forEach((region) => {
-      region.countries?.forEach((c) => {
-        regionMap.set(c?.iso_2 ?? "", region)
-      })
-    })
-
-    const region = countryCode
-      ? regionMap.get(countryCode)
-      : regionMap.get("us")
-
-    return region
-  } catch (e: any) {
-    return null
-  }
+/**
+ * The region selling to `countryCode`, or null when the store does not. A
+ * catalogue that cannot be read throws: it is not a store that sells nowhere.
+ */
+export const getRegion = async (
+  countryCode: string
+): Promise<HttpTypes.StoreRegion | null> => {
+  const [region] = await listRegions()
+  return region.countries?.some((c) => c.iso_2 === countryCode) ? region : null
 }

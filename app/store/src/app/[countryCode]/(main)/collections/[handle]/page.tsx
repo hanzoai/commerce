@@ -4,7 +4,6 @@ import { notFound } from "next/navigation"
 import { getBrand } from "@lib/brand"
 import { resolveConfiguredBaseUrl } from "@lib/config-url"
 import { getCollectionByHandle } from "@lib/data/collections"
-import { StoreCollection } from "@hanzo/commerce-types"
 import CollectionTemplate from "@modules/collections/templates"
 import { listProducts } from "@lib/data/products"
 import {
@@ -63,9 +62,7 @@ export default async function CollectionPage(props: Props) {
   const searchParams = await props.searchParams
   const params = await props.params
 
-  const collection = await getCollectionByHandle(params.handle).then(
-    (collection: StoreCollection) => collection
-  )
+  const collection = await getCollectionByHandle(params.handle)
 
   if (!collection) {
     notFound()

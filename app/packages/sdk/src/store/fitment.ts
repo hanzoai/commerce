@@ -1,7 +1,7 @@
 import { HttpTypes } from "@hanzo/commerce-types"
 import { Client } from "../client"
 import { ClientHeaders } from "../types"
-import { fitmentPath } from "./fitment-path"
+import { v1Path } from "./v1-path"
 
 /**
  * Automotive fitment reads. Unlike the rest of the store client, which speaks
@@ -27,7 +27,7 @@ export class Fitment {
    */
   public vehicles = (headers?: ClientHeaders) =>
     this.client.fetch<HttpTypes.StoreVehicleListResponse>(
-      fitmentPath(this.client.baseUrl, "/vehicle"),
+      v1Path(this.client.baseUrl, "/vehicle"),
       {
         headers,
       }
@@ -43,7 +43,7 @@ export class Fitment {
     headers?: ClientHeaders
   ) =>
     this.client.fetch<HttpTypes.StoreEligibleResponse>(
-      fitmentPath(this.client.baseUrl, "/fitment/eligible"),
+      v1Path(this.client.baseUrl, "/fitment/eligible"),
       {
         query: {
           vehicle: vehicleId,

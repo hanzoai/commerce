@@ -5,7 +5,7 @@
  * per-request data, so they must render per request; a route prerendered from
  * the build-time snapshot answers 500 DYNAMIC_SERVER_USAGE once the backend is
  * up. This builds with the backend unreachable, serves with the test stub up
- * and asserts home, product, collection and category answer 200 and unknown
+ * and asserts home, product and collection answer 200 and unknown
  * handles 404.
  *
  *   node e2e/no-backend-build.mjs        (from app/store; ports 9856 / 8056)
@@ -20,6 +20,7 @@ const base = {
   SKIP_ENV_VALIDATION: "1",
   NEXT_PUBLIC_HANZO_COMMERCE_KEY: process.env.NEXT_PUBLIC_HANZO_COMMERCE_KEY || "pk_stub",
   NEXT_PUBLIC_DEFAULT_REGION: "us",
+  HANZO_COMMERCE_STOREFRONT_TOKEN: "stub-token",
 }
 
 const CASES = [
@@ -28,8 +29,6 @@ const CASES = [
   ["/us/products/no-such-product", 404],
   ["/us/collections/featured", 200],
   ["/us/collections/no-such-collection", 404],
-  ["/us/categories/wheels", 200],
-  ["/us/categories/no-such-category", 404],
 ]
 
 const children = []
@@ -73,7 +72,7 @@ try {
   // Serve with it up.
   const env = { ...base, HANZO_COMMERCE_API_URL: `http://127.0.0.1:${STUB}`, STUB_PORT: String(STUB) }
   run("node", ["e2e/stub.mjs"], env)
-  await up(`http://127.0.0.1:${STUB}/store/regions`)
+  await up(`http://127.0.0.1:${STUB}/v1/store/current`)
   run("pnpm", ["exec", "next", "start", "-p", String(PORT)], env)
   await up(`http://127.0.0.1:${PORT}/us`)
 
