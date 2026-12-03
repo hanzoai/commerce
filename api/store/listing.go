@@ -9,6 +9,7 @@ import (
 	"github.com/hanzoai/commerce/datastore"
 	"github.com/hanzoai/commerce/middleware"
 	"github.com/hanzoai/commerce/models/bundle"
+	"github.com/hanzoai/commerce/models/mixin"
 	"github.com/hanzoai/commerce/models/product"
 	"github.com/hanzoai/commerce/models/store"
 	"github.com/hanzoai/commerce/models/variant"
@@ -59,21 +60,21 @@ func listListing(c *zip.Ctx) error {
 }
 
 // shopperListings is the stored key of every listing that applies to an item a
-// shopper sees in stor: a shown product, each variant it holds, a variant record
-// that is visible, and a shown bundle. A listing applies to an item when
-// Store.ListingKey finds it by the item's keys, as shown and an order find it,
-// so a listing is a shopper's exactly when it prices or shows what a shopper
-// buys. It reads the org's products, variant records and bundles in full, and
-// judges an item (visible: one more product read per variant record) only when
-// a listing applies to it.
+// shopper sees in stor: a shown product, each variant it holds, a visible
+// variant record, and a shown bundle. A listing applies to an item when the
+// store's Lookup finds it by the item's keys, as shown and an order find it, so
+// a listing is a shopper's exactly when it prices or shows what a shopper buys.
+// It reads the org's products, variant records and bundles in full, once, and
+// judges an item only when a listing applies to it (a variant record: one more
+// product read).
 func shopperListings(db *datastore.Datastore, stor *store.Store) (map[string]bool, error) {
 	seen := map[string]bool{}
 	if len(stor.Listings) == 0 {
 		return seen, nil
 	}
-	// Keys are read before isShown, which applies the listing and may rewrite them.
-	mark := func(keys []string, isShown func() bool) {
-		if k, ok := stor.ListingKey(keys...); ok && !seen[k] && isShown() {
+	lk := stor.Lookup()
+	mark := func(item mixin.Entity, isShown func() bool) {
+		if k, ok := lk.Key(store.KeysOf(item)...); ok && !seen[k] && isShown() {
 			seen[k] = true
 		}
 	}
@@ -83,22 +84,19 @@ func shopperListings(db *datastore.Datastore, stor *store.Store) (map[string]boo
 		return nil, err
 	}
 	for _, p := range products {
-		keys := [][]string{store.KeysOf(p)}
-		for _, v := range p.Variants {
-			if v != nil {
-				keys = append(keys, store.KeysOf(v))
-			}
-		}
 		var on *bool
 		isShown := func() bool {
 			if on == nil {
-				ok := shown(stor, p)
+				ok := shown(lk, p)
 				on = &ok
 			}
 			return *on
 		}
-		for _, k := range keys {
-			mark(k, isShown)
+		mark(p, isShown)
+		for _, v := range p.Variants {
+			if v != nil {
+				mark(v, isShown)
+			}
 		}
 	}
 
@@ -107,7 +105,7 @@ func shopperListings(db *datastore.Datastore, stor *store.Store) (map[string]boo
 		return nil, err
 	}
 	for _, v := range variants {
-		mark(store.KeysOf(v), func() bool { return visible(db, stor, v) })
+		mark(v, func() bool { return visible(db, lk, v) })
 	}
 
 	var bundles []*bundle.Bundle
@@ -115,7 +113,7 @@ func shopperListings(db *datastore.Datastore, stor *store.Store) (map[string]boo
 		return nil, err
 	}
 	for _, b := range bundles {
-		mark(store.KeysOf(b), func() bool { return shown(stor, b) })
+		mark(b, func() bool { return shown(lk, b) })
 	}
 	return seen, nil
 }
@@ -133,7 +131,7 @@ func getListing(c *zip.Ctx) error {
 	}
 
 	// The listing stored under key, else one naming key as its slug or SKU.
-	stored, ok := stor.ListingKey(key)
+	stored, ok := stor.Lookup().Key(key)
 
 	// A listing that applies to no item a shopper sees is the admin's to read.
 	if ok && !middleware.IsAdmin(c) {

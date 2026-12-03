@@ -49,7 +49,7 @@ func getItem(itemType string) zip.Handler {
 		}
 
 		// The item as this store lists it; one a shopper may not see is not here.
-		if !visible(db, stor, entity) {
+		if !visible(db, stor.Lookup(), entity) {
 			err := fmt.Errorf("no %s '%s' in store '%v'", itemType, key, id)
 			return http.Fail(c, 404, err.Error(), err)
 		}
@@ -58,15 +58,16 @@ func getItem(itemType string) zip.Handler {
 	}
 }
 
-// visible reports whether a shopper sees item in stor: shown, and a variant
-// only with its product.
-func visible(db *datastore.Datastore, stor *store.Store, item mixin.Entity) bool {
-	if !shown(stor, item) {
+// visible reports whether a shopper sees item, with a store's listings (lk)
+// applied: shown, and a variant only with its product (by id or slug, as
+// GetById reads it).
+func visible(db *datastore.Datastore, lk *store.Lookup, item mixin.Entity) bool {
+	if !shown(lk, item) {
 		return false
 	}
 	if v, ok := item.(*variant.Variant); ok {
 		parent := product.New(db)
-		return parent.GetById(v.ProductId) == nil && shown(stor, parent)
+		return parent.GetById(v.ProductId) == nil && shown(lk, parent)
 	}
 	return true
 }

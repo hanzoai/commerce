@@ -175,17 +175,17 @@ func storeFor(c *zip.Ctx) *store.Store {
 	return stor
 }
 
-// shown applies this store's listings to item (a product, variant or bundle)
-// and, for a product, to each of its variants, as an order prices them
-// (models/order UpdateEntitiesFromStore). It reports whether a shopper sees
-// item: not deleted, not hidden once its listing is applied, and, for a kind
-// that is published (a bundle), published.
-func shown(stor *store.Store, item mixin.Entity) bool {
-	stor.UpdateFromListing(item)
+// shown applies a store's listings (lk, one Lookup per read) to item (a
+// product, variant or bundle) and, for a product, to each of its variants, as
+// an order prices them (models/order UpdateEntitiesFromStore). It reports
+// whether a shopper sees item: not deleted, not hidden once its listing is
+// applied, and, for a kind that is published (a bundle), published.
+func shown(lk *store.Lookup, item mixin.Entity) bool {
+	lk.Apply(item)
 	if p, ok := item.(*product.Product); ok {
 		for _, v := range p.Variants {
 			if v != nil {
-				stor.UpdateFromListing(v)
+				lk.Apply(v)
 			}
 		}
 	}
@@ -258,9 +258,10 @@ func listCatalogueProducts(c *zip.Ctx) error {
 		return http.Fail(c, 500, "Failed to list products", err)
 	}
 
+	lk := stor.Lookup()
 	matched := make([]*product.Product, 0, len(all))
 	for _, p := range all {
-		if shown(stor, p) && q.matches(p) {
+		if shown(lk, p) && q.matches(p) {
 			matched = append(matched, p)
 		}
 	}

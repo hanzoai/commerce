@@ -2,7 +2,6 @@ package store
 
 import (
 	"errors"
-	"sort"
 	"strings"
 
 	"github.com/hanzoai/commerce/datastore"
@@ -175,62 +174,70 @@ func (s *Store) AddListing(id string, listing Listing) {
 	s.Listings[id] = listing
 }
 
-// ListingKey is the key this store's listing for an item is stored under,
-// found by any of the item's keys (id, slug, SKU; KeysOf): a listing stored
+// Lookup finds a store's listings by an item's keys (KeysOf): a listing stored
 // under one of them first, else the first, by stored key, that names one of
 // them as its slug or SKU. Listings are stored under a product's slug (api/store
-// SetListing) or an item's id, so every reader finds them here, the one way.
-func (s *Store) ListingKey(keys ...string) (string, bool) {
-	for _, k := range keys {
-		if _, ok := s.Listings[k]; ok && k != "" {
-			return k, true
-		}
-	}
-	stored := make([]string, 0, len(s.Listings))
-	for k := range s.Listings {
-		stored = append(stored, k)
-	}
-	sort.Strings(stored)
-	for _, at := range stored {
-		l := s.Listings[at]
-		for _, k := range keys {
-			if k != "" && (k == l.Slug || k == l.SKU) {
-				return at, true
+// SetListing) or an item's id, so every reader finds them here, the one way. A
+// Lookup reads the listings as they are when it is made: make one per read, and
+// use it for every item that read applies listings to.
+type Lookup struct {
+	store *Store
+	// named is, for each slug or SKU a listing names, the least stored key of a
+	// listing naming it.
+	named map[string]string
+}
+
+// Lookup indexes this store's listings, once, for a read.
+func (s *Store) Lookup() *Lookup {
+	named := map[string]string{}
+	for at, l := range s.Listings {
+		for _, k := range []string{l.Slug, l.SKU} {
+			if prev, ok := named[k]; k != "" && (!ok || at < prev) {
+				named[k] = at
 			}
 		}
 	}
-	return "", false
+	return &Lookup{store: s, named: named}
 }
 
-// Listing is this store's listing for an item by any of its keys (ListingKey).
-func (s *Store) Listing(keys ...string) (Listing, bool) {
-	k, ok := s.ListingKey(keys...)
-	return s.Listings[k], ok
+// Key is the key the listing for an item with these keys is stored under.
+func (l *Lookup) Key(keys ...string) (string, bool) {
+	for _, k := range keys {
+		if _, ok := l.store.Listings[k]; ok && k != "" {
+			return k, true
+		}
+	}
+	at, found := "", false
+	for _, k := range keys {
+		if named, ok := l.named[k]; ok && k != "" && (!found || named < at) {
+			at, found = named, true
+		}
+	}
+	return at, found
 }
 
-// KeysOf is the keys an item's listing is found by: its stored id, slug and
-// SKU, each "" when it has none. The id is read without item.Id(): a variant
-// decoded from its product's JSON has no datastore, and Id() would allocate a
-// key through it.
-func KeysOf(item mixin.Entity) []string {
-	v := reflect.Indirect(reflect.ValueOf(item))
-	return []string{stringField(v, "Id_"), stringField(v, "Slug"), stringField(v, "SKU")}
-}
+// identity is what names a listing's item, the Listing fields marked "Not
+// customizable": applying a listing never rewrites them, so an item is still
+// the item it was, under the keys it was found by.
+var identity = map[string]bool{"ProductId": true, "Slug": true, "VariantId": true, "SKU": true}
 
-// UpdateFromListing applies this store's listing for a product, variant or
-// bundle to it, then prices it in the store's currency. An item with no listing
-// is left as it is.
-func (s *Store) UpdateFromListing(entity mixin.Entity) {
-	listing, ok := s.Listing(KeysOf(entity)...)
+// Apply applies the store's listing for a product, variant or bundle to it,
+// then prices it in the store's currency. An item with no listing is left as it
+// is.
+func (l *Lookup) Apply(item mixin.Entity) {
+	at, ok := l.Key(KeysOf(item)...)
 	if !ok {
 		return
 	}
-	ev := reflect.Indirect(reflect.ValueOf(entity))
+	ev := reflect.Indirect(reflect.ValueOf(item))
 
 	// Set every field the listing sets (non-zero) that the item has, with the
-	// same type: a listing's Availability is not a product's.
-	lv := reflect.ValueOf(listing)
+	// same type, but its identity: a listing's Availability is not a product's.
+	lv := reflect.ValueOf(l.store.Listings[at])
 	for _, name := range ListingFields {
+		if identity[name] {
+			continue
+		}
 		field := ev.FieldByName(name)
 		val := reflect.Indirect(lv.FieldByName(name))
 		if val.IsValid() && !reflect.IsZero(val) && field.IsValid() && field.CanSet() &&
@@ -241,8 +248,17 @@ func (s *Store) UpdateFromListing(entity mixin.Entity) {
 
 	// A bundle carries no currency of its own.
 	if field := ev.FieldByName("Currency"); field.IsValid() && field.CanSet() {
-		field.Set(reflect.ValueOf(s.Currency))
+		field.Set(reflect.ValueOf(l.store.Currency))
 	}
+}
+
+// KeysOf is the keys an item's listing is found by: its stored id, slug and
+// SKU, each "" when it has none. The id is read without item.Id(): a variant
+// decoded from its product's JSON has no datastore, and Id() would allocate a
+// key through it.
+func KeysOf(item mixin.Entity) []string {
+	v := reflect.Indirect(reflect.ValueOf(item))
+	return []string{stringField(v, "Id_"), stringField(v, "Slug"), stringField(v, "SKU")}
 }
 
 // stringField is v's string field name, or "" when it has none.

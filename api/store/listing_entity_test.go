@@ -26,7 +26,7 @@ func TestListingAppliesToAVariantWithNoID(t *testing.T) {
 	}
 
 	v := &variant.Variant{SKU: "VAR-LIP"}
-	s.UpdateFromListing(v)
+	s.Lookup().Apply(v)
 
 	if v.Price != 42000 || v.Currency != currency.EUR {
 		t.Fatalf("variant priced %d %s, want the listing's 42000 eur", v.Price, v.Currency)
@@ -56,5 +56,29 @@ func TestOrderPricesBySlugKeyedListing(t *testing.T) {
 	}
 	if o.StoreId != "store-1" {
 		t.Fatalf("order store %q, want store-1", o.StoreId)
+	}
+}
+
+// A listing's ProductId, Slug, VariantId and SKU name its item; they are not
+// customizable. Applying a listing used to copy them onto the item, so a listing
+// could rename an item, or move a variant under another product.
+func TestAListingNeverRenamesItsItem(t *testing.T) {
+	price := currency.Cents(42000)
+	s := &commercestore.Store{
+		Currency: currency.EUR,
+		Listings: commercestore.Listings{"VAR-LIP": {
+			ProductId: "other-product", VariantId: "other-variant", Slug: "other", SKU: "OTHER",
+			Price: &price,
+		}},
+	}
+
+	v := &variant.Variant{SKU: "VAR-LIP", ProductId: "lip"}
+	s.Lookup().Apply(v)
+
+	if v.SKU != "VAR-LIP" || v.ProductId != "lip" {
+		t.Fatalf("variant is %q of %q, want VAR-LIP of lip", v.SKU, v.ProductId)
+	}
+	if v.Price != 42000 {
+		t.Fatalf("variant priced %d, want the listing's 42000", v.Price)
 	}
 }

@@ -2500,28 +2500,33 @@ generic CRUD cannot validate or keep lineage), wired in `api/api.go` with the SA
   (`api/store/shop.go`: no stock counts, reservations, refs, costs or metadata);
   `/:storeid/listing[/:key]` show a listing only when it applies to an item a
   shopper sees (`shopperListings`): a shown product, a variant it holds, a variant
-  record that `visible` passes, or a shown bundle, each matched by
-  `Store.ListingKey` as `shown` and an order match it. `getListing` judges the
-  key the listing is STORED under, never the key asked for: a listing is served
-  exactly when it is the one that applies to a shown item, whichever key reached
-  it. A non-admin listing read costs one full read of the org's products,
-  variant records and bundles (none when the store has no listings), plus one
-  product read per variant record that has a listing.
+  record that `visible` passes, or a shown bundle, each matched by the store's
+  `Lookup` as `shown` and an order match it. `getListing` judges the key the
+  listing is STORED under, never the key asked for: a listing is served exactly
+  when it is the one that applies to a shown item, whichever key reached it.
+  Listings are served under their stored keys, so one stored under a hidden
+  item's id that applies to a shown item by slug/SKU shows that id. A non-admin
+  listing read costs one full read of the org's products, variant records and
+  bundles (none when the store has no listings), plus one product read per
+  variant record that has a listing.
 - **An id names one kind.** `query.ById` uses a decoded key only when its kind is
   the query's. Both SQLite and Postgres `Get` by the key's own kind, so
   `product.GetById(<bundle id>)` used to load the bundle into a Product on both.
   An id that decodes to no kind (a slug, a name, a string id) is read under the
   query's kind only; on SQLite it used to match a row of any kind with that id.
-- **Listings, one way.** `Store.ListingKey(keys...)` finds the key of a listing by
-  an item's id, slug or SKU (`store.KeysOf`; stored key first, then the first, by
-  stored key, naming the slug/SKU); `Store.Listing` reads it. `UpdateFromListing`,
-  `getListing`, `shopperListings` and the catalogue all use it. A product's
+- **Listings, one way.** `Store.Lookup()` indexes a store's listings once per
+  read; `Lookup.Key(keys...)` finds the stored key of an item's listing by its
+  id, slug or SKU (`store.KeysOf`; stored key first, then the least stored key
+  naming the slug/SKU) and `Lookup.Apply` applies it. `shown`, `visible`,
+  `getListing`, `shopperListings` and `order.UpdateEntitiesFromStore` all use it. A listing never rewrites what names its item (ProductId, Slug,
+  VariantId, SKU: "Not customizable"); it used to, so a listing could move a
+  hidden product's variant under a shown one. A product's
   listing applies to the product, a variant's to the variant, as an order prices
   them (`order.UpdateEntitiesFromStore`); a product with variants is bought, and
   priced, by variant. Limits: a listing sets only non-zero values, so it cannot
   set `available:false` or un-hide; it cannot hide a variant (Variant has no
   `hidden`); writes (`createListing`/`patch`/`delete`, `SetListing`) take the
-  stored key only; a miss on the stored keys sorts every key, per item.
+  stored key only.
 - **Countries.** `Store.Countries` is the ISO 3166-1 alpha-2 set the storefront
   serves, lower case, normalised on every write (`NormalizeCountries`, against
   `models/types/country`; reserved codes such as `uk`, `eu`, `zz` are refused). app/store's middleware answers 500
@@ -2542,7 +2547,7 @@ generic CRUD cannot validate or keep lineage), wired in `api/api.go` with the SA
   charged another. Keep them written together until there is one variant store.
   A variant decoded from that JSON has no datastore, and neither has a product
   read by `GetAll`: never call `Id()` on them (it allocates a key through a nil
-  datastore and panics); read `Id_`, as `UpdateFromListing` and the catalogue do.
+  datastore and panics); read `Id_`, as `Lookup.Apply` and the catalogue do.
   An embedded variant with no id cannot go in a cart, so the storefront does
   not offer it (a product with none is bought as itself). A product with no
   listing keeps its own currency, which may differ from the store's.

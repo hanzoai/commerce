@@ -534,25 +534,29 @@ func TestListingsFollowTheirItems(t *testing.T) {
 
 // A storefront sees a listing exactly when it applies to an item a shopper
 // sees, found as shown and an order find it (Store.ListingKey): a variant's by
-// its SKU or id, whether its product holds it or it is a record of its own; a
-// published bundle's; and never one that names a shown product's slug but
-// applies to a hidden product.
+// its SKU or id, whether its product holds it or it is a record of its own
+// (naming its product by id or slug, as the variant route reads it); a published
+// bundle's; never one that names a shown product's slug but applies to a hidden
+// product; and never one that would move a hidden product's record under a
+// shown one.
 func TestAShopperSeesTheListingsThatApplyToWhatTheyBuy(t *testing.T) {
 	defer withResolver(t)()
 	s := newShop(t, "seenorg")
 	lip := s.product("lip", "Front Lip", 50000, false, t0)
 	draft := s.product("draft", "Draft", 1000, true, t0)
-	record := func(p *product.Product, sku string) *variant.Variant {
+	record := func(productId, sku string) *variant.Variant {
 		v := variant.New(s.db)
-		v.ProductId, v.SKU, v.Name = p.Id(), sku, p.Name
+		v.ProductId, v.SKU, v.Name = productId, sku, sku
 		if err := v.Create(); err != nil {
 			t.Fatal(err)
 		}
 		return v
 	}
-	gloss := record(lip, "REC-gloss")
-	record(lip, "REC-matte")
-	hidden := record(draft, "REC-draft")
+	gloss := record(lip.Id(), "REC-gloss")
+	record(lip.Id(), "REC-matte")
+	// A record may name its product by slug: GetById reads either.
+	bySlug := record("lip", "REC-slug")
+	hidden := record(draft.Id(), "REC-draft")
 	kit := bundle.New(s.db)
 	kit.Slug, kit.Name, kit.Published = "kit", "Kit", true
 	if err := kit.Create(); err != nil {
@@ -565,7 +569,10 @@ func TestAShopperSeesTheListingsThatApplyToWhatTheyBuy(t *testing.T) {
 		"VAR-lip":   {Price: &price},
 		gloss.Id():  {Price: &price},
 		"matte":     {SKU: "REC-matte", Price: &price},
-		hidden.Id(): {Price: &price},
+		bySlug.Id(): {Price: &price},
+		// A listing never renames its item: this one does not move the draft's
+		// record under the lip.
+		hidden.Id(): {ProductId: lip.Id(), Price: &price},
 		"VAR-draft": {Price: &price},
 		kit.Id():    {Price: &price},
 		draft.Id():  {Slug: "lip", Price: &other},
@@ -576,7 +583,7 @@ func TestAShopperSeesTheListingsThatApplyToWhatTheyBuy(t *testing.T) {
 	base := "/v1/store/" + s.store.Id() + "/listing"
 
 	for key, want := range map[string]int{
-		lip.Id(): 200, "VAR-lip": 200, gloss.Id(): 200, "matte": 200, "REC-matte": 200, kit.Id(): 200,
+		lip.Id(): 200, "VAR-lip": 200, gloss.Id(): 200, "matte": 200, "REC-matte": 200, kit.Id(): 200, bySlug.Id(): 200,
 		hidden.Id(): 404, "VAR-draft": 404, draft.Id(): 404,
 		// "lip" is stored under no key; it names the draft's listing by slug.
 		"lip": 404,
@@ -585,9 +592,14 @@ func TestAShopperSeesTheListingsThatApplyToWhatTheyBuy(t *testing.T) {
 			t.Errorf("storefront reading listing %q: status %d (%s), want %d", key, status, body, want)
 		}
 	}
+	for id, want := range map[string]int{bySlug.Id(): 200, gloss.Id(): 200, hidden.Id(): 404} {
+		if status, body := s.get("/v1/store/:storeid/variant/:key", getItem("variant"), "/v1/store/"+s.store.Id()+"/variant/"+id); status != want {
+			t.Errorf("storefront reading variant %q: status %d (%s), want %d", id, status, body, want)
+		}
+	}
 	_, list := s.get("/v1/store/:storeid/listing", listListing, base)
 	for key, want := range map[string]bool{
-		lip.Id(): true, "VAR-lip": true, gloss.Id(): true, "matte": true, kit.Id(): true,
+		lip.Id(): true, "VAR-lip": true, gloss.Id(): true, "matte": true, kit.Id(): true, bySlug.Id(): true,
 		hidden.Id(): false, "VAR-draft": false, draft.Id(): false,
 	} {
 		if got := bytes.Contains(list, []byte(`"`+key+`":`)); got != want {
