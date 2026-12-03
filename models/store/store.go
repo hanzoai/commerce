@@ -177,7 +177,8 @@ func (s *Store) AddListing(id string, listing Listing) {
 // Lookup finds a store's listings by an item's keys (KeysOf): a listing stored
 // under one of them first, else the first, by stored key, that names one of
 // them as its slug or SKU. Listings are stored under a product's slug (api/store
-// SetListing) or an item's id, so every reader finds them here, the one way. A
+// SetListing) or an item's id, so every reader finds them here, the one way
+// (one exception, api/checkout catalogPrice, is named in LLM.md). A
 // Lookup reads the listings as they are when it is made: make one per read, and
 // use it for every item that read applies listings to.
 type Lookup struct {

@@ -2495,8 +2495,10 @@ generic CRUD cannot validate or keep lineage), wired in `api/api.go` with the SA
   unpublished bundle, or a variant whose product is not shown.
 - **What a non-admin reads.** A caller that is not the org's admin
   (`middleware.IsAdmin`; e.g. the Published key) gets projections only:
-  `GET /store/current` answers the shopfront `{id, name, slug, currency,
-  countries}`; products and variants are `shopProduct`/`shopVariant`
+  `GET /store/current` and `GET /store/:storeid` (`getStore`) answer the
+  shopfront `{id, name, slug, currency, countries}` (the latter used to return
+  the store whole, listings and Mailchimp key included), and it cannot list
+  stores; products and variants are `shopProduct`/`shopVariant`
   (`api/store/shop.go`: no stock counts, reservations, refs, costs or metadata);
   `/:storeid/listing[/:key]` show a listing only when it applies to an item a
   shopper sees (`shopperListings`): a shown product, a variant it holds, a variant
@@ -2518,7 +2520,12 @@ generic CRUD cannot validate or keep lineage), wired in `api/api.go` with the SA
   read; `Lookup.Key(keys...)` finds the stored key of an item's listing by its
   id, slug or SKU (`store.KeysOf`; stored key first, then the least stored key
   naming the slug/SKU) and `Lookup.Apply` applies it. `shown`, `visible`,
-  `getListing`, `shopperListings` and `order.UpdateEntitiesFromStore` all use it. A listing never rewrites what names its item (ProductId, Slug,
+  `getListing`, `shopperListings` and `order.UpdateEntitiesFromStore` all use it.
+  One exception remains: the hosted Square checkout (`api/checkout/sessions.go`
+  `catalogPrice`) prices from the first store's listings alone, matching their
+  `ProductId`/`VariantId`/`Slug`/`SKU` fields in map order and never reading the
+  product, so it can price or sell differently from the catalogue. Move it onto
+  `Lookup` before a storefront checks out through it. A listing never rewrites what names its item (ProductId, Slug,
   VariantId, SKU: "Not customizable"); it used to, so a listing could move a
   hidden product's variant under a shown one. A product's
   listing applies to the product, a variant's to the variant, as an order prices

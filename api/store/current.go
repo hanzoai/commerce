@@ -13,6 +13,7 @@ import (
 	"github.com/hanzoai/commerce/middleware"
 	"github.com/hanzoai/commerce/models/store"
 	"github.com/hanzoai/commerce/models/types/currency"
+	"github.com/hanzoai/commerce/util/rest"
 )
 
 // getCurrent returns the authenticated org's default store. It resolves the store
@@ -53,6 +54,23 @@ func getCurrent(c *zip.Ctx) error {
 		return c.JSON(http.StatusServiceUnavailable, map[string]string{"status": "unavailable"})
 	}
 	return c.JSON(http.StatusOK, map[string]any{"store": viewOf(c, s)})
+}
+
+// getStore is GET /store/:storeid: the store whole for the org's admin, else
+// its shopfront (viewOf), as /store/current answers. The storefront's Published
+// key may read a store; it used to get it whole, listings, contacts and
+// integration keys included.
+func getStore(api *rest.Rest) zip.Handler {
+	return func(c *zip.Ctx) error {
+		if !api.CheckPermissions(c, "get") {
+			return nil
+		}
+		s := store.New(orgNamespacedDB(c))
+		if err := s.GetById(c.Param(api.ParamId)); err != nil {
+			return api.Fail(c, http.StatusNotFound, "Failed to get store", err)
+		}
+		return api.Render(c, http.StatusOK, viewOf(c, s))
+	}
 }
 
 // shopfront is the store as a caller that is not its admin sees it, such as a

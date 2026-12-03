@@ -46,7 +46,7 @@ func listListing(c *zip.Ctx) error {
 	if middleware.IsAdmin(c) {
 		return http.Render(c, 200, stor.Listings)
 	}
-	seen, err := shopperListings(db, stor)
+	seen, err := shopperListings(db, stor, stor.Lookup())
 	if err != nil {
 		return http.Fail(c, 500, "Failed to read the store's items", err)
 	}
@@ -60,19 +60,18 @@ func listListing(c *zip.Ctx) error {
 }
 
 // shopperListings is the stored key of every listing that applies to an item a
-// shopper sees in stor: a shown product, each variant it holds, a visible
+// shopper sees in stor, read through lk, the read's one Lookup of stor: a shown product, each variant it holds, a visible
 // variant record, and a shown bundle. A listing applies to an item when the
 // store's Lookup finds it by the item's keys, as shown and an order find it, so
 // a listing is a shopper's exactly when it prices or shows what a shopper buys.
 // It reads the org's products, variant records and bundles in full, once, and
 // judges an item only when a listing applies to it (a variant record: one more
 // product read).
-func shopperListings(db *datastore.Datastore, stor *store.Store) (map[string]bool, error) {
+func shopperListings(db *datastore.Datastore, stor *store.Store, lk *store.Lookup) (map[string]bool, error) {
 	seen := map[string]bool{}
 	if len(stor.Listings) == 0 {
 		return seen, nil
 	}
-	lk := stor.Lookup()
 	mark := func(item mixin.Entity, isShown func() bool) {
 		if k, ok := lk.Key(store.KeysOf(item)...); ok && !seen[k] && isShown() {
 			seen[k] = true
@@ -131,11 +130,12 @@ func getListing(c *zip.Ctx) error {
 	}
 
 	// The listing stored under key, else one naming key as its slug or SKU.
-	stored, ok := stor.Lookup().Key(key)
+	lk := stor.Lookup()
+	stored, ok := lk.Key(key)
 
 	// A listing that applies to no item a shopper sees is the admin's to read.
 	if ok && !middleware.IsAdmin(c) {
-		seen, err := shopperListings(db, stor)
+		seen, err := shopperListings(db, stor, lk)
 		if err != nil {
 			return http.Fail(c, 500, "Failed to read the store's items", err)
 		}

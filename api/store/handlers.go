@@ -18,6 +18,7 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	api.Create = createStore(api)
 	api.Update = updateStore(api)
 	api.Patch = patchStore(api)
+	api.Get = getStore(api)
 
 	// Admin dashboard + the content storefront edge expect /store/current to return
 	// the caller org's store. getCurrent resolves the org FROM CONTEXT, so /current

@@ -26,6 +26,7 @@ import (
 	"github.com/hanzoai/commerce/models/variant"
 	"github.com/hanzoai/commerce/util/bit"
 	"github.com/hanzoai/commerce/util/permission"
+	"github.com/hanzoai/commerce/util/rest"
 	"github.com/hanzoai/commerce/util/test/ae"
 )
 
@@ -492,6 +493,48 @@ func TestCurrentShowsAShopfrontToANonAdmin(t *testing.T) {
 	}
 }
 
+// A storefront's Published key reads a store as its shopfront, as at
+// /store/current: never its listings, contacts or integration keys. It used to
+// get the store whole from GET /store/:storeid. It does not list stores. The
+// org's admin gets the store whole.
+func TestAStorefrontReadsAStoreAsItsShopfront(t *testing.T) {
+	defer withResolver(t)()
+	s := newShop(t, "getorg")
+	s.store.Email = "owner@example.com"
+	s.store.Mailchimp.APIKey = "mc-secret"
+	hide := true
+	s.store.Listings = commercestore.Listings{"secret-wing": {Hidden: &hide}}
+	if err := s.store.Put(); err != nil {
+		t.Fatal(err)
+	}
+	api := rest.New(commercestore.Store{})
+	api.Permissions = rest.DefaultPermissions["store"]
+	path := "/v1/store/" + s.store.Id()
+
+	status, front := s.get("/v1/store/:storeid", getStore(api), path)
+	if status != 200 || !bytes.Contains(front, []byte(`"id":"`+s.store.Id()+`"`)) {
+		t.Fatalf("status %d (%s), want 200 with the store's id", status, front)
+	}
+	for _, leak := range []string{"mc-secret", "owner@example.com", "secret-wing", "listings"} {
+		if bytes.Contains(front, []byte(leak)) {
+			t.Errorf("storefront's store carries %q: %s", leak, front)
+		}
+	}
+	if _, whole := s.getAs(bit.Field(permission.Admin), "/v1/store/:storeid", getStore(api), path); !bytes.Contains(whole, []byte("mc-secret")) {
+		t.Errorf("admin's store %s, want it whole", whole)
+	}
+
+	listed := func(c *zip.Ctx) error {
+		if !api.CheckPermissions(c, "list") {
+			return nil
+		}
+		return c.JSON(200, map[string]string{})
+	}
+	if status, _ := s.get("/v1/store", listed, "/v1/store"); status != 403 {
+		t.Errorf("storefront listing stores: status %d, want 403", status)
+	}
+}
+
 // A listing is the storefront's to read only when a shopper sees the item it
 // names: not one that hides its item, nor one for an item hidden on its own
 // record. The org's admin reads them all.
@@ -533,7 +576,7 @@ func TestListingsFollowTheirItems(t *testing.T) {
 }
 
 // A storefront sees a listing exactly when it applies to an item a shopper
-// sees, found as shown and an order find it (Store.ListingKey): a variant's by
+// sees, found as shown and an order find it (Lookup.Key): a variant's by
 // its SKU or id, whether its product holds it or it is a record of its own
 // (naming its product by id or slug, as the variant route reads it); a published
 // bundle's; never one that names a shown product's slug but applies to a hidden
