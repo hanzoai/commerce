@@ -90,6 +90,7 @@ func ReadCatalog(ctx context.Context, org *organization.Organization, host strin
 			out.CreditPacks = append(out.CreditPacks, CreditPack{ID: fmt.Sprintf("credit-%d", c), UsdCents: c})
 		}
 	}
+	hasStablecoin := false
 	if org != nil {
 		reg := processorsForOrg(org)
 		if p, e := reg.Registered(processor.Stripe); e == nil && p.IsAvailable(ctx) {
@@ -99,7 +100,14 @@ func ReadCatalog(ctx context.Context, org *organization.Organization, host strin
 		}
 		if s := stripeStablecoins(ctx, reg); s.On {
 			out.Payment = append(out.Payment, PaymentOption{Type: "stablecoin", Processor: "stripe", Currency: s.Currency, Networks: s.Networks})
+			hasStablecoin = true
 		}
+	}
+	for _, opt := range nativeCryptoPaymentOptions(ctx) {
+		if opt.Type == "stablecoin" && hasStablecoin {
+			continue
+		}
+		out.Payment = append(out.Payment, opt)
 	}
 	return out, nil
 }
@@ -143,16 +151,104 @@ func GetBillingCatalog(c *zip.Ctx) error {
 	return c.JSON(200, out)
 }
 
+// nativeCryptoPaymentOptions builds agent-facing catalog PaymentOptions from the
+// live native/exchange crypto deposit rail (e.g. Kraken) whenever GetCryptoOptions
+// has active assets. Stablecoin networks put "base" first for deterministic defaults.
+func nativeCryptoPaymentOptions(ctx context.Context) []PaymentOption {
+	opts, err := GetCryptoOptions(ctx)
+	if err != nil || len(opts.Assets) == 0 {
+		return nil
+	}
+	procName := "crypto"
+	if cp, cerr := cryptoProcessor(ctx, ""); cerr == nil && cp != nil {
+		procName = string(cp.Type())
+	}
+	stableSet := make(map[string]bool)
+	nonStableSet := make(map[string]bool)
+	for _, a := range opts.Assets {
+		ch := strings.ToLower(strings.TrimSpace(a.Chain))
+		if ch == "" {
+			continue
+		}
+		if a.Stablecoin || isStableCryptoToken(a.Token) {
+			stableSet[ch] = true
+		} else {
+			nonStableSet[ch] = true
+		}
+	}
+	orderNetworks := func(set map[string]bool, preferFirst string) []string {
+		out := make([]string, 0, len(set))
+		if preferFirst != "" && set[preferFirst] {
+			out = append(out, preferFirst)
+		}
+		for _, ch := range sortedKeys(set) {
+			if ch == preferFirst {
+				continue
+			}
+			out = append(out, ch)
+		}
+		return out
+	}
+
+	var out []PaymentOption
+	if len(stableSet) > 0 {
+		out = append(out, PaymentOption{
+			Type:      "stablecoin",
+			Processor: procName,
+			Currency:  "usdc",
+			Networks:  orderNetworks(stableSet, "base"),
+		})
+	}
+	if len(nonStableSet) > 0 {
+		out = append(out, PaymentOption{
+			Type:      "crypto",
+			Processor: procName,
+			Currency:  "usd",
+			Networks:  orderNetworks(nonStableSet, "bitcoin"),
+		})
+	}
+	return out
+}
+
+// ReadDiscovery builds the live agent discovery document based on the enabled
+// payment processors (Stripe shared payment tokens + Kraken/native stablecoin
+// and non-stablecoin crypto rails).
+func ReadDiscovery(ctx context.Context) Discovery {
+	payments := make([]string, 0, 3)
+	seen := make(map[string]bool, 3)
+	addPayment := func(t string) {
+		if !seen[t] {
+			seen[t] = true
+			payments = append(payments, t)
+		}
+	}
+
+	stripeEnabled := !processor.DisabledByPolicy(processor.Stripe)
+	renewal := ""
+	if stripeEnabled {
+		addPayment("shared_payment_token")
+		addPayment("stablecoin")
+		renewal = "A subscription renews on a shared payment token whose usage limits carry a recurring interval and a maximum at least the plan's renewal amount. A renewal the token cannot cover leaves the subscription past due and announces renewal.action_required with the path to supply a fresh token: POST /v1/billing/invoices/{id}/agent-token."
+	}
+	for _, opt := range nativeCryptoPaymentOptions(ctx) {
+		addPayment(opt.Type)
+	}
+
+	return Discovery{
+		Version:   agentVersion,
+		Currency:  "usd",
+		Links:     agentLinks(),
+		Lifecycle: []string{"POST /v1/billing/checkouts", "PATCH /v1/billing/checkouts/{id}", "POST /v1/billing/checkouts/{id}/complete", "GET /v1/billing/orders/{id}"},
+		Payment:   payments,
+		Renewal:   renewal,
+	}
+}
+
 // GetBillingDiscovery serves the discovery metadata.
 //
 //	GET /v1/billing/discovery
 func GetBillingDiscovery(c *zip.Ctx) error {
-	return c.JSON(200, Discovery{
-		Version: agentVersion, Currency: "usd", Links: agentLinks(),
-		Lifecycle: []string{"POST /v1/billing/checkouts", "PATCH /v1/billing/checkouts/{id}", "POST /v1/billing/checkouts/{id}/complete", "GET /v1/billing/orders/{id}"},
-		Payment:   []string{"shared_payment_token", "stablecoin"},
-		Renewal:   "A subscription renews on a shared payment token whose usage limits carry a recurring interval and a maximum at least the plan's renewal amount. A renewal the token cannot cover leaves the subscription past due and announces renewal.action_required with the path to supply a fresh token: POST /v1/billing/invoices/{id}/agent-token.",
-	})
+	return c.JSON(200, ReadDiscovery(c.Context()))
 }
 
 // ---- crypto top-up: Stripe stablecoins, headless ----
@@ -339,9 +435,17 @@ type NextAction struct {
 	IntentID       string `json:"intentId,omitempty"`
 	ClientSecret   string `json:"clientSecret,omitempty"`
 	PublishableKey string `json:"publishableKey,omitempty"`
-	// send_deposit: where to send the stablecoin.
-	Addresses []processor.DepositAddress `json:"addresses,omitempty"`
-	Message   string                     `json:"message,omitempty"`
+	// send_deposit: where to send the stablecoin or crypto deposit.
+	Addresses      []processor.DepositAddress `json:"addresses,omitempty"`
+	Message        string                     `json:"message,omitempty"`
+	DepositAddress string                     `json:"depositAddress,omitempty"`
+	AddressTag     string                     `json:"addressTag,omitempty"`
+	Network        string                     `json:"network,omitempty"`
+	Token          string                     `json:"token,omitempty"`
+	ExpectedAmount string                     `json:"expectedAmount,omitempty"`
+	SpotRate       string                     `json:"spotRate,omitempty"`
+	SpreadBps      int                        `json:"spreadBps,omitempty"`
+	Status         string                     `json:"status,omitempty"`
 }
 
 // AgentError is a refusal an agent can act on.
@@ -491,17 +595,34 @@ func ReadCheckout(ctx context.Context, org *organization.Organization, subject, 
 	if f != nil {
 		return nil, f
 	}
+	var nativeDep *CryptoDeposit
 	if s.Status == checkoutsession.Pending && s.Intent != "" {
-		if ref, credited := creditedBy(ctx, org, s.Intent); credited {
-			got, _, err := checkoutsession.Change(id, func(s *checkoutsession.Session) bool {
-				if s.Status == checkoutsession.Complete {
-					return false
+		if strings.HasPrefix(s.Intent, "pi_") {
+			if ref, credited := creditedBy(ctx, org, s.Intent); credited {
+				got, _, err := checkoutsession.Change(id, func(s *checkoutsession.Session) bool {
+					if s.Status == checkoutsession.Complete {
+						return false
+					}
+					s.Status, s.PaymentID, s.CompletedAt = checkoutsession.Complete, ref, time.Now()
+					return true
+				})
+				if err == nil && got != nil {
+					s = got
 				}
-				s.Status, s.PaymentID, s.CompletedAt = checkoutsession.Complete, ref, time.Now()
-				return true
-			})
-			if err == nil && got != nil {
-				s = got
+			}
+		} else if dep, derr := GetCryptoDeposit(ctx, org, subject, s.Intent); derr == nil {
+			nativeDep = &dep
+			if dep.Status == "succeeded" {
+				got, _, err := checkoutsession.Change(id, func(x *checkoutsession.Session) bool {
+					if x.Status == checkoutsession.Complete {
+						return false
+					}
+					x.Status, x.PaymentID, x.SubscriptionID, x.CompletedAt = checkoutsession.Complete, dep.ID, dep.SubscriptionID, time.Now()
+					return true
+				})
+				if err == nil && got != nil {
+					s = got
+				}
 			}
 		}
 	}
@@ -509,8 +630,12 @@ func ReadCheckout(ctx context.Context, org *organization.Organization, subject, 
 	if v.Order != nil && v.Order.SubscriptionID != "" {
 		v.Order.Token = subscriptionRoom(ctx, org, v.Order.SubscriptionID)
 	}
-	if s.Status == checkoutsession.Pending && s.Payment == "stablecoin" {
-		v.Next = &NextAction{Type: "send_deposit", IntentID: s.Intent, Message: "waiting for the deposit to confirm on chain"}
+	if s.Status == checkoutsession.Pending && (s.Payment == "stablecoin" || s.Payment == "crypto") {
+		if nativeDep != nil {
+			v.Next = nativeDepositNextAction(*nativeDep, s.TotalCents)
+		} else {
+			v.Next = &NextAction{Type: "send_deposit", IntentID: s.Intent, Status: "awaiting_payment", Message: "waiting for the deposit to confirm on chain"}
+		}
 	}
 	return v, nil
 }
@@ -661,21 +786,32 @@ func CompleteCheckout(ctx context.Context, org *organization.Organization, subje
 	}
 
 	switch strings.ToLower(pay.Type) {
-	case "stablecoin":
-		if s.Line == checkoutsession.Plan {
-			return completePlanByDeposit(ctx, org, subject, s, key, pay.Network, release)
+	case "stablecoin", "crypto":
+		payType := strings.ToLower(pay.Type)
+		// Use Stripe stablecoins only when explicitly enabled and selected as the stablecoin rail.
+		useStripe := false
+		if payType == "stablecoin" && strings.TrimSpace(pay.Token) == "" && !processor.DisabledByPolicy(processor.Stripe) {
+			if pol, perr := ReadRouting(ctx, org.Name); perr == nil && pol.StripeCrypto() && stripeStablecoins(ctx, processorsForOrg(org)).On {
+				useStripe = true
+			}
 		}
-		out, f := OpenCryptoTopup(ctx, org, CryptoTopupIn{Subject: subject, AmountCents: s.UsdCents, Network: pay.Network, IdempotencyKey: "checkout:" + id + ":" + key})
-		if f != nil {
-			return release(f.Status, "stablecoin_unavailable", f.Message)
+		if useStripe {
+			if s.Line == checkoutsession.Plan {
+				return completePlanByDeposit(ctx, org, subject, s, key, pay.Network, release)
+			}
+			out, f := OpenCryptoTopup(ctx, org, CryptoTopupIn{Subject: subject, AmountCents: s.UsdCents, Network: pay.Network, IdempotencyKey: "checkout:" + id + ":" + key})
+			if f != nil {
+				return release(f.Status, "stablecoin_unavailable", f.Message)
+			}
+			got, _, _ := checkoutsession.Change(id, func(x *checkoutsession.Session) bool { x.Intent = out.IntentID; return true })
+			if got != nil {
+				s = got
+			}
+			v := checkoutView(s)
+			v.Next = &NextAction{Type: "send_deposit", IntentID: out.IntentID, Status: "awaiting_payment", Addresses: out.Addresses, Message: "send USD stablecoin to an address; the checkout completes when the deposit confirms"}
+			return CompleteOut{Status: 202, View: v}
 		}
-		got, _, _ := checkoutsession.Change(id, func(x *checkoutsession.Session) bool { x.Intent = out.IntentID; return true })
-		if got != nil {
-			s = got
-		}
-		v := checkoutView(s)
-		v.Next = &NextAction{Type: "send_deposit", IntentID: out.IntentID, Addresses: out.Addresses, Message: "send USD stablecoin to an address; the checkout completes when the deposit confirms"}
-		return CompleteOut{Status: 202, View: v}
+		return completeByNativeCryptoDeposit(ctx, org, subject, s, payType, pay.Network, pay.Token, release)
 
 	case "shared_payment_token":
 		return completeWithToken(ctx, org, subject, s, key, pay.Token, release)
@@ -1081,4 +1217,140 @@ func SupplyAgentToken(c *zip.Ctx) error {
 		status = 402
 	}
 	return c.JSON(status, out)
+}
+
+func defaultNativeTokenForNetwork(network string) string {
+	switch strings.ToLower(strings.TrimSpace(network)) {
+	case "bitcoin":
+		return "btc"
+	case "ethereum", "base", "arbitrum", "optimism":
+		return "eth"
+	case "polygon":
+		return "pol"
+	case "avalanche":
+		return "avax"
+	case "solana":
+		return "sol"
+	case "xrpl":
+		return "xrp"
+	case "ton":
+		return "ton"
+	case "bsc":
+		return "bnb"
+	case "litecoin":
+		return "ltc"
+	case "dogecoin":
+		return "doge"
+	case "cardano":
+		return "ada"
+	case "sui":
+		return "sui"
+	case "polkadot":
+		return "dot"
+	case "cosmos":
+		return "atom"
+	case "stellar":
+		return "xlm"
+	case "bitcoincash":
+		return "bch"
+	case "tron":
+		return "trx"
+	case "hedera":
+		return "hbar"
+	default:
+		return "usdc"
+	}
+}
+
+func nativeDepositNextAction(dep CryptoDeposit, totalCents int64) *NextAction {
+	expected := dep.ExpectedAmount
+	if expected == "" && isStableCryptoToken(dep.Token) && totalCents > 0 {
+		expected = fmt.Sprintf("%d.%02d", totalCents/100, totalCents%100)
+	}
+	msg := fmt.Sprintf("send %s on %s to %s; the checkout completes when the deposit confirms",
+		strings.ToUpper(dep.Token), dep.Chain, dep.DepositAddress)
+	if expected != "" {
+		msg = fmt.Sprintf("send %s %s on %s to %s; the checkout completes when the deposit confirms",
+			expected, strings.ToUpper(dep.Token), dep.Chain, dep.DepositAddress)
+	}
+	return &NextAction{
+		Type:           "send_deposit",
+		IntentID:       dep.ID,
+		Status:         "awaiting_payment",
+		DepositAddress: dep.DepositAddress,
+		AddressTag:     dep.AddressTag,
+		Network:        dep.Chain,
+		Token:          dep.Token,
+		ExpectedAmount: expected,
+		SpotRate:       dep.SpotRate,
+		SpreadBps:      dep.SpreadBps,
+		Addresses: []processor.DepositAddress{{
+			Network: dep.Chain,
+			Address: dep.DepositAddress,
+			Tokens:  []processor.DepositToken{{Currency: dep.Token}},
+		}},
+		Message: msg,
+	}
+}
+
+func completeByNativeCryptoDeposit(
+	ctx context.Context,
+	org *organization.Organization,
+	subject string,
+	s *checkoutsession.Session,
+	payType, network, token string,
+	release func(int, string, string) CompleteOut,
+) CompleteOut {
+	if cerr := atCap(subject); cerr != nil {
+		return release(429, "too_many_payments", cerr.Error())
+	}
+	network = strings.ToLower(strings.TrimSpace(network))
+	token = strings.ToLower(strings.TrimSpace(token))
+	if payType == "stablecoin" {
+		if network == "" {
+			network = "base"
+		}
+		if token == "" {
+			token = "usdc"
+		}
+	} else {
+		if network == "" {
+			network = "bitcoin"
+		}
+		if token == "" {
+			token = defaultNativeTokenForNetwork(network)
+		}
+	}
+
+	var dep CryptoDeposit
+	var err error
+	if s.Line == checkoutsession.Plan {
+		dep, err = CreateCryptoDepositForPlan(ctx, org, subject, network, token, s.TotalCents, CryptoPlanIn{
+			PlanID:   s.Plan,
+			Interval: types.Interval(s.Interval),
+		})
+	} else {
+		dep, err = CreateCryptoDeposit(ctx, org, subject, network, token, s.UsdCents)
+	}
+	if err != nil {
+		if IsDepositUnsupported(err) {
+			return release(400, "unsupported_asset", err.Error())
+		}
+		code := "crypto_unavailable"
+		if payType == "stablecoin" {
+			code = "stablecoin_unavailable"
+		}
+		return release(503, code, err.Error())
+	}
+
+	got, _, _ := checkoutsession.Change(s.Id(), func(x *checkoutsession.Session) bool {
+		x.Intent = dep.ID
+		return true
+	})
+	if got != nil {
+		s = got
+	}
+	v := checkoutView(s)
+	v.Next = nativeDepositNextAction(dep, s.TotalCents)
+	return CompleteOut{Status: 202, View: v}
 }
