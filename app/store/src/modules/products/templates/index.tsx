@@ -2,6 +2,9 @@ import React, { Suspense } from "react"
 
 import ImageGallery from "@modules/products/components/image-gallery"
 import ProductActions from "@modules/products/components/product-actions"
+import ProductFitment, {
+  FitmentCompare,
+} from "@modules/products/components/product-fitment"
 import ProductTabs from "@modules/products/components/product-tabs"
 import RelatedProducts from "@modules/products/components/related-products"
 import ProductInfo from "@modules/products/templates/product-info"
@@ -16,6 +19,8 @@ type ProductTemplateProps = {
   region: HttpTypes.StoreRegion
   countryCode: string
   images: HttpTypes.StoreProductImage[]
+  /** The option chosen on the page (`?v_id=`), if any. */
+  variantId?: string
 }
 
 const ProductTemplate: React.FC<ProductTemplateProps> = ({
@@ -23,6 +28,7 @@ const ProductTemplate: React.FC<ProductTemplateProps> = ({
   region,
   countryCode,
   images,
+  variantId,
 }) => {
   if (!product || !product.id) {
     return notFound()
@@ -50,7 +56,19 @@ const ProductTemplate: React.FC<ProductTemplateProps> = ({
           >
             <ProductActionsWrapper id={product.id} region={region} />
           </Suspense>
+          <Suspense fallback={null}>
+            <ProductFitment product={product} variantId={variantId} />
+          </Suspense>
           <ProductTabs product={product} />
+        </div>
+        <div className="min-w-0 lg:col-span-2">
+          <Suspense fallback={null}>
+            <FitmentCompare
+              product={product}
+              variantId={variantId}
+              countryCode={countryCode}
+            />
+          </Suspense>
         </div>
       </div>
       <div

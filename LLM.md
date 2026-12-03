@@ -2495,6 +2495,17 @@ generic CRUD cannot validate or keep lineage), wired in `api/api.go` with the SA
   insensitive) and OFFERS the vehicles, never applies one; version words
   (trim, body) only rank and stay in the search. No merchant synonyms: no API
   field holds them.
+- **Product page fitment (CFE-04).** `GET /v1/fitment?productId=` (SDK
+  `store.fitment.forProduct`, `lib/data/fitment.ts listProductFitment`) is
+  mapped at the boundary to id/variant/vehicle/verdict/conditions/evidence
+  KIND only: sources, notes and recordedBy never reach the page (e2e
+  `pdp-fitment.mjs` asserts it). `modules/products/lib/fitment.ts` is the pure
+  rule set: `verdictFor` mirrors Go `fitment.Resolve`; `yourFit` answers for
+  the chosen option (`?v_id=`) or, with none chosen, says one verdict only when
+  every option agrees (evidence = what holds for all), else each option's own;
+  `vehicleFits` lists cars fitted (once per terms) and excluded, never
+  unknown; `evidenceLabels` shows verifying kinds only. `FitmentCompare` sets
+  up to 3 other eligible parts (same collection) beside this one.
 
 ## Un-fork: THIS repo is canonical; cloud imports it (v1.47.0)
 Cloud's inlined fork (`hanzoai/cloud clients/commerce/`, no go.mod) is being

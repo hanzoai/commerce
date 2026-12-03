@@ -52,4 +52,17 @@ export class Fitment {
         headers,
       }
     )
+
+  /**
+   * Every fitment recorded for one product, across all vehicles: the verdicts
+   * a product page shows (which cars it fits, which it does not).
+   */
+  public forProduct = (productId: string, headers?: ClientHeaders) =>
+    this.client.fetch<HttpTypes.StoreFitmentListResponse>(
+      fitmentPath(this.client.baseUrl, "/fitment"),
+      {
+        query: { productId },
+        headers,
+      }
+    )
 }
