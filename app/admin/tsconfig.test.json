@@ -25,7 +25,9 @@
     "src/lib/nav.ts",
     "src/lib/nav.test.ts",
     "src/lib/today.ts",
-    "src/lib/today.test.ts"
+    "src/lib/today.test.ts",
+    "src/lib/fitment.ts",
+    "src/lib/fitment.test.ts"
   ],
   "exclude": [
     "node_modules",

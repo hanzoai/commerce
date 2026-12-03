@@ -17,7 +17,8 @@
 import type { Organization } from '@hanzo/iam'
 import type { CommerceList } from '@hanzo/ui/product'
 
-import { available, fulfilState, trackingOf, type ActionRequest } from './fulfil'
+import { vehicleLabel, type Vehicle } from './fitment'
+import { available, fulfilState, refusal, serverMessage, trackingOf, type ActionRequest, type Built, type Outcome } from './fulfil'
 
 const API_BASE = process.env.NEXT_PUBLIC_COMMERCE_API_URL || 'https://api.hanzo.ai'
 
@@ -88,6 +89,9 @@ function normalizeRow(path: string, raw: unknown): RecordRow {
   } else if (path === '/v1/commerce/fulfillment') {
     r.state = fulfilState(r)
     r.tracking = trackingOf(r).join(', ')
+  } else if (path === '/v1/commerce/vehicle') {
+    // One cell names the car (make, model, generation, trim, bumper, years), so a phone-width list still tells R1 from R2.
+    r.label = vehicleLabel(r as Vehicle)
   } else if (path === '/v1/commerce/cart') {
     if (r.itemCount == null && Array.isArray(r.items)) r.itemCount = r.items.length
   } else if (path === '/v1/billing/transactions' || path === '/v1/billing/ledger') {
@@ -145,6 +149,20 @@ export const create = <T>(kind: string, data: Partial<T>, org: string | null): P
 /** A POST to `<kind>/<suffix>` — the inventory adjust and fulfilment ship/cancel actions. Throws with the status like every call. */
 export const act = <T>(req: ActionRequest, org: string | null): Promise<T> =>
   call<T>(`${endpointPath(req.kind)}/${req.suffix}`, org, { method: 'POST', body: req.body ? JSON.stringify(req.body) : undefined })
+
+/** Send one built request and say what happened. A call that fails is the server's refusal, in its words. */
+export async function attempt(built: Built, org: string | null, say: (answer: unknown) => Outcome): Promise<Outcome> {
+  if (!built.ok) return { state: 'refused', message: built.message }
+  try {
+    return say(await act<unknown>(built.request, org))
+  } catch (e) {
+    if (e instanceof CommerceError) return refusal(e.status, serverMessage(e.message, e.status))
+    return { state: 'refused', message: e instanceof Error ? e.message : 'The request did not reach the server.' }
+  }
+}
+
+/** A GET of `<kind><query>` answered as the server sent it — the reads a list does not cover (one vehicle's fitment). Throws with the status like every call. */
+export const read = <T>(kind: string, query: string, org: string | null): Promise<T> => call<T>(`${endpointPath(kind)}${query}`, org)
 
 export const remove = (kind: string, id: string, org: string | null): Promise<void> =>
   call<void>(`${endpointPath(kind)}/${id}`, org, { method: 'DELETE' })
