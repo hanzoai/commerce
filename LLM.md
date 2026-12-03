@@ -2483,10 +2483,11 @@ generic CRUD cannot validate or keep lineage), wired in `api/api.go` with the SA
   `/garage/parts` page is gone): `PaginatedProducts` asks `/fitment/eligible`
   FIRST and sends that id set as the catalogue's id filter, so search, facets
   and paging run inside it. `modules/garage/scope.ts` refuses a catalogue
-  answer outside the set (or a larger total) and caps the set at 200 ids (a
-  bigger car needs a catalogue-side vehicle filter). Cards say the verdict, its
-  conditions, and which options the fit covers or excludes
-  (`verdict.ts fitCard`). Chassis search (`modules/garage/chassis.ts`) matches
+  answer outside the set (or a larger total) and bounds the id filter by its
+  encoded size (`MAX_ID_QUERY_BYTES`; a bigger car needs a catalogue-side
+  vehicle filter). Cards say the verdict, its conditions, and which options the
+  fit covers or excludes (`verdict.ts fitCard`); a product row that every
+  option overrides is never the headline. Chassis search (`modules/garage/chassis.ts`) matches
   search words against the real `/v1/vehicle` list (case/space/hyphen-
   insensitive) and OFFERS the vehicles, never applies one; version words
   (trim, body) only rank and stay in the search. No merchant synonyms: no API
