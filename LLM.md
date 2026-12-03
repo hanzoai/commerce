@@ -2504,8 +2504,11 @@ generic CRUD cannot validate or keep lineage), wired in `api/api.go` with the SA
   the chosen option (`?v_id=`) or, with none chosen, says one verdict only when
   every option agrees (evidence = what holds for all), else each option's own;
   `vehicleFits` lists cars fitted (once per terms) and excluded, never
-  unknown; `evidenceLabels` shows verifying kinds only. `FitmentCompare` sets
-  up to 3 other eligible parts (same collection) beside this one.
+  unknown; `evidenceLabels` shows verifying kinds only. An option is named by
+  its title, else its option values, never a placeholder. `FitmentCompare`
+  sets up to 3 other parts that fit (`eligibleFits`, same collection;
+  `scope.ts compareIds/compareKeep`) beside this one, and is not drawn when
+  this part's own records could not be read.
 
 ## Un-fork: THIS repo is canonical; cloud imports it (v1.47.0)
 Cloud's inlined fork (`hanzoai/cloud clients/commerce/`, no go.mod) is being

@@ -20,7 +20,19 @@ export type FitRow = {
   evidence: { kind: string }[]
 }
 
-export type VariantRef = { id?: string | null; title?: string | null }
+export type VariantRef = {
+  id?: string | null
+  title?: string | null
+  options?: { value?: string | null }[] | null
+}
+
+/** An option as a shopper knows it: its title, else its option values. */
+const optionName = (v: VariantRef) =>
+  v.title?.trim() ||
+  (v.options ?? [])
+    .map((o) => o.value?.trim())
+    .filter(Boolean)
+    .join(" / ")
 
 /** The row that answers for one variant (or the product) on one vehicle. */
 export function verdictFor(
@@ -67,7 +79,7 @@ export type VehicleFit = VehicleExclusion & {
 }
 
 const names = (vs: VariantRef[]) =>
-  vs.map((v) => v.title?.trim() || "Untitled option").join(", ")
+  vs.every(optionName) ? vs.map(optionName).join(", ") : "some options only"
 
 /**
  * Which cars the product fits and which it is excluded from, per option. A car
@@ -155,7 +167,8 @@ export const optionLine = ({ title, row }: OptionFit): string => {
  */
 export type YourFit =
   | { kind: "one"; row: FitRow | null; evidence: string[] }
-  | { kind: "options"; options: OptionFit[] }
+  /** `options` is null when an option has no name to say it by. */
+  | { kind: "options"; options: OptionFit[] | null }
 
 export function yourFit(
   rows: FitRow[],
@@ -176,10 +189,14 @@ export function yourFit(
     return one([verdictFor(rows, vehicleId, chosen ?? variants[0]?.id)])
   }
   const options = variants.map((v) => ({
-    title: v.title?.trim() || "Untitled option",
+    title: optionName(v),
     row: verdictFor(rows, vehicleId, v.id),
   }))
-  return options.every((o) => termsOf(o.row) === termsOf(options[0].row))
-    ? one(options.map((o) => o.row))
-    : { kind: "options", options }
+  if (options.every((o) => termsOf(o.row) === termsOf(options[0].row))) {
+    return one(options.map((o) => o.row))
+  }
+  return {
+    kind: "options",
+    options: options.every((o) => o.title) ? options : null,
+  }
 }

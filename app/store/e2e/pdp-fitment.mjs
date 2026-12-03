@@ -81,6 +81,8 @@ async function visit(path, car, width = 1280) {
   ok("an exclusion claims no evidence", (await v.seen("fitment-evidence").count()) === 0)
   const href = await v.seen("fitment-parts-link").first().getAttribute("href")
   ok("and is pointed at parts that fit it", new URL(href, BASE).searchParams.get("vehicle") === BASE_CAR.id)
+  await v.seen("fitment-compare").first().waitFor()
+  ok("the comparison never says this part fits when it does not", /^Compare with parts that fit your/.test(await v.text("fitment-compare")) && (await v.seen("fitment-compare-fit").allInnerTexts())[0] === "Does not fit")
   await v.ctx.close()
 }
 {

@@ -11,6 +11,7 @@ PASS a conditional fit says so, with its conditions
 PASS an excluded car is told plainly
 PASS an exclusion claims no evidence
 PASS and is pointed at parts that fit it
+PASS the comparison never says this part fits when it does not
 PASS with no option chosen, options that differ are named
 PASS each with its own verdict, never the product row's
 PASS the comparison says it depends on the option
