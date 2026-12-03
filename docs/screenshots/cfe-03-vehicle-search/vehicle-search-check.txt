@@ -7,6 +7,7 @@ PASS the scope names the vehicle
 PASS only eligible parts that match are listed
 PASS each card says its verdict
 PASS the eligible set only: no unknown, no part the catalogue lacks
+PASS a part that fits in none of its options is not offered
 PASS a conditional fit is said as such, with its conditions
 PASS a fit that leaves an option out names it
 PASS a variant-only fit names the options it covers

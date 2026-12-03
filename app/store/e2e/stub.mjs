@@ -170,6 +170,9 @@ const eligibleRows = (vehicleId) =>
           id: `prod_7:var_7:${vehicleId}`, productId: "prod_7", variantId: "var_7", verdict: "conditional", evidence: 1,
           conditions: "Needs the extended clip kit.",
         },
+        // The product row fits, but its one option's own row does not: no
+        // option fits, so the part is not offered.
+        { id: `prod_9:*:${vehicleId}`, productId: "prod_9", verdict: "verified", evidence: 1, exceptVariants: ["var_9"] },
       ]
     : vehicleId === vehicles[1].id
       ? [{ id: `prod_5:*:${vehicleId}`, productId: "prod_5", verdict: "verified", evidence: 1 }]

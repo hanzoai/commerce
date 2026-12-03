@@ -1,7 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
-import { fitCard, fitsByProduct, offered, verdictView, type EligibleRow } from "./verdict.ts"
+import { fitCard, fitsByProduct, fitsNoOption, offered, verdictView, type EligibleRow } from "./verdict.ts"
 
 const row = (verdict: string, o: Partial<EligibleRow> = {}): EligibleRow => ({
   id: `p:*:v:${verdict}`,
@@ -164,4 +164,23 @@ test("fitCard: a product row with every option left out is not a fit", () => {
     tone: "unconfirmed",
     options: ["Not confirmed to fit: Right-hand drive, Left-hand drive"],
   })
+})
+
+test("fitsNoOption: a product row every option overrides with no fit of its own fits nothing", () => {
+  const none = fitsByProduct([row("verified", { productId: "p", exceptVariants: ["rhd", "lhd"] })], false).get("p")!
+  assert.equal(fitsNoOption(none, variants), true)
+  // One option still takes the product's row.
+  const some = fitsByProduct([row("verified", { productId: "p", exceptVariants: ["lhd"] })], false).get("p")!
+  assert.equal(fitsNoOption(some, variants), false)
+  // One option fits on its own row.
+  const own = fitsByProduct(
+    [
+      row("verified", { productId: "p", exceptVariants: ["lhd"] }),
+      row("conditional", { id: "b", productId: "p", variantId: "rhd" }),
+    ],
+    false
+  ).get("p")!
+  assert.equal(fitsNoOption(own, variants), false)
+  // Options unknown to the page: nothing can be said, so nothing is dropped.
+  assert.equal(fitsNoOption(none, []), false)
 })

@@ -1,4 +1,4 @@
-import { listEligible, listVehicles } from "@lib/data/fitment"
+import { eligibleFits, listEligible, listVehicles } from "@lib/data/fitment"
 import { listProducts } from "@lib/data/products"
 import { getRegion } from "@lib/data/regions"
 import { availabilityOf } from "@lib/util/availability"
@@ -12,11 +12,7 @@ import {
 import { matchVehicles, type VehicleMatch } from "@modules/garage/chassis"
 import { vehicleLabel } from "@modules/garage/picker"
 import { idsFitQuery, unmatched, withinScope } from "@modules/garage/scope"
-import {
-  fitCard,
-  fitsByProduct,
-  type ProductFit,
-} from "@modules/garage/verdict"
+import { fitCard, type ProductFit } from "@modules/garage/verdict"
 import ProductPreview from "@modules/products/components/product-preview"
 import Link from "next/link"
 import { Pagination } from "@modules/store/components/pagination"
@@ -109,7 +105,11 @@ export default async function PaginatedProducts({
     }
     scope = {
       name: vehicleLabel(res.eligible.vehicle),
-      fits: fitsByProduct(res.eligible.items, !!state.unconfirmed),
+      fits: await eligibleFits(
+        res.eligible.items,
+        !!state.unconfirmed,
+        countryCode
+      ),
     }
   }
   const bar = scope && (

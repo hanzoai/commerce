@@ -153,6 +153,14 @@ const ownAppliesToNone = (fit: ProductFit, variants: { id?: string | null }[]) =
   return variants.every((v) => !!v.id && overridden.has(v.id))
 }
 
+/**
+ * Whether a product fits in none of its options: its own row is overridden by
+ * every option on sale, and no option has an offered row of its own. Such a
+ * product is not a part for the car, whatever its product row says.
+ */
+export const fitsNoOption = (fit: ProductFit, variants: { id?: string | null }[]) =>
+  ownAppliesToNone(fit, variants) && !fit.variants.length
+
 /** The fit led by its best option, as for a product with no row of its own. */
 const byVariants = (fit: ProductFit): ProductFit => ({
   ...fit,

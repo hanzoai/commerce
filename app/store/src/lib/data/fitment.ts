@@ -2,7 +2,15 @@ import "server-only"
 
 import { sdk } from "@lib/config"
 import { HttpTypes } from "@hanzo/commerce-types"
+import { listProducts } from "@lib/data/products"
+import { idsFitQuery } from "@modules/garage/scope"
 import { storefrontHeaders } from "@modules/garage/token"
+import {
+  fitsByProduct,
+  fitsNoOption,
+  type EligibleRow,
+  type ProductFit,
+} from "@modules/garage/verdict"
 
 /**
  * Fitment reads, the one place the storefront asks the Go API which cars it
@@ -77,4 +85,35 @@ export const listEligible = async (
   } catch (e) {
     return fail(e)
   }
+}
+
+/**
+ * The products eligible for a vehicle, one fit each (`fitsByProduct`), less any
+ * that fit in none of their options (`fitsNoOption`). The API cannot tell
+ * those apart, as it does not know a product's options, so the few products
+ * whose own row has exceptions and no option of their own are read from the
+ * catalogue for their options. If that read fails they are kept, and their
+ * cards say no option is confirmed.
+ */
+export async function eligibleFits(
+  items: EligibleRow[],
+  includeUnknown: boolean,
+  countryCode: string
+): Promise<Map<string, ProductFit>> {
+  const fits = fitsByProduct(items, includeUnknown)
+  const doubtful = [...fits]
+    .filter(([, f]) => f.own && !f.variants.length && f.exceptVariants)
+    .map(([id]) => id)
+  if (!doubtful.length || !idsFitQuery(doubtful)) return fits
+  const products = await listProducts({
+    countryCode,
+    queryParams: { id: doubtful, limit: doubtful.length },
+  })
+    .then(({ response }) => response.products)
+    .catch(() => [])
+  for (const p of products) {
+    const fit = p.id && doubtful.includes(p.id) ? fits.get(p.id) : undefined
+    if (fit && fitsNoOption(fit, p.variants ?? [])) fits.delete(p.id!)
+  }
+  return fits
 }
