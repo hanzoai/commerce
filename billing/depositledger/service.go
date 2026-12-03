@@ -323,9 +323,9 @@ func (s *Service) SyncOnce(ctx context.Context) (int, error) {
 		return 0, nil
 	}
 	var (
-		wg               sync.WaitGroup
-		watcherN, poolN  int
-		wErr, pErr       error
+		wg              sync.WaitGroup
+		watcherN, poolN int
+		wErr, pErr, eErr error
 	)
 	st := s.state()
 	if st.watcher != nil {
@@ -347,18 +347,20 @@ func (s *Service) SyncOnce(ctx context.Context) (int, error) {
 			s.lastPoolSyncNano.Store(time.Now().UnixNano())
 		}()
 	}
-	wg.Wait()
-
-	var eErr error
 	if exp, ok := s.store.(stalePendingExpirer); ok {
-		now := time.Now().UTC()
-		if s.nowFn != nil {
-			now = s.nowFn().UTC()
-		}
-		eCtx, cancel := context.WithTimeout(ctx, expireSyncTimeout)
-		_, eErr = exp.ExpireStalePending(eCtx, now)
-		cancel()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			now := time.Now().UTC()
+			if s.nowFn != nil {
+				now = s.nowFn().UTC()
+			}
+			eCtx, cancel := context.WithTimeout(ctx, expireSyncTimeout)
+			defer cancel()
+			_, eErr = exp.ExpireStalePending(eCtx, now)
+		}()
 	}
+	wg.Wait()
 	return watcherN + poolN, errors.Join(wErr, pErr, eErr)
 }
 
