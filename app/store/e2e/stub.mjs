@@ -89,7 +89,7 @@ const catalogueRoute = (path, q) => {
   )
   const off = Number(q.get("offset") || 0)
   const lim = Number(q.get("limit") || 12)
-  return [200, { models: list.slice(off, off + lim), count: list.length }]
+  return [200, { models: list.slice(off, off + lim), count: list.length, decimals: { usd: 2 } }]
 }
 // ---- END catalogue
 

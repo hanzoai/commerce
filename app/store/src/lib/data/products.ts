@@ -3,7 +3,7 @@
 import { sdk } from "@lib/config"
 import { HttpTypes } from "@hanzo/commerce-types"
 import { catalogueQuery, toStoreProduct } from "@lib/util/catalogue"
-import { catalogueHeaders } from "./catalogue"
+import { catalogueHeaders, currentStore } from "./catalogue"
 import { getRegion, retrieveRegion } from "./regions"
 
 /**
@@ -45,14 +45,37 @@ export const listProducts = async ({
     return { response: { products: [], count: 0 }, nextPage: null, queryParams }
   }
 
-  const { models, count } = await sdk.store.catalogue.products(
+  const { models, count, decimals } = await sdk.store.catalogue.products(
     region.id,
     query,
     catalogueHeaders()
   )
   return {
-    response: { products: models.map(toStoreProduct), count },
+    response: { products: models.map((p) => toStoreProduct(p, decimals)), count },
     nextPage: count > offset + limit ? page + 1 : null,
     queryParams,
   }
+}
+
+/**
+ * Products that share a published collection with `product`, the first such
+ * collection by name: the catalogue's only relation between products. None
+ * when no published collection holds it.
+ */
+export const listRelatedProducts = async ({
+  product,
+  countryCode,
+}: {
+  product: HttpTypes.StoreProduct
+  countryCode: string
+}): Promise<HttpTypes.StoreProduct[]> => {
+  const store = await currentStore()
+  const { models } = await sdk.store.catalogue.collections(store.id, catalogueHeaders())
+  const holder = models.find((c) => c.productIds?.includes(product.id))
+  if (!holder) return []
+  const { response } = await listProducts({
+    queryParams: { collection_id: [holder.id], limit: 13 },
+    countryCode,
+  })
+  return response.products.filter((p) => p.id !== product.id).slice(0, 12)
 }

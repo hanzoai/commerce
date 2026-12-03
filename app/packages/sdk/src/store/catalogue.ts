@@ -37,14 +37,15 @@ export class Catalogue {
       .then(({ store }) => store)
 
   /**
-   * One page of the products a shopper sees in this store, newest first.
+   * One page of the products a shopper sees in this store, newest first, with
+   * the minor-unit digits of each currency it prices in.
    */
   public products = (
     storeId: string,
     query: HttpTypes.StoreCatalogueProductQuery = {},
     headers?: ClientHeaders
   ) =>
-    this.client.fetch<HttpTypes.StoreCataloguePage<HttpTypes.StoreCatalogueProduct>>(
+    this.client.fetch<HttpTypes.StoreCatalogueProductPage>(
       this.path(`/store/${encodeURIComponent(storeId)}/product`),
       {
         query: {

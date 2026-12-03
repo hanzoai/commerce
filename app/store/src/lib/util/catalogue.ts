@@ -12,17 +12,31 @@ type Product = HttpTypes.StoreCatalogueProduct
 type Variant = HttpTypes.StoreCatalogueVariant
 type Media = HttpTypes.StoreCatalogueMedia
 
-/** Digits after the point in `currency`'s minor unit: 2 for EUR, 0 for JPY. */
-export const minorDigits = (currency: string): number =>
-  new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions()
-    .maximumFractionDigits ?? 2
+/** Each currency's minor-unit digits, as the catalogue page serves them. */
+export type Decimals = Record<string, number>
 
-/** Minor units (cents) to the major-unit amount the storefront formats. */
-export const toMajor = (minor: number, currency: string): number =>
-  minor / 10 ** minorDigits(currency)
+/**
+ * Minor units (cents) to the major-unit amount the storefront formats, by the
+ * digits the API itself sent for `currency`. A currency it sent none for is a
+ * broken page, not a guess.
+ */
+export const toMajor = (minor: number, currency: string, decimals: Decimals): number => {
+  const digits = decimals[currency]
+  if (typeof digits !== "number") {
+    throw new Error(`The catalogue sent no decimals for currency "${currency}".`)
+  }
+  return minor / 10 ** digits
+}
 
-const imagesOf = (media: Media[] | null | undefined): Media[] =>
-  (media ?? []).filter((m) => m.type === "image" && !!m.url)
+/** The item's images, primary first, each once. */
+const imagesOf = (item: { image?: Media; media?: Media[] | null }): Media[] => {
+  const seen = new Set<string>()
+  return [item.image, ...(item.media ?? [])].filter((m): m is Media => {
+    if (!m || m.type !== "image" || !m.url || seen.has(m.url)) return false
+    seen.add(m.url)
+    return true
+  })
+}
 
 const optionId = (name: string) => `opt_${name}`
 const valueId = (name: string, value: string) => `optval_${name}_${value}`
@@ -30,12 +44,12 @@ const valueId = (name: string, value: string) => `optval_${name}_${value}`
 const price = (
   amount: number | undefined,
   msrp: number | undefined,
-  currency: string
+  currency: string,
+  decimals: Decimals
 ): HttpTypes.StoreProductVariant["calculated_price"] => {
   if (!amount || !currency) return undefined
-  const code = currency.toLowerCase()
-  const calculated = toMajor(amount, code)
-  const original = msrp && msrp > amount ? toMajor(msrp, code) : calculated
+  const calculated = toMajor(amount, currency, decimals)
+  const original = msrp && msrp > amount ? toMajor(msrp, currency, decimals) : calculated
   const noList = {
     id: null,
     price_list_id: null,
@@ -49,7 +63,7 @@ const price = (
     original_amount: original,
     original_amount_with_tax: null,
     original_amount_without_tax: null,
-    currency_code: code,
+    currency_code: currency.toLowerCase(),
     calculated_price: noList,
     original_price: noList,
   }
@@ -67,9 +81,10 @@ const stock = (available: boolean) =>
 const toVariant = (
   p: Product,
   v: Variant,
-  rank: number
+  rank: number,
+  decimals: Decimals
 ): HttpTypes.StoreProductVariant => {
-  const images = imagesOf(v.media)
+  const images = imagesOf(v)
   return {
     id: v.id,
     title: v.name || null,
@@ -95,7 +110,7 @@ const toVariant = (
       option_id: optionId(o.name),
     })),
     product_id: p.id,
-    calculated_price: price(v.price, v.msrp, v.currency || p.currency),
+    calculated_price: price(v.price, v.msrp, v.currency || p.currency, decimals),
     created_at: v.createdAt ?? p.createdAt ?? "",
     updated_at: v.updatedAt ?? p.updatedAt ?? "",
     deleted_at: null,
@@ -123,8 +138,12 @@ const variantsOf = (p: Product): Variant[] =>
         },
       ]
 
-export const toStoreProduct = (p: Product): HttpTypes.StoreProduct => {
-  const images = imagesOf(p.media)
+/**
+ * A product as the storefront renders it. `decimals` is the page's own
+ * (`StoreCatalogueProductPage.decimals`).
+ */
+export const toStoreProduct = (p: Product, decimals: Decimals): HttpTypes.StoreProduct => {
+  const images = imagesOf(p)
   return {
     id: p.id,
     title: p.name,
@@ -132,6 +151,7 @@ export const toStoreProduct = (p: Product): HttpTypes.StoreProduct => {
     subtitle: p.headline || null,
     description: p.description || null,
     is_giftcard: false,
+    // The catalogue serves only what a shopper may see.
     status: "published",
     thumbnail: images[0]?.url ?? null,
     images: images.map((m, i) => ({ id: `${p.id}_img_${i}`, url: m.url, rank: i })),
@@ -144,7 +164,7 @@ export const toStoreProduct = (p: Product): HttpTypes.StoreProduct => {
         option_id: optionId(o.name),
       })),
     })),
-    variants: variantsOf(p).map((v, i) => toVariant(p, v, i)),
+    variants: variantsOf(p).map((v, i) => toVariant(p, v, i, decimals)),
     width: null,
     weight: null,
     length: null,
@@ -157,6 +177,7 @@ export const toStoreProduct = (p: Product): HttpTypes.StoreProduct => {
     collection_id: null,
     type_id: null,
     tags: [],
+    // Commerce discounts apply to every product; none opts out.
     discountable: true,
     external_id: null,
     created_at: p.createdAt ?? null,

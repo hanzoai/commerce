@@ -2478,6 +2478,41 @@ generic CRUD cannot validate or keep lineage), wired in `api/api.go` with the SA
   boundary against namespaced contexts), `api/fitment` (HTTP flow, authz, tenant
   boundary).
 
+## Published catalogue: what a storefront reads (CFE-01)
+`api/store/catalogue.go`, behind the org's Published storefront token
+(`publishedRequired`, `namespaced`; every read is the caller org's own namespace):
+- `GET /v1/store/:storeid/product` — the products a shopper sees in that store,
+  newest first: not deleted, and not hidden once the store's listings are applied.
+  Filters `q` (every term, case-blind, in name/slug/SKU/variant SKU), `slug`, `id`
+  (comma-separated), `collection` (a PUBLISHED collection, id or slug, else 404);
+  pages with `limit` (1–100, default 12) and `offset`. Answers
+  `{models, count, decimals}`; `decimals` is `currency.Type.Decimals()` for every
+  currency on the page, so a client reads cents by the API's rule, never by Intl.
+- `GET /v1/store/:storeid/collection[/:key]` — published collections, by name.
+- `GET /v1/store/:storeid/{product,variant,bundle}/:key` (`item.go`) reads the
+  org's namespace (it read the shared DB and 404ed every real store) and 404s what
+  a shopper may not see, through the same `shown`.
+- **Listings, one way.** `Store.Listing(keys...)` finds a listing by an item's id,
+  slug or SKU (stored key first, then a listing naming the slug/SKU);
+  `UpdateFromListing`, `getListing` and the catalogue all use it. A product's
+  listing applies to the product, a variant's to the variant, as an order prices
+  them (`order.UpdateEntitiesFromStore`); a product with variants is bought, and
+  priced, by variant.
+- **Countries.** `Store.Countries` is the ISO 3166-1 alpha-2 set the storefront
+  serves, lower case, normalised on every write (`NormalizeCountries`; reserved
+  codes such as `uk`, `eu`, `zz` are refused). app/store's middleware answers 500
+  on every page while the store names none. Set it with
+  `hanzo --as <org> commerce store update <storeid> --data '{"countries":["ie"]}'`;
+  the admin settings page shows it read-only.
+- app/store reads only this (`lib/data/{catalogue,products,collections,regions}.ts`,
+  mapped once in `lib/util/catalogue.ts`); the region IS the store. Categories had
+  no backend and were removed. Related products are those sharing the first
+  published collection that holds the product.
+- **Known limits:** each product list reads every org product (fine for a few
+  thousand; a query-side filter is the next step); `/store/current` returns the
+  org's first store, so an org with several stores cannot pick one yet. Cart and
+  checkout in app/store are still Medusa-shaped (#1089 remains open for them).
+
 ## Un-fork: THIS repo is canonical; cloud imports it (v1.47.0)
 Cloud's inlined fork (`hanzoai/cloud clients/commerce/`, no go.mod) is being
 retired: cloud `import github.com/hanzoai/commerce` + a thin subsystems adapter.

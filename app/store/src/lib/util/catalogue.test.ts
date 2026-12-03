@@ -3,7 +3,6 @@ import { test } from "node:test"
 
 import {
   catalogueQuery,
-  minorDigits,
   regionOf,
   toMajor,
   toStoreCollection,
@@ -49,15 +48,21 @@ const product = {
   createdAt: "2026-12-01T00:00:00Z",
 }
 
-test("money: minor units become the major amount of their own currency", () => {
-  assert.equal(minorDigits("eur"), 2)
-  assert.equal(minorDigits("jpy"), 0)
-  assert.equal(toMajor(64900, "eur"), 649)
-  assert.equal(toMajor(64900, "jpy"), 64900)
+// The digits the catalogue page sends with its products.
+const decimals = { eur: 2 }
+
+test("money: minor units become major by the digits the API sent, never a table of our own", () => {
+  const sent = { eur: 2, jpy: 0, isk: 2, btc: 8 }
+  assert.equal(toMajor(64900, "eur", sent), 649)
+  assert.equal(toMajor(64900, "jpy", sent), 64900)
+  // Intl would say 0 for ISK and 2 for BTC; the API's rule is what holds.
+  assert.equal(toMajor(64900, "isk", sent), 649)
+  assert.equal(toMajor(150_000_000, "btc", sent), 1.5)
+  assert.throws(() => toMajor(100, "usd", sent), /no decimals for currency "usd"/)
 })
 
 test("a product reads as the storefront renders it", () => {
-  const p = toStoreProduct(product)
+  const p = toStoreProduct(product, decimals)
   assert.equal(p.id, "p1")
   assert.equal(p.handle, "m3-front-lip")
   assert.equal(p.title, "M3 Front Lip")
@@ -69,8 +74,19 @@ test("a product reads as the storefront renders it", () => {
   assert.equal(p.collection_id, null)
 })
 
+test("the product's own image comes first, and no image twice", () => {
+  const p = toStoreProduct(
+    { ...product, image: { type: "image", url: "https://cdn/main.jpg" }, media: [...product.media, { type: "image", url: "https://cdn/main.jpg" }] },
+    decimals
+  )
+  assert.deepEqual(p.images?.map((i) => i.url), ["https://cdn/main.jpg", "https://cdn/a.jpg", "https://cdn/b.jpg"])
+  assert.equal(p.thumbnail, "https://cdn/main.jpg")
+  // an unset image (Go's zero Media) is no image
+  assert.equal(toStoreProduct({ ...product, image: { type: "", url: "" } }, decimals).thumbnail, "https://cdn/a.jpg")
+})
+
 test("options and variant values share ids, so a selection names one variant", () => {
-  const p = toStoreProduct(product)
+  const p = toStoreProduct(product, decimals)
   assert.deepEqual(
     p.options?.map((o) => [o.id, o.title, o.values?.map((v) => v.value)]),
     [["opt_Finish", "Finish", ["Gloss", "Matte"]]]
@@ -82,7 +98,7 @@ test("options and variant values share ids, so a selection names one variant", (
 })
 
 test("a variant's price is its own, in its currency, else the product's currency", () => {
-  const [gloss, matte] = toStoreProduct(product).variants ?? []
+  const [gloss, matte] = toStoreProduct(product, decimals).variants ?? []
   assert.equal(gloss.calculated_price?.calculated_amount, 649)
   assert.equal(gloss.calculated_price?.original_amount, 720) // msrp above price
   assert.equal(gloss.calculated_price?.currency_code, "eur")
@@ -93,12 +109,12 @@ test("a variant's price is its own, in its currency, else the product's currency
 })
 
 test("a variant with no price shows none", () => {
-  const p = toStoreProduct({ ...product, variants: [{ ...product.variants[0], price: 0 }] })
+  const p = toStoreProduct({ ...product, variants: [{ ...product.variants[0], price: 0 }] }, decimals)
   assert.equal(p.variants?.[0].calculated_price, undefined)
 })
 
 test("stock: an unbuyable variant is sold out; a buyable one claims no count", () => {
-  const [gloss, matte] = toStoreProduct(product).variants ?? []
+  const [gloss, matte] = toStoreProduct(product, decimals).variants ?? []
   assert.deepEqual(
     [gloss.manage_inventory, gloss.allow_backorder, gloss.inventory_quantity],
     [null, null, null]
@@ -107,12 +123,12 @@ test("stock: an unbuyable variant is sold out; a buyable one claims no count", (
     [matte.manage_inventory, matte.allow_backorder, matte.inventory_quantity],
     [true, false, 0]
   )
-  const gone = toStoreProduct({ ...product, available: false }).variants ?? []
+  const gone = toStoreProduct({ ...product, available: false }, decimals).variants ?? []
   assert.ok(gone.every((v) => v.inventory_quantity === 0))
 })
 
 test("a product without variants is bought as itself", () => {
-  const p = toStoreProduct({ ...product, variants: [], price: 12000 })
+  const p = toStoreProduct({ ...product, variants: [], price: 12000 }, decimals)
   assert.equal(p.variants?.length, 1)
   assert.equal(p.variants?.[0].id, "p1")
   assert.equal(p.variants?.[0].sku, "LIP")

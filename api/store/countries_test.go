@@ -23,7 +23,8 @@ func storeCountries(t *testing.T, raw []byte) []string {
 }
 
 // A store names the countries it sells to; every write keeps them as lower-case
-// ISO 3166-1 alpha-2 codes, once each, and refuses anything else.
+// ISO 3166-1 alpha-2 codes, once each, and refuses anything else: a reserved
+// code (uk, zz) is not a country either.
 func TestStoreCountries(t *testing.T) {
 	ctx := ae.NewContext()
 	defer ctx.Close()
@@ -50,6 +51,8 @@ func TestStoreCountries(t *testing.T) {
 		{http.MethodPost, "/store", `{"name":"s","currency":"eur","countries":["IRL"]}`},
 		{http.MethodPut, "/store/" + id, `{"name":"s","currency":"eur","countries":["i1"]}`},
 		{http.MethodPatch, "/store/" + id, `{"countries":[""]}`},
+		{http.MethodPatch, "/store/" + id, `{"countries":["uk"]}`},
+		{http.MethodPatch, "/store/" + id, `{"countries":["zz"]}`},
 	} {
 		if w := sendStore(cl, tc.method, tc.path, tc.body, "marketshop"); w.Code != http.StatusBadRequest {
 			t.Errorf("%s %s: got %d, want 400\nbody: %s", tc.method, tc.body, w.Code, w.Body.String())

@@ -21,7 +21,8 @@ var items = map[string]func(db *datastore.Datastore) mixin.Entity{
 	"variant": func(db *datastore.Datastore) mixin.Entity { return variant.New(db) },
 }
 
-// Return product/variant updated against store listing
+// getItem answers GET /store/:storeid/<itemType>/:key (id or slug): one item
+// as this store lists it, or 404 when the store does not show it.
 func getItem(itemType string) zip.Handler {
 	newItem, ok := items[itemType]
 	if !ok {
@@ -47,8 +48,11 @@ func getItem(itemType string) zip.Handler {
 			return http.Fail(c, 404, fmt.Sprintf("Failed to retrieve '%s' using '%s': %v", itemType, key, err), err)
 		}
 
-		// Update product/variant using listing for said item
-		stor.UpdateFromListing(entity)
+		// The item as this store lists it; one a shopper may not see is not here.
+		if !shown(stor, entity) {
+			err := fmt.Errorf("no %s '%s' in store '%v'", itemType, key, id)
+			return http.Fail(c, 404, err.Error(), err)
+		}
 
 		return http.Render(c, 200, entity)
 	}

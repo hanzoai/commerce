@@ -2,10 +2,10 @@ package store
 
 import (
 	"errors"
+	"sort"
 	"strings"
 
 	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
 	"github.com/hanzoai/commerce/models/mixin"
 	"github.com/hanzoai/commerce/models/shippingrates"
 	"github.com/hanzoai/commerce/models/taxrates"
@@ -174,37 +174,107 @@ func (s *Store) AddListing(id string, listing Listing) {
 	s.Listings[id] = listing
 }
 
-// Update product/variant using listing for said item
+// Listing finds this store's listing for an item by any of its keys (id, slug,
+// SKU): one stored under a key first, else one that names the item's slug or
+// SKU. Listings are stored under a product's slug (api/store SetListing) or an
+// item's id, so every reader looks them up here, the one way.
+func (s *Store) Listing(keys ...string) (Listing, bool) {
+	for _, k := range keys {
+		if l, ok := s.Listings[k]; ok && k != "" {
+			return l, true
+		}
+	}
+	stored := make([]string, 0, len(s.Listings))
+	for k := range s.Listings {
+		stored = append(stored, k)
+	}
+	sort.Strings(stored)
+	for _, at := range stored {
+		l := s.Listings[at]
+		for _, k := range keys {
+			if k != "" && (k == l.Slug || k == l.SKU) {
+				return l, true
+			}
+		}
+	}
+	return Listing{}, false
+}
+
+// UpdateFromListing applies this store's listing for a product, variant or
+// bundle to it, then prices it in the store's currency. An item with no listing
+// is left as it is.
 func (s *Store) UpdateFromListing(entity mixin.Entity) {
-	// Check if we have a listing for this product/variant
-	listing, ok := s.Listings[entity.Id()]
+	ev := reflect.Indirect(reflect.ValueOf(entity))
+	listing, ok := s.Listing(entity.Id(), stringField(ev, "Slug"), stringField(ev, "SKU"))
 	if !ok {
-		log.Warn("No listing found that matches given %s", entity.Kind())
 		return
 	}
 
-	log.Info("Listing Found %s", entity.Id(), s.Context())
-
-	ev := reflect.Indirect(reflect.ValueOf(entity))
+	// Set every field the listing sets (non-zero) that the item has, with the
+	// same type: a listing's Availability is not a product's.
 	lv := reflect.ValueOf(listing)
-
-	// Loop over listing fields and set any that this listing has that are non-nil
 	for _, name := range ListingFields {
 		field := ev.FieldByName(name)
 		val := reflect.Indirect(lv.FieldByName(name))
-		if val.IsValid() && !reflect.IsZero(val) && field.IsValid() {
+		if val.IsValid() && !reflect.IsZero(val) && field.IsValid() && field.CanSet() &&
+			val.Type().AssignableTo(field.Type()) {
 			field.Set(val)
-			log.Info("Name %v, Field %v", name, field, s.Context())
 		}
 	}
 
-	// Ensure currency is set to currency of store
-	field := ev.FieldByName("Currency")
-	field.Set(reflect.ValueOf(s.Currency))
+	// A bundle carries no currency of its own.
+	if field := ev.FieldByName("Currency"); field.IsValid() && field.CanSet() {
+		field.Set(reflect.ValueOf(s.Currency))
+	}
 }
 
-// ErrBadCountry is returned for a country that is not a two-letter ISO 3166-1 code.
-var ErrBadCountry = errors.New("store: countries must be two-letter ISO 3166-1 codes")
+// stringField is v's string field name, or "" when it has none.
+func stringField(v reflect.Value, name string) string {
+	f := v.FieldByName(name)
+	if !f.IsValid() || f.Kind().String() != "string" {
+		return ""
+	}
+	return f.String()
+}
+
+// ErrBadCountry is returned for a country that is not an ISO 3166-1 alpha-2 code.
+var ErrBadCountry = errors.New("store: countries must be ISO 3166-1 alpha-2 codes")
+
+// countries is every officially assigned ISO 3166-1 alpha-2 code (249), lower
+// case. Reserved and retired codes (uk, eu, su, xk, zz…) are not countries a
+// store can sell to.
+var countries = func() map[string]bool {
+	m := map[string]bool{}
+	for _, c := range strings.Fields(
+		"ad ae af ag ai al am ao aq ar as at au aw ax az " +
+			"ba bb bd be bf bg bh bi bj bl bm bn bo bq br bs bt bv bw by bz " +
+			"ca cc cd cf cg ch ci ck cl cm cn co cr cu cv cw cx cy cz " +
+			"de dj dk dm do dz " +
+			"ec ee eg eh er es et " +
+			"fi fj fk fm fo fr " +
+			"ga gb gd ge gf gg gh gi gl gm gn gp gq gr gs gt gu gw gy " +
+			"hk hm hn hr ht hu " +
+			"id ie il im in io iq ir is it " +
+			"je jm jo jp " +
+			"ke kg kh ki km kn kp kr kw ky kz " +
+			"la lb lc li lk lr ls lt lu lv ly " +
+			"ma mc md me mf mg mh mk ml mm mn mo mp mq mr ms mt mu mv mw mx my mz " +
+			"na nc ne nf ng ni nl no np nr nu nz " +
+			"om " +
+			"pa pe pf pg ph pk pl pm pn pr ps pt pw py " +
+			"qa " +
+			"re ro rs ru rw " +
+			"sa sb sc sd se sg sh si sj sk sl sm sn so sr ss st sv sx sy sz " +
+			"tc td tf tg th tj tk tl tm tn to tr tt tv tw tz " +
+			"ua ug um us uy uz " +
+			"va vc ve vg vi vn vu " +
+			"wf ws " +
+			"ye yt " +
+			"za zm zw ") {
+		m[c] = true
+	}
+	return m
+}()
 
 // NormalizeCountries lower-cases the store's countries and drops repeats, in
 // order, or returns ErrBadCountry and leaves them as they were.
@@ -213,7 +283,7 @@ func (s *Store) NormalizeCountries() error {
 	seen := map[string]bool{}
 	for _, c := range s.Countries {
 		c = strings.ToLower(strings.TrimSpace(c))
-		if len(c) != 2 || c[0] < 'a' || c[0] > 'z' || c[1] < 'a' || c[1] > 'z' {
+		if !countries[c] {
 			return ErrBadCountry
 		}
 		if !seen[c] {

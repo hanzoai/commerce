@@ -6,6 +6,7 @@ package store
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -13,8 +14,10 @@ import (
 	"github.com/zap-proto/zip"
 
 	"github.com/hanzoai/commerce/models/collection"
+	"github.com/hanzoai/commerce/models/mixin"
 	"github.com/hanzoai/commerce/models/product"
 	"github.com/hanzoai/commerce/models/store"
+	"github.com/hanzoai/commerce/models/types/currency"
 	"github.com/hanzoai/commerce/util/json/http"
 )
 
@@ -28,7 +31,8 @@ import (
 //   - a collection is shown only when it is published.
 //
 // Both answer { "models": [...], "count": n }, the page shape every list on this
-// API uses, where count is the number of matches before paging.
+// API uses, where count is the number of matches before paging; a product page
+// adds "decimals", the minor-unit digits of each currency it prices in.
 
 const (
 	catalogueDefaultLimit = 12
@@ -38,6 +42,35 @@ const (
 type cataloguePage struct {
 	Models any `json:"models"`
 	Count  int `json:"count"`
+}
+
+// productPage is a page of products, and the minor-unit digits of every
+// currency it prices in, so a client reads its cents exactly as this API does
+// (currency.Type.Decimals) rather than by a table of its own.
+type productPage struct {
+	Models   []*product.Product      `json:"models"`
+	Count    int                     `json:"count"`
+	Decimals map[currency.Type]int32 `json:"decimals"`
+}
+
+// decimalsOf is the minor-unit digits of every currency the products and their
+// variants price in.
+func decimalsOf(products []*product.Product) map[currency.Type]int32 {
+	out := map[currency.Type]int32{}
+	add := func(t currency.Type) {
+		if t != "" {
+			out[t] = t.Decimals()
+		}
+	}
+	for _, p := range products {
+		add(p.Currency)
+		for _, v := range p.Variants {
+			if v != nil {
+				add(v.Currency)
+			}
+		}
+	}
+	return out
 }
 
 // productQuery is what GET /store/:storeid/product filters by. Every filter
@@ -141,15 +174,26 @@ func storeFor(c *zip.Ctx) *store.Store {
 	return stor
 }
 
-// shown applies this store's listing to p and reports whether a shopper sees it.
-func shown(stor *store.Store, p *product.Product) bool {
-	if p.Deleted {
-		return false
+// shown applies this store's listings to item (a product, variant or bundle)
+// and, for a product, to each of its variants, as an order prices them
+// (models/order UpdateEntitiesFromStore). It reports whether a shopper sees
+// item: not deleted, and not hidden once its listing is applied.
+func shown(stor *store.Store, item mixin.Entity) bool {
+	stor.UpdateFromListing(item)
+	if p, ok := item.(*product.Product); ok {
+		for _, v := range p.Variants {
+			if v != nil {
+				stor.UpdateFromListing(v)
+			}
+		}
 	}
-	if _, ok := stor.Listings[p.Id()]; ok {
-		stor.UpdateFromListing(p)
+	v := reflect.Indirect(reflect.ValueOf(item))
+	for _, flag := range []string{"Deleted", "Hidden"} {
+		if f := v.FieldByName(flag); f.IsValid() && f.Kind() == reflect.Bool && f.Bool() {
+			return false
+		}
 	}
-	return !p.Hidden
+	return true
 }
 
 // publishedCollection reads a collection by id or slug, or nil when the org has
@@ -215,7 +259,7 @@ func listCatalogueProducts(c *zip.Ctx) error {
 		}
 		page = matched[q.offset:end]
 	}
-	return http.Render(c, 200, cataloguePage{Models: page, Count: len(matched)})
+	return http.Render(c, 200, productPage{Models: page, Count: len(matched), Decimals: decimalsOf(page)})
 }
 
 // listCatalogueCollections answers GET /store/:storeid/collection: every

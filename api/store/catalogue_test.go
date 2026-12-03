@@ -15,6 +15,7 @@ import (
 	"github.com/zap-proto/zip"
 
 	"github.com/hanzoai/commerce/datastore"
+	"github.com/hanzoai/commerce/models/bundle"
 	"github.com/hanzoai/commerce/models/collection"
 	"github.com/hanzoai/commerce/models/organization"
 	"github.com/hanzoai/commerce/models/product"
@@ -86,7 +87,8 @@ func (s *shop) get(pattern string, h zip.Handler, path string) (int, []byte) {
 	return resp.StatusCode, body
 }
 
-type productPage struct {
+// servedPage is a product page as a client decodes it.
+type servedPage struct {
 	Models []struct {
 		Id       string        `json:"id"`
 		Slug     string        `json:"slug"`
@@ -94,16 +96,19 @@ type productPage struct {
 		Price    int64         `json:"price"`
 		Currency currency.Type `json:"currency"`
 		Variants []struct {
-			SKU string `json:"sku"`
+			SKU      string        `json:"sku"`
+			Price    int64         `json:"price"`
+			Currency currency.Type `json:"currency"`
 		} `json:"variants"`
 	} `json:"models"`
-	Count int `json:"count"`
+	Count    int              `json:"count"`
+	Decimals map[string]int32 `json:"decimals"`
 }
 
-func (s *shop) products(query string) (int, productPage) {
+func (s *shop) products(query string) (int, servedPage) {
 	s.t.Helper()
 	status, body := s.get("/v1/store/:storeid/product", listCatalogueProducts, "/v1/store/"+s.store.Id()+"/product"+query)
-	var page productPage
+	var page servedPage
 	if status == 200 {
 		if err := json.Unmarshal(body, &page); err != nil {
 			s.t.Fatalf("decode %s: %v", body, err)
@@ -112,7 +117,7 @@ func (s *shop) products(query string) (int, productPage) {
 	return status, page
 }
 
-func slugs(p productPage) []string {
+func slugs(p servedPage) []string {
 	out := []string{}
 	for _, m := range p.Models {
 		out = append(out, m.Slug)
@@ -168,6 +173,59 @@ func TestCatalogueShowsWhatAShopperMaySee(t *testing.T) {
 	if want := []string{"mirror", "lip"}; !same(slugs(page), want) || page.Count != 2 {
 		t.Fatalf("got %v count %d, want %v (newest first, hidden left out) count 2", slugs(page), page.Count, want)
 	}
+	// The page says how many digits its currency's cents carry, so a client
+	// reads 50000 as 500.00 EUR by this API's own rule.
+	if len(page.Decimals) != 1 || page.Decimals["eur"] != 2 {
+		t.Fatalf("decimals %v, want map[eur:2]", page.Decimals)
+	}
+}
+
+// A shopper reading one item sees only what the catalogue shows: a product
+// hidden on itself, or by the store's listing (stored under its slug, as
+// SetListing keys them), is not found.
+func TestGetItemShowsOnlyWhatAShopperMaySee(t *testing.T) {
+	defer withResolver(t)()
+	s := newShop(t, "seeorg")
+	s.product("bonnet", "Bonnet", 120000, false, t0)
+	s.product("draft", "Draft", 1000, true, t0)
+	s.product("wing", "Wing", 1000, false, t0)
+	hide := true
+	s.store.Listings = commercestore.Listings{"wing": {Hidden: &hide}}
+	if err := s.store.Put(); err != nil {
+		t.Fatal(err)
+	}
+
+	for key, want := range map[string]int{"bonnet": 200, "draft": 404, "wing": 404} {
+		status, body := s.get("/v1/store/:storeid/product/:key", getItem("product"), "/v1/store/"+s.store.Id()+"/product/"+key)
+		if status != want {
+			t.Errorf("product %q: status %d (%s), want %d", key, status, body, want)
+		}
+	}
+}
+
+// A bundle has no currency of its own; applying its listing must not panic
+// setting one.
+func TestGetItemAppliesABundlesListing(t *testing.T) {
+	defer withResolver(t)()
+	s := newShop(t, "bundleorg")
+	b := bundle.New(s.db)
+	b.Slug, b.Name = "kit", "Kit"
+	if err := b.Create(); err != nil {
+		t.Fatal(err)
+	}
+	name := "Track Kit"
+	s.store.Listings = commercestore.Listings{b.Id(): {Name: &name}}
+	if err := s.store.Put(); err != nil {
+		t.Fatal(err)
+	}
+
+	status, body := s.get("/v1/store/:storeid/bundle/:key", getItem("bundle"), "/v1/store/"+s.store.Id()+"/bundle/"+b.Id())
+	var got struct {
+		Name string `json:"name"`
+	}
+	if status != 200 || json.Unmarshal(body, &got) != nil || got.Name != name {
+		t.Fatalf("status %d body %s, want 200 named %q", status, body, name)
+	}
 }
 
 // A listing is this store's view of a product: it can hide it, or reprice it in
@@ -198,6 +256,33 @@ func TestCatalogueAppliesTheStoresListing(t *testing.T) {
 	stored := product.New(s.db)
 	if err := stored.GetById(lip.Id()); err != nil || stored.Price != 50000 {
 		t.Fatalf("stored lip price %d (%v), want 50000 untouched", stored.Price, err)
+	}
+}
+
+// Listings are found by any of an item's keys, as getListing finds them: a
+// product's by its slug, a variant's by its SKU. A variant's listing prices the
+// variant, which is what a shopper buys.
+func TestCatalogueFindsListingsByAnyKey(t *testing.T) {
+	defer withResolver(t)()
+	s := newShop(t, "keyorg")
+	s.product("lip", "Front Lip", 50000, false, t0)
+	s.product("wing", "Wing", 90000, false, t0.Add(time.Hour))
+
+	hide, price := true, currency.Cents(42000)
+	s.store.Listings = commercestore.Listings{
+		"wing":    {Hidden: &hide},
+		"VAR-lip": {Price: &price},
+	}
+	if err := s.store.Put(); err != nil {
+		t.Fatal(err)
+	}
+
+	_, page := s.products("")
+	if !same(slugs(page), []string{"lip"}) {
+		t.Fatalf("got %v, want the wing hidden by its slug-keyed listing", slugs(page))
+	}
+	if v := page.Models[0].Variants; len(v) != 1 || v[0].Price != 42000 || v[0].Currency != currency.EUR {
+		t.Fatalf("lip variants %+v, want one priced 42000 eur by its listing", v)
 	}
 }
 

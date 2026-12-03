@@ -74,6 +74,14 @@ export type StoreCatalogueStore = {
 /** Every catalogue list: one page of models, and how many match in all. */
 export type StoreCataloguePage<T> = { models: T[]; count: number }
 
+/**
+ * A page of products, and the minor-unit digits of every currency it prices
+ * in (`{ eur: 2, jpy: 0 }`): the API's own rule for reading its cents.
+ */
+export type StoreCatalogueProductPage = StoreCataloguePage<StoreCatalogueProduct> & {
+  decimals: Record<string, number>
+}
+
 export type StoreCatalogueProductQuery = {
   q?: string
   slug?: string

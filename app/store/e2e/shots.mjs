@@ -2,8 +2,8 @@
 /**
  * Rendered screenshots of the storefront, driven against the same JSON stub the
  * class-coverage check uses. `node e2e/shots.mjs <outDir>` builds, serves, and
- * captures each route at a phone and a desktop width — the two the card grids
- * step between, which is the thing a class-coverage pass cannot see.
+ * captures each route at phone, tablet and desktop widths (375, 768, 1280) —
+ * the widths the card grids step between, which a class-coverage pass cannot see.
  */
 import { spawn } from "node:child_process"
 import { mkdirSync } from "node:fs"
@@ -21,8 +21,8 @@ const env = {
   NEXT_PUBLIC_DEFAULT_REGION: "us",
 }
 
-const ROUTES = ["/us", "/us/store", "/us/products/sample-1", "/us/cart"]
-const WIDTHS = [390, 1280]
+const ROUTES = ["/us", "/us/store", "/us/collections/featured", "/us/products/sample-1", "/us/cart"]
+const WIDTHS = [375, 768, 1280]
 
 const children = []
 const run = (cmd, args) => {

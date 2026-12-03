@@ -52,18 +52,8 @@ func getListing(c *zip.Ctx) error {
 		return http.Fail(c, 404, fmt.Sprintf("Failed to retrieve store '%v': %v", id, err), err)
 	}
 
-	// Try and grab listing
-	listing, ok := stor.Listings[key]
-
-	// Maybe we have a slug or sku?
-	if !ok {
-		for _, listing = range stor.Listings {
-			if key == listing.Slug || key == listing.SKU {
-				ok = true
-				break
-			}
-		}
-	}
+	// The listing stored under key, else one naming key as its slug or SKU.
+	listing, ok := stor.Listing(key)
 
 	// Do not override on create, user should explicitly update instead
 	if !ok {
