@@ -540,7 +540,7 @@ func TestCatalogueServesOnlyWhatAShopperSees(t *testing.T) {
 	p := product.New(s.db)
 	p.Slug, p.Name, p.Price, p.Currency = "lip", "Front Lip", 50000, currency.EUR
 	p.Inventory = 7
-	p.Reservation.ReservedBy = "JB"
+	p.Reservation.ReservedBy = "reserver-JB-7f"
 	p.Metadata = map[string]interface{}{"supplier": "secret-factory"}
 	if err := p.Create(); err != nil {
 		t.Fatal(err)
@@ -552,7 +552,7 @@ func TestCatalogueServesOnlyWhatAShopperSees(t *testing.T) {
 		if !bytes.Contains(body, []byte(`"slug":"lip"`)) {
 			t.Fatalf("%s: %s, want the lip", name, body)
 		}
-		for _, leak := range []string{"inventory", "reservation", "JB", "metadata", "secret-factory"} {
+		for _, leak := range []string{"inventory", "reservation", "reserver-JB-7f", "metadata", "secret-factory"} {
 			if bytes.Contains(body, []byte(leak)) {
 				t.Errorf("%s carries %q: %s", name, leak, body)
 			}
@@ -574,5 +574,39 @@ func TestCurrentIsWholeForAnIAMOrgAdmin(t *testing.T) {
 	w = sendStore(cl, http.MethodGet, "/store/current", "", "iamadminorg")
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "owner@example.com") {
 		t.Fatalf("current: got %d %s, want 200 with the whole store", w.Code, w.Body.String())
+	}
+}
+
+// An id names one entity of one kind. A bundle's or a collection's id is no
+// product's: read as a product it is not found, so an unpublished bundle is not
+// served through the product route, nor a collection as a product.
+func TestAnIdOfAnotherKindIsNotFound(t *testing.T) {
+	defer withResolver(t)()
+	s := newShop(t, "kindorg")
+	b := bundle.New(s.db)
+	b.Slug, b.Name = "draft-kit", "Draft Kit"
+	if err := b.Create(); err != nil {
+		t.Fatal(err)
+	}
+	col := s.collection("bmw", "BMW", false)
+
+	for name, id := range map[string]string{"bundle": b.Id(), "collection": col.Id()} {
+		if err := product.New(s.db).GetById(id); err == nil {
+			t.Errorf("product read by a %s's id %q: found, want not found", name, id)
+		}
+		if status, body := s.get("/v1/store/:storeid/product/:key", getItem("product"), "/v1/store/"+s.store.Id()+"/product/"+id); status != 404 {
+			t.Errorf("product route with a %s's id: status %d (%s), want 404", name, status, body)
+		}
+	}
+
+	// A listing stored under the bundle's id names no product or variant: the
+	// storefront does not see it.
+	price := currency.Cents(1000)
+	s.store.Listings = commercestore.Listings{b.Id(): {Price: &price}}
+	if err := s.store.Put(); err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := s.get("/v1/store/:storeid/listing/:key", getListing, "/v1/store/"+s.store.Id()+"/listing/"+b.Id()); status != 404 {
+		t.Errorf("storefront reading the bundle's listing: status %d, want 404", status)
 	}
 }

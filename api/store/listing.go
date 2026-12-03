@@ -58,9 +58,11 @@ func visibleListings(c *zip.Ctx, db *datastore.Datastore, stor *store.Store) sto
 	return out
 }
 
-// listedVisible reports whether a shopper sees the item listing l names: its
-// variant, else its product (by the listing's product id, else key, an id, slug
-// or SKU). A listing naming neither, such as a bundle's, is the admin's.
+// listedVisible reports whether a shopper sees the item listing l names: the
+// variant it names (VariantId); else the product it names (ProductId, else the
+// key it is stored under, as a product's id or slug); else a variant by that
+// key (its id or SKU). A listing naming none of these, such as a bundle's, is
+// the admin's. Each read here is a lookup or two per listing.
 func listedVisible(db *datastore.Datastore, stor *store.Store, key string, l store.Listing) bool {
 	if l.VariantId != "" {
 		v := variant.New(db)
@@ -70,8 +72,14 @@ func listedVisible(db *datastore.Datastore, stor *store.Store, key string, l sto
 	if ref == "" {
 		ref = key
 	}
-	p := product.New(db)
-	return p.GetById(ref) == nil && visible(db, stor, p)
+	if p := product.New(db); p.GetById(ref) == nil {
+		return visible(db, stor, p)
+	}
+	if l.ProductId != "" {
+		return false
+	}
+	v := variant.New(db)
+	return v.GetById(key) == nil && visible(db, stor, v)
 }
 
 // Get single store listing for given product/variant

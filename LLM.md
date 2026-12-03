@@ -2499,7 +2499,12 @@ generic CRUD cannot validate or keep lineage), wired in `api/api.go` with the SA
   countries}`; products and variants are `shopProduct`/`shopVariant`
   (`api/store/shop.go`: no stock counts, reservations, refs, costs or metadata);
   `/:storeid/listing[/:key]` show a listing only when a shopper sees the item
-  it names (`listedVisible`), so a bundle's listing is the admin's.
+  it names (`listedVisible`: its variant, else its product by id or slug, else a
+  variant by id or SKU; a product's SKU does not resolve), so a bundle's listing
+  is the admin's. That costs a lookup or two per listing on a non-admin read.
+- **An id names one kind.** `query.ById` uses a decoded key only when its kind is
+  the query's: SQLite's `Get` selects by id alone, so `product.GetById(<bundle
+  id>)` used to load the bundle into a Product (Postgres already matched kind).
 - **Listings, one way.** `Store.Listing(keys...)` finds a listing by an item's id,
   slug or SKU (stored key first, then a listing naming the slug/SKU);
   `UpdateFromListing`, `getListing` and the catalogue all use it. A product's
