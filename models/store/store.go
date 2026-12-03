@@ -179,9 +179,9 @@ func (s *Store) AddListing(id string, listing Listing) {
 // them as its slug or SKU. Listings are stored under a product's slug (api/store
 // SetListing) or an item's id, so every reader finds them here, the one way
 // (one exception, api/checkout catalogPrice: LLM.md "Listings, one way",
-// hanzo-inc/cloud#1175). A
-// Lookup reads the listings as they are when it is made: make one per read, and
-// use it for every item that read applies listings to.
+// hanzo-inc/cloud#1175). A Lookup reads the listings as they are when it is
+// made: make one per read, and use it for every item that read applies
+// listings to.
 type Lookup struct {
 	store *Store
 	// named is, for each slug or SKU a listing names, the least stored key of a

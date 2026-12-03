@@ -541,7 +541,7 @@ func TestAStorefrontReadsAStoreAsItsShopfront(t *testing.T) {
 // token path: TokenRequired verifies it against its org and sets that org and
 // the token's permissions, and nothing of IAM. Through the store's routes it
 // reads the store's shopfront and cannot list stores; an Admin token of the
-// same org gets the store whole.
+// same org gets the store whole, and another org's storefront gets nothing.
 func TestAStorefrontTokenReadsAStoreAsItsShopfront(t *testing.T) {
 	defer withResolver(t)()
 	s := newShop(t, "tokenfrontorg")
@@ -553,24 +553,27 @@ func TestAStorefrontTokenReadsAStoreAsItsShopfront(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The org as TokenRequired reads it, with its tokens, as token.go mints them.
-	org := organization.New(datastore.New(context.Background()))
-	org.Name = s.org.Name
-	org.SecretKey = []byte("tokenfrontorg-secret")
-	if err := org.Put(); err != nil {
-		t.Fatal(err)
+	// The org as TokenRequired reads it, with the dashboard's Admin token.
+	dashboard := func(name string) string {
+		org := organization.New(datastore.New(context.Background()))
+		org.Name = name
+		org.SecretKey = []byte(name + "-secret")
+		if err := org.Put(); err != nil {
+			t.Fatal(err)
+		}
+		token := org.AddToken("dashboard", permission.Admin)
+		if err := org.Put(); err != nil {
+			t.Fatal(err)
+		}
+		return token
 	}
-	published := org.AddToken("storefront", permission.Published)
-	admin := org.AddToken("dashboard", permission.Admin)
-	if err := org.Put(); err != nil {
-		t.Fatal(err)
-	}
+	admin := dashboard(s.org.Name)
 
 	app := zip.New(zip.Config{DisableStartupMessage: true})
 	Route(app.Group(""), middleware.TokenRequired())
-	serve := func(token, path string) (int, string) {
+	serve := func(method, token, path string) (int, string) {
 		t.Helper()
-		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req := httptest.NewRequest(method, path, nil)
 		req.Header.Set("Authorization", token)
 		resp, err := app.Test(req)
 		if err != nil {
@@ -580,8 +583,21 @@ func TestAStorefrontTokenReadsAStoreAsItsShopfront(t *testing.T) {
 		body, _ := io.ReadAll(resp.Body)
 		return resp.StatusCode, string(body)
 	}
+	// The storefront's token, minted as the admin mints it.
+	mint := func(token string) string {
+		t.Helper()
+		status, body := serve(http.MethodPost, token, "/store/token")
+		var got struct {
+			Token string `json:"token"`
+		}
+		if status != 200 || json.Unmarshal([]byte(body), &got) != nil || got.Token == "" {
+			t.Fatalf("mint: got %d %s, want 200 with a token", status, body)
+		}
+		return got.Token
+	}
+	published := mint(admin)
 
-	status, front := serve(published, "/store/"+s.store.Id())
+	status, front := serve(http.MethodGet, published, "/store/"+s.store.Id())
 	if status != 200 || !strings.Contains(front, `"id":"`+s.store.Id()+`"`) {
 		t.Fatalf("storefront get: got %d %s, want 200 with the store's id", status, front)
 	}
@@ -590,11 +606,17 @@ func TestAStorefrontTokenReadsAStoreAsItsShopfront(t *testing.T) {
 			t.Errorf("storefront's store carries %q: %s", leak, front)
 		}
 	}
-	if status, body := serve(published, "/store"); status != 403 {
+	if status, body := serve(http.MethodGet, published, "/store"); status != 403 {
 		t.Errorf("storefront list: got %d %s, want 403", status, body)
 	}
-	if status, whole := serve(admin, "/store/"+s.store.Id()); status != 200 || !strings.Contains(whole, "mc-secret") {
+	if status, whole := serve(http.MethodGet, admin, "/store/"+s.store.Id()); status != 200 || !strings.Contains(whole, "mc-secret") {
 		t.Errorf("admin get: got %d %s, want the store whole", status, whole)
+	}
+
+	// Another org's storefront does not reach this store.
+	other := mint(dashboard("tokenotherorg"))
+	if status, body := serve(http.MethodGet, other, "/store/"+s.store.Id()); status != 404 || strings.Contains(body, "mc-secret") {
+		t.Errorf("another org's storefront: got %d %s, want 404", status, body)
 	}
 }
 
