@@ -8,6 +8,7 @@
  * silently, so only a rendered page proves anything).
  */
 import { createServer } from "node:http"
+import { deflateSync } from "node:zlib"
 
 const PORT = Number(process.env.STUB_PORT || 9800)
 
@@ -60,6 +61,54 @@ const products = Array.from({ length: 30 }, (_, i) => {
   p.created_at = new Date(Date.UTC(2026, 0, 1) + n * 86400000).toISOString()
   return p
 })
+// ---- BEGIN build fixtures (CFE-06): where each fitted part sits, one fixture
+// photograph (a flat grey PNG drawn here, not a picture of any real part; a
+// data URL, which next/image serves as is), and a side part with two variants.
+// Test fixture data, not the live catalogue.
+products[0].metadata = { area: "front" }
+products[1].metadata = { area: "rear" }
+products[3].metadata = { area: "side" }
+products[3].options[0].values.push({ id: "optv_4b", value: "Gloss" })
+products[3].variants.push({
+  ...products[3].variants[0],
+  id: "var_4b",
+  title: "Gloss",
+  options: [{ option_id: "opt_4", value: "Gloss" }],
+  calculated_price: price(2600),
+})
+// A flat grey PNG, encoded here so the fixture needs no binary file.
+const fixturePng = (() => {
+  const w = 64, h = 64
+  const crcTable = Array.from({ length: 256 }, (_, n) => {
+    let c = n
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+    return c >>> 0
+  })
+  const crc = (buf) => {
+    let c = 0xffffffff
+    for (const b of buf) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8)
+    return (c ^ 0xffffffff) >>> 0
+  }
+  const chunk = (type, data) => {
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length)
+    const td = Buffer.concat([Buffer.from(type), data])
+    const c = Buffer.alloc(4); c.writeUInt32BE(crc(td))
+    return Buffer.concat([len, td, c])
+  }
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 0
+  const raw = Buffer.alloc((w + 1) * h, 0x9a)
+  for (let y = 0; y < h; y++) raw[y * (w + 1)] = 0
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", deflateSync(raw)),
+    chunk("IEND", Buffer.alloc(0)),
+  ])
+})()
+products[0].thumbnail = `data:image/png;base64,${fixturePng.toString("base64")}`
+// ---- END build fixtures
+
 const collection = { id: "col_1", handle: "featured", title: "Featured", products: products.filter((p) => p.collection_id === "col_1") }
 const collection2 = { id: "col_2", handle: "performance", title: "Performance", products: products.filter((p) => p.collection_id === "col_2") }
 
@@ -149,6 +198,7 @@ const eligibleRows = (vehicleId) =>
           conditions: "Fits cars built after 03/2021 only; earlier cars need the longer bracket.",
         },
         { id: `prod_3:*:${vehicleId}`, productId: "prod_3", verdict: "unknown", evidence: 0 },
+        { id: `prod_4:*:${vehicleId}`, productId: "prod_4", verdict: "verified", evidence: 1 },
         { id: `prod_999:*:${vehicleId}`, productId: "prod_999", verdict: "verified", evidence: 1 },
       ]
     : []
@@ -167,10 +217,28 @@ const fitmentRoute = (path, query, auth) => {
 }
 // ---- END fitment fixtures
 
+const added = []
+
 createServer((req, res) => {
   const url = new URL(req.url, "http://x")
   const path = url.pathname
   const q = url.searchParams
+  // Cart writes (CFE-06 add-to-cart): every create answers cart_1, and each
+  // line-item POST is recorded so a check can read back what was added.
+  if (req.method === "POST" && (path === "/store/carts" || path === "/store/carts/cart_1/line-items")) {
+    let body = ""
+    req.on("data", (c) => (body += c))
+    req.on("end", () => {
+      if (path.endsWith("/line-items")) added.push(JSON.parse(body || "{}").variant_id)
+      res.writeHead(200, { "content-type": "application/json" })
+      res.end(JSON.stringify({ cart }))
+    })
+    return
+  }
+  if (path === "/__stub/line-items") {
+    res.writeHead(200, { "content-type": "application/json" })
+    return res.end(JSON.stringify(added))
+  }
   const fit = fitmentRoute(path, q, req.headers.authorization)
   if (fit) {
     res.writeHead(fit[0], { "content-type": "application/json" })
