@@ -658,12 +658,9 @@ func isUSDStableToken(token string) bool {
 	}
 }
 
-// CachedMinimumUSDCents returns Kraken's deposit minimum in USD cents for a 1:1 USD
-// stablecoin on chain when DepositMethods for the asset is already cached, or 0.
+// CachedMinimumUSDCents returns Kraken's deposit minimum in USD cents for (chain, token)
+// using cached DepositMethods (and cached spot/ordermin for non-stablecoins), or 0.
 func (p *Processor) CachedMinimumUSDCents(chain, token string) int64 {
-	if !isUSDStableToken(token) {
-		return 0
-	}
 	asset := krakenAsset(token, chain)
 	p.methodMu.RLock()
 	methods := p.methodCache[asset]
@@ -671,15 +668,22 @@ func (p *Processor) CachedMinimumUSDCents(chain, token string) int64 {
 	if len(methods) == 0 {
 		return 0
 	}
-	if dm, ok := matchDepositMethodForChain(methods, strings.ToLower(strings.TrimSpace(chain))); ok {
+	dm, ok := matchDepositMethodForChain(methods, strings.ToLower(strings.TrimSpace(chain)))
+	if !ok {
+		return 0
+	}
+	if isUSDStableToken(token) {
 		return int64(parseDecimalToCents(dm.Minimum))
 	}
-	return 0
+	return p.nonStableMinimumCentsCached(token, dm.Minimum)
 }
 
-// MinimumUSDCents resolves Kraken's deposit minimum in USD cents for a 1:1 USD stablecoin.
+// MinimumUSDCents resolves Kraken's deposit minimum in USD cents for (chain, token).
+// For USD stablecoins it parses the method minimum directly; for non-stablecoins it
+// converts max(method minimum, pair ordermin) to USD cents using the live spot bid
+// (with a $1.00 floor whenever a valid deposit method exists).
 func (p *Processor) MinimumUSDCents(ctx context.Context, chain, token string) int64 {
-	if !p.IsAvailable(ctx) || !isUSDStableToken(token) {
+	if !p.IsAvailable(ctx) {
 		return 0
 	}
 	asset := krakenAsset(token, chain)
@@ -687,10 +691,14 @@ func (p *Processor) MinimumUSDCents(ctx context.Context, chain, token string) in
 	if err != nil || len(methods) == 0 {
 		return 0
 	}
-	if dm, ok := matchDepositMethodForChain(methods, strings.ToLower(strings.TrimSpace(chain))); ok {
+	dm, ok := matchDepositMethodForChain(methods, strings.ToLower(strings.TrimSpace(chain)))
+	if !ok {
+		return 0
+	}
+	if isUSDStableToken(token) {
 		return int64(parseDecimalToCents(dm.Minimum))
 	}
-	return 0
+	return p.nonStableMinimumCents(ctx, token, dm.Minimum)
 }
 
 func chainMethodKeywords(chain string) []string {

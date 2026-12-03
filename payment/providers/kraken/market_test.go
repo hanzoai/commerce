@@ -377,3 +377,58 @@ func TestDiscoverWatchedPairs_AndMethodMatchingAndSmartWarmPools(t *testing.T) {
 		t.Fatalf("WarmPools called DepositAddresses %d times (%v), want exactly 3 core families (evm, solana, bitcoin)", len(addrCalls), addrCalls)
 	}
 }
+
+func TestMinimumUSDCents_NonStablecoinUsesMaxOfDepositMinAndOrderMin(t *testing.T) {
+	p, _ := newTestKrakenProcessor(t, func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		vals, _ := url.ParseQuery(string(body))
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/0/private/DepositMethods":
+			switch vals.Get("asset") {
+			case "XBT":
+				_ = json.NewEncoder(w).Encode(map[string]interface{}{
+					"error":  []string{},
+					"result": []DepositMethod{{Method: "Bitcoin", GenAddress: true, Minimum: "0.0001"}},
+				})
+			case "SOL":
+				_ = json.NewEncoder(w).Encode(map[string]interface{}{
+					"error":  []string{},
+					"result": []DepositMethod{{Method: "Solana", GenAddress: true, Minimum: "0.01"}},
+				})
+			}
+		case "/0/public/AssetPairs":
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
+				"error": []string{},
+				"result": map[string]interface{}{
+					"XXBTZUSD": map[string]interface{}{"altname": "XBTUSD", "base": "XXBT", "quote": "ZUSD", "ordermin": "0.00006", "lot_decimals": 8},
+					"SOLUSD":   map[string]interface{}{"altname": "SOLUSD", "base": "SOL", "quote": "ZUSD", "ordermin": "0.05", "lot_decimals": 8},
+				},
+			})
+		case "/0/public/Ticker":
+			pair := r.URL.Query().Get("pair")
+			bids := map[string]string{"XBTUSD": "60000.00", "SOLUSD": "100.00"}
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
+				"error":  []string{},
+				"result": map[string]interface{}{pair: map[string]interface{}{"b": []string{bids[pair]}}},
+			})
+		}
+	})
+
+	ctx := context.Background()
+	// BTC: deposit min 0.0001 > ordermin 0.00006 -> 0.0001 * $60,000 = $6.00 (600 cents)
+	if got := p.MinimumUSDCents(ctx, "bitcoin", "btc"); got != 600 {
+		t.Fatalf("MinimumUSDCents(bitcoin, btc) = %d, want 600", got)
+	}
+	// SOL: ordermin 0.05 > deposit min 0.01 -> 0.05 * $100 = $5.00 (500 cents)
+	if got := p.MinimumUSDCents(ctx, "solana", "sol"); got != 500 {
+		t.Fatalf("MinimumUSDCents(solana, sol) = %d, want 500", got)
+	}
+	// Cached lookup returns the exact same minimums without hitting network.
+	if got := p.CachedMinimumUSDCents("bitcoin", "btc"); got != 600 {
+		t.Fatalf("CachedMinimumUSDCents(bitcoin, btc) = %d, want 600", got)
+	}
+	if got := p.CachedMinimumUSDCents("solana", "sol"); got != 500 {
+		t.Fatalf("CachedMinimumUSDCents(solana, sol) = %d, want 500", got)
+	}
+}
