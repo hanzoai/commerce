@@ -816,12 +816,12 @@ func CreateBillingCryptoDeposit(c *zip.Ctx) error {
 // later: on a pooled chain the address is real and ours, so a payment to it
 // arrives whether or not we recorded who it belongs to.
 func recordIntent(db *datastore.Datastore, payer, chain, token string, amountCents int64, wallet processor.Wallet, tag string) (*cryptopaymentintent.CryptoPaymentIntent, error) {
-	return recordIntentWithTTL(db, payer, chain, token, amountCents, wallet, tag, 24*time.Hour)
+	return recordIntentWithTTL(db, payer, chain, token, amountCents, wallet, tag, cryptopaymentintent.DefaultPendingTTL)
 }
 
 func recordIntentWithTTL(db *datastore.Datastore, payer, chain, token string, amountCents int64, wallet processor.Wallet, tag string, ttl time.Duration) (*cryptopaymentintent.CryptoPaymentIntent, error) {
-	if ttl <= 0 {
-		ttl = 24 * time.Hour
+	if ttl <= 0 || ttl > cryptopaymentintent.DefaultPendingTTL {
+		ttl = cryptopaymentintent.DefaultPendingTTL
 	}
 	intent := cryptopaymentintent.New(db)
 	intent.Amount = amountCents
