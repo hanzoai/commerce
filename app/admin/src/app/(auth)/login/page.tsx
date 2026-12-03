@@ -1,20 +1,21 @@
 'use client'
 
 import { useEffect } from 'react'
-import { useRouter } from 'next/navigation'
 import { Card, Text, YStack } from '@hanzo/gui'
+import { useIam } from '@hanzo/iam/react'
 import { HanzoMark, PrimaryButton } from '@hanzo/ui/product'
 
 import { iamConfig } from '@/lib/iam'
+import { useRouter } from '@/lib/router'
 
 export default function LoginPage() {
   const router = useRouter()
+  const { isAuthenticated, isLoading } = useIam()
 
   useEffect(() => {
-    if (sessionStorage.getItem('hanzo_iam_access_token')) router.replace('/overview')
-  }, [router])
+    if (!isLoading && isAuthenticated) router.replace('/overview')
+  }, [isLoading, isAuthenticated, router])
 
-  // Dynamic import — the SDK touches Web Crypto, which the export prerender lacks.
   const signIn = async () => {
     const { IAM } = await import('@hanzo/iam/browser')
     await new IAM(iamConfig()).signinRedirect()

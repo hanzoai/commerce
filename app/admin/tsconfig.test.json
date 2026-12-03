@@ -9,13 +9,15 @@
     "moduleResolution": "nodenext",
     "rootDir": "src/lib",
     "outDir": ".test-out",
-    "plugins": [],
     "paths": {},
     "types": [
       "node"
     ]
   },
   "include": [
+    "src/lib/basepath.ts",
+    "src/lib/router.ts",
+    "src/lib/router.test.ts",
     "src/lib/fulfil.ts",
     "src/lib/fulfil.test.ts",
     "src/lib/answer.ts",
@@ -29,7 +31,6 @@
   ],
   "exclude": [
     "node_modules",
-    ".next",
     "out",
     ".test-out"
   ]

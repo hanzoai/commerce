@@ -3,18 +3,21 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "env": ["SKIP_ENV_VALIDATION"],
-      "outputs": ["dist/**", "out/**", ".next/**"]
+      "outputs": ["dist/**", "out/**"]
     },
     "dev": {
       "cache": false,
       "persistent": true
     },
-    "lint": {
-      "dependsOn": ["^build"]
-    },
+    "lint": {},
     "typecheck": {
       "dependsOn": ["^build"]
+    },
+    "test": {
+      "dependsOn": ["^build"]
+    },
+    "clean": {
+      "cache": false
     }
   }
 }

@@ -9,7 +9,7 @@
  * `@hanzo/ui/gui-config` scale, so the docs chrome matches the Commerce admin.
  */
 import type { ReactNode } from "react"
-import NextLink from "next/link"
+import Link from "@/lib/link"
 import { Text, XStack, YStack } from "@hanzo/gui"
 
 const NAV = [
@@ -24,7 +24,7 @@ const FOOTER = [
   { label: "hanzo.ai", href: "https://hanzo.ai" },
 ]
 
-/** An anchor for anything that leaves the export, next/link for anything inside. */
+/** An anchor for anything that leaves the export, client Link for anything inside. */
 export const SiteLink = ({
   href,
   children,
@@ -35,7 +35,7 @@ export const SiteLink = ({
   /^[a-z]+:/i.test(href) ? (
     <a href={href}>{children}</a>
   ) : (
-    <NextLink href={href}>{children}</NextLink>
+    <Link href={href}>{children}</Link>
   )
 
 export const SiteNav = ({ sticky = false }: { sticky?: boolean }) => (
