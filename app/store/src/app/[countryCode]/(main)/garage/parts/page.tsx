@@ -2,13 +2,12 @@ import { Metadata } from "next"
 import { cookies } from "next/headers"
 
 import { listEligible } from "@lib/data/fitment"
-import { listProducts } from "@lib/data/products"
+import { listProductsByIds } from "@lib/data/catalog"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import { GARAGE_COOKIE, activeEntry, parseGarage } from "@modules/garage/garage"
 import PartsList from "@modules/garage/parts-list"
 import { offered } from "@modules/garage/verdict"
 import { vehicleLabel } from "@modules/garage/picker"
-import { HttpTypes } from "@hanzo/commerce-types"
 
 export const metadata: Metadata = {
   title: "Parts for my vehicle",
@@ -18,28 +17,6 @@ export const metadata: Metadata = {
 type Props = {
   params: Promise<{ countryCode: string }>
   searchParams: Promise<{ unknown?: string }>
-}
-
-const CHUNK = 50
-
-/** The catalogue's own products for these ids, asked a page of ids at a time. */
-async function resolveProducts(ids: string[], countryCode: string) {
-  const found = new Map<string, HttpTypes.StoreProduct>()
-  for (let i = 0; i < ids.length; i += CHUNK) {
-    const chunk = ids.slice(i, i + CHUNK)
-    try {
-      const {
-        response: { products },
-      } = await listProducts({
-        countryCode,
-        queryParams: { id: chunk, limit: CHUNK },
-      })
-      // Only a product whose id we asked for: a catalogue that ignores the
-      // filter must not hand us a product for a part it did not name.
-      for (const p of products) if (p.id && chunk.includes(p.id)) found.set(p.id, p)
-    } catch {}
-  }
-  return found
 }
 
 export default async function PartsPage(props: Props) {
@@ -86,10 +63,19 @@ export default async function PartsPage(props: Props) {
 
   const name = vehicleLabel(result.eligible.vehicle)
   const eligibleRows = offered(result.eligible.items, includeUnknown)
-  const products = await resolveProducts(
+  const { products, complete } = await listProductsByIds(
     [...new Set(eligibleRows.map((r) => r.productId))],
     countryCode
   )
+  if (!complete) {
+    return shell(
+      <p role="status" data-testid="parts-unavailable">
+        The catalogue could not be reached, so the parts for this vehicle cannot be listed.
+        Try again shortly. {change}
+      </p>,
+      `Parts for my ${name}`
+    )
+  }
   // A part the catalogue cannot name (deleted, unpublished, or not served by
   // this catalogue API) is never offered as a fit; we only count it.
   const rows = eligibleRows.filter((r) => products.has(r.productId))
@@ -98,7 +84,10 @@ export default async function PartsPage(props: Props) {
   return shell(
     <>
       <p className="mb-6 text-ui-fg-subtle">
-        {name} · {active.year} · {change}
+        {name} · {active.year} · {change} ·{" "}
+        <LocalizedClientLink href="/garage/build" className="underline">
+          Plan a build
+        </LocalizedClientLink>
       </p>
       <p className="mb-6 txt-small">
         {includeUnknown ? (

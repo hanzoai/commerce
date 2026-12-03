@@ -2478,6 +2478,31 @@ generic CRUD cannot validate or keep lineage), wired in `api/api.go` with the SA
   boundary against namespaced contexts), `api/fitment` (HTTP flow, authz, tenant
   boundary).
 
+### Storefront build studio (CFE-06, `app/store` `/[cc]/garage/build`)
+
+A build is one vehicle, its chosen variants and a budget, and **the URL is the
+build** (`?v=<vehicle>&p=<variant>,<variant>&b=<budget>`, `modules/studio/build.ts`,
+`parseBuild`/`buildQuery`), so it renders on the server and is shared by its link,
+which holds catalogue ids and a number, nothing about the person. With no `v` the
+garage cookie's active vehicle is used. Only rows `GET /v1/fitment/eligible` calls
+verified or conditional, joined to a catalogue product (`listProductsByIds`), can be
+chosen; a product row covers its variants minus `exceptVariants`; a part in a link
+that no longer fits is dropped and counted. Views are Front/Side/Rear from the
+product's own `metadata.area` (`front|side|rear`; anything else is "Elsewhere");
+images are the shop's own (labelled "Shop image"; the catalogue does not say
+whether an image is a photograph, so the page does not claim it). **Gap:** nothing
+sets `metadata.area` yet (no admin field, no seed), so on a real catalogue every
+part sits under "Elsewhere" until the merchant sets it on each product. Totals refuse mixed
+currencies, round to the currency's minor unit and never count an unpriced part as
+free. A variant's own fitment row beats its product's row (as `fitment.Eligible`).
+A catalogue read that fails shows "could not be reached" and leaves the URL alone,
+never "no longer offered" (`lib/data/catalog.ts` `complete`). Saved builds live in this
+browser's localStorage only (`modules/studio/saved.ts`, re-canonicalised on read).
+Add to cart reuses `addToCart` per variant (`add-each.ts`: stops at the first
+failure, a retry adds only what is missing). No server build record exists: a
+signed-in, cross-device build list needs one (same gap as the per-user garage).
+Browser check: `e2e/build-flow.mjs` against `e2e/stub.mjs`.
+
 ## Un-fork: THIS repo is canonical; cloud imports it (v1.47.0)
 Cloud's inlined fork (`hanzoai/cloud clients/commerce/`, no go.mod) is being
 retired: cloud `import github.com/hanzoai/commerce` + a thin subsystems adapter.

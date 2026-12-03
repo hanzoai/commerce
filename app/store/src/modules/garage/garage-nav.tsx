@@ -96,6 +96,14 @@ export default function GarageNav() {
             Parts for my {active.label}
           </LocalizedClientLink>
           <LocalizedClientLink
+            href="/garage/build"
+            className={item}
+            onClick={close}
+            data-testid="nav-garage-build"
+          >
+            Plan a build
+          </LocalizedClientLink>
+          <LocalizedClientLink
             href="/garage"
             className={item}
             onClick={close}
