@@ -81,6 +81,7 @@ var defaultWatchedPairs = []processor.CryptoAssetPair{
 	{Chain: "bitcoincash", Token: "bch"},
 	{Chain: "tron", Token: "trx"},
 	{Chain: "hedera", Token: "hbar"},
+	{Chain: "bsc", Token: "bnb"},
 }
 
 // RequiredSecretRefs implements processor.ManagedAccountProcessor.

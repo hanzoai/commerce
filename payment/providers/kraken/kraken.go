@@ -59,6 +59,7 @@ var supportedChains = []string{
 	"bitcoincash",
 	"tron",
 	"hedera",
+	"bsc",
 }
 
 var supportedCurrencies = []currency.Type{
@@ -90,6 +91,7 @@ var supportedCurrencies = []currency.Type{
 	"bch",
 	"trx",
 	"hbar",
+	"bnb",
 }
 
 // Config holds Kraken API credentials and options.
@@ -577,6 +579,8 @@ var explicitChainTokens = []struct {
 	{"stellar", "stellar"},
 	{"sui", "sui"},
 	{"hedera", "hedera"},
+	{"bsc", "bnb chain"},
+	{"bsc", "bsc"},
 	{"other", "ink"},
 	{"other", "unichain"},
 	{"other", "robinhood"},
@@ -743,6 +747,8 @@ func chainMethodKeywords(chain string) []string {
 		return []string{"trc20", "tron", "trx"}
 	case "hedera":
 		return []string{"hbar - hedera", "hedera", "hbar"}
+	case "bsc":
+		return []string{"bnb chain", "bnb", "bsc", "bep20", "bep-20"}
 	default:
 		return []string{chain}
 	}
@@ -800,6 +806,8 @@ func krakenAsset(token, chain string) string {
 		return "TRX"
 	case "hbar":
 		return "HBAR"
+	case "bnb":
+		return "BNB"
 	case "":
 		switch chain {
 		case "bitcoin":
@@ -832,6 +840,8 @@ func krakenAsset(token, chain string) string {
 			return "HBAR"
 		case "avalanche":
 			return "AVAX"
+		case "bsc":
+			return "BNB"
 		default:
 			return "USDC"
 		}
