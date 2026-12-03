@@ -60,7 +60,7 @@ func TestAnnualPriceIsTheCatalogs(t *testing.T) {
 	if want["team"] == "null" {
 		t.Fatal("the catalog states no annual price for team, so nothing shows a business plan keeps its year")
 	}
-	for _, slug := range []string{"advisory", "dedicated", "enterprise"} {
+	for _, slug := range []string{"agency-starter", "agency-build", "advisory", "dedicated", "enterprise"} {
 		if want[slug] != "null" {
 			t.Fatalf("the catalog states an annual price for %s (%s); this test asserts nothing about null", slug, want[slug])
 		}

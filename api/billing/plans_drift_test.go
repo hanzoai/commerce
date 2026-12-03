@@ -22,6 +22,10 @@ import (
 // entry whose digests must equal the new bytes, and editing the bytes under the
 // current version breaks the current entry.
 var versionDigests = map[string]struct{ subscription, dns string }{
+	"1.15.0": {
+		subscription: "65d441cc6c66355aff703479cf0fcde1c3b43940efa413506d33fa74d6dc2dbf",
+		dns:          "620485fd5fcda4bb860021167f8f9c91a9b0dfe4dcc498d1b91cf8641bfcacbc",
+	},
 	"1.14.0": {
 		subscription: "0e81b1d82d72f6b945334c2d44503df4285bc950645251b0f9c6462cc4957dbf",
 		dns:          "620485fd5fcda4bb860021167f8f9c91a9b0dfe4dcc498d1b91cf8641bfcacbc",
@@ -173,8 +177,8 @@ func TestVendoredPlansMatchPinnedVersion(t *testing.T) {
 // per month, and the year a yearly subscription is charged. contactSales plans
 // are null-priced → stored as 0 + ContactSales (never a chargeable $0).
 func TestVendoredPlanPrices(t *testing.T) {
-	if got := len(catalog); got != 21 { // 18 subscription + 3 dns
-		t.Fatalf("catalog = %d, want 21 (18 subscription + 3 dns)", got)
+	if got := len(catalog); got != 23 { // 20 subscription + 3 dns
+		t.Fatalf("catalog = %d, want 23 (20 subscription + 3 dns)", got)
 	}
 	if got := len(dnsPlans); got != 3 {
 		t.Fatalf("dnsPlans = %d, want 3", got)
@@ -210,6 +214,8 @@ func TestVendoredPlanPrices(t *testing.T) {
 		"max-50x":          {50000, 41667, 500000, false}, // archived
 		"team":             {2500, 2000, 24000, false},    // per seat
 		"team-premium":     {10000, 8000, 96000, false},   // per seat, the team's premium seat
+		"agency-starter":   {99500, none, 0, false},       // agency, monthly only
+		"agency-build":     {149500, none, 0, false},      // agency, monthly only
 		"advisory":         {499900, none, 0, false},      // agency, monthly only
 		"dedicated":        {999900, none, 0, false},
 		"enterprise":       {0, none, 0, true}, // null price → 0 + contactSales
@@ -252,26 +258,28 @@ func TestVendoredPlanPrices(t *testing.T) {
 // would pass while the exported answer was wrong.
 func TestVendoredPlanRoster(t *testing.T) {
 	cases := map[string]struct{ agents, bots int }{
-		"free":         {1, 0},   // one personal agent, no bot
-		"go":           {10, 0},  // archived $8 entry rung
-		"pro-3x":       {10, -1}, // unlimited bot creation on every paid personal tier from Pro upward
-		"dev-5x":       {10, 2},  // archived
-		"max-15x":      {10, -1},
-		"ultra":        {10, -1},
-		"ultimate":     {10, -1},
-		"unlimited":    {10, -1},
-		"pro-2x":       {10, -1}, // renamed, and answered by pro-3x for its holders
-		"max-10x":      {10, -1}, // renamed, and answered by max-15x for its holders
-		"dev":          {10, 0},  // archived: the old $20 Pro
-		"max-5x":       {10, 1},  // archived Max rungs keep the bots they were sold with
-		"max-20x":      {10, 3},
-		"max-50x":      {10, 5},
-		"max":          {10, 1}, // retired, and answered by max-5x for its holders
-		"advisory":     {10, 1},
-		"dedicated":    {-1, 1},
-		"team":         {10, 0},
-		"team-premium": {10, 0},
-		"enterprise":   {-1, -1}, // -1 is unlimited, as it is for maxMembers
+		"free":           {1, 0},   // one personal agent, no bot
+		"go":             {10, 0},  // archived $8 entry rung
+		"pro-3x":         {10, -1}, // unlimited bot creation on every paid personal tier from Pro upward
+		"dev-5x":         {10, 2},  // archived
+		"max-15x":        {10, -1},
+		"ultra":          {10, -1},
+		"ultimate":       {10, -1},
+		"unlimited":      {10, -1},
+		"pro-2x":         {10, -1}, // renamed, and answered by pro-3x for its holders
+		"max-10x":        {10, -1}, // renamed, and answered by max-15x for its holders
+		"dev":            {10, 0},  // archived: the old $20 Pro
+		"max-5x":         {10, 1},  // archived Max rungs keep the bots they were sold with
+		"max-20x":        {10, 3},
+		"max-50x":        {10, 5},
+		"max":            {10, 1}, // retired, and answered by max-5x for its holders
+		"agency-starter": {10, 1},
+		"agency-build":   {10, 1},
+		"advisory":       {10, 1},
+		"dedicated":      {-1, 1},
+		"team":           {10, 0},
+		"team-premium":   {10, 0},
+		"enterprise":     {-1, -1}, // -1 is unlimited, as it is for maxMembers
 	}
 	for slug, w := range cases {
 		agents, ok := AgentsIncluded(slug)
@@ -361,7 +369,7 @@ func TestRetiredSlugsAreNotInTheEmbed(t *testing.T) {
 // TestVendoredAllotmentAmounts canaries what a plan gives away: no rung mints
 // prepaid credit — the ledger holds only credit a buyer bought.
 func TestVendoredAllotmentAmounts(t *testing.T) {
-	for _, slug := range []string{"free", "go", "pro-3x", "dev-5x", "max-15x", "ultra", "ultimate", "unlimited", "dev", "max-5x", "max-20x", "max", "team", "team-premium", "advisory", "dedicated", "enterprise", "dns-pro", "pro"} {
+	for _, slug := range []string{"free", "go", "pro-3x", "dev-5x", "max-15x", "ultra", "ultimate", "unlimited", "dev", "max-5x", "max-20x", "max", "team", "team-premium", "agency-starter", "agency-build", "advisory", "dedicated", "enterprise", "dns-pro", "pro"} {
 		if got := IncludedMonthlyCents(slug); got != 0 {
 			t.Errorf("IncludedMonthlyCents(%q) = %d, want 0 — no rung mints credit", slug, got)
 		}
@@ -374,27 +382,29 @@ func TestVendoredAllotmentAmounts(t *testing.T) {
 // by name.
 func TestVendoredMoveScores(t *testing.T) {
 	for slug, cents := range map[string]int64{
-		"free":         0,
-		"go":           800,
-		"pro-3x":       1500,
-		"dev-5x":       4500,
-		"max-15x":      9500,
-		"ultra":        19500,
-		"ultimate":     49500,
-		"unlimited":    99500,
-		"pro-2x":       1500, // renamed; scored as pro-3x
-		"max-10x":      9500, // renamed; scored as max-15x
-		"dev":          2000, // archived, scored at the price it was sold at
-		"max-5x":       10000,
-		"max-20x":      20000,
-		"max":          10000, // retired; scored as max-5x
-		"team":         2500,  // per seat
-		"team-premium": 10000, // per seat
-		"advisory":     499900,
-		"dedicated":    999900,
-		"enterprise":   math.MaxInt64, // priced by negotiation
-		"dns-pro":      500,
-		"pro":          0, // retired with no successor
+		"free":           0,
+		"go":             800,
+		"pro-3x":         1500,
+		"dev-5x":         4500,
+		"max-15x":        9500,
+		"ultra":          19500,
+		"ultimate":       49500,
+		"unlimited":      99500,
+		"pro-2x":         1500, // renamed; scored as pro-3x
+		"max-10x":        9500, // renamed; scored as max-15x
+		"dev":            2000, // archived, scored at the price it was sold at
+		"max-5x":         10000,
+		"max-20x":        20000,
+		"max":            10000, // retired; scored as max-5x
+		"team":           2500,  // per seat
+		"team-premium":   10000, // per seat
+		"agency-starter": 99500,
+		"agency-build":   149500,
+		"advisory":       499900,
+		"dedicated":      999900,
+		"enterprise":     math.MaxInt64, // priced by negotiation
+		"dns-pro":        500,
+		"pro":            0, // retired with no successor
 	} {
 		if got := listCents(slug); got != cents {
 			t.Errorf("listCents(%q) = %d, want %d", slug, got, cents)

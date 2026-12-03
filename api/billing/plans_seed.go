@@ -25,7 +25,7 @@ import (
 // the seed writes and resolveSubscriptionPlan charges) fails CI loudly.
 // NOTE: the vendored plans/package.json is gitignored (a broad package.json
 // ignore), so it is NOT the pin — this const + the digest test are.
-const PinnedPlansVersion = "1.14.0"
+const PinnedPlansVersion = "1.15.0"
 
 // The display envelope (features/bundles/includedIn/limits) is the MODEL's, not
 // this package's: plan.Plan carries those fields and packs them itself. This file
@@ -197,7 +197,7 @@ func SeedPlans(ctx context.Context) (created, corrected int, err error) {
 		// inserted once into an already-seeded production authority without touching
 		// or resurrecting any existing/archived row (if an admin later edits or
 		// archives founders-edition, the row still exists so ok == true).
-		added, aerr := ensureMissingOneTimeSKUs(db, SeedRows())
+		added, aerr := ensureMissingPublishedSKUs(db, SeedRows())
 		if aerr != nil {
 			return 0, corrected, aerr
 		}
@@ -222,11 +222,21 @@ func SeedPlans(ctx context.Context) (created, corrected int, err error) {
 	return created, corrected + filled, nil
 }
 
-// ensureMissingOneTimeSKUs inserts newly added one-time SKUs (such as
-// founders-edition) into an already-seeded production plan authority when no
+// publishedBackfillSlugs names versioned catalog SKUs introduced after initial
+// production seeding that should be inserted once into an already-seeded
+// authority if no row with that slug exists yet. Existing rows (including
+// admin-edited or archived rows) are never modified or resurrected.
+var publishedBackfillSlugs = map[string]bool{
+	"agency-starter": true,
+	"agency-build":   true,
+}
+
+// ensureMissingPublishedSKUs inserts newly added launch SKUs (one-time SKUs
+// such as founders-edition and versioned backfill slugs such as agency-starter
+// and agency-build) into an already-seeded production plan authority when no
 // row with that slug exists yet. Existing rows (including admin-edited or
 // archived rows) are never modified or resurrected.
-func ensureMissingOneTimeSKUs(db *datastore.Datastore, rows []*plan.Plan) (int, error) {
+func ensureMissingPublishedSKUs(db *datastore.Datastore, rows []*plan.Plan) (int, error) {
 	// Only backfill into an authority that carries the standard catalog (i.e. has
 	// the free rung); leave custom/single-row operator test authorities untouched.
 	base := plan.New(db)
@@ -236,7 +246,7 @@ func ensureMissingOneTimeSKUs(db *datastore.Datastore, rows []*plan.Plan) (int, 
 	}
 	var missing []*plan.Plan
 	for _, r := range rows {
-		if r == nil || r.Slug == "" || r.Interval != types.OneTime {
+		if r == nil || r.Slug == "" || (r.Interval != types.OneTime && !publishedBackfillSlugs[r.Slug]) {
 			continue
 		}
 		existing := plan.New(db)

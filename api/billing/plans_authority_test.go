@@ -20,7 +20,7 @@ func TestSeedPlans_SeedsAndIdempotent(t *testing.T) {
 		t.Fatalf("seed: %v", err)
 	}
 	if created != len(catalog) {
-		t.Fatalf("first seed created %d, want %d (18 subscription + 3 dns)", created, len(catalog))
+		t.Fatalf("first seed created %d, want %d (20 subscription + 3 dns)", created, len(catalog))
 	}
 
 	created2, _, err := SeedPlans(c)
@@ -53,8 +53,8 @@ func TestHeldStoreCreatesMissingCatalogRowsWithoutReconcilingExisting(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if created != 1 {
-		t.Fatalf("held standard authority created %d rows, want 1 (founders-edition)", created)
+	if created != 3 {
+		t.Fatalf("held standard authority created %d rows, want 3 (founders-edition, agency-starter, agency-build)", created)
 	}
 	read := func(slug string) *plan.Plan {
 		t.Helper()
@@ -73,6 +73,12 @@ func TestHeldStoreCreatesMissingCatalogRowsWithoutReconcilingExisting(t *testing
 	founders := read(foundersEditionSlug)
 	if founders.Price != 9900 || founders.Interval != "one_time" || founders.Licensing == nil {
 		t.Fatalf("missing founders row = %+v", founders)
+	}
+	if starter := read("agency-starter"); starter.Price != 99500 || starter.Interval != "month" {
+		t.Fatalf("missing agency-starter row = %+v", starter)
+	}
+	if build := read("agency-build"); build.Price != 149500 || build.Interval != "month" {
+		t.Fatalf("missing agency-build row = %+v", build)
 	}
 	if again, _, err := SeedPlans(c); err != nil || again != 0 {
 		t.Fatalf("second boot created %d rows, err=%v", again, err)
