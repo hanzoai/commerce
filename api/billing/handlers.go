@@ -359,6 +359,7 @@ func Route(r *zip.Group, args ...zip.Handler) {
 	user.Raw(http.MethodGet, "/crypto/options", GetBillingCryptoOptions)
 	user.Raw(http.MethodPost, "/crypto/deposit", CreateBillingCryptoDeposit)
 	user.Raw(http.MethodGet, "/crypto/deposit/:id", GetBillingCryptoDeposit)
+	user.Raw(http.MethodGet, "/crypto/deposits", ListBillingCryptoDeposits)
 	// USDC by signed authorization: terms, a signed payment, and its fate. No
 	// amount here is the caller's to choose into a balance: the credit is the
 	// value of a payment the caller signed and the chain CONFIRMED into the
