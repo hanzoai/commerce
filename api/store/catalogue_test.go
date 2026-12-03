@@ -620,11 +620,18 @@ func TestAStorefrontTokenReadsAStoreAsItsShopfront(t *testing.T) {
 	// Another org's storefront reads its own store, never this one.
 	theirs := newShop(t, "tokenotherorg")
 	other := mint(dashboard(theirs.org.Name))
-	if status, body := serve(http.MethodGet, other, "/store/"+theirs.store.Id()); status != 200 {
-		t.Errorf("another org's storefront, its own store: got %d %s, want 200", status, body)
+	if status, body := serve(http.MethodGet, other, "/store/"+theirs.store.Id()); status != 200 ||
+		!strings.Contains(body, `"id":"`+theirs.store.Id()+`"`) || strings.Contains(body, "listings") {
+		t.Errorf("another org's storefront, its own store: got %d %s, want 200 with its shopfront", status, body)
 	}
-	if status, body := serve(http.MethodGet, other, "/store/"+s.store.Id()); status != 404 || strings.Contains(body, "mc-secret") {
+	status, body := serve(http.MethodGet, other, "/store/"+s.store.Id())
+	if status != 404 {
 		t.Errorf("another org's storefront: got %d %s, want 404", status, body)
+	}
+	for _, leak := range []string{"mc-secret", "owner@example.com", "secret-wing", "listings"} {
+		if strings.Contains(body, leak) {
+			t.Errorf("another org's storefront reads %q: %s", leak, body)
+		}
 	}
 }
 
