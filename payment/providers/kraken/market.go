@@ -178,6 +178,19 @@ func (p *Processor) SpotPriceUSD(ctx context.Context, token string) (int64, erro
 	}
 	p.tickerMu.RUnlock()
 
+	// On the live Kraken API, warm all canonical USD spot pairs in one batched
+	// /0/public/Ticker call so /v1/billing/crypto/options never stalls on 20 serial calls.
+	if p.baseURL == defaultBaseURL && canonicalUSDPairs[tok] != "" {
+		if p.prefetchCanonicalTickers(ctx) {
+			p.tickerMu.RLock()
+			if cached, ok := p.tickerCache[tok]; ok && time.Since(cached.fetchedAt) < tickerCacheTTL && cached.microCents > 0 {
+				p.tickerMu.RUnlock()
+				return cached.microCents, nil
+			}
+			p.tickerMu.RUnlock()
+		}
+	}
+
 	pair := canonicalUSDPairs[tok]
 	var microCents int64
 	var err error
@@ -521,4 +534,132 @@ func truncateDecimalString(s string, maxDecimals int) string {
 		return whole
 	}
 	return whole + "." + frac
+}
+
+// canonicalPairToToken maps both Kraken altname and X-prefixed response keys back
+// to our canonical lowercase token ticker for batched ticker parsing.
+var canonicalPairToToken = map[string]string{
+	"XBTUSD":   "btc",
+	"XXBTZUSD": "btc",
+	"ETHUSD":   "eth",
+	"XETHZUSD": "eth",
+	"SOLUSD":   "sol",
+	"XRPUSD":   "xrp",
+	"XXRPZUSD": "xrp",
+	"TONUSD":   "ton",
+	"AVAXUSD":  "avax",
+	"POLUSD":   "pol",
+	"LTCUSD":   "ltc",
+	"XLTCZUSD": "ltc",
+	"XDGUSD":   "doge",
+	"XXDGZUSD": "doge",
+	"ADAUSD":   "ada",
+	"SUIUSD":   "sui",
+	"LINKUSD":  "link",
+	"AAVEUSD":  "aave",
+	"UNIUSD":   "uni",
+	"DOTUSD":   "dot",
+	"ATOMUSD":  "atom",
+	"XLMUSD":   "xlm",
+	"XXLMZUSD": "xlm",
+	"BCHUSD":   "bch",
+	"TRXUSD":   "trx",
+	"HBARUSD":  "hbar",
+}
+
+const canonicalTickerPairList = "XBTUSD,ETHUSD,SOLUSD,XRPUSD,TONUSD,AVAXUSD,POLUSD,LTCUSD,XDGUSD,ADAUSD,SUIUSD,LINKUSD,AAVEUSD,UNIUSD,DOTUSD,ATOMUSD,XLMUSD,BCHUSD,TRXUSD,HBARUSD"
+
+func (p *Processor) prefetchCanonicalTickers(ctx context.Context) bool {
+	params := url.Values{}
+	params.Set("pair", canonicalTickerPairList)
+	var result map[string]tickerEntry
+	if err := p.publicGet(ctx, "/0/public/Ticker", params, &result); err != nil || len(result) == 0 {
+		return false
+	}
+	now := time.Now()
+	p.tickerMu.Lock()
+	if p.tickerCache == nil {
+		p.tickerCache = make(map[string]cachedPrice)
+	}
+	populated := false
+	for k, entry := range result {
+		tok, ok := canonicalPairToToken[strings.ToUpper(k)]
+		if !ok {
+			continue
+		}
+		raw := ""
+		if len(entry.Bid) > 0 && strings.TrimSpace(entry.Bid[0]) != "" {
+			raw = entry.Bid[0]
+		} else if len(entry.Close) > 0 && strings.TrimSpace(entry.Close[0]) != "" {
+			raw = entry.Close[0]
+		}
+		if raw == "" {
+			continue
+		}
+		if mc, err := parseDecimalToMicroCents(raw); err == nil && mc > 0 {
+			p.tickerCache[tok] = cachedPrice{microCents: mc, fetchedAt: now}
+			populated = true
+		}
+	}
+	p.tickerMu.Unlock()
+	return populated
+}
+
+const defaultNonStableMinUSDCents = int64(100)
+
+func (p *Processor) nonStableMinimumCents(ctx context.Context, token, methodMin string) int64 {
+	minRat, hasMin := parsePositiveRat(methodMin)
+	if info, err := p.lookupUSDPair(ctx, token); err == nil {
+		if omRat, ok := parsePositiveRat(info.OrderMin); ok && (!hasMin || omRat.Cmp(minRat) > 0) {
+			minRat = omRat
+			hasMin = true
+		}
+	}
+	spotMC, err := p.SpotPriceUSD(ctx, token)
+	if err != nil || spotMC <= 0 || !hasMin {
+		return defaultNonStableMinUSDCents
+	}
+	return coinMinToUSDCents(minRat, spotMC)
+}
+
+func (p *Processor) nonStableMinimumCentsCached(token, methodMin string) int64 {
+	tok := canonicalToken(token)
+	minRat, hasMin := parsePositiveRat(methodMin)
+	p.pairMu.RLock()
+	if len(p.pairCache) > 0 {
+		wantAlt := canonicalUSDPairs[tok]
+		for _, info := range p.pairCache {
+			if strings.EqualFold(info.AltName, wantAlt) {
+				if omRat, ok := parsePositiveRat(info.OrderMin); ok && (!hasMin || omRat.Cmp(minRat) > 0) {
+					minRat = omRat
+					hasMin = true
+				}
+				break
+			}
+		}
+	}
+	p.pairMu.RUnlock()
+
+	p.tickerMu.RLock()
+	cached := p.tickerCache[tok]
+	p.tickerMu.RUnlock()
+	if cached.microCents <= 0 || !hasMin {
+		return defaultNonStableMinUSDCents
+	}
+	return coinMinToUSDCents(minRat, cached.microCents)
+}
+
+func coinMinToUSDCents(coinMin *big.Rat, spotMicroCents int64) int64 {
+	if coinMin == nil || coinMin.Sign() <= 0 || spotMicroCents <= 0 {
+		return defaultNonStableMinUSDCents
+	}
+	// cents = ceil(coinMin * spotMicroCents / 1_000_000)
+	num := new(big.Int).Mul(coinMin.Num(), big.NewInt(spotMicroCents))
+	den := new(big.Int).Mul(coinMin.Denom(), big.NewInt(1_000_000))
+	num.Add(num, new(big.Int).Sub(den, big.NewInt(1)))
+	cents := new(big.Int).Quo(num, den)
+	if !cents.IsInt64() || cents.Int64() < defaultNonStableMinUSDCents {
+		return defaultNonStableMinUSDCents
+	}
+	return cents.Int64()
 }
