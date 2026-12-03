@@ -42,7 +42,17 @@ const (
 	// Bitcoin is the rail's only UTXO chain. It has no accounts and no
 	// contracts: a deposit is an OUTPUT paying our address, which is why
 	// billing/bitcoinrpc is its own reader rather than a variant of another.
-	Bitcoin Chain = "bitcoin"
+	Bitcoin     Chain = "bitcoin"
+	Litecoin    Chain = "litecoin"
+	Dogecoin    Chain = "dogecoin"
+	Cardano     Chain = "cardano"
+	Sui         Chain = "sui"
+	Polkadot    Chain = "polkadot"
+	Cosmos      Chain = "cosmos"
+	Stellar     Chain = "stellar"
+	BitcoinCash Chain = "bitcoincash"
+	Tron        Chain = "tron"
+	Hedera      Chain = "hedera"
 )
 
 func init() { orm.Register[CryptoPaymentIntent]("crypto-payment-intent") }
@@ -267,6 +277,20 @@ func RequiredConfirmationsForChain(chain Chain) int {
 		// already-final territory, kept so there is one confirmation policy
 		// across chains rather than an XRPL-shaped exception.
 		return 8
+	case Bitcoin:
+		return 3
+	case Litecoin, BitcoinCash:
+		return 6
+	case Dogecoin:
+		return 20
+	case Cardano:
+		return 15
+	case Tron:
+		return 19
+	case Polkadot:
+		return 2
+	case Sui, Cosmos, Stellar, Hedera:
+		return 1
 	default:
 		return 12
 	}

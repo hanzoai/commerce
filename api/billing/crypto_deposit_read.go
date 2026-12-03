@@ -165,10 +165,33 @@ func toCryptoDepositResponse(i *cryptopaymentintent.CryptoPaymentIntent) CryptoD
 		if s, _ := i.Metadata["subscriptionId"].(string); s != "" {
 			out.SubscriptionID = s
 		}
+		switch v := i.Metadata["spreadBps"].(type) {
+		case int:
+			out.SpreadBps = v
+		case int64:
+			out.SpreadBps = int(v)
+		case float64:
+			out.SpreadBps = int(v)
+		}
+		if r, _ := i.Metadata["spotRate"].(string); r != "" {
+			out.SpotRate = r
+		}
+		if e, _ := i.Metadata["expectedAmount"].(string); e != "" {
+			out.ExpectedAmount = e
+		}
+	}
+	if out.SpotRate == "" && i.ExchangeRate != "" && !isStableCryptoToken(i.Token) {
+		out.SpotRate = i.ExchangeRate
+	}
+	if out.ExpectedAmount == "" && i.CryptoAmount != "" && !isStableCryptoToken(i.Token) {
+		out.ExpectedAmount = i.CryptoAmount
 	}
 	if terms, ok := termsFor(watchedAssets(), string(i.Chain), i.Token); ok {
 		out.FeeCents = terms.FeeCents
 		out.MinimumCents = minimumCents(terms)
+		if out.SpreadBps == 0 && !isStableCryptoToken(i.Token) && terms.SlippageBps > 0 {
+			out.SpreadBps = int(terms.SlippageBps)
+		}
 	}
 	if dp := processor.PoolOwnerOfWallet(i.WalletID); dp != nil {
 		if pMin := dp.CachedMinimumCents(string(i.Chain), i.Token); pMin > out.MinimumCents {

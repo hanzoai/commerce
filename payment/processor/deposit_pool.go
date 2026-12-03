@@ -100,6 +100,44 @@ type DepositPoolProcessor interface {
 	CachedMinimumCents(chain, token string) int64
 }
 
+// SpotPricer is an optional interface implemented by exchange/custody processors
+// that can quote a live USD spot bid price for a crypto asset in micro-cents
+// (1 USD = 100 * 1_000_000 = 100_000_000 micro-cents, matching depositwatch.RateScale).
+type SpotPricer interface {
+	SpotPriceUSD(ctx context.Context, token string) (int64, error)
+}
+
+// LiquidationResult describes an automated market-sell order executed to convert
+// a settled non-stablecoin crypto deposit into USD.
+type LiquidationResult struct {
+	OrderID string
+	Pair    string
+	Volume  string
+	Skipped bool
+	Reason  string
+}
+
+// AutoLiquidator is an optional interface implemented by exchange processors that
+// automatically market-sell settled non-stablecoin deposits into USD.
+type AutoLiquidator interface {
+	AutoLiquidateUSD(ctx context.Context, token, volume, refID string) (LiquidationResult, error)
+}
+
+// ConversionSpreadProvider is an optional interface implemented by processors that
+// apply a conversion spread in basis points (e.g. 100 = 1.0%) on non-stablecoin
+// crypto deposits while keeping USD stablecoins at 0 bps (1:1).
+type ConversionSpreadProvider interface {
+	SpreadBps(token string) int
+	IsStablecoin(token string) bool
+}
+
+// DynamicWatchedPairsProcessor is an optional interface implemented by deposit
+// pool processors that dynamically filter watched (chain, token) pairs against
+// live exchange deposit methods.
+type DynamicWatchedPairsProcessor interface {
+	DiscoverWatchedPairs(ctx context.Context) (pairs []CryptoAssetPair, endpoint string)
+}
+
 // ManagedAccountProcessors returns all registered processors implementing ManagedAccountProcessor.
 func ManagedAccountProcessors() []ManagedAccountProcessor {
 	regs := Global().RegisteredProcessors()

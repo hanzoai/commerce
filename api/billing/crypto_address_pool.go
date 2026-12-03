@@ -74,7 +74,13 @@ func allOrgDatastores(localDB *datastore.Datastore) ([]*datastore.Datastore, err
 // payment across ANY organization and ANY chain holds address, excluding exceptID.
 // Cross-org and cross-chain scope prevents address collisions on shared platform custody
 // accounts and unified multi-chain address pools.
+func splitAddrTagKey(key string) (addr, tag string, hasTag bool) {
+	addr, tag, hasTag = strings.Cut(key, "|")
+	return strings.TrimSpace(addr), strings.TrimSpace(tag), hasTag
+}
+
 func globalAddressSpokenFor(localDB *datastore.Datastore, address, exceptID string) bool {
+	addr, tag, hasTag := splitAddrTagKey(address)
 	dbs, err := allOrgDatastores(localDB)
 	if err != nil {
 		return true
@@ -83,11 +89,14 @@ func globalAddressSpokenFor(localDB *datastore.Datastore, address, exceptID stri
 	var holder *cryptopaymentintent.CryptoPaymentIntent
 	var mine *cryptopaymentintent.CryptoPaymentIntent
 	for _, db := range dbs {
-		rows, qerr := queryAddressRows(db, address)
+		rows, qerr := queryAddressRows(db, addr)
 		if qerr != nil {
 			return true
 		}
 		for _, r := range rows {
+			if hasTag && !strings.EqualFold(strings.TrimSpace(r.AddressTag), tag) {
+				continue
+			}
 			if r.Id() == exceptID {
 				mine = r
 				continue
@@ -113,16 +122,20 @@ func globalAddressSpokenFor(localDB *datastore.Datastore, address, exceptID stri
 // (Succeeded or Refunded) across any organization, ensuring settled pool wallets
 // are retired permanently and never handed to a subsequent payer.
 func globalAddressEverSettled(localDB *datastore.Datastore, address string) bool {
+	addr, tag, hasTag := splitAddrTagKey(address)
 	dbs, err := allOrgDatastores(localDB)
 	if err != nil {
 		return true
 	}
 	for _, db := range dbs {
-		rows, qerr := queryAddressRows(db, address)
+		rows, qerr := queryAddressRows(db, addr)
 		if qerr != nil {
 			return true
 		}
 		for _, r := range rows {
+			if hasTag && !strings.EqualFold(strings.TrimSpace(r.AddressTag), tag) {
+				continue
+			}
 			if r.Status == cryptopaymentintent.Succeeded || r.Status == cryptopaymentintent.Refunded {
 				return true
 			}
@@ -263,7 +276,11 @@ func mintPerPaymentIntent(
 	if err != nil {
 		return nil, err
 	}
-	if globalAddressSpokenFor(db, wallet.Address, intent.Id()) {
+	walletKey := wallet.Address
+	if wallet.Tag != "" {
+		walletKey = wallet.Address + "|" + wallet.Tag
+	}
+	if globalAddressSpokenFor(db, walletKey, intent.Id()) {
 		intent.Status = cryptopaymentintent.Expired
 		_ = intent.Update()
 		return nil, depositRefusal{msg: "Crypto deposits are temporarily unavailable — no deposit address is free right now. Try again shortly or choose another way to pay."}
