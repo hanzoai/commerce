@@ -2,6 +2,7 @@ package depositledger
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math/big"
 	"strings"
@@ -103,15 +104,16 @@ func (s *Service) syncPools(ctx context.Context, st *state) (int, error) {
 	warmDepositPools(ctx, st)
 
 	totalCredited := 0
+	var errs []error
 	for _, dp := range st.pools {
 		_ = dp.ReplenishPools(ctx)
 		n, err := s.syncPoolProcessor(ctx, st, dp)
 		totalCredited += n
 		if err != nil {
-			return totalCredited, err
+			errs = append(errs, err)
 		}
 	}
-	return totalCredited, nil
+	return totalCredited, errors.Join(errs...)
 }
 
 func (s *Service) syncPoolProcessor(ctx context.Context, st *state, dp processor.DepositPoolProcessor) (int, error) {
@@ -154,10 +156,12 @@ func (s *Service) syncPoolProcessor(ctx context.Context, st *state, dp processor
 	liquidator, hasLiquidator := dp.(processor.AutoLiquidator)
 
 	creditedCount := 0
+	var errs []error
 	for token, pairs := range byToken {
 		deposits, err := dp.ListInboundDeposits(ctx, "", token)
 		if err != nil {
-			return creditedCount, err
+			errs = append(errs, fmt.Errorf("%s:%s: %w", dp.Type(), token, err))
+			continue
 		}
 		if len(deposits) == 0 {
 			continue
@@ -250,7 +254,8 @@ func (s *Service) syncPoolProcessor(ctx context.Context, st *state, dp processor
 						PegRate:       pegRate,
 					})
 					if err != nil {
-						return creditedCount, err
+						errs = append(errs, err)
+						continue
 					}
 					if wrote {
 						creditedCount++
@@ -274,7 +279,7 @@ func (s *Service) syncPoolProcessor(ctx context.Context, st *state, dp processor
 			}
 		}
 	}
-	return creditedCount, nil
+	return creditedCount, errors.Join(errs...)
 }
 
 func isDefaultStableToken(token string) bool {

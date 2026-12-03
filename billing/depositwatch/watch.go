@@ -264,9 +264,10 @@ type Watcher struct {
 	// rates prices the market-priced assets. Nil is fine for a deployment that
 	// watches only pegged tokens, and is REFUSED at credit time for one that does
 	// not — a market-priced asset with no oracle must not fall back to a guess.
-	rates    RateResolver
-	maxRange uint64
-	maxAddrs int
+	rates            RateResolver
+	maxRange         uint64
+	maxAddrs         int
+	maxBlocksPerPass uint64
 }
 
 // WithRates gives the watcher a price oracle, which is what a market-priced
@@ -321,6 +322,10 @@ const (
 	// defaultMaxRange caps blocks per eth_getLogs call (public RPCs reject wide
 	// windows). Same value husdindex settled on.
 	defaultMaxRange = 2000
+	// defaultMaxBlocksPerPass bounds how many blocks a single Sync pass scans
+	// per asset so a cursor that fell far behind advances incrementally instead
+	// of hammering an RPC until rate-limited and committing zero progress.
+	defaultMaxBlocksPerPass = 10 * defaultMaxRange
 	// defaultMaxAddrs caps addresses per eth_getLogs topic filter. The watched
 	// set grows with every deposit ever taken, and an unbounded topic array is
 	// how a scan silently starts erroring at some customer count; chunking makes
@@ -331,10 +336,11 @@ const (
 // New builds a Watcher over the given bound assets.
 func New(bound []Bound, store Store, cursor Cursor) *Watcher {
 	w := &Watcher{
-		store:    store,
-		cursor:   cursor,
-		maxRange: defaultMaxRange,
-		maxAddrs: defaultMaxAddrs,
+		store:            store,
+		cursor:           cursor,
+		maxRange:         defaultMaxRange,
+		maxAddrs:         defaultMaxAddrs,
+		maxBlocksPerPass: defaultMaxBlocksPerPass,
 	}
 	for _, b := range bound {
 		w.assets = append(w.assets, &asset{Asset: b.Asset, reader: b.Reader})
@@ -441,7 +447,12 @@ func (w *Watcher) syncAsset(ctx context.Context, a *asset) (int, error) {
 		return 0, w.commit(ctx, a.Key(), head, required, last)
 	}
 
-	transfers, err := w.scan(ctx, a, addrs, from, head)
+	scanEnd := head
+	if w.maxBlocksPerPass > 0 && head >= from && head-from >= w.maxBlocksPerPass {
+		scanEnd = from + w.maxBlocksPerPass - 1
+	}
+
+	transfers, err := w.scan(ctx, a, addrs, from, scanEnd)
 	if err != nil {
 		return 0, err
 	}
@@ -541,10 +552,10 @@ func (w *Watcher) syncAsset(ctx context.Context, a *asset) (int, error) {
 		}
 	}
 
-	if err := w.correctReorgs(ctx, a, watched, observed, from, head); err != nil {
+	if err := w.correctReorgs(ctx, a, watched, observed, from, scanEnd); err != nil {
 		return credited, err
 	}
-	return credited, w.commit(ctx, a.Key(), head, required, last)
+	return credited, w.commitUpTo(ctx, a.Key(), head, scanEnd, required, last)
 }
 
 // scan reads the transfers into the watched addresses over [from, head],
@@ -610,10 +621,17 @@ func (w *Watcher) correctReorgs(ctx context.Context, a *asset, watched []Watched
 // moves backwards and never commits a block whose deposits were not creditable
 // this pass.
 func (w *Watcher) commit(ctx context.Context, key string, head, required, last uint64) error {
+	return w.commitUpTo(ctx, key, head, head, required, last)
+}
+
+func (w *Watcher) commitUpTo(ctx context.Context, key string, head, scanned, required, last uint64) error {
 	if head < required {
 		return nil // chain too young to have a confirmed block
 	}
 	to := head - required
+	if scanned < to {
+		to = scanned
+	}
 	if to <= last {
 		return nil
 	}
