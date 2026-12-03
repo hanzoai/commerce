@@ -247,3 +247,15 @@ test("withoutOptionless: drops what fits no option, and every doubtful part when
   assert.deepEqual([...withoutOptionless(fits, doubtful, read.slice(1)).keys()], ["b", "c"])
   assert.deepEqual([...withoutOptionless(fits, doubtful, read.slice(0, 1)).keys()], ["c"])
 })
+
+test("optionlessCandidates: none when they cannot be read in one request", () => {
+  // Too many to check: the set is then too big for the listing as well, which
+  // says so; nothing is dropped unchecked.
+  const many = Array.from({ length: 600 }, (_, i) =>
+    row("verified", { id: `x${i}`, productId: `product_${i}`, exceptVariants: [`v${i}`] })
+  )
+  const fits = fitsByProduct(many, false)
+  assert.equal(fits.size, 600)
+  assert.deepEqual(optionlessCandidates(fits), [])
+  assert.equal(optionlessCandidates(fitsByProduct(many.slice(0, 2), false)).length, 2)
+})

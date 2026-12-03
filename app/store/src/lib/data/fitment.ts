@@ -3,7 +3,6 @@ import "server-only"
 import { sdk } from "@lib/config"
 import { HttpTypes } from "@hanzo/commerce-types"
 import { listProducts } from "@lib/data/products"
-import { idsFitQuery } from "@modules/garage/scope"
 import { storefrontHeaders } from "@modules/garage/token"
 import {
   fitsByProduct,
@@ -103,13 +102,11 @@ export async function eligibleFits(
   const fits = fitsByProduct(items, includeUnknown)
   const candidates = optionlessCandidates(fits)
   if (!candidates.length) return fits
-  const read = idsFitQuery(candidates)
-    ? await listProducts({
-        countryCode,
-        queryParams: { id: candidates, limit: candidates.length },
-      })
-        .then(({ response }) => response.products)
-        .catch(() => null)
-    : null
+  const read = await listProducts({
+    countryCode,
+    queryParams: { id: candidates, limit: candidates.length },
+  })
+    .then(({ response }) => response.products)
+    .catch(() => null)
   return withoutOptionless(fits, candidates, read)
 }

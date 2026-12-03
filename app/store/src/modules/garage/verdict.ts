@@ -1,3 +1,5 @@
+import { idsFitQuery } from "./scope.ts"
+
 /**
  * What the API's verdicts are called on the page. The rule is that nothing is
  * shown as a fit unless the evidence says so: verified is a fit, conditional is
@@ -200,10 +202,14 @@ export const fitsNoOption = (given: ProductFit, variants: OptionRef[]) => {
 
 /**
  * The products whose fit may cover none of their options, which only their
- * options can settle: a product row with exceptions. Few, so they are read.
+ * options can settle: a product row with exceptions. Few, so they are read in
+ * one request; none when they cannot be (the fits are then too many for one
+ * listing as well, which says so), so nothing is dropped unchecked.
  */
-export const optionlessCandidates = (fits: Map<string, ProductFit>) =>
-  [...fits].filter(([, f]) => f.own && !!f.exceptVariants).map(([id]) => id)
+export const optionlessCandidates = (fits: Map<string, ProductFit>) => {
+  const ids = [...fits].filter(([, f]) => f.own && !!f.exceptVariants).map(([id]) => id)
+  return idsFitQuery(ids) ? ids : []
+}
 
 /**
  * The fits less the candidates that fit in none of their options, given those
