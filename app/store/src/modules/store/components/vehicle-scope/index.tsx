@@ -5,7 +5,7 @@ import type { PickerVehicle } from "@modules/garage/picker"
 import { vehicleLabel } from "@modules/garage/picker"
 
 /**
- * The vehicle a listing is scoped to, said plainly, with the way out of it.
+ * The vehicle a listing is scoped to, said plainly, with the ways to widen it.
  * Every link is a plain URL so a vehicle view is shareable and crawlable.
  */
 export function VehicleScopeBar({
@@ -19,19 +19,35 @@ export function VehicleScopeBar({
 }) {
   return (
     <div
-      className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-1 border border-ui-border-strong px-4 py-3"
+      className="mb-6 border border-ui-border-strong px-4 py-3"
       data-testid="vehicle-scope"
     >
-      <p className="txt-compact-small">
-        Parts confirmed to fit <strong className="font-semibold">{name}</strong>
+      <h2 className="txt-compact-medium-plus">Parts for {name}</h2>
+      <p className="txt-compact-small text-ui-fg-subtle mt-1">
+        {state.unconfirmed
+          ? "Parts that fit it, and parts whose fit is not confirmed yet."
+          : "Only parts confirmed to fit it."}
       </p>
-      <Link
-        href={catalogHref(basePath, state, { vehicle: undefined })}
-        className="txt-compact-small underline"
-        data-testid="vehicle-scope-clear"
-      >
-        Show every product
-      </Link>
+      <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 txt-compact-small">
+        <Link
+          href={catalogHref(basePath, state, {
+            unconfirmed: !state.unconfirmed,
+          })}
+          className="underline"
+          data-testid="vehicle-scope-unconfirmed"
+        >
+          {state.unconfirmed
+            ? "Hide parts whose fit is not confirmed"
+            : "Also show parts whose fit is not confirmed"}
+        </Link>
+        <Link
+          href={catalogHref(basePath, state, { vehicle: undefined })}
+          className="underline"
+          data-testid="vehicle-scope-clear"
+        >
+          Show every product
+        </Link>
+      </p>
     </div>
   )
 }

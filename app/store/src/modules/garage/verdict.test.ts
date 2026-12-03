@@ -1,7 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
-import { fitsByProduct, offered, verdictView, type EligibleRow } from "./verdict.ts"
+import { fitCard, fitsByProduct, offered, verdictView, type EligibleRow } from "./verdict.ts"
 
 const row = (verdict: string, o: Partial<EligibleRow> = {}): EligibleRow => ({
   id: `p:*:v:${verdict}`,
@@ -39,22 +39,32 @@ test("a null item list (how Go serialises none) is empty", () => {
 })
 
 test("fitsByProduct: a product's own row speaks for it, with its exclusions", () => {
-  const fits = fitsByProduct([
-    row("verified", { productId: "p1", exceptVariants: ["v9"] }),
-    row("verified", { id: "p1:v2", productId: "p1", variantId: "v2" }),
-  ])
+  const fits = fitsByProduct(
+    [
+      row("verified", { productId: "p1", exceptVariants: ["v9"] }),
+      row("verified", { id: "p1:v2", productId: "p1", variantId: "v2" }),
+    ],
+    false
+  )
   assert.deepEqual(fits.get("p1"), {
-    productId: "p1",
     view: { label: "Verified fit", tone: "fit" },
     exceptVariants: ["v9"],
   })
 })
 
 test("fitsByProduct: variant-only fits name the variants and show the best verdict", () => {
-  const fits = fitsByProduct([
-    row("conditional", { id: "a", productId: "p2", variantId: "v1", conditions: "LCI only" }),
-    row("verified", { id: "b", productId: "p2", variantId: "v2" }),
-  ])
+  const fits = fitsByProduct(
+    [
+      row("conditional", {
+        id: "a",
+        productId: "p2",
+        variantId: "v1",
+        conditions: "LCI only",
+      }),
+      row("verified", { id: "b", productId: "p2", variantId: "v2" }),
+    ],
+    false
+  )
   assert.equal(fits.get("p2")?.view.tone, "fit")
   assert.deepEqual(fits.get("p2")?.variantIds, ["v1", "v2"])
 })
@@ -64,7 +74,40 @@ test("fitsByProduct: incompatible never fits; unknown only when asked", () => {
     row("incompatible", { productId: "p3" }),
     row("unknown", { productId: "p4" }),
   ]
-  assert.equal(fitsByProduct(rows).size, 0)
+  assert.equal(fitsByProduct(rows, false).size, 0)
   assert.deepEqual([...fitsByProduct(rows, true).keys()], ["p4"])
-  assert.equal(fitsByProduct(null).size, 0)
+  assert.equal(fitsByProduct(null, false).size, 0)
+})
+
+test("fitCard: a fit with excluded options never reads as a plain fit", () => {
+  const view = { label: "Verified fit", tone: "fit" } as const
+  const variants = [
+    { id: "lhd", title: "Left-hand drive" },
+    { id: "rhd", title: "Right-hand drive" },
+  ]
+  assert.deepEqual(fitCard({ view, exceptVariants: ["lhd"] }, variants), {
+    ...view,
+    options: "Does not fit: Left-hand drive",
+  })
+  assert.equal(
+    fitCard({ view, exceptVariants: ["gone"] }, variants).options,
+    "Not every option fits"
+  )
+  assert.equal(
+    fitCard({ view, variantIds: ["rhd"] }, variants).options,
+    "Fits: Right-hand drive"
+  )
+  assert.equal(
+    fitCard({ view, variantIds: ["rhd", "gone"] }, variants).options,
+    "Fits some options only"
+  )
+  assert.deepEqual(fitCard({ view }), view)
+})
+
+test("fitCard keeps a conditional fit's conditions", () => {
+  const fit = fitsByProduct(
+    [row("conditional", { productId: "p", conditions: "After 03/2021" })],
+    false
+  ).get("p")!
+  assert.equal(fitCard(fit).conditions, "After 03/2021")
 })

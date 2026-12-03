@@ -24,17 +24,16 @@ const MIN_KEY = 2
 /** The longest run of words one vehicle field can span ("3 series sport"). */
 const MAX_SPAN = 3
 
-const FIELDS = [
-  "generation",
-  "model",
-  "make",
-  "bodyStyle",
-  "trim",
-  "bumperVariant",
-] as const
+/** Words that name the car: they pick vehicles and leave the product search. */
+const NAMING = ["generation", "model", "make"] as const
+/**
+ * Words that tell a car's versions apart. They are also ordinary product words
+ * ("sport", "saloon"), so they only rank the vehicles and stay in the search.
+ */
+const RANKING = ["bodyStyle", "trim", "bumperVariant"] as const
 
 export type VehicleMatch = {
-  /** The vehicles the words name, best match only, ordered by label. */
+  /** Every vehicle the words name, best ranked first, then by label. */
   vehicles: PickerVehicle[]
   /** The words that named them, in the order typed ("G80 sport"). */
   matched: string
@@ -68,39 +67,53 @@ export function matchVehicles(
     }
   }
 
-  type Hit = { vehicle: PickerVehicle; score: number; used: Set<number> }
-  const hits: Hit[] = []
-  for (const vehicle of vehicles) {
+  type Hit = { vehicle: PickerVehicle; rank: number; used: Set<number> }
+  const hits = (
+    vehicle: PickerVehicle,
+    fields: readonly (keyof PickerVehicle)[]
+  ) => {
     const used = new Set<number>()
-    const hit = new Set<string>()
-    for (const field of FIELDS) {
+    const named = new Set<string>()
+    for (const field of fields) {
       const value = vehicle[field]
-      if (!value) continue
+      if (typeof value !== "string") continue
       const key = compact(value)
-      if (key.length < MIN_KEY) continue
-      const at = spans.get(key)
+      const at = key.length >= MIN_KEY ? spans.get(key) : undefined
       if (!at) continue
-      hit.add(field)
+      named.add(field)
       for (const span of at) span.forEach((i) => used.add(i))
     }
-    // A make or a trim alone names too many cars: a chassis or model must hit.
-    if (hit.has("generation") || hit.has("model")) {
-      hits.push({ vehicle, score: hit.size, used })
-    }
+    return { named, used }
   }
-  if (!hits.length) return none(q)
 
-  const best = Math.max(...hits.map((h) => h.score))
-  const kept = hits.filter((h) => h.score === best)
+  const found: (Hit & { chassis: boolean })[] = []
+  for (const vehicle of vehicles) {
+    const { named, used } = hits(vehicle, NAMING)
+    // A make alone names too many cars: a chassis or model must be named.
+    if (!named.has("generation") && !named.has("model")) continue
+    const rank = hits(vehicle, RANKING).named.size
+    found.push({ vehicle, rank, used, chassis: named.has("generation") })
+  }
+  if (!found.length) return none(q)
+  // A chassis code is the more exact name: once one is named, the model's
+  // other generations are not what was asked for.
+  const kept = found.some((h) => h.chassis)
+    ? found.filter((h) => h.chassis)
+    : found
+
   const used = new Set<number>()
   kept.forEach((h) => h.used.forEach((i) => used.add(i)))
 
   return {
     vehicles: kept
-      .map((h) => h.vehicle)
-      .sort((a, b) =>
-        vehicleLabel(a).localeCompare(vehicleLabel(b), "en", { numeric: true })
+      .sort(
+        (a, b) =>
+          b.rank - a.rank ||
+          vehicleLabel(a.vehicle).localeCompare(vehicleLabel(b.vehicle), "en", {
+            numeric: true,
+          })
       )
+      .map((h) => h.vehicle)
       .slice(0, max),
     matched: words.filter((_, i) => used.has(i)).join(" "),
     rest: words.filter((_, i) => !used.has(i)).join(" "),

@@ -1,6 +1,7 @@
 import { Suspense } from "react"
 
 import { listCollections } from "@lib/data/collections"
+import { getGarageFacets } from "@lib/data/garage"
 import { listCategories } from "@lib/data/categories"
 import { CatalogState } from "@lib/util/catalog-url"
 import SkeletonProductGrid from "@modules/skeletons/templates/skeleton-product-grid"
@@ -41,6 +42,7 @@ const StoreTemplate = async ({
     >
       <RefinementList
         state={state}
+        vehicles={await getGarageFacets()}
         collections={(collections ?? []).map((c) => ({ handle: c.handle, label: c.title }))}
         categories={(categories ?? []).map((c) => ({ handle: c.handle, label: c.name }))}
       />

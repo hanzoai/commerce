@@ -10,12 +10,13 @@ import {
   catalogHref,
 } from "@lib/util/catalog-url"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
-import { useGarage } from "@modules/garage/use-garage"
 
 export type Facet = { handle: string; label: string }
 
 type RefinementListProps = {
   state: CatalogState
+  /** The garage's vehicles, as facets (handle = vehicle id). */
+  vehicles: Facet[]
   /** Collections offered as a filter; absent where the page is itself one. */
   collections?: Facet[]
   /** Categories offered as a filter; absent where the page is itself one. */
@@ -70,43 +71,39 @@ const FacetLinks = ({
 )
 
 /**
- * Vehicle first: the cars in the visitor's garage, each a link to the parts
- * confirmed to fit it. The garage is read in the browser, so the server render
- * and first paint offer only "All vehicles" and the way to add one.
+ * Vehicle first: the cars in the visitor's garage (read from the request, so
+ * the first paint is already right), each a link to the parts that fit it.
  */
 const VehicleFacet = ({
-  state,
+  vehicles,
+  active,
   hrefFor,
 }: {
-  state: CatalogState
+  vehicles: Facet[]
+  active?: string
   hrefFor: (vehicle?: string) => string
-}) => {
-  const { garage } = useGarage()
-  if (!garage.vehicles.length) {
-    return (
-      <div data-testid="facet-vehicle">
-        <p className="txt-compact-small-plus text-ui-fg-muted mb-3">Vehicle</p>
-        <LocalizedClientLink
-          href="/garage"
-          className="txt-compact-small text-ui-fg-subtle hover:text-ui-fg-base underline"
-          data-testid="facet-vehicle-add"
-        >
-          Add your vehicle to see what fits
-        </LocalizedClientLink>
-      </div>
-    )
-  }
-  return (
+}) =>
+  vehicles.length ? (
     <FacetLinks
       title="Vehicle"
-      items={garage.vehicles.map((v) => ({ handle: v.id, label: v.label }))}
-      active={state.vehicle}
+      items={vehicles}
+      active={active}
       allLabel="All vehicles"
       hrefFor={hrefFor}
       testId="facet-vehicle"
     />
+  ) : (
+    <nav aria-label="Vehicle" data-testid="facet-vehicle">
+      <p className="txt-compact-small-plus text-ui-fg-muted mb-3">Vehicle</p>
+      <LocalizedClientLink
+        href="/garage"
+        className="txt-compact-small text-ui-fg-subtle hover:text-ui-fg-base underline"
+        data-testid="facet-vehicle-add"
+      >
+        Add your vehicle to see what fits
+      </LocalizedClientLink>
+    </nav>
   )
-}
 
 const SearchBox = ({
   q,
@@ -152,6 +149,7 @@ const SearchBox = ({
 
 const RefinementList = ({
   state,
+  vehicles,
   collections,
   categories,
   "data-testid": dataTestId,
@@ -166,7 +164,8 @@ const RefinementList = ({
     <div className="flex flex-col gap-y-8 py-4 mb-8 small:px-0 pl-6 small:min-w-[250px] small:ml-[1.675rem]">
       <SearchBox key={state.q} q={state.q} onSubmit={(q) => go({ q })} />
       <VehicleFacet
-        state={state}
+        vehicles={vehicles}
+        active={state.vehicle}
         hrefFor={(v) => catalogHref(pathname, state, { vehicle: v })}
       />
       {collections && collections.length > 0 && (

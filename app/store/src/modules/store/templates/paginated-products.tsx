@@ -11,7 +11,12 @@ import {
 } from "@lib/util/catalog-url"
 import { matchVehicles, type VehicleMatch } from "@modules/garage/chassis"
 import { vehicleLabel } from "@modules/garage/picker"
-import { fitsByProduct, type ProductFit } from "@modules/garage/verdict"
+import { MAX_SCOPE_IDS, unmatched, withinScope } from "@modules/garage/scope"
+import {
+  fitCard,
+  fitsByProduct,
+  type ProductFit,
+} from "@modules/garage/verdict"
 import ProductPreview from "@modules/products/components/product-preview"
 import Link from "next/link"
 import { Pagination } from "@modules/store/components/pagination"
@@ -26,9 +31,6 @@ const STOCK_LABEL = {
   in_stock: "In stock",
   out_of_stock: "Out of stock",
 } as const
-
-const fitLabel = (fit: ProductFit) =>
-  fit.variantIds ? `${fit.view.label} · some options` : fit.view.label
 
 /** Cars the search names, or none: a fitment API that is down only costs the hint. */
 async function chassisMatch(q: string): Promise<VehicleMatch | null> {
@@ -89,7 +91,7 @@ export default async function PaginatedProducts({
   // API says may be offered for it, and only then searched, filtered and paged.
   let scope: { name: string; fits: Map<string, ProductFit> } | null = null
   if (state.vehicle) {
-    const res = await listEligible(state.vehicle)
+    const res = await listEligible(state.vehicle, state.unconfirmed)
     if (!res.ok) {
       return (
         <Notice
@@ -107,26 +109,41 @@ export default async function PaginatedProducts({
     }
     scope = {
       name: vehicleLabel(res.eligible.vehicle),
-      fits: fitsByProduct(res.eligible.items),
+      fits: fitsByProduct(res.eligible.items, !!state.unconfirmed),
     }
   }
   const bar = scope && (
     <VehicleScopeBar name={scope.name} basePath={basePath} state={state} />
   )
+  const scoped = (notice: React.ReactNode) => (
+    <>
+      {bar}
+      {notice}
+    </>
+  )
   if (scope && scope.fits.size === 0) {
-    return (
-      <>
-        {bar}
-        <Notice
-          title="No parts are confirmed to fit this vehicle yet"
-          body="Fitment is added as each part is checked against the car."
-          href={withoutVehicle}
-          link="Show every product"
-          testId="vehicle-no-parts"
-        />
-      </>
+    return scoped(
+      <Notice
+        title="No parts are confirmed to fit this vehicle yet"
+        body="Fitment is added as each part is checked against the car."
+        href={withoutVehicle}
+        link="Show every product"
+        testId="vehicle-no-parts"
+      />
     )
   }
+  if (scope && scope.fits.size > MAX_SCOPE_IDS) {
+    return scoped(
+      <Notice
+        title="This vehicle has more fitted parts than this list can show"
+        body={`${scope.fits.size} parts fit it; this catalogue can narrow to at most ${MAX_SCOPE_IDS} at once.`}
+        href={withoutVehicle}
+        link="Show every product"
+        testId="vehicle-too-many"
+      />
+    )
+  }
+  const ids = scope ? new Set(scope.fits.keys()) : null
 
   const suggest = !state.vehicle && state.q ? await chassisMatch(state.q) : null
   const hint = suggest && (
@@ -145,35 +162,58 @@ export default async function PaginatedProducts({
       categoryId,
       limit: PRODUCT_LIMIT,
     }),
-    ...(scope ? { id: [...scope.fits.keys()] } : {}),
+    ...(ids ? { id: [...ids] } : {}),
   }
 
-  const {
-    response: { products, count },
-  } = unresolved
-    ? { response: { products: [], count: 0 } }
-    : await listProducts({
-        pageParam: state.page,
-        queryParams,
-        countryCode,
-      })
+  const listed = unresolved
+    ? { products: [], count: 0 }
+    : await listProducts({ pageParam: state.page, queryParams, countryCode })
+        .then(({ response }) => response)
+        .catch((e) => {
+          // A vehicle view must say why it is empty; the plain list keeps its
+          // existing behaviour (the error page) so nothing else changes.
+          if (ids) return null
+          throw e
+        })
+  if (!listed) {
+    return scoped(
+      <Notice
+        title="These parts could not be loaded"
+        body="The catalogue did not answer for this vehicle's parts. Try again shortly."
+        href={withoutVehicle}
+        link="Show every product"
+        testId="vehicle-unavailable"
+      />
+    )
+  }
+  const { products, count } = listed
 
   // A catalogue that ignores the id filter would list parts with no fit: say
   // so rather than show one product as fitting that the API never named.
-  if (scope && products.some((p) => !p.id || !scope.fits.has(p.id))) {
-    return (
-      <>
-        {bar}
-        <Notice
-          title="This catalogue cannot narrow to a vehicle yet"
-          body="Its product list does not filter by product, so a part that does not fit could be shown as one that does."
-          href={withoutVehicle}
-          link="Show every product"
-          testId="vehicle-unfilterable"
-        />
-      </>
+  if (ids && !withinScope(products, count, ids)) {
+    return scoped(
+      <Notice
+        title="This catalogue cannot narrow to a vehicle yet"
+        body="Its product list does not filter by product, so a part that does not fit could be shown as one that does."
+        href={withoutVehicle}
+        link="Show every product"
+        testId="vehicle-unfilterable"
+      />
     )
   }
+  const missing = ids
+    ? unmatched(count, ids, !!(state.q || collectionId || categoryId))
+    : 0
+  const missingNote = missing > 0 && (
+    <p
+      className="mt-6 txt-small text-ui-fg-subtle"
+      data-testid="vehicle-unmatched"
+    >
+      {missing} {missing === 1 ? "part" : "parts"} with a fitment record
+      {missing === 1 ? " is" : " are"} not in this catalogue, so{" "}
+      {missing === 1 ? "it is" : "they are"} not listed.
+    </p>
+  )
 
   const totalPages = pageCount(count, PRODUCT_LIMIT)
 
@@ -190,18 +230,22 @@ export default async function PaginatedProducts({
               ? "There is no page here"
               : state.q
                 ? `No ${hint ? "product names" : "products"} match "${state.q}"`
-                : refined
-                  ? "No products match these filters"
-                  : "No products yet"}
+                : ids && !collectionId && !categoryId
+                  ? "None of these parts are in the catalogue"
+                  : refined
+                    ? "No products match these filters"
+                    : "No products yet"}
           </h2>
           <p className="text-ui-fg-subtle mb-4">
             {pastEnd
               ? `This list has ${totalPages} ${totalPages === 1 ? "page" : "pages"}.`
               : hint
                 ? "Pick your vehicle above to see the parts that fit it."
-                : refined
-                  ? "Check the spelling, try fewer words, or clear the search."
-                  : "This catalogue has nothing to show."}
+                : ids && !state.q && !collectionId && !categoryId
+                  ? "Each part with a fit is missing from the catalogue (deleted, unpublished, or not served here)."
+                  : refined
+                    ? "Check the spelling, try fewer words, or clear the search."
+                    : "This catalogue has nothing to show."}
           </p>
           {(refined || pastEnd) && (
             <Link
@@ -235,17 +279,28 @@ export default async function PaginatedProducts({
         {products.map((p) => {
           const stock = availabilityOf(p)
           const fit = scope?.fits.get(p.id!)
+          const card = fit && fitCard(fit, p.variants ?? [])
           return (
             <li key={p.id}>
               <ProductPreview product={p} region={region} />
-              {fit && (
-                <p
-                  className="txt-compact-small-plus mt-1"
+              {card && (
+                <div
+                  className="mt-1 txt-compact-small"
                   data-testid="fit-state"
-                  data-tone={fit.view.tone}
+                  data-tone={card.tone}
                 >
-                  {fitLabel(fit)}
-                </p>
+                  <p className="txt-compact-small-plus" data-testid="fit-label">
+                    {card.label}
+                  </p>
+                  {card.conditions && (
+                    <p data-testid="fit-conditions">{card.conditions}</p>
+                  )}
+                  {card.options && (
+                    <p className="text-ui-fg-subtle" data-testid="fit-options">
+                      {card.options}
+                    </p>
+                  )}
+                </div>
               )}
               {stock !== "unknown" && (
                 <p
@@ -259,6 +314,7 @@ export default async function PaginatedProducts({
           )
         })}
       </ul>
+      {missingNote}
       {totalPages > 1 && (
         <Pagination
           data-testid="product-pagination"

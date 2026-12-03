@@ -60,6 +60,17 @@ const products = Array.from({ length: 30 }, (_, i) => {
   p.created_at = new Date(Date.UTC(2026, 0, 1) + n * 86400000).toISOString()
   return p
 })
+// One product with a second option, so a fit that excludes an option is drawn.
+{
+  const p7 = products[6]
+  p7.options[0].values.push({ id: "optv_7_lhd", value: "Left-hand drive" })
+  p7.variants.push({
+    ...p7.variants[0],
+    id: "var_7_lhd",
+    title: "Left-hand drive",
+    options: [{ option_id: "opt_7", value: "Left-hand drive" }],
+  })
+}
 const collection = { id: "col_1", handle: "featured", title: "Featured", products: products.filter((p) => p.collection_id === "col_1") }
 const collection2 = { id: "col_2", handle: "performance", title: "Performance", products: products.filter((p) => p.collection_id === "col_2") }
 
@@ -151,6 +162,10 @@ const eligibleRows = (vehicleId) =>
         { id: `prod_3:*:${vehicleId}`, productId: "prod_3", verdict: "unknown", evidence: 0 },
         { id: `prod_999:*:${vehicleId}`, productId: "prod_999", verdict: "verified", evidence: 1 },
         { id: `prod_4:var_4:${vehicleId}`, productId: "prod_4", variantId: "var_4", verdict: "verified", evidence: 1 },
+        {
+          id: `prod_7:*:${vehicleId}`, productId: "prod_7", verdict: "verified", evidence: 2,
+          exceptVariants: ["var_7_lhd"],
+        },
       ]
     : vehicleId === vehicles[1].id
       ? [{ id: `prod_5:*:${vehicleId}`, productId: "prod_5", verdict: "verified", evidence: 1 }]

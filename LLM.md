@@ -2478,14 +2478,19 @@ generic CRUD cannot validate or keep lineage), wired in `api/api.go` with the SA
   boundary against namespaced contexts), `api/fitment` (HTTP flow, authz, tenant
   boundary).
 - **Storefront (`app/store`, CFE-02/03).** The garage is a first-party cookie
-  (`modules/garage/garage.ts`). A catalogue listing scoped to a car is the URL
-  `?vehicle=<id>` (`lib/util/catalog-url.ts`): `PaginatedProducts` asks
-  `/fitment/eligible` FIRST and only then searches/filters/pages that id set; a
-  catalogue that returns a product outside the set is refused, never shown as a
-  fit. Chassis search (`modules/garage/chassis.ts`) matches search words against
-  the real `/v1/vehicle` list (case/space/hyphen-insensitive) and OFFERS the
-  vehicles; it never applies one on its own. There are no merchant synonyms:
-  no API field holds them.
+  (`modules/garage/garage.ts`). A car's parts are ONE listing, the store URL
+  `?vehicle=<id>[&unconfirmed=1]` (`lib/util/catalog-url.ts`; the old
+  `/garage/parts` page is gone): `PaginatedProducts` asks `/fitment/eligible`
+  FIRST and sends that id set as the catalogue's id filter, so search, facets
+  and paging run inside it. `modules/garage/scope.ts` refuses a catalogue
+  answer outside the set (or a larger total) and caps the set at 200 ids (a
+  bigger car needs a catalogue-side vehicle filter). Cards say the verdict, its
+  conditions, and which options the fit covers or excludes
+  (`verdict.ts fitCard`). Chassis search (`modules/garage/chassis.ts`) matches
+  search words against the real `/v1/vehicle` list (case/space/hyphen-
+  insensitive) and OFFERS the vehicles, never applies one; version words
+  (trim, body) only rank and stay in the search. No merchant synonyms: no API
+  field holds them.
 
 ## Un-fork: THIS repo is canonical; cloud imports it (v1.47.0)
 Cloud's inlined fork (`hanzoai/cloud clients/commerce/`, no go.mod) is being
