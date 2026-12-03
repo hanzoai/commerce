@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/hanzoai/money"
@@ -48,6 +49,16 @@ var supportedChains = []string{
 	"bitcoin",
 	"ton",
 	"xrpl",
+	"litecoin",
+	"dogecoin",
+	"cardano",
+	"sui",
+	"polkadot",
+	"cosmos",
+	"stellar",
+	"bitcoincash",
+	"tron",
+	"hedera",
 }
 
 var supportedCurrencies = []currency.Type{
@@ -58,19 +69,38 @@ var supportedCurrencies = []currency.Type{
 	"usdc",
 	"usdt",
 	"rlusd",
+	"dai",
+	"pyusd",
 	"ton",
 	"xrp",
 	"avax",
+	"pol",
 	"matic",
+	"ltc",
+	"doge",
+	"xdg",
+	"ada",
+	"sui",
+	"link",
+	"aave",
+	"uni",
+	"dot",
+	"atom",
+	"xlm",
+	"bch",
+	"trx",
+	"hbar",
 }
 
 // Config holds Kraken API credentials and options.
 type Config struct {
-	APIKey    string
-	APISecret string
-	APIURL    string
-	OTP       string
-	Timeout   time.Duration
+	APIKey             string
+	APISecret          string
+	APIURL             string
+	OTP                string
+	Timeout            time.Duration
+	AutoSellUSD        *bool
+	NonStableSpreadBps *int
 }
 
 var (
@@ -95,6 +125,25 @@ type Processor struct {
 	pools            map[string]*addressPool
 	retired          map[string]bool
 	pendingReplenish map[string]poolTarget
+
+	tickerMu    sync.RWMutex
+	tickerCache map[string]cachedPrice
+
+	pairMu      sync.RWMutex
+	pairCache   map[string]assetPairInfo
+	pairCacheAt time.Time
+
+	liqMu       sync.Mutex
+	liquidated  map[string]processor.LiquidationResult
+	liqInFlight map[string]bool
+	permWarned  atomic.Bool
+
+	discoveredMu    sync.RWMutex
+	discoveredPairs []processor.CryptoAssetPair
+	discoveredAt    time.Time
+
+	autoSellOverride  *bool
+	spreadBpsOverride *int
 }
 
 // DepositMethod represents a single entry returned by Kraken's
@@ -156,15 +205,20 @@ func NewProcessor(cfg Config) *Processor {
 	}
 
 	p := &Processor{
-		BaseProcessor:    processor.NewBaseProcessor(processor.Kraken, supportedCurrencies),
-		apiKey:           strings.TrimSpace(cfg.APIKey),
-		baseURL:          baseURL,
-		otp:              strings.TrimSpace(cfg.OTP),
-		httpClient:       &http.Client{Timeout: timeout},
-		methodCache:      make(map[string][]DepositMethod),
-		pools:            make(map[string]*addressPool),
-		retired:          make(map[string]bool),
-		pendingReplenish: make(map[string]poolTarget),
+		BaseProcessor:     processor.NewBaseProcessor(processor.Kraken, supportedCurrencies),
+		apiKey:            strings.TrimSpace(cfg.APIKey),
+		baseURL:           baseURL,
+		otp:               strings.TrimSpace(cfg.OTP),
+		httpClient:        &http.Client{Timeout: timeout},
+		methodCache:       make(map[string][]DepositMethod),
+		pools:             make(map[string]*addressPool),
+		retired:           make(map[string]bool),
+		pendingReplenish:  make(map[string]poolTarget),
+		tickerCache:       make(map[string]cachedPrice),
+		liquidated:        make(map[string]processor.LiquidationResult),
+		liqInFlight:       make(map[string]bool),
+		autoSellOverride:  cfg.AutoSellUSD,
+		spreadBpsOverride: cfg.NonStableSpreadBps,
 	}
 	p.configureCredentials(cfg.APIKey, cfg.APISecret)
 	return p
@@ -191,6 +245,17 @@ func (p *Processor) Configure(cfg Config) {
 		p.pools = make(map[string]*addressPool)
 		p.pendingReplenish = make(map[string]poolTarget)
 		p.poolMu.Unlock()
+		p.discoveredMu.Lock()
+		p.discoveredPairs = nil
+		p.discoveredAt = time.Time{}
+		p.discoveredMu.Unlock()
+		p.permWarned.Store(false)
+	}
+	if cfg.AutoSellUSD != nil {
+		p.autoSellOverride = cfg.AutoSellUSD
+	}
+	if cfg.NonStableSpreadBps != nil {
+		p.spreadBpsOverride = cfg.NonStableSpreadBps
 	}
 }
 
@@ -490,10 +555,66 @@ func matchMethodForChain(methods []DepositMethod, chain string) (string, bool) {
 	return "", false
 }
 
+// explicitChainTokens are method-name substrings that pin a Kraken deposit method
+// to a specific chain. Used so the generic "unified" fallback never falsely matches
+// a method explicitly scoped to a DIFFERENT chain (e.g. "ETH - Optimism (Unified)"
+// must not match "avalanche" or "ethereum").
+var explicitChainTokens = []struct {
+	chain string
+	token string
+}{
+	{"ethereum", "ethereum"},
+	{"base", "base"},
+	{"arbitrum", "arbitrum"},
+	{"optimism", "optimism"},
+	{"polygon", "polygon"},
+	{"avalanche", "avalanche"},
+	{"solana", "solana"},
+	{"solana", "(spl)"},
+	{"ton", "ton"},
+	{"tron", "trc20"},
+	{"tron", "tron"},
+	{"stellar", "stellar"},
+	{"sui", "sui"},
+	{"hedera", "hedera"},
+	{"other", "ink"},
+	{"other", "unichain"},
+	{"other", "robinhood"},
+	{"other", "zksync"},
+	{"other", "linea"},
+	{"other", "sonic"},
+	{"other", "sei"},
+	{"other", "xdc"},
+	{"other", "tempo"},
+	{"other", "arc"},
+	{"other", "injective"},
+	{"other", "algorand"},
+	{"other", "canton"},
+	{"other", "aleo"},
+	{"other", "flare"},
+	{"other", "plasma"},
+	{"other", "conflux"},
+	{"other", "xlayer"},
+	{"other", "hyperliquid"},
+	{"other", "aptos"},
+}
+
+func methodNamedForOtherChain(name, chain string) bool {
+	for _, entry := range explicitChainTokens {
+		if entry.chain == chain {
+			continue
+		}
+		if strings.Contains(name, entry.token) {
+			return true
+		}
+	}
+	return false
+}
+
 func matchDepositMethodForChain(methods []DepositMethod, chain string) (DepositMethod, bool) {
 	candidates := chainMethodKeywords(chain)
 	// First pass: prefer canonical native asset methods over bridged/variant
-	// prefixes (such as "USDC.e", "USDT0", "USDCx").
+	// prefixes (such as "USDC.e", "USDT0", "USDCx", muxed, or Hedera EVM).
 	for _, allowVariant := range []bool{false, true} {
 		for _, kw := range candidates {
 			for _, m := range methods {
@@ -501,11 +622,22 @@ func matchDepositMethodForChain(methods []DepositMethod, chain string) (DepositM
 				if name == "" {
 					continue
 				}
-				// On Bitcoin, never accidentally match "Bitcoin Lightning" unless lightning was asked.
-				if chain == "bitcoin" && strings.Contains(name, "lightning") {
+				// On Bitcoin, never accidentally match Lightning, Bitcoin Cash, or wrapped kBTC.
+				if chain == "bitcoin" && (strings.Contains(name, "lightning") || strings.Contains(name, "bitcoin cash") || strings.Contains(name, "kbtc")) {
 					continue
 				}
-				if !allowVariant && (strings.Contains(name, ".e") || strings.HasPrefix(name, "usdt0") || strings.HasPrefix(name, "usdcx")) {
+				if !allowVariant {
+					if strings.Contains(name, ".e") || strings.HasPrefix(name, "usdt0") || strings.HasPrefix(name, "usdcx") {
+						continue
+					}
+					if chain == "stellar" && strings.Contains(name, "muxed") {
+						continue
+					}
+					if chain == "hedera" && strings.Contains(name, "(evm)") {
+						continue
+					}
+				}
+				if kw == "unified" && methodNamedForOtherChain(name, chain) {
 					continue
 				}
 				if strings.Contains(name, kw) {
@@ -564,17 +696,17 @@ func (p *Processor) MinimumUSDCents(ctx context.Context, chain, token string) in
 func chainMethodKeywords(chain string) []string {
 	switch chain {
 	case "ethereum":
-		return []string{"ethereum (erc20)", "ethereum (erc-20)", "erc-20", "erc20", "ethereum", "unified", "ether"}
+		return []string{"ethereum (erc20)", "ethereum (erc-20)", "erc-20", "erc20", "ether (hex)", "ethereum", "unified", "ether"}
 	case "base":
-		return []string{"base", "unified", "ethereum (erc20)", "ethereum (erc-20)", "erc-20", "erc20", "ethereum"}
+		return []string{"base", "unified"}
 	case "arbitrum":
-		return []string{"arbitrum one", "arbitrum", "unified", "ethereum (erc20)", "ethereum (erc-20)", "erc-20", "erc20", "ethereum"}
+		return []string{"arbitrum one", "arbitrum", "unified"}
 	case "optimism":
-		return []string{"optimism", "op mainnet", "unified", "ethereum (erc20)", "ethereum (erc-20)", "erc-20", "erc20", "ethereum"}
+		return []string{"optimism", "op mainnet", "unified"}
 	case "polygon":
-		return []string{"polygon", "matic", "unified", "ethereum (erc20)", "ethereum (erc-20)", "erc-20", "erc20", "ethereum"}
+		return []string{"polygon", "matic", "unified"}
 	case "avalanche":
-		return []string{"avalanche", "avax", "c-chain", "unified", "ethereum (erc20)", "ethereum (erc-20)", "erc-20", "erc20", "ethereum"}
+		return []string{"avalanche", "avax", "c-chain", "unified"}
 	case "solana":
 		return []string{"solana", "spl"}
 	case "bitcoin":
@@ -583,6 +715,26 @@ func chainMethodKeywords(chain string) []string {
 		return []string{"ton"}
 	case "xrpl":
 		return []string{"ripple", "xrp", "xrpl"}
+	case "litecoin":
+		return []string{"litecoin", "ltc"}
+	case "dogecoin":
+		return []string{"dogecoin", "doge", "xdg"}
+	case "cardano":
+		return []string{"cardano", "ada"}
+	case "sui":
+		return []string{"sui"}
+	case "polkadot":
+		return []string{"polkadot", "dot"}
+	case "cosmos":
+		return []string{"cosmos", "atom"}
+	case "stellar":
+		return []string{"stellar xlm", "stellar", "xlm"}
+	case "bitcoincash":
+		return []string{"bitcoin cash", "bch"}
+	case "tron":
+		return []string{"trc20", "tron", "trx"}
+	case "hedera":
+		return []string{"hbar - hedera", "hedera", "hbar"}
 	default:
 		return []string{chain}
 	}
@@ -614,6 +766,32 @@ func krakenAsset(token, chain string) string {
 		return "POL"
 	case "avax":
 		return "AVAX"
+	case "ltc":
+		return "XLTC"
+	case "doge", "xdg":
+		return "XDG"
+	case "ada":
+		return "ADA"
+	case "sui":
+		return "SUI"
+	case "link":
+		return "LINK"
+	case "aave":
+		return "AAVE"
+	case "uni":
+		return "UNI"
+	case "dot":
+		return "DOT"
+	case "atom":
+		return "ATOM"
+	case "xlm":
+		return "XXLM"
+	case "bch":
+		return "BCH"
+	case "trx":
+		return "TRX"
+	case "hbar":
+		return "HBAR"
 	case "":
 		switch chain {
 		case "bitcoin":
@@ -624,6 +802,28 @@ func krakenAsset(token, chain string) string {
 			return "TON"
 		case "xrpl":
 			return "XXRP"
+		case "litecoin":
+			return "XLTC"
+		case "dogecoin":
+			return "XDG"
+		case "cardano":
+			return "ADA"
+		case "sui":
+			return "SUI"
+		case "polkadot":
+			return "DOT"
+		case "cosmos":
+			return "ATOM"
+		case "stellar":
+			return "XXLM"
+		case "bitcoincash":
+			return "BCH"
+		case "tron":
+			return "TRX"
+		case "hedera":
+			return "HBAR"
+		case "avalanche":
+			return "AVAX"
 		default:
 			return "USDC"
 		}
@@ -694,6 +894,50 @@ func signKrakenRequest(uriPath, nonce, postData string, secret []byte) string {
 	mac.Write([]byte(uriPath))
 	mac.Write(sha[:])
 	return base64.StdEncoding.EncodeToString(mac.Sum(nil))
+}
+
+func (p *Processor) publicGet(ctx context.Context, uriPath string, params url.Values, out interface{}) error {
+	u := p.baseURL + uriPath
+	if len(params) > 0 {
+		u += "?" + params.Encode()
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return processor.NewPaymentError(processor.Kraken, "REQUEST_ERROR", "failed to build kraken public request", err)
+	}
+	req.Header.Set("User-Agent", "HanzoCommerce/1.0")
+
+	resp, err := p.httpClient.Do(req)
+	if err != nil {
+		return processor.NewPaymentError(processor.Kraken, "NETWORK_ERROR", "kraken public API request failed", err)
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return processor.NewPaymentError(processor.Kraken, "READ_ERROR", "failed to read kraken public response", err)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return processor.NewPaymentError(processor.Kraken, fmt.Sprintf("HTTP_%d", resp.StatusCode),
+			fmt.Sprintf("kraken HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body))), nil)
+	}
+
+	var env krakenEnvelope
+	if err := json.Unmarshal(body, &env); err != nil {
+		return processor.NewPaymentError(processor.Kraken, "PARSE_ERROR", "invalid JSON from kraken public API", err)
+	}
+	if len(env.Error) > 0 {
+		joined := strings.Join(env.Error, "; ")
+		return processor.NewPaymentError(processor.Kraken, "API_ERROR",
+			fmt.Sprintf("kraken error: %s", joined), errors.New(joined))
+	}
+	if out != nil && len(env.Result) > 0 {
+		if err := json.Unmarshal(env.Result, out); err != nil {
+			return processor.NewPaymentError(processor.Kraken, "RESULT_PARSE_ERROR",
+				"failed to decode kraken public result payload", err)
+		}
+	}
+	return nil
 }
 
 func (p *Processor) privatePost(ctx context.Context, uriPath string, form url.Values, out interface{}) error {

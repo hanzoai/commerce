@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"sort"
 	"strings"
 	"time"
@@ -111,6 +112,18 @@ type CryptoDeposit struct {
 	// PlanID and SubscriptionID are set when the deposit pays a plan's first period.
 	PlanID         string `json:"planId,omitempty"`
 	SubscriptionID string `json:"subscriptionId,omitempty"`
+
+	// SpreadBps is the conversion spread in basis points applied to non-stablecoin
+	// deposits (e.g. 100 = 1.0%; 0/omitted for USD stablecoins).
+	SpreadBps int `json:"spreadBps,omitempty"`
+
+	// SpotRate is the live USD spot bid price quoted when the deposit was created
+	// (8 decimal places, e.g. "59268.30000000") for non-stablecoin deposits.
+	SpotRate string `json:"spotRate,omitempty"`
+
+	// ExpectedAmount is the quoted coin amount in whole units (e.g. "0.00170425")
+	// required so that after SpreadBps the net USD equals AmountCents.
+	ExpectedAmount string `json:"expectedAmount,omitempty"`
 }
 
 // CryptoOptions is the menu of what the crypto rails accept. Chains, Tokens
@@ -134,8 +147,10 @@ type CryptoOptions struct {
 
 // CryptoAsset is one pair the rail accepts: a token on a chain.
 type CryptoAsset struct {
-	Chain string `json:"chain"`
-	Token string `json:"token"`
+	Chain      string `json:"chain"`
+	Token      string `json:"token"`
+	Stablecoin bool   `json:"stablecoin,omitempty"`
+	SpreadBps  int    `json:"spreadBps,omitempty"`
 }
 
 // depositValidationError marks a request that named an asset this rail cannot
@@ -277,7 +292,7 @@ func GetCryptoOptions(ctx context.Context) (CryptoOptions, error) {
 					}
 				}
 				if !have {
-					assets = append(assets, CryptoAsset{Chain: net, Token: "usdc"})
+					assets = append(assets, CryptoAsset{Chain: net, Token: "usdc", Stablecoin: true, SpreadBps: 0})
 				}
 			}
 			err = nil
@@ -390,15 +405,36 @@ func offeredFrom(assets []depositwatch.Asset, mintable []string) (chains, tokens
 // offeredAssets is the rule offeredFrom states, as the pairs it keeps: each
 // watched asset whose chain an address can be had on, lowercased, deduplicated
 // and ordered by chain then token. Never nil.
+func isStableCryptoToken(token string) bool {
+	switch strings.ToLower(strings.TrimSpace(token)) {
+	case "usdc", "usdt", "rlusd", "dai", "pyusd", "usdp", "usdg":
+		return true
+	default:
+		return false
+	}
+}
+
+func isPoolProviderAsset(assets []depositwatch.Asset, chain, token string) bool {
+	for _, a := range assets {
+		if strings.EqualFold(a.Chain, chain) && strings.EqualFold(a.Token, token) {
+			if strings.HasPrefix(a.Contract, "pool:") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func offeredAssets(assets []depositwatch.Asset, mintable []string) []CryptoAsset {
 	canMint := make(map[string]bool, len(mintable))
 	for _, ch := range mintable {
 		canMint[strings.ToLower(strings.TrimSpace(ch))] = true
 	}
-	seen := map[CryptoAsset]bool{}
+	seen := map[string]bool{}
 	out := make([]CryptoAsset, 0, len(assets))
 	for _, a := range assets {
 		chain := strings.ToLower(a.Chain)
+		tok := strings.ToLower(a.Token)
 		// The custody signer is asked only about chains it would actually have
 		// to mint on. A POOLED chain's address is CONFIGURED, not derived, so
 		// the signer's opinion of it is not just unnecessary but wrong: this
@@ -414,10 +450,20 @@ func offeredAssets(assets []depositwatch.Asset, mintable []string) []CryptoAsset
 		// A token is named only because some OFFERED chain carries it. Listing
 		// it from an unofferable chain would put it in the picker with nowhere
 		// to send it.
-		p := CryptoAsset{Chain: chain, Token: strings.ToLower(a.Token)}
-		if !seen[p] {
-			seen[p] = true
-			out = append(out, p)
+		key := chain + ":" + tok
+		if !seen[key] {
+			seen[key] = true
+			stable := isStableCryptoToken(tok)
+			spreadBps := int(a.Terms.SlippageBps)
+			if stable {
+				spreadBps = 0
+			}
+			out = append(out, CryptoAsset{
+				Chain:      chain,
+				Token:      tok,
+				Stablecoin: stable,
+				SpreadBps:  spreadBps,
+			})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -633,7 +679,7 @@ func CreateCryptoDeposit(ctx context.Context, org *organization.Organization, pa
 	// rail to refuse, and asking it whether it "supports xrpl" would answer no
 	// and close a chain that works. Every per-payer chain keeps the path it
 	// had, in the order it had it.
-	pooled := depositwatch.Pooled(chain)
+	pooled := depositwatch.Pooled(chain) && !isPoolProviderAsset(watched, chain, token)
 	var cp processor.CryptoProcessor
 	if !pooled {
 		var err error
@@ -698,6 +744,7 @@ func CreateCryptoDeposit(ctx context.Context, org *organization.Organization, pa
 	if err != nil {
 		return CryptoDeposit{}, err
 	}
+	applyNonStableQuote(ctx, cp, watched, intent, chain, token, amountCents)
 	return toCryptoDepositResponse(intent), nil
 }
 
@@ -793,4 +840,107 @@ func recordIntentWithTTL(db *datastore.Datastore, payer, chain, token string, am
 		return nil, err
 	}
 	return intent, nil
+}
+
+// grossUpCentsForSpread computes ceil(amountCents * 10000 / (10000 - spreadBps))
+// so that after deducting spreadBps at settlement, the net USD credited equals
+// at least amountCents.
+func grossUpCentsForSpread(amountCents int64, spreadBps int) int64 {
+	if amountCents <= 0 || spreadBps <= 0 || spreadBps >= 10_000 {
+		return amountCents
+	}
+	const bps = int64(10_000)
+	keep := bps - int64(spreadBps)
+	return (amountCents*bps + keep - 1) / keep
+}
+
+// expectedCoinUnits computes ceil(grossUSDCents / spotBidUSD) at 8 decimal places
+// using exact integer arithmetic, where spotMicroCents is in USD cents * RateScale
+// (1 USD = 100 * 1_000_000 micro-cents). Trailing fractional zeroes are trimmed.
+func expectedCoinUnits(grossUSDCents, spotMicroCents int64) string {
+	if grossUSDCents <= 0 || spotMicroCents <= 0 {
+		return ""
+	}
+	const unitDecimals = 8
+	scale := new(big.Int).Exp(big.NewInt(10), big.NewInt(unitDecimals), nil)
+	// grossUSD / spotBidUSD = (grossUSDCents / 100) / (spotMicroCents / (100 * RateScale))
+	//                       = (grossUSDCents * RateScale) / spotMicroCents
+	num := new(big.Int).Mul(big.NewInt(grossUSDCents), big.NewInt(depositwatch.RateScale))
+	num.Mul(num, scale)
+	den := big.NewInt(spotMicroCents)
+	// Ceiling division: (num + den - 1) / den
+	num.Add(num, new(big.Int).Sub(den, big.NewInt(1)))
+	scaled := new(big.Int).Quo(num, den)
+
+	whole := new(big.Int).Quo(scaled, scale)
+	rem := new(big.Int).Rem(scaled, scale)
+	if rem.Sign() == 0 {
+		return whole.String()
+	}
+	frac := fmt.Sprintf("%08s", rem.String())
+	frac = strings.TrimRight(frac, "0")
+	return whole.String() + "." + frac
+}
+
+// applyNonStableQuote enriches a non-stablecoin crypto deposit intent with its
+// conversion spread (bps), live spot bid rate, and exact grossed-up coin amount.
+func applyNonStableQuote(
+	ctx context.Context,
+	cp processor.CryptoProcessor,
+	watched []depositwatch.Asset,
+	intent *cryptopaymentintent.CryptoPaymentIntent,
+	chain, token string,
+	amountCents int64,
+) {
+	if intent == nil {
+		return
+	}
+	isStable := isStableCryptoToken(token)
+	spreadBps := 0
+	if sp, ok := cp.(processor.ConversionSpreadProvider); ok {
+		isStable = sp.IsStablecoin(token)
+		spreadBps = sp.SpreadBps(token)
+	} else if !isStable {
+		if terms, ok := termsFor(watched, chain, token); ok {
+			spreadBps = int(terms.SlippageBps)
+		}
+	}
+	if isStable {
+		return
+	}
+
+	var spotRate, expectedAmt string
+	if pricer, ok := cp.(processor.SpotPricer); ok {
+		if spotMicroCents, err := pricer.SpotPriceUSD(ctx, token); err == nil && spotMicroCents > 0 {
+			spotRate = depositwatch.RateString(spotMicroCents)
+			if amountCents > 0 {
+				grossCents := grossUpCentsForSpread(amountCents, spreadBps)
+				expectedAmt = expectedCoinUnits(grossCents, spotMicroCents)
+			}
+		}
+	}
+
+	if intent.Metadata == nil {
+		intent.Metadata = types.Map{}
+	}
+	changed := false
+	if spreadBps > 0 {
+		intent.Metadata["spreadBps"] = spreadBps
+		changed = true
+	}
+	if spotRate != "" {
+		intent.Metadata["spotRate"] = spotRate
+		if intent.ExchangeRate == "" {
+			intent.ExchangeRate = spotRate
+		}
+		changed = true
+	}
+	if expectedAmt != "" {
+		intent.Metadata["expectedAmount"] = expectedAmt
+		intent.CryptoAmount = expectedAmt
+		changed = true
+	}
+	if changed {
+		_ = intent.Update()
+	}
 }

@@ -38,6 +38,35 @@ func normalizePoolAddr(addr string) string {
 	return a
 }
 
+func depositAddrTag(a DepositAddress) string {
+	if t := strings.TrimSpace(a.Tag); t != "" {
+		return t
+	}
+	return strings.TrimSpace(a.Memo)
+}
+
+func depositAddrKey(a DepositAddress) string {
+	norm := normalizePoolAddr(a.Address)
+	if norm == "" {
+		return ""
+	}
+	if tag := depositAddrTag(a); tag != "" {
+		return norm + "|" + tag
+	}
+	return norm
+}
+
+func depositAddrRawKey(a DepositAddress) string {
+	raw := strings.TrimSpace(a.Address)
+	if raw == "" {
+		return ""
+	}
+	if tag := depositAddrTag(a); tag != "" {
+		return raw + "|" + tag
+	}
+	return raw
+}
+
 // PoolFamilyKey maps a (chain, method) pair to the Kraken address pool it draws from.
 // Kraken Unified EVM methods share the same 5 EVM deposit addresses across Base,
 // Ethereum, Arbitrum, Optimism, Polygon and Avalanche; Solana SPL tokens share the
@@ -91,23 +120,23 @@ func mergePoolAddresses(existing, incoming []DepositAddress, retired map[string]
 	seen := make(map[string]int, len(existing)+len(incoming))
 	out := make([]DepositAddress, 0, len(existing)+len(incoming))
 	add := func(a DepositAddress) {
-		norm := normalizePoolAddr(a.Address)
-		if norm == "" || (retired != nil && retired[norm]) {
+		key := depositAddrKey(a)
+		if key == "" || (retired != nil && retired[key]) {
 			return
 		}
-		if idx, ok := seen[norm]; ok {
+		if idx, ok := seen[key]; ok {
 			out[idx] = a
 			return
 		}
-		seen[norm] = len(out)
+		seen[key] = len(out)
 		out = append(out, a)
 	}
 	for _, a := range incoming {
 		add(a)
 	}
 	for _, a := range existing {
-		norm := normalizePoolAddr(a.Address)
-		if _, already := seen[norm]; !already {
+		key := depositAddrKey(a)
+		if _, already := seen[key]; !already {
 			add(a)
 		}
 	}
@@ -138,17 +167,18 @@ func (p *Processor) pickRollingLocked(
 		return DepositAddress{}, false
 	}
 	eligible := func(a DepositAddress, requireNew bool) bool {
-		raw := strings.TrimSpace(a.Address)
-		if raw == "" || p.isRetiredLocked(raw) {
+		rawKey := depositAddrRawKey(a)
+		key := depositAddrKey(a)
+		if rawKey == "" || p.isRetiredLocked(key) {
 			return false
 		}
 		if requireNew && !a.New {
 			return false
 		}
-		if fresh != nil && !fresh(raw) {
+		if fresh != nil && !fresh(rawKey) {
 			return false
 		}
-		if free != nil && !free(raw) {
+		if free != nil && !free(rawKey) {
 			return false
 		}
 		return true
@@ -359,7 +389,7 @@ func (p *Processor) RetireAndRotate(ctx context.Context, chain, token, settledAd
 	for _, pl := range p.pools {
 		filtered := pl.addrs[:0]
 		for _, a := range pl.addrs {
-			if normalizePoolAddr(a.Address) != norm {
+			if depositAddrKey(a) != norm {
 				filtered = append(filtered, a)
 			}
 		}

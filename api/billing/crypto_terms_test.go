@@ -20,7 +20,7 @@ func TestOfferedAssetsAreThePairs(t *testing.T) {
 		{Chain: "ethereum", Token: "usdt"},
 		{Chain: "solana", Token: "usdc"}, // nothing can mint a solana address
 	}, []string{"base", "ethereum"})
-	want := []CryptoAsset{{Chain: "base", Token: "usdc"}, {Chain: "ethereum", Token: "usdt"}}
+	want := []CryptoAsset{{Chain: "base", Token: "usdc", Stablecoin: true}, {Chain: "ethereum", Token: "usdt", Stablecoin: true}}
 	if len(got) != len(want) {
 		t.Fatalf("pairs = %+v, want %+v", got, want)
 	}
