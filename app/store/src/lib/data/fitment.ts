@@ -109,3 +109,32 @@ export async function eligibleFits(
     .catch(() => null)
   return withoutOptionless(fits, candidates, read)
 }
+
+/**
+ * Every fitment recorded for one product. Only what a shopper may see is kept:
+ * the API's rows also carry evidence sources, notes and who recorded them,
+ * which are the merchant's records and are dropped here, at the boundary.
+ */
+export const listProductFitment = async (
+  productId: string
+): Promise<Fetched<{ fitment: HttpTypes.StoreFitment[] }>> => {
+  const headers = storefrontHeaders(process.env)
+  if (!headers) return noToken
+  try {
+    const rows = await sdk.store.fitment.forProduct(productId, headers)
+    return {
+      ok: true,
+      fitment: (Array.isArray(rows) ? rows : []).map((r) => ({
+        id: r.id,
+        productId: r.productId,
+        ...(r.variantId ? { variantId: r.variantId } : {}),
+        vehicleId: r.vehicleId,
+        verdict: r.verdict,
+        ...(r.conditions ? { conditions: r.conditions } : {}),
+        evidence: (r.evidence ?? []).map((e) => ({ seq: e.seq, kind: e.kind })),
+      })),
+    }
+  } catch (e) {
+    return fail(e)
+  }
+}
