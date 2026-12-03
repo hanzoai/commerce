@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/hanzoai/commerce/datastore"
 	"github.com/hanzoai/commerce/log"
@@ -78,6 +79,11 @@ type Store struct {
 
 	// Currency for store
 	Currency currency.Type `json:"currency"`
+
+	// Countries the store sells to: ISO 3166-1 alpha-2 codes, lower case
+	// ("ie"). A storefront serves these and no others, so a store with none set
+	// serves no country.
+	Countries []string `json:"countries,omitempty"`
 
 	// Taxation information
 
@@ -195,6 +201,28 @@ func (s *Store) UpdateFromListing(entity mixin.Entity) {
 	// Ensure currency is set to currency of store
 	field := ev.FieldByName("Currency")
 	field.Set(reflect.ValueOf(s.Currency))
+}
+
+// ErrBadCountry is returned for a country that is not a two-letter ISO 3166-1 code.
+var ErrBadCountry = errors.New("store: countries must be two-letter ISO 3166-1 codes")
+
+// NormalizeCountries lower-cases the store's countries and drops repeats, in
+// order, or returns ErrBadCountry and leaves them as they were.
+func (s *Store) NormalizeCountries() error {
+	out := make([]string, 0, len(s.Countries))
+	seen := map[string]bool{}
+	for _, c := range s.Countries {
+		c = strings.ToLower(strings.TrimSpace(c))
+		if len(c) != 2 || c[0] < 'a' || c[0] > 'z' || c[1] < 'a' || c[1] > 'z' {
+			return ErrBadCountry
+		}
+		if !seen[c] {
+			seen[c] = true
+			out = append(out, c)
+		}
+	}
+	s.Countries = out
+	return nil
 }
 
 // Return TaxRates

@@ -57,6 +57,11 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	api.GET("/:storeid/variant/:key", publishedRequired, namespaced, getItem("variant"))
 
 	// API for working with listings directly
+	// The published catalogue a storefront reads (catalogue.go).
+	api.GET("/:storeid/product", publishedRequired, namespaced, listCatalogueProducts)
+	api.GET("/:storeid/collection", publishedRequired, namespaced, listCatalogueCollections)
+	api.GET("/:storeid/collection/:key", publishedRequired, namespaced, getCatalogueCollection)
+
 	api.GET("/:storeid/listing", publishedRequired, namespaced, listListing)
 	api.GET("/:storeid/listing/:key", publishedRequired, namespaced, getListing)
 
