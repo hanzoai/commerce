@@ -1,7 +1,9 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
-import { unmatched, withinScope } from "./scope.ts"
+import { stringify } from "qs"
+
+import { MAX_ID_QUERY_BYTES, idsFitQuery, unmatched, withinScope } from "./scope.ts"
 
 const ids = new Set(["p1", "p2", "p3"])
 
@@ -23,4 +25,13 @@ test("unmatched counts eligible parts the unfiltered list did not return", () =>
   assert.equal(unmatched(2, ids, false), 1)
   assert.equal(unmatched(3, ids, false), 0)
   assert.equal(unmatched(1, ids, true), 0) // a search narrows on purpose
+})
+
+test("the id filter is bounded by its encoded size, not a guessed count", () => {
+  const ids = (n: number, len: number) =>
+    Array.from({ length: n }, (_, i) => String(i).padStart(len, "x"))
+  assert.equal(idsFitQuery(ids(50, 30)), true)
+  assert.equal(idsFitQuery(ids(200, 30)), false) // ~9KB encoded
+  const fits = ids(400, 4).filter((_, i, all) => idsFitQuery(all.slice(0, i + 1)))
+  assert.ok(stringify({ id: fits }).length <= MAX_ID_QUERY_BYTES)
 })

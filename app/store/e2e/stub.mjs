@@ -166,6 +166,10 @@ const eligibleRows = (vehicleId) =>
           id: `prod_7:*:${vehicleId}`, productId: "prod_7", verdict: "verified", evidence: 2,
           exceptVariants: ["var_7_lhd"],
         },
+        {
+          id: `prod_7:var_7:${vehicleId}`, productId: "prod_7", variantId: "var_7", verdict: "conditional", evidence: 1,
+          conditions: "Needs the extended clip kit.",
+        },
       ]
     : vehicleId === vehicles[1].id
       ? [{ id: `prod_5:*:${vehicleId}`, productId: "prod_5", verdict: "verified", evidence: 1 }]

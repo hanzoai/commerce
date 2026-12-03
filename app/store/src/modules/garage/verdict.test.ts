@@ -38,7 +38,12 @@ test("a null item list (how Go serialises none) is empty", () => {
   assert.deepEqual(offered(undefined, false), [])
 })
 
-test("fitsByProduct: a product's own row speaks for it, with its exclusions", () => {
+const variants = [
+  { id: "lhd", title: "Left-hand drive" },
+  { id: "rhd", title: "Right-hand drive" },
+]
+
+test("fitsByProduct: a product's own row leads, its variants' rows are kept", () => {
   const fits = fitsByProduct(
     [
       row("verified", { productId: "p1", exceptVariants: ["v9"] }),
@@ -48,66 +53,80 @@ test("fitsByProduct: a product's own row speaks for it, with its exclusions", ()
   )
   assert.deepEqual(fits.get("p1"), {
     view: { label: "Verified fit", tone: "fit" },
+    own: true,
+    variants: [{ id: "v2", view: { label: "Verified fit", tone: "fit" } }],
     exceptVariants: ["v9"],
   })
 })
 
-test("fitsByProduct: variant-only fits name the variants and show the best verdict", () => {
+test("fitsByProduct: variant-only fits lead with the best verdict", () => {
   const fits = fitsByProduct(
     [
-      row("conditional", {
-        id: "a",
-        productId: "p2",
-        variantId: "v1",
-        conditions: "LCI only",
-      }),
-      row("verified", { id: "b", productId: "p2", variantId: "v2" }),
+      row("conditional", { id: "a", productId: "p2", variantId: "lhd", conditions: "LCI only" }),
+      row("verified", { id: "b", productId: "p2", variantId: "rhd" }),
     ],
     false
   )
   assert.equal(fits.get("p2")?.view.tone, "fit")
-  assert.deepEqual(fits.get("p2")?.variantIds, ["v1", "v2"])
+  assert.equal(fits.get("p2")?.own, false)
 })
 
 test("fitsByProduct: incompatible never fits; unknown only when asked", () => {
-  const rows = [
-    row("incompatible", { productId: "p3" }),
-    row("unknown", { productId: "p4" }),
-  ]
+  const rows = [row("incompatible", { productId: "p3" }), row("unknown", { productId: "p4" })]
   assert.equal(fitsByProduct(rows, false).size, 0)
   assert.deepEqual([...fitsByProduct(rows, true).keys()], ["p4"])
   assert.equal(fitsByProduct(null, false).size, 0)
 })
 
-test("fitCard: a fit with excluded options never reads as a plain fit", () => {
-  const view = { label: "Verified fit", tone: "fit" } as const
-  const variants = [
-    { id: "lhd", title: "Left-hand drive" },
-    { id: "rhd", title: "Right-hand drive" },
-  ]
-  assert.deepEqual(fitCard({ view, exceptVariants: ["lhd"] }, variants), {
-    ...view,
-    options: "Does not fit: Left-hand drive",
-  })
-  assert.equal(
-    fitCard({ view, exceptVariants: ["gone"] }, variants).options,
-    "Not every option fits"
-  )
-  assert.equal(
-    fitCard({ view, variantIds: ["rhd"] }, variants).options,
-    "Fits: Right-hand drive"
-  )
-  assert.equal(
-    fitCard({ view, variantIds: ["rhd", "gone"] }, variants).options,
-    "Fits some options only"
-  )
-  assert.deepEqual(fitCard({ view }), view)
-})
-
-test("fitCard keeps a conditional fit's conditions", () => {
+test("fitCard: an option whose own verdict is conditional is never shown as plainly verified", () => {
   const fit = fitsByProduct(
-    [row("conditional", { productId: "p", conditions: "After 03/2021" })],
+    [
+      row("verified", { id: "own", productId: "p" }),
+      row("conditional", { id: "r", productId: "p", variantId: "rhd", conditions: "Needs bracket B" }),
+    ],
     false
   ).get("p")!
-  assert.equal(fitCard(fit).conditions, "After 03/2021")
+  const card = fitCard(fit, variants)
+  assert.equal(card.label, "Verified fit")
+  assert.deepEqual(card.options, ["Right-hand drive: fits with conditions (Needs bracket B)"])
+})
+
+test("fitCard: an option whose own verdict is unknown is named as not confirmed", () => {
+  const fit = fitsByProduct(
+    [row("verified", { id: "own", productId: "p" }), row("unknown", { id: "r", productId: "p", variantId: "rhd" })],
+    true
+  ).get("p")!
+  assert.deepEqual(fitCard(fit, variants).options, ["Right-hand drive: fit not confirmed"])
+  assert.deepEqual(fitCard(fit, []).options, ["Fit varies by option"])
+})
+
+test("fitCard: excluded options are named; unknown titles fall back to a plain warning", () => {
+  const fit = fitsByProduct([row("verified", { productId: "p", exceptVariants: ["lhd"] })], false).get("p")!
+  assert.deepEqual(fitCard(fit, variants).options, ["Does not fit: Left-hand drive"])
+  assert.deepEqual(fitCard(fit, []).options, ["Not every option fits"])
+})
+
+test("fitCard: a variant-only fit names the options it covers and any that differ", () => {
+  const fit = fitsByProduct(
+    [
+      row("verified", { id: "a", productId: "p", variantId: "rhd" }),
+      row("conditional", { id: "b", productId: "p", variantId: "lhd", conditions: "LCI only" }),
+    ],
+    false
+  ).get("p")!
+  assert.deepEqual(fitCard(fit, variants).options, [
+    "Fits: Right-hand drive, Left-hand drive",
+    "Left-hand drive: fits with conditions (LCI only)",
+  ])
+  assert.deepEqual(fitCard(fit).options, ["Fits some options only", "Fit varies by option"])
+})
+
+test("fitCard: a whole-product fit with nothing differing says only the verdict", () => {
+  const fit = fitsByProduct([row("conditional", { productId: "p", conditions: "After 03/2021" })], false).get("p")!
+  assert.deepEqual(fitCard(fit, variants), {
+    label: "Fits with conditions",
+    tone: "conditional",
+    conditions: "After 03/2021",
+    options: [],
+  })
 })

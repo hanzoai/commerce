@@ -47,9 +47,12 @@ export function offered(rows: EligibleRow[] | null | undefined, includeUnknown: 
 }
 
 export type ProductFit = {
+  /** The verdict the card leads with: the product's own row, else the best variant's. */
   view: VerdictView
-  /** Set when only some variants fit: the variant ids that do. */
-  variantIds?: string[]
+  /** Whether the product has its own row (a fit for the product as a whole). */
+  own: boolean
+  /** The offered rows of single variants, each with its own verdict. */
+  variants: { id: string; view: VerdictView }[]
   /** On a product-level fit: variants that have their own, non-fitting, row. */
   exceptVariants?: string[]
 }
@@ -57,10 +60,10 @@ export type ProductFit = {
 const RANK = { fit: 0, conditional: 1, unconfirmed: 2 } as const
 
 /**
- * One fit per product from the eligible rows. A product's own row speaks for
- * it, with the variants it excludes; without one, its variants' rows do (best
- * verdict, the variants that fit named). Rows a page may not show are dropped
- * first, so an incompatible row can never make a product look like a fit.
+ * One fit per product from the eligible rows. A variant's own row beats its
+ * product's (the API's rule), so every variant row is kept beside the product
+ * row for the card to name where it differs. Rows a page may not show are
+ * dropped first, so an incompatible row can never make a product look like a fit.
  */
 export function fitsByProduct(
   rows: EligibleRow[] | null | undefined,
@@ -73,46 +76,62 @@ export function fitsByProduct(
   const out = new Map<string, ProductFit>()
   for (const [productId, list] of byProduct) {
     const own = list.find((r) => !r.variantId)
-    if (own) {
-      out.set(productId, {
-        view: verdictView(own)!,
-        ...(own.exceptVariants?.length ? { exceptVariants: own.exceptVariants } : {}),
-      })
-      continue
-    }
-    const best = [...list].sort(
-      (a, b) => RANK[verdictView(a)!.tone] - RANK[verdictView(b)!.tone]
-    )[0]
-    out.set(productId, { view: verdictView(best)!, variantIds: list.map((r) => r.variantId!) })
+    const variants = list
+      .filter((r) => r.variantId)
+      .map((r) => ({ id: r.variantId!, view: verdictView(r)! }))
+    const best = [...variants].sort((a, b) => RANK[a.view.tone] - RANK[b.view.tone])[0]
+    out.set(productId, {
+      view: own ? verdictView(own)! : best.view,
+      own: !!own,
+      variants,
+      ...(own?.exceptVariants?.length ? { exceptVariants: own.exceptVariants } : {}),
+    })
   }
   return out
 }
 
 export type FitCard = VerdictView & {
-  /** Which options the fit covers or leaves out, by their titles. */
-  options?: string
+  /** Which options the fit covers, differs on or leaves out, by their titles. */
+  options: string[]
 }
 
+const same = (a: VerdictView, b: VerdictView) =>
+  a.label === b.label && a.conditions === b.conditions
+
 /**
- * What a product card says about its fit. A fit that holds for only some
- * options always says so, naming them by title when every one is known, so a
- * shopper is never told an option fits that the evidence leaves out.
+ * What a product card says about its fit. Wherever an option's verdict is not
+ * the one the card leads with, the card says so, naming options by title when
+ * every one is known; a shopper is never told an option fits as the card says
+ * when its own verdict is weaker or excludes it.
  */
 export function fitCard(
   fit: ProductFit,
   variants: { id?: string | null; title?: string | null }[] = []
 ): FitCard {
-  const titles = (ids: string[]) => {
-    const names = ids.map((id) => variants.find((v) => v.id === id)?.title?.trim())
-    return names.every(Boolean) ? (names as string[]).join(", ") : null
+  const title = (id: string) => variants.find((v) => v.id === id)?.title?.trim()
+  const known = (ids: string[]) => ids.every((id) => !!title(id))
+  const options: string[] = []
+  if (!fit.own) {
+    const ids = fit.variants.map((v) => v.id)
+    options.push(known(ids) ? `Fits: ${ids.map(title).join(", ")}` : "Fits some options only")
   }
-  if (fit.variantIds) {
-    const names = titles(fit.variantIds)
-    return { ...fit.view, options: names ? `Fits: ${names}` : "Fits some options only" }
+  const differing = fit.variants.filter((v) => !same(v.view, fit.view))
+  if (differing.length) {
+    if (known(differing.map((v) => v.id))) {
+      for (const v of differing) {
+        const cond = v.view.conditions ? ` (${v.view.conditions})` : ""
+        options.push(`${title(v.id)}: ${v.view.label.toLowerCase()}${cond}`)
+      }
+    } else {
+      options.push("Fit varies by option")
+    }
   }
   if (fit.exceptVariants) {
-    const names = titles(fit.exceptVariants)
-    return { ...fit.view, options: names ? `Does not fit: ${names}` : "Not every option fits" }
+    options.push(
+      known(fit.exceptVariants)
+        ? `Does not fit: ${fit.exceptVariants.map(title).join(", ")}`
+        : "Not every option fits"
+    )
   }
-  return fit.view
+  return { ...fit.view, options }
 }

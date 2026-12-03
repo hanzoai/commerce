@@ -10,6 +10,7 @@ PASS the eligible set only: no unknown, no part the catalogue lacks
 PASS a conditional fit is said as such, with its conditions
 PASS a fit that leaves an option out names it
 PASS a variant-only fit names the options it covers
+PASS an option whose own verdict is weaker is named with it
 PASS a fitted part the catalogue lacks is counted, not hidden
 PASS unconfirmed parts can be shown, labelled
 PASS the scope can be left

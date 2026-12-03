@@ -11,7 +11,7 @@ import {
 } from "@lib/util/catalog-url"
 import { matchVehicles, type VehicleMatch } from "@modules/garage/chassis"
 import { vehicleLabel } from "@modules/garage/picker"
-import { MAX_SCOPE_IDS, unmatched, withinScope } from "@modules/garage/scope"
+import { idsFitQuery, unmatched, withinScope } from "@modules/garage/scope"
 import {
   fitCard,
   fitsByProduct,
@@ -132,11 +132,11 @@ export default async function PaginatedProducts({
       />
     )
   }
-  if (scope && scope.fits.size > MAX_SCOPE_IDS) {
+  if (scope && !idsFitQuery(scope.fits.keys())) {
     return scoped(
       <Notice
         title="This vehicle has more fitted parts than this list can show"
-        body={`${scope.fits.size} parts fit it; this catalogue can narrow to at most ${MAX_SCOPE_IDS} at once.`}
+        body={`${scope.fits.size} parts fit it, more than this catalogue can narrow to in one request.`}
         href={withoutVehicle}
         link="Show every product"
         testId="vehicle-too-many"
@@ -201,9 +201,17 @@ export default async function PaginatedProducts({
       />
     )
   }
-  const missing = ids
-    ? unmatched(count, ids, !!(state.q || collectionId || categoryId))
-    : 0
+  // Any search or facet in force (even one that did not resolve) narrows the
+  // list on purpose, so only the bare vehicle list can show what is missing.
+  const narrowed = !!(
+    state.q ||
+    state.collection ||
+    state.category ||
+    collectionId ||
+    categoryId ||
+    unresolved
+  )
+  const missing = ids ? unmatched(count, ids, narrowed) : 0
   const missingNote = missing > 0 && (
     <p
       className="mt-6 txt-small text-ui-fg-subtle"
@@ -230,7 +238,7 @@ export default async function PaginatedProducts({
               ? "There is no page here"
               : state.q
                 ? `No ${hint ? "product names" : "products"} match "${state.q}"`
-                : ids && !collectionId && !categoryId
+                : ids && !narrowed
                   ? "None of these parts are in the catalogue"
                   : refined
                     ? "No products match these filters"
@@ -241,7 +249,7 @@ export default async function PaginatedProducts({
               ? `This list has ${totalPages} ${totalPages === 1 ? "page" : "pages"}.`
               : hint
                 ? "Pick your vehicle above to see the parts that fit it."
-                : ids && !state.q && !collectionId && !categoryId
+                : ids && !narrowed
                   ? "Each part with a fit is missing from the catalogue (deleted, unpublished, or not served here)."
                   : refined
                     ? "Check the spelling, try fewer words, or clear the search."
@@ -295,11 +303,15 @@ export default async function PaginatedProducts({
                   {card.conditions && (
                     <p data-testid="fit-conditions">{card.conditions}</p>
                   )}
-                  {card.options && (
-                    <p className="text-ui-fg-subtle" data-testid="fit-options">
-                      {card.options}
+                  {card.options.map((o) => (
+                    <p
+                      key={o}
+                      className="text-ui-fg-subtle"
+                      data-testid="fit-options"
+                    >
+                      {o}
                     </p>
-                  )}
+                  ))}
                 </div>
               )}
               {stock !== "unknown" && (
