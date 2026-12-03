@@ -1936,7 +1936,7 @@ paths:
           content:
             application/json:
               schema:
-                oneOf:
+                anyOf:
                   - $ref: '#/components/schemas/Store'
                   - $ref: '#/components/schemas/Shopfront'
         '404':

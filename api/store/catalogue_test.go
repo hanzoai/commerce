@@ -536,6 +536,57 @@ func TestAStorefrontReadsAStoreAsItsShopfront(t *testing.T) {
 	}
 }
 
+// The storefront's minted Published token (POST /store/token) takes the legacy
+// token path: TokenRequired sets the token's org and permissions on the request,
+// and nothing of IAM. Through the store's routes it reads the store's
+// shopfront and cannot list stores; an Admin token gets the store whole.
+func TestAStorefrontTokenReadsAStoreAsItsShopfront(t *testing.T) {
+	defer withResolver(t)()
+	s := newShop(t, "tokenfrontorg")
+	s.store.Email = "owner@example.com"
+	s.store.Mailchimp.APIKey = "mc-secret"
+	hide := true
+	s.store.Listings = commercestore.Listings{"secret-wing": {Hidden: &hide}}
+	if err := s.store.Put(); err != nil {
+		t.Fatal(err)
+	}
+
+	serve := func(perms bit.Field, path string) (int, string) {
+		t.Helper()
+		app := zip.New(zip.Config{DisableStartupMessage: true})
+		// What TokenRequired's legacy branch sets for a verified token.
+		Route(app.Group(""), func(c *zip.Ctx) error {
+			c.Locals("organization", s.org)
+			c.Locals("permissions", perms)
+			return c.Next()
+		})
+		resp, err := app.Test(httptest.NewRequest(http.MethodGet, path, nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		body, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(body)
+	}
+	published := bit.Field(permission.Published)
+
+	status, front := serve(published, "/store/"+s.store.Id())
+	if status != 200 || !strings.Contains(front, `"id":"`+s.store.Id()+`"`) {
+		t.Fatalf("storefront get: got %d %s, want 200 with the store's id", status, front)
+	}
+	for _, leak := range []string{"mc-secret", "owner@example.com", "secret-wing", "listings"} {
+		if strings.Contains(front, leak) {
+			t.Errorf("storefront's store carries %q: %s", leak, front)
+		}
+	}
+	if status, body := serve(published, "/store"); status != 403 {
+		t.Errorf("storefront list: got %d %s, want 403", status, body)
+	}
+	if _, whole := serve(bit.Field(permission.Admin), "/store/"+s.store.Id()); !strings.Contains(whole, "mc-secret") {
+		t.Errorf("admin get: %s, want the store whole", whole)
+	}
+}
+
 // A listing is the storefront's to read only when a shopper sees the item it
 // names: not one that hides its item, nor one for an item hidden on its own
 // record. The org's admin reads them all.

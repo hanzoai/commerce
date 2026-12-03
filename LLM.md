@@ -2525,7 +2525,8 @@ generic CRUD cannot validate or keep lineage), wired in `api/api.go` with the SA
   `catalogPrice`, open to the Published key) prices from the first store's
   listings alone, matching their `ProductId`/`VariantId`/`Slug`/`SKU` fields in
   map order and never reading the product, so it can price or sell differently
-  from the catalogue, including a product hidden on its own record. A listing never rewrites what names its item (ProductId, Slug,
+  from the catalogue, including a product hidden on its own record
+  (hanzo-inc/cloud#1175). A listing never rewrites what names its item (ProductId, Slug,
   VariantId, SKU: "Not customizable"); it used to, so a listing could move a
   hidden product's variant under a shown one. A product's
   listing applies to the product, a variant's to the variant, as an order prices
