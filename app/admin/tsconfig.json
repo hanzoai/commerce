@@ -22,8 +22,6 @@
       "@/*": [
         "./src/*"
       ],
-      // ONE React type identity + ONE Tamagui: @hanzo/ui is linked from source and
-      // carries its own copies, which TS would otherwise treat as distinct types.
       "react": [
         "./node_modules/@types/react"
       ],
@@ -43,24 +41,20 @@
         "./node_modules/@hanzogui/*"
       ]
     },
-    "plugins": [
-      {
-        "name": "next"
-      }
-    ],
-    "allowJs": true
+    "allowJs": true,
+    "types": [
+      "node"
+    ]
   },
   "include": [
-    "next-env.d.ts",
+    "css.d.ts",
     "gui.config.ts",
     "gui.d.ts",
-    "src",
-    ".next/types/**/*.ts",
-    ".next/dev/types/**/*.ts"
+    "src"
   ],
   "exclude": [
     "node_modules",
-    ".next",
-    "out"
+    "out",
+    ".test-out"
   ]
 }

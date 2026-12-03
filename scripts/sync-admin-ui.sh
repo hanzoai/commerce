@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # sync-admin-ui.sh — sync THE Commerce admin export into ui/dist.
 #
-# There is one Commerce admin: app/admin (@hanzo/commerce-dashboard, Next.js
-# `output: export`, built on @hanzo/ui + @hanzo/gui). Build it first
+# There is one Commerce admin: app/admin (@hanzo/commerce-dashboard, pure esbuild
+# static SPA, built on @hanzo/ui + @hanzo/gui). Build it first
 # (`cd app && pnpm turbo run typecheck build --filter=@hanzo/commerce-dashboard`)
 # and this copies app/admin/out into ui/dist/ where //go:embed picks it up at
 # compile time of cmd/commerced. Reproducible, idempotent, CI-friendly.

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter } from '@/lib/router'
 import { Card, Spinner, Text, YStack } from '@hanzo/gui'
 
 import { BASE_PATH } from '@/lib/basepath'

@@ -10,7 +10,7 @@
  * `UserMenu` on the same `useActiveOrg()` state.
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname, useRouter } from '@/lib/router'
 import { Text, XStack, YStack, useMedia } from '@hanzo/gui'
 import { OrgProjectSwitcher, UserMenu, useIam } from '@hanzo/iam/react'
 import { HanzoMark, ThemeToggle } from '@hanzo/ui/product'
