@@ -189,7 +189,8 @@ export const toStoreProduct = (p: Product, decimals: Decimals): HttpTypes.StoreP
     created_at: p.createdAt ?? null,
     updated_at: p.updatedAt ?? null,
     deleted_at: null,
-    metadata: p.metadata ?? null,
+    // The catalogue serves no product metadata.
+    metadata: null,
   }
 }
 

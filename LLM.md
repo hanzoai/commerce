@@ -2493,17 +2493,22 @@ generic CRUD cannot validate or keep lineage), wired in `api/api.go` with the SA
   org's namespace (it read the shared DB and 404ed every real store) and 404s what
   a shopper may not see, through the same `shown`: deleted, hidden, an
   unpublished bundle, or a variant whose product is not shown.
-- **What a non-admin reads.** `GET /store/current` answers a caller that is not
-  the org's admin (`middleware.IsAdmin`; e.g. the Published key) with the
-  shopfront only: `{id, name, slug, currency, countries}`, never settings,
-  listings, contacts or integration keys. `/:storeid/listing[/:key]` hide a
-  listing that hides its item from such a caller.
+- **What a non-admin reads.** A caller that is not the org's admin
+  (`middleware.IsAdmin`; e.g. the Published key) gets projections only:
+  `GET /store/current` answers the shopfront `{id, name, slug, currency,
+  countries}`; products and variants are `shopProduct`/`shopVariant`
+  (`api/store/shop.go`: no stock counts, reservations, refs, costs or metadata);
+  `/:storeid/listing[/:key]` show a listing only when a shopper sees the item
+  it names (`listedVisible`), so a bundle's listing is the admin's.
 - **Listings, one way.** `Store.Listing(keys...)` finds a listing by an item's id,
   slug or SKU (stored key first, then a listing naming the slug/SKU);
   `UpdateFromListing`, `getListing` and the catalogue all use it. A product's
   listing applies to the product, a variant's to the variant, as an order prices
   them (`order.UpdateEntitiesFromStore`); a product with variants is bought, and
-  priced, by variant.
+  priced, by variant. Limits: a listing sets only non-zero values, so it cannot
+  set `available:false` or un-hide; it cannot hide a variant (Variant has no
+  `hidden`); writes (`createListing`/`patch`/`delete`, `SetListing`) take the
+  stored key only; a miss on the stored keys sorts every key, per item.
 - **Countries.** `Store.Countries` is the ISO 3166-1 alpha-2 set the storefront
   serves, lower case, normalised on every write (`NormalizeCountries`, against
   `models/types/country`; reserved codes such as `uk`, `eu`, `zz` are refused). app/store's middleware answers 500

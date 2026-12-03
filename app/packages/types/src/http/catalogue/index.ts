@@ -3,7 +3,8 @@
  * (`GET /v1/store/current`, `GET /v1/store/:storeid/product`,
  * `GET /v1/store/:storeid/collection[/:key]`). These are not Medusa shapes:
  * they mirror `models/store`, `models/product`, `models/variant`,
- * `models/collection` and `api/store/catalogue.go`. Money is in minor units
+ * `models/collection` and `api/store/{catalogue,shop}.go`: a product or variant
+ * is its shopper projection, never its stock, reservations or metadata. Money is in minor units
  * (cents) of `currency`, a lower-case ISO 4217 code.
  */
 
@@ -43,7 +44,6 @@ export type StoreCatalogueProduct = {
   available: boolean
   variants?: StoreCatalogueVariant[] | null
   options?: { name: string; values: string[] | null }[] | null
-  metadata?: Record<string, unknown> | null
   currency: string
   price: number
   msrp?: number

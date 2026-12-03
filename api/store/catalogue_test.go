@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,6 +26,7 @@ import (
 	"github.com/hanzoai/commerce/models/variant"
 	"github.com/hanzoai/commerce/util/bit"
 	"github.com/hanzoai/commerce/util/permission"
+	"github.com/hanzoai/commerce/util/test/ae"
 )
 
 // shop is one org with one EUR store, seeded through the org's own namespace.
@@ -490,14 +492,20 @@ func TestCurrentShowsAShopfrontToANonAdmin(t *testing.T) {
 	}
 }
 
-// A listing that hides an item is the admin's to read, not the storefront's.
-func TestHidingListingsAreTheAdmins(t *testing.T) {
+// A listing is the storefront's to read only when a shopper sees the item it
+// names: not one that hides its item, nor one for an item hidden on its own
+// record. The org's admin reads them all.
+func TestListingsFollowTheirItems(t *testing.T) {
 	defer withResolver(t)()
 	s := newShop(t, "hidelistorg")
+	s.product("lip", "Front Lip", 50000, false, t0)
+	s.product("wing", "Wing", 90000, false, t0)
+	s.product("draft", "Draft", 1000, true, t0)
 	hide, price := true, currency.Cents(1000)
 	s.store.Listings = commercestore.Listings{
-		"wing": {Hidden: &hide},
-		"lip":  {Price: &price},
+		"wing":  {Hidden: &hide},
+		"lip":   {Price: &price},
+		"draft": {Price: &price},
 	}
 	if err := s.store.Put(); err != nil {
 		t.Fatal(err)
@@ -505,13 +513,66 @@ func TestHidingListingsAreTheAdmins(t *testing.T) {
 	base := "/v1/store/" + s.store.Id() + "/listing"
 
 	_, list := s.get("/v1/store/:storeid/listing", listListing, base)
-	if bytes.Contains(list, []byte(`"wing"`)) || !bytes.Contains(list, []byte(`"lip"`)) {
-		t.Errorf("storefront listings %s, want lip and not wing", list)
+	for key, want := range map[string]bool{"lip": true, "wing": false, "draft": false} {
+		if got := bytes.Contains(list, []byte(`"`+key+`":`)); got != want {
+			t.Errorf("storefront listings %s: %q listed %v, want %v", list, key, got, want)
+		}
 	}
-	if status, _ := s.get("/v1/store/:storeid/listing/:key", getListing, base+"/wing"); status != 404 {
-		t.Errorf("storefront reading the hiding listing: status %d, want 404", status)
+	for key, want := range map[string]int{"lip": 200, "wing": 404, "draft": 404} {
+		if status, _ := s.get("/v1/store/:storeid/listing/:key", getListing, base+"/"+key); status != want {
+			t.Errorf("storefront reading listing %q: status %d, want %d", key, status, want)
+		}
 	}
-	if status, _ := s.getAs(bit.Field(permission.Admin), "/v1/store/:storeid/listing/:key", getListing, base+"/wing"); status != 200 {
-		t.Errorf("admin reading the hiding listing: status %d, want 200", status)
+	admin := bit.Field(permission.Admin)
+	if status, _ := s.getAs(admin, "/v1/store/:storeid/listing/:key", getListing, base+"/draft"); status != 200 {
+		t.Errorf("admin reading the draft's listing: status %d, want 200", status)
+	}
+	if _, all := s.getAs(admin, "/v1/store/:storeid/listing", listListing, base); !bytes.Contains(all, []byte(`"wing":`)) {
+		t.Errorf("admin listings %s, want wing too", all)
+	}
+}
+
+// A storefront reads a product as a shopper sees it: never its stock count,
+// reservation or metadata.
+func TestCatalogueServesOnlyWhatAShopperSees(t *testing.T) {
+	defer withResolver(t)()
+	s := newShop(t, "projorg")
+	p := product.New(s.db)
+	p.Slug, p.Name, p.Price, p.Currency = "lip", "Front Lip", 50000, currency.EUR
+	p.Inventory = 7
+	p.Reservation.ReservedBy = "JB"
+	p.Metadata = map[string]interface{}{"supplier": "secret-factory"}
+	if err := p.Create(); err != nil {
+		t.Fatal(err)
+	}
+
+	_, list := s.get("/v1/store/:storeid/product", listCatalogueProducts, "/v1/store/"+s.store.Id()+"/product")
+	_, one := s.get("/v1/store/:storeid/product/:key", getItem("product"), "/v1/store/"+s.store.Id()+"/product/lip")
+	for name, body := range map[string][]byte{"list": list, "item": one} {
+		if !bytes.Contains(body, []byte(`"slug":"lip"`)) {
+			t.Fatalf("%s: %s, want the lip", name, body)
+		}
+		for _, leak := range []string{"inventory", "reservation", "JB", "metadata", "secret-factory"} {
+			if bytes.Contains(body, []byte(leak)) {
+				t.Errorf("%s carries %q: %s", name, leak, body)
+			}
+		}
+	}
+}
+
+// The admin dashboard reads /store/current as an IAM org admin, whose token
+// carries no Admin permission bit: it must still get the store whole.
+func TestCurrentIsWholeForAnIAMOrgAdmin(t *testing.T) {
+	ctx := ae.NewContext()
+	defer ctx.Close()
+	cl := newStoreAPI(ctx)
+
+	w := sendStore(cl, http.MethodPost, "/store", `{"name":"s","currency":"eur","email":"owner@example.com"}`, "iamadminorg")
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create: got %d\nbody: %s", w.Code, w.Body.String())
+	}
+	w = sendStore(cl, http.MethodGet, "/store/current", "", "iamadminorg")
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "owner@example.com") {
+		t.Fatalf("current: got %d %s, want 200 with the whole store", w.Code, w.Body.String())
 	}
 }

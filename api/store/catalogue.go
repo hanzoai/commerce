@@ -48,7 +48,7 @@ type cataloguePage struct {
 // currency it prices in, so a client reads its cents exactly as this API does
 // (currency.Type.Decimals) rather than by a table of its own.
 type productPage struct {
-	Models   []*product.Product      `json:"models"`
+	Models   []shopProduct           `json:"models"`
 	Count    int                     `json:"count"`
 	Decimals map[currency.Type]int32 `json:"decimals"`
 }
@@ -273,7 +273,11 @@ func listCatalogueProducts(c *zip.Ctx) error {
 		}
 		page = matched[q.offset:end]
 	}
-	return http.Render(c, 200, productPage{Models: page, Count: len(matched), Decimals: decimalsOf(page)})
+	models := make([]shopProduct, len(page))
+	for i, p := range page {
+		models[i] = shopProductOf(p)
+	}
+	return http.Render(c, 200, productPage{Models: models, Count: len(matched), Decimals: decimalsOf(page)})
 }
 
 // listCatalogueCollections answers GET /store/:storeid/collection: every

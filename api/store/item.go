@@ -48,18 +48,25 @@ func getItem(itemType string) zip.Handler {
 			return http.Fail(c, 404, fmt.Sprintf("Failed to retrieve '%s' using '%s': %v", itemType, key, err), err)
 		}
 
-		// The item as this store lists it; one a shopper may not see is not
-		// here. A variant is seen only with its product.
-		visible := shown(stor, entity)
-		if v, ok := entity.(*variant.Variant); ok && visible {
-			parent := product.New(db)
-			visible = parent.GetById(v.ProductId) == nil && shown(stor, parent)
-		}
-		if !visible {
+		// The item as this store lists it; one a shopper may not see is not here.
+		if !visible(db, stor, entity) {
 			err := fmt.Errorf("no %s '%s' in store '%v'", itemType, key, id)
 			return http.Fail(c, 404, err.Error(), err)
 		}
 
-		return http.Render(c, 200, entity)
+		return http.Render(c, 200, shopOf(entity))
 	}
+}
+
+// visible reports whether a shopper sees item in stor: shown, and a variant
+// only with its product.
+func visible(db *datastore.Datastore, stor *store.Store, item mixin.Entity) bool {
+	if !shown(stor, item) {
+		return false
+	}
+	if v, ok := item.(*variant.Variant); ok {
+		parent := product.New(db)
+		return parent.GetById(v.ProductId) == nil && shown(stor, parent)
+	}
+	return true
 }
