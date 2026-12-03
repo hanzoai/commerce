@@ -86,6 +86,7 @@ var canonicalUSDPairs = map[string]string{
 	"bch":   "BCHUSD",
 	"trx":   "TRXUSD",
 	"hbar":  "HBARUSD",
+	"bnb":   "BNBUSD",
 }
 
 // IsStablecoin reports whether token is a 1:1 USD-pegged stablecoin.
@@ -565,9 +566,10 @@ var canonicalPairToToken = map[string]string{
 	"BCHUSD":   "bch",
 	"TRXUSD":   "trx",
 	"HBARUSD":  "hbar",
+	"BNBUSD":   "bnb",
 }
 
-const canonicalTickerPairList = "XBTUSD,ETHUSD,SOLUSD,XRPUSD,TONUSD,AVAXUSD,POLUSD,LTCUSD,XDGUSD,ADAUSD,SUIUSD,LINKUSD,AAVEUSD,UNIUSD,DOTUSD,ATOMUSD,XLMUSD,BCHUSD,TRXUSD,HBARUSD"
+const canonicalTickerPairList = "XBTUSD,ETHUSD,SOLUSD,XRPUSD,TONUSD,AVAXUSD,POLUSD,LTCUSD,XDGUSD,ADAUSD,SUIUSD,LINKUSD,AAVEUSD,UNIUSD,DOTUSD,ATOMUSD,XLMUSD,BCHUSD,TRXUSD,HBARUSD,BNBUSD"
 
 func (p *Processor) prefetchCanonicalTickers(ctx context.Context) bool {
 	params := url.Values{}
