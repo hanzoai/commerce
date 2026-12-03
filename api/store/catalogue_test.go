@@ -596,6 +596,10 @@ func TestAStorefrontTokenReadsAStoreAsItsShopfront(t *testing.T) {
 		return got.Token
 	}
 	published := mint(admin)
+	// The storefront's own token cannot rotate itself: minting is the admin's.
+	if status, body := serve(http.MethodPost, published, "/store/token"); status != 403 {
+		t.Fatalf("storefront minting: got %d %s, want 403", status, body)
+	}
 
 	status, front := serve(http.MethodGet, published, "/store/"+s.store.Id())
 	if status != 200 || !strings.Contains(front, `"id":"`+s.store.Id()+`"`) {
@@ -613,8 +617,12 @@ func TestAStorefrontTokenReadsAStoreAsItsShopfront(t *testing.T) {
 		t.Errorf("admin get: got %d %s, want the store whole", status, whole)
 	}
 
-	// Another org's storefront does not reach this store.
-	other := mint(dashboard("tokenotherorg"))
+	// Another org's storefront reads its own store, never this one.
+	theirs := newShop(t, "tokenotherorg")
+	other := mint(dashboard(theirs.org.Name))
+	if status, body := serve(http.MethodGet, other, "/store/"+theirs.store.Id()); status != 200 {
+		t.Errorf("another org's storefront, its own store: got %d %s, want 200", status, body)
+	}
 	if status, body := serve(http.MethodGet, other, "/store/"+s.store.Id()); status != 404 || strings.Contains(body, "mc-secret") {
 		t.Errorf("another org's storefront: got %d %s, want 404", status, body)
 	}
