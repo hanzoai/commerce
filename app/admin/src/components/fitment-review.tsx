@@ -23,7 +23,6 @@ import {
 } from '@hanzo/ui/product'
 
 import { OutcomeLine } from '@/components/answer'
-import type { Ctx } from '@/components/row-actions'
 import { attempt, list, read } from '@/lib/commerce'
 import {
   EVIDENCE_KINDS,
@@ -31,6 +30,7 @@ import {
   assessRequest,
   evidenceRequest,
   fitmentOutcome,
+  newer,
   reviewOrder,
   reviewQuery,
   tally,
@@ -40,7 +40,7 @@ import {
   type Vehicle,
 } from '@/lib/fitment'
 import { joinNames, type Outcome } from '@/lib/fulfil'
-import type { Row } from '@/lib/resources'
+import type { Ctx, Row } from '@/lib/resources'
 
 type Named = Fitment & { productName?: string }
 
@@ -108,17 +108,18 @@ function Lineage({ f }: { f: Fitment }) {
 function useWrite(org: string | null, f: Fitment, onAnswer: (next: Fitment) => void) {
   const [busy, setBusy] = useState(false)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
-  const run = async (action: 'assess' | 'evidence', built: Parameters<typeof attempt>[0]) => {
+  /** Resolves true when the server recorded it, so the form can clear and a second press records nothing twice. */
+  const run = async (action: 'assess' | 'evidence', built: Parameters<typeof attempt>[0]): Promise<boolean> => {
     setBusy(true)
     let answered: Fitment | null = null
-    setOutcome(
-      await attempt(built, org, (answer) => {
-        answered = answer as Fitment | null
-        return fitmentOutcome(action, f, answered)
-      }),
-    )
+    const o = await attempt(built, org, (answer) => {
+      answered = answer as Fitment | null
+      return fitmentOutcome(action, f, answered)
+    })
+    setOutcome(o)
     setBusy(false)
-    if (answered && (answered as Fitment).id === f.id) onAnswer(answered)
+    if (answered) onAnswer(answered)
+    return o.state === 'done'
   }
   return { busy, outcome, run }
 }
@@ -139,10 +140,20 @@ function Assess({ f, org, onAnswer }: { f: Fitment; org: string | null; onAnswer
         </FieldRow>
       ) : null}
       <FieldRow label="Note">
-        <FieldText value={note} onChange={setNote} placeholder="Optional" disabled={w.busy} />
+        <FieldText value={note} onChange={setNote} placeholder="Why this verdict (optional)" disabled={w.busy} />
       </FieldRow>
       <XStack gap="$2" items="center" flexWrap="wrap">
-        <Button size="$3" disabled={w.busy} onPress={() => w.run('assess', assessRequest(f.id, verdict, conditions, note))}>
+        <Button
+          size="$3"
+          disabled={w.busy}
+          onPress={async () => {
+            if (await w.run('assess', assessRequest(f.id, verdict, conditions, note))) {
+              setVerdict('')
+              setConditions('')
+              setNote('')
+            }
+          }}
+        >
           Record verdict
         </Button>
         {w.outcome ? <OutcomeLine o={w.outcome} /> : null}
@@ -165,10 +176,20 @@ function AddEvidence({ f, org, onAnswer }: { f: Fitment; org: string | null; onA
         <FieldText value={source} onChange={setSource} placeholder="Document link, photo, order or part number" disabled={w.busy} />
       </FieldRow>
       <FieldRow label="Note">
-        <FieldText value={note} onChange={setNote} placeholder="Optional" disabled={w.busy} />
+        <FieldText value={note} onChange={setNote} placeholder="What it shows (optional)" disabled={w.busy} />
       </FieldRow>
       <XStack gap="$2" items="center" flexWrap="wrap">
-        <Button size="$3" disabled={w.busy} onPress={() => w.run('evidence', evidenceRequest(f.id, kind, source, note))}>
+        <Button
+          size="$3"
+          disabled={w.busy}
+          onPress={async () => {
+            if (await w.run('evidence', evidenceRequest(f.id, kind, source, note))) {
+              setKind('')
+              setSource('')
+              setNote('')
+            }
+          }}
+        >
           Add evidence
         </Button>
         {w.outcome ? <OutcomeLine o={w.outcome} /> : null}
@@ -207,8 +228,8 @@ export function FitmentReview({ vehicle, org }: { vehicle: Vehicle; org: string 
   }
 
   const rows = loaded.state === 'ok' ? loaded.rows : []
-  const replace = (next: Fitment) =>
-    setLoaded((l) => (l.state === 'ok' ? { state: 'ok', rows: l.rows.map((r) => (r.id === next.id ? { ...next, productName: r.productName } : r)) } : l))
+  const replace = (next: Fitment) => setLoaded((l) => (l.state === 'ok' ? { state: 'ok', rows: l.rows.map((r) => newer(r, next)) } : l))
+  const toggle = (id: string) => setOpen((o) => (o === id ? null : id))
 
   const columns: Column<Named>[] = [
     // Three columns, so a phone-width pane shows the whole row and the lineage under it without sideways scrolling.
@@ -220,12 +241,24 @@ export function FitmentReview({ vehicle, org }: { vehicle: Vehicle; org: string 
           <Text fontSize="$3" fontWeight="600">
             {r.productName || r.productId}
           </Text>
-          <Small>{r.variantId ? `Variant ${r.variantId}` : 'All variants'}</Small>
+          <Small>
+            {r.variantId ? `Variant ${r.variantId}` : 'All variants'} · {(r.evidence ?? []).length} evidence
+          </Small>
         </YStack>
       ),
     },
     { key: 'verdict', header: 'Verdict', width: 116, render: (r) => <Verdict v={r.verdict} /> },
-    { key: 'evidence', header: 'Evidence', width: 76, mono: true, align: 'right', render: (r) => <Small>{(r.evidence ?? []).length}</Small> },
+    {
+      // The one way to open a row: a real button, so a keyboard reaches the lineage and the two acts.
+      key: '_open',
+      header: '',
+      width: 76,
+      render: (r) => (
+        <Button size="$2" onPress={() => toggle(r.id)} aria-expanded={r.id === open} aria-label={`${r.id === open ? 'Close' : 'Open'} ${r.productName || r.productId}`}>
+          {r.id === open ? 'Close' : 'Open'}
+        </Button>
+      ),
+    },
   ]
 
   return (
@@ -248,7 +281,6 @@ export function FitmentReview({ vehicle, org }: { vehicle: Vehicle; org: string 
         loading={loaded.state === 'loading'}
         empty="No verdicts recorded for this vehicle. Every part is unknown for it until one is."
         rowKey={(r) => r.id}
-        onRowPress={(r) => setOpen((o) => (o === r.id ? null : r.id))}
         isRowExpanded={(r) => r.id === open}
         renderExpanded={(r) => (
           <YStack gap="$3" p="$3">

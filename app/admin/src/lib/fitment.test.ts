@@ -9,6 +9,7 @@ import {
   assessRequest,
   evidenceRequest,
   fitmentOutcome,
+  newer,
   reviewOrder,
   reviewQuery,
   tally,
@@ -121,4 +122,14 @@ test('evidence is done only when the answer carries a new item', () => {
 test('each verdict has its own tone; a verdict the screen does not know reads as nothing known', () => {
   assert.deepEqual(VERDICTS.map(toneOf), ['settled', 'moving', 'stopped', 'quiet'])
   assert.equal(toneOf('retired'), 'quiet')
+})
+
+test('an answer never rolls a row back: crossed writes keep the larger lineage', () => {
+  const ev = (seq: number) => ({ seq, kind: 'supplier_spec', source: 's', recordedBy: 'u', recordedAt: '2026-12-01T00:00:00Z' })
+  const shown = { ...row({ evidence: [ev(1)] }), productName: 'Front splitter' }
+  const late = row({ verdict: 'unknown', evidence: [] })
+  assert.equal(newer(shown, late), shown, 'an older snapshot is ignored')
+  const next = row({ verdict: 'verified', evidence: [ev(1)], revisions: [...row().revisions!, { seq: 2, verdict: 'verified', recordedBy: 'u', recordedAt: '2026-12-02T00:00:00Z' }] })
+  assert.deepEqual(newer(shown, next), { ...next, productName: 'Front splitter' }, 'a newer one replaces it and keeps the joined name')
+  assert.equal(newer(shown, { ...next, id: 'other' }), shown, 'another row never replaces this one')
 })

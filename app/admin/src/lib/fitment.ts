@@ -160,3 +160,15 @@ export function fitmentOutcome(action: 'assess' | 'evidence', before: Fitment, a
   }
   return { state: 'unconfirmed', message: 'The server answered without the new evidence, so nothing is shown as added. Reload to see the record.' }
 }
+
+/**
+ * The row to keep when a write's answer arrives. Lineage only grows, so an answer
+ * holding less evidence or fewer revisions than the row already shown is an older
+ * snapshot (two writes crossed in flight) and is not allowed to roll the row back.
+ */
+export function newer<T extends Fitment>(shown: T, answer: Fitment): T {
+  const size = (f: Fitment) => [count(f.evidence), count(f.revisions)]
+  const [e0, r0] = size(shown)
+  const [e1, r1] = size(answer)
+  return answer.id === shown.id && e1 >= e0 && r1 >= r0 ? { ...shown, ...answer } : shown
+}

@@ -27,9 +27,8 @@ import {
   type Level,
   type Outcome,
 } from '@/lib/fulfil'
-import type { RowAction, Row } from '@/lib/resources'
+import type { Ctx, RowAction, Row } from '@/lib/resources'
 
-export type Ctx = { org: string | null; onChanged: () => void }
 
 /** A dialog that runs one request and then shows its outcome. Closing after a call reloads the list. */
 function ActionDialog({

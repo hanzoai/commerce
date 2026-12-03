@@ -5,9 +5,10 @@
  * Every API response is a Playwright route fulfilled from the tables below; a path
  * not listed is a 404, and any host but the local server and api.hanzo.ai is
  * refused. The sign-in is a hand-made unsigned token. A picture taken here is
- * "test fixture data, not a live store". The fixture server applies commerce's
- * assessment rule (models/fitment/rules.go) so a refusal is shown as the screen
- * would get it, and the script ASSERTS the requests the screen sends.
+ * "test fixture data, not a live store". The fixture server applies the one
+ * commerce assessment rule the run exercises (kinds read from models/fitment/rules.go)
+ * so a refusal is shown as the screen would get it, and the script ASSERTS the
+ * requests the screen sends.
  *
  *   node e2e/fitment.mjs <exportDir> <outDir>        (PW_CHANNEL=chrome to use installed Chrome)
  */
@@ -77,13 +78,14 @@ const freshFitment = () => [
   },
 ]
 
-/** models/fitment/rules.go `assessment`, for the fixture server only. */
-const VERIFYING = new Set(['supplier_spec', 'oem_part_number_match', 'test_fit_photo', 'customer_confirmed_install'])
-function assessRefusal(f, verdict, conditions = '') {
-  if (verdict === 'conditional' && !conditions.trim()) return 'conditions are required for a conditional fit'
-  if (verdict !== 'conditional' && conditions.trim()) return 'conditions are only allowed on a conditional fit'
-  if (verdict === 'verified' && !f.evidence.some((e) => VERIFYING.has(e.kind))) return 'Assess fitment: a verified fit needs at least one item of kind supplier_spec, oem_part_number_match, test_fit_photo, customer_confirmed_install'
-  if (verdict === 'incompatible' && f.evidence.length === 0) return 'Assess fitment: an incompatible verdict needs at least one evidence item saying why'
+// The one assessment rule this run exercises, with the kinds read out of the Go rules
+// (models/fitment/rules.go `Verifies`) rather than copied, so the fixture cannot drift.
+const rules = await readFile(new URL('../../../models/fitment/rules.go', import.meta.url), 'utf8')
+const goConst = (n) => rules.match(new RegExp(`\\b${n}\\s*=\\s*"([^"]+)"`))[1]
+const VERIFYING = rules.match(/func Verifies[\s\S]*?case ([^:]+):/)[1].split(',').map((n) => goConst(n.trim()))
+assert.equal(VERIFYING.length, 4, 'the verifying kinds were read from rules.go')
+function assessRefusal(f, verdict) {
+  if (verdict === 'verified' && !f.evidence.some((e) => VERIFYING.includes(e.kind))) return `Assess fitment: a verified fit needs at least one item of kind ${VERIFYING.join(', ')}`
   return null
 }
 
@@ -130,7 +132,7 @@ async function session({ w, h }, { mounted = true } = {}) {
       if (!f) return route.fulfill(err(404, 'Get fitment: not found'))
       const now = '2026-12-03T09:00:00Z'
       if (mm[2] === 'assess') {
-        const why = assessRefusal(f, body.verdict, body.conditions)
+        const why = assessRefusal(f, body.verdict)
         if (why) return route.fulfill(err(400, why))
         f.verdict = body.verdict
         f.conditions = body.conditions ?? ''
@@ -179,7 +181,7 @@ for (const [w, h, tag] of [[375, 812, '375'], [768, 1024, '768'], [1280, 800, '1
   await shot(s, '02-fitment-review', tag)
 
   // Expand the unknown row: no evidence yet. Try to verify it: the server refuses, nothing changes.
-  await s.page.getByText('Rear diffuser').click()
+  await s.page.getByRole('button', { name: 'Open Rear diffuser' }).click()
   await s.page.getByText('No evidence recorded.').waitFor()
   await select(s.page, 'Verdict').selectOption('verified')
   await s.page.getByRole('button', { name: 'Record verdict' }).click()
@@ -192,6 +194,7 @@ for (const [w, h, tag] of [[375, 812, '375'], [768, 1024, '768'], [1280, 800, '1
   await field(s.page, 'Source').fill('OEM 51-11-0000000')
   await s.page.getByRole('button', { name: 'Add evidence' }).click()
   await s.page.getByText('Evidence 1 recorded.').waitFor()
+  assert.equal(await field(s.page, 'Source').inputValue(), '', 'a recorded item clears its form, so a second press adds nothing')
   await s.page.getByRole('button', { name: 'Record verdict' }).click()
   await s.page.getByText('Recorded as verified, revision 2.').waitFor()
   await s.page.getByText('OEM 51-11-0000000').scrollIntoViewIfNeeded()
