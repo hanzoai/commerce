@@ -1,0 +1,25 @@
+PASS with no car, it asks for one
+PASS it lists every car it fits
+PASS and every car it is excluded from
+PASS with no car there is nothing to compare
+PASS a verified fit says so for your car
+PASS how it is known: verifying evidence only
+PASS a fit offers no detour
+PASS the comparison sets this part beside others that fit
+PASS each other part carries its own verdict
+PASS a conditional fit says so, with its conditions
+PASS an excluded car is told plainly
+PASS an exclusion claims no evidence
+PASS and is pointed at parts that fit it
+PASS the comparison never says this part fits when it does not
+PASS with no option chosen, options that differ are named
+PASS each with its own verdict, never the product row's
+PASS the comparison says it depends on the option
+PASS the chosen option's own verdict answers
+PASS another option, its own conditions
+PASS with only that option's evidence
+PASS an unknown fit is not confirmed, never a fit
+PASS a part with no fit and no exclusion says none is recorded
+PASS on a phone the comparison scrolls in place, not the page
+PASS by keyboard too, with the row names kept in view
+PASS no source, note or staff name reaches the page

@@ -60,6 +60,19 @@ const products = Array.from({ length: 30 }, (_, i) => {
   p.created_at = new Date(Date.UTC(2026, 0, 1) + n * 86400000).toISOString()
   return p
 })
+// One product with a second option, so a fit that excludes an option is drawn.
+{
+  const p7 = products[6]
+  p7.options[0].values.push({ id: "optv_7_lhd", value: "Left-hand drive" })
+  p7.variants.push({
+    ...p7.variants[0],
+    id: "var_7_lhd",
+    title: "Left-hand drive",
+    options: [{ option_id: "opt_7", value: "Left-hand drive" }],
+  })
+}
+products[0].material = "Carbon fibre"
+products[6].material = "Forged carbon"
 const collection = { id: "col_1", handle: "featured", title: "Featured", products: products.filter((p) => p.collection_id === "col_1") }
 const collection2 = { id: "col_2", handle: "performance", title: "Performance", products: products.filter((p) => p.collection_id === "col_2") }
 
@@ -150,12 +163,54 @@ const eligibleRows = (vehicleId) =>
         },
         { id: `prod_3:*:${vehicleId}`, productId: "prod_3", verdict: "unknown", evidence: 0 },
         { id: `prod_999:*:${vehicleId}`, productId: "prod_999", verdict: "verified", evidence: 1 },
+        { id: `prod_4:var_4:${vehicleId}`, productId: "prod_4", variantId: "var_4", verdict: "verified", evidence: 1 },
+        {
+          id: `prod_7:*:${vehicleId}`, productId: "prod_7", verdict: "verified", evidence: 2,
+          exceptVariants: ["var_7_lhd"],
+        },
+        {
+          id: `prod_7:var_7:${vehicleId}`, productId: "prod_7", variantId: "var_7", verdict: "conditional", evidence: 1,
+          conditions: "Needs the extended clip kit.",
+        },
+        // The product row fits, but its one option's own row does not: no
+        // option fits, so the part is not offered.
+        { id: `prod_9:*:${vehicleId}`, productId: "prod_9", verdict: "verified", evidence: 1, exceptVariants: ["var_9"] },
       ]
-    : []
+    : vehicleId === vehicles[1].id
+      ? [{ id: `prod_5:*:${vehicleId}`, productId: "prod_5", verdict: "verified", evidence: 1 }]
+      : []
+// Every recorded fitment, as GET /v1/fitment?productId= answers it: the full
+// row, evidence sources, notes and recorders included, so a check can prove the
+// storefront never shows them. Kept consistent with eligibleRows above.
+const ev = (seq, kind) => ({
+  seq, kind, source: `internal-source-${kind}`, note: "internal note text",
+  recordedBy: "staff@example.test", recordedAt: "2026-01-01T00:00:00Z",
+})
+const [SPORT, BASE] = [vehicles[0].id, vehicles[1].id]
+const fitments = [
+  { productId: "prod_1", vehicleId: SPORT, verdict: "verified", evidence: [ev(1, "test_fit_photo"), ev(2, "supplier_spec"), ev(3, "internal_note")] },
+  { productId: "prod_1", vehicleId: BASE, verdict: "incompatible", evidence: [ev(1, "internal_note")] },
+  { productId: "prod_2", vehicleId: SPORT, verdict: "conditional", evidence: [ev(1, "supplier_spec")],
+    conditions: "Fits cars built after 03/2021 only; earlier cars need the longer bracket." },
+  { productId: "prod_3", vehicleId: SPORT, verdict: "unknown", evidence: [] },
+  { productId: "prod_4", variantId: "var_4", vehicleId: SPORT, verdict: "verified", evidence: [ev(1, "oem_part_number_match")] },
+  { productId: "prod_5", vehicleId: BASE, verdict: "verified", evidence: [ev(1, "customer_confirmed_install")] },
+  { productId: "prod_7", vehicleId: SPORT, verdict: "verified", evidence: [ev(1, "test_fit_photo"), ev(2, "oem_part_number_match")] },
+  { productId: "prod_7", variantId: "var_7", vehicleId: SPORT, verdict: "conditional", evidence: [ev(1, "supplier_spec")],
+    conditions: "Needs the extended clip kit." },
+  { productId: "prod_7", variantId: "var_7_lhd", vehicleId: SPORT, verdict: "incompatible", evidence: [ev(1, "supplier_spec")] },
+].map((f) => ({
+  id: `${f.productId}:${f.variantId ?? "*"}:${f.vehicleId}`, recordedBy: "staff@example.test",
+  revisions: [{ verdict: f.verdict, recordedBy: "staff@example.test" }], ...f,
+}))
+
 const fitmentRoute = (path, query, auth) => {
   if (!path.startsWith("/v1/vehicle") && !path.startsWith("/v1/fitment")) return undefined
   if (auth !== `Bearer ${FITMENT_TOKEN}`) return [401, { error: { type: "api-error", message: "No access token provided." } }]
   if (path === "/v1/vehicle") return [200, vehicles]
+  if (path === "/v1/fitment" && query.get("productId")) {
+    return [200, fitments.filter((f) => f.productId === query.get("productId"))]
+  }
   if (path === "/v1/fitment/eligible") {
     const v = vehicles.find((x) => x.id === query.get("vehicle"))
     if (!v) return [404, { error: { type: "api-error", message: "Eligibility: not found" } }]
@@ -187,13 +242,15 @@ createServer((req, res) => {
     return res.end(JSON.stringify({ product_categories: hit, count: hit.length }))
   }
   if (path === "/store/products") {
-    // honours q, collection_id, order, limit and offset like the real list
+    // honours q, id, collection_id, order, limit and offset like the real list
     const needle = (q.get("q") || "").toLowerCase()
+    const ids = [...q.entries()].filter(([k]) => /^id(\[\d*\])?$/.test(k)).map(([, v]) => v)
     const cols = [...q.entries()].filter(([k]) => k.startsWith("collection_id")).map(([, v]) => v)
     const handles = [...q.entries()].filter(([k]) => k.startsWith("handle")).map(([, v]) => v)
     let list = products.filter(
       (p) =>
         (!handles.length || handles.includes(p.handle)) &&
+        (!ids.length || ids.includes(p.id)) &&
         (!needle || p.title.toLowerCase().includes(needle)) &&
         (!cols.length || cols.includes(p.collection_id))
     )

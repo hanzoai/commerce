@@ -49,3 +49,29 @@ export type StoreEligibleResponse = {
   items: StoreEligibleItem[]
   vehicle: StoreVehicle
 }
+
+/** One piece of evidence behind a verdict. Only its kind is read by a storefront. */
+export type StoreFitmentEvidence = {
+  seq: number
+  kind: string
+}
+
+/**
+ * One recorded fitment as `GET /v1/fitment?productId=` answers it (a part, one
+ * of its variants or all of them, and one vehicle). The API also returns the
+ * evidence's sources, notes and recorders and the revision history; those are
+ * the merchant's records and are deliberately not typed here.
+ */
+export type StoreFitment = {
+  id: string
+  productId: string
+  /** Absent when the verdict is about the product as a whole. */
+  variantId?: string
+  vehicleId: string
+  verdict: StoreFitmentVerdict
+  conditions?: string
+  evidence: StoreFitmentEvidence[]
+}
+
+/** `GET /v1/fitment?productId=` answers a bare array, ordered by id. */
+export type StoreFitmentListResponse = StoreFitment[]

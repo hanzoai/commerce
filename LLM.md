@@ -2477,6 +2477,38 @@ generic CRUD cannot validate or keep lineage), wired in `api/api.go` with the SA
 - Tests: `models/vehicle`, `models/fitment` (rules, append-only, concurrency, tenant
   boundary against namespaced contexts), `api/fitment` (HTTP flow, authz, tenant
   boundary).
+- **Storefront (`app/store`, CFE-02/03).** The garage is a first-party cookie
+  (`modules/garage/garage.ts`). A car's parts are ONE listing, the store URL
+  `?vehicle=<id>[&unconfirmed=1]` (`lib/util/catalog-url.ts`; the old
+  `/garage/parts` page is gone): `PaginatedProducts` asks `/fitment/eligible`
+  FIRST and sends that id set as the catalogue's id filter, so search, facets
+  and paging run inside it. `modules/garage/scope.ts` refuses a catalogue
+  answer outside the set (or a larger total) and bounds the id filter by its
+  encoded size (`MAX_ID_QUERY_BYTES`; a bigger car needs a catalogue-side
+  vehicle filter). Cards say the verdict, its conditions, and which options the
+  fit covers or excludes (`verdict.ts fitCard`); a product row that every
+  option overrides is never the headline. `lib/data/fitment.ts eligibleFits`
+  is the one way to get a car's fits: it drops parts that fit in none of the
+  options on sale (reads just the candidates' options; drops them if it can't).
+  Options are named by title, else option values (`verdict.ts optionName`). Chassis search (`modules/garage/chassis.ts`) matches
+  search words against the real `/v1/vehicle` list (case/space/hyphen-
+  insensitive) and OFFERS the vehicles, never applies one; version words
+  (trim, body) only rank and stay in the search. No merchant synonyms: no API
+  field holds them.
+- **Product page fitment (CFE-04).** `GET /v1/fitment?productId=` (SDK
+  `store.fitment.forProduct`, `lib/data/fitment.ts listProductFitment`) is
+  mapped at the boundary to id/variant/vehicle/verdict/conditions/evidence
+  KIND only: sources, notes and recordedBy never reach the page (e2e
+  `pdp-fitment.mjs` asserts it). `modules/products/lib/fitment.ts` is the pure
+  rule set: `verdictFor` mirrors Go `fitment.Resolve`; `yourFit` answers for
+  the chosen option (`?v_id=`) or, with none chosen, says one verdict only when
+  every option agrees (evidence = what holds for all), else each option's own;
+  `vehicleFits` lists cars fitted (once per terms) and excluded, never
+  unknown; `evidenceLabels` shows verifying kinds only. An option is named by
+  its title, else its option values, never a placeholder. `FitmentCompare`
+  sets up to 3 other parts that fit (`eligibleFits`, same collection;
+  `scope.ts compareIds/compareKeep`) beside this one, and is not drawn when
+  this part's own records could not be read.
 
 ## Un-fork: THIS repo is canonical; cloud imports it (v1.47.0)
 Cloud's inlined fork (`hanzoai/cloud clients/commerce/`, no go.mod) is being

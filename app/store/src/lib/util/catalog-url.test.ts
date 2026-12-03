@@ -10,6 +10,7 @@ import {
   pageWindow,
   parseCatalogState,
   totalPages,
+  vehiclePartsHref,
 } from "./catalog-url.ts"
 
 test("empty params give the defaults", () => {
@@ -18,6 +19,8 @@ test("empty params give the defaults", () => {
     page: 1,
     collection: undefined,
     category: undefined,
+    vehicle: undefined,
+    unconfirmed: false,
   })
 })
 
@@ -62,6 +65,8 @@ test("a state round-trips through its own URL", () => {
     page: 4,
     collection: "brakes",
     category: "discs",
+    vehicle: "examplar.series-3.g80.saloon._.m-sport",
+    unconfirmed: true,
   }
   const qs = new URLSearchParams(catalogQuery(state))
   assert.deepEqual(parseCatalogState(Object.fromEntries(qs)), state)
@@ -127,4 +132,85 @@ test("no canonical on a page past the end or an empty result", () => {
   assert.equal(at({ q: "zzz" }, 0), undefined) // search miss
   assert.equal(at({ page: "3" }, 30), "https://shop.example/us/store?page=3")
   assert.equal(at({}, 0), "https://shop.example/us/store") // empty catalogue page 1 stays
+})
+
+test("a vehicle id survives the URL; anything not shaped like one is dropped", () => {
+  const id = "examplar.series-3.g80.saloon.sport.sport-bumper"
+  const s = parseCatalogState({ vehicle: id, q: "lip" })
+  assert.equal(s.vehicle, id)
+  assert.equal(catalogQuery(s), `q=lip&vehicle=${id}`)
+  assert.equal(
+    parseCatalogState({ vehicle: "mazda.mx-5._.café" }).vehicle,
+    "mazda.mx-5._.café"
+  )
+  for (const bad of [
+    "",
+    ".g80",
+    "-x",
+    "Examplar.G80",
+    "a b",
+    "a/b",
+    "a?b",
+    "a\nb",
+    "x".repeat(600),
+  ]) {
+    assert.equal(
+      parseCatalogState({ vehicle: bad }).vehicle,
+      undefined,
+      JSON.stringify(bad)
+    )
+  }
+})
+
+test("a vehicle refines the list and changing it returns to page 1", () => {
+  const s = parseCatalogState({ page: "3", q: "lip" })
+  assert.equal(isRefined(parseCatalogState({ vehicle: "a.b.c" })), true)
+  assert.equal(
+    catalogHref("/us/store", s, { vehicle: "a.b.c" }),
+    "/us/store?q=lip&vehicle=a.b.c"
+  )
+  assert.equal(
+    catalogHref(
+      "/us/store",
+      { ...s, vehicle: "a.b.c" },
+      { vehicle: undefined }
+    ),
+    "/us/store?q=lip"
+  )
+})
+
+test("a vehicle view gets no canonical: its count is the eligible set's", () => {
+  assert.equal(
+    canonicalUrl({
+      baseUrl: "https://shop.example",
+      path: "/us/store",
+      state: parseCatalogState({ vehicle: "a.b.c" }),
+      count: 30,
+      perPage: 12,
+    }),
+    undefined
+  )
+})
+
+test("unconfirmed parts are a vehicle view's option only", () => {
+  const v = "a.b.c"
+  assert.equal(
+    parseCatalogState({ vehicle: v, unconfirmed: "1" }).unconfirmed,
+    true
+  )
+  assert.equal(parseCatalogState({ unconfirmed: "1" }).unconfirmed, false)
+  assert.equal(
+    parseCatalogState({ vehicle: v, unconfirmed: "yes" }).unconfirmed,
+    false
+  )
+  const s = parseCatalogState({ vehicle: v, unconfirmed: "1", q: "lip" })
+  assert.equal(catalogQuery(s), "q=lip&vehicle=a.b.c&unconfirmed=1")
+  assert.equal(
+    catalogHref("/us/store", s, { vehicle: undefined }),
+    "/us/store?q=lip"
+  )
+})
+
+test("a vehicle's parts are the store list scoped to it", () => {
+  assert.equal(vehiclePartsHref("a.b.c"), "/store?vehicle=a.b.c")
 })
