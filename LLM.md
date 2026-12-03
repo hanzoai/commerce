@@ -2498,16 +2498,23 @@ generic CRUD cannot validate or keep lineage), wired in `api/api.go` with the SA
   `GET /store/current` answers the shopfront `{id, name, slug, currency,
   countries}`; products and variants are `shopProduct`/`shopVariant`
   (`api/store/shop.go`: no stock counts, reservations, refs, costs or metadata);
-  `/:storeid/listing[/:key]` show a listing only when a shopper sees the item
-  it names (`listedVisible`: its variant, else its product by id or slug, else a
-  variant by id or SKU; a product's SKU does not resolve), so a bundle's listing
-  is the admin's. That costs a lookup or two per listing on a non-admin read.
+  `/:storeid/listing[/:key]` show a listing only when it applies to an item a
+  shopper sees (`shopperListings`): a shown product, a variant it holds, a variant
+  record of a shown product, or a shown bundle, each matched by
+  `Store.ListingKey` as `shown` and an order match it. `getListing` judges the
+  key the listing is STORED under, never the key asked for, so a slug that names
+  a hidden product's listing does not reach it through a shown product. A
+  non-admin listing read costs one full read of the org's products, variant
+  records and bundles.
 - **An id names one kind.** `query.ById` uses a decoded key only when its kind is
-  the query's: SQLite's `Get` selects by id alone, so `product.GetById(<bundle
-  id>)` used to load the bundle into a Product (Postgres already matched kind).
-- **Listings, one way.** `Store.Listing(keys...)` finds a listing by an item's id,
-  slug or SKU (stored key first, then a listing naming the slug/SKU);
-  `UpdateFromListing`, `getListing` and the catalogue all use it. A product's
+  the query's. Both SQLite and Postgres `Get` by the key's own kind, so
+  `product.GetById(<bundle id>)` used to load the bundle into a Product on both.
+  An id that decodes to no kind (a slug, a name, a string id) is read under the
+  query's kind only; on SQLite it used to match a row of any kind with that id.
+- **Listings, one way.** `Store.ListingKey(keys...)` finds the key of a listing by
+  an item's id, slug or SKU (`store.KeysOf`; stored key first, then the first, by
+  stored key, naming the slug/SKU); `Store.Listing` reads it. `UpdateFromListing`,
+  `getListing`, `shopperListings` and the catalogue all use it. A product's
   listing applies to the product, a variant's to the variant, as an order prices
   them (`order.UpdateEntitiesFromStore`); a product with variants is bought, and
   priced, by variant. Limits: a listing sets only non-zero values, so it cannot

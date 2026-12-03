@@ -532,6 +532,62 @@ func TestListingsFollowTheirItems(t *testing.T) {
 	}
 }
 
+// A storefront sees a listing exactly when it applies to an item a shopper
+// sees, found as shown and an order find it (Store.ListingKey): a variant's by
+// its SKU or id, whether its product holds it or it is a record of its own; and
+// never one that names a shown product's slug but applies to a hidden product.
+func TestAShopperSeesTheListingsThatApplyToWhatTheyBuy(t *testing.T) {
+	defer withResolver(t)()
+	s := newShop(t, "seenorg")
+	lip := s.product("lip", "Front Lip", 50000, false, t0)
+	draft := s.product("draft", "Draft", 1000, true, t0)
+	record := func(p *product.Product, sku string) *variant.Variant {
+		v := variant.New(s.db)
+		v.ProductId, v.SKU, v.Name = p.Id(), sku, p.Name
+		if err := v.Create(); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	gloss := record(lip, "REC-gloss")
+	record(lip, "REC-matte")
+	hidden := record(draft, "REC-draft")
+
+	price, other := currency.Cents(42000), currency.Cents(1)
+	s.store.Listings = commercestore.Listings{
+		lip.Id():    {Price: &price},
+		"VAR-lip":   {Price: &price},
+		gloss.Id():  {Price: &price},
+		"matte":     {SKU: "REC-matte", Price: &price},
+		hidden.Id(): {Price: &price},
+		draft.Id():  {Slug: "lip", Price: &other},
+	}
+	if err := s.store.Put(); err != nil {
+		t.Fatal(err)
+	}
+	base := "/v1/store/" + s.store.Id() + "/listing"
+
+	for key, want := range map[string]int{
+		lip.Id(): 200, "VAR-lip": 200, gloss.Id(): 200, "matte": 200, "REC-matte": 200,
+		hidden.Id(): 404, draft.Id(): 404,
+		// "lip" is stored under no key; it names the draft's listing by slug.
+		"lip": 404,
+	} {
+		if status, body := s.get("/v1/store/:storeid/listing/:key", getListing, base+"/"+key); status != want {
+			t.Errorf("storefront reading listing %q: status %d (%s), want %d", key, status, body, want)
+		}
+	}
+	_, list := s.get("/v1/store/:storeid/listing", listListing, base)
+	for key, want := range map[string]bool{
+		lip.Id(): true, "VAR-lip": true, gloss.Id(): true, "matte": true,
+		hidden.Id(): false, draft.Id(): false,
+	} {
+		if got := bytes.Contains(list, []byte(`"`+key+`":`)); got != want {
+			t.Errorf("storefront listings %s: %q listed %v, want %v", list, key, got, want)
+		}
+	}
+}
+
 // A storefront reads a product as a shopper sees it: never its stock count,
 // reservation or metadata.
 func TestCatalogueServesOnlyWhatAShopperSees(t *testing.T) {
@@ -599,8 +655,8 @@ func TestAnIdOfAnotherKindIsNotFound(t *testing.T) {
 		}
 	}
 
-	// A listing stored under the bundle's id names no product or variant: the
-	// storefront does not see it.
+	// A listing stored under the unpublished bundle's id applies to it alone:
+	// the storefront does not see it.
 	price := currency.Cents(1000)
 	s.store.Listings = commercestore.Listings{b.Id(): {Price: &price}}
 	if err := s.store.Put(); err != nil {

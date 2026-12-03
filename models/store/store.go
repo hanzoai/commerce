@@ -175,14 +175,15 @@ func (s *Store) AddListing(id string, listing Listing) {
 	s.Listings[id] = listing
 }
 
-// Listing finds this store's listing for an item by any of its keys (id, slug,
-// SKU): one stored under a key first, else one that names the item's slug or
-// SKU. Listings are stored under a product's slug (api/store SetListing) or an
-// item's id, so every reader looks them up here, the one way.
-func (s *Store) Listing(keys ...string) (Listing, bool) {
+// ListingKey is the key this store's listing for an item is stored under,
+// found by any of the item's keys (id, slug, SKU; KeysOf): a listing stored
+// under one of them first, else the first, by stored key, that names one of
+// them as its slug or SKU. Listings are stored under a product's slug (api/store
+// SetListing) or an item's id, so every reader finds them here, the one way.
+func (s *Store) ListingKey(keys ...string) (string, bool) {
 	for _, k := range keys {
-		if l, ok := s.Listings[k]; ok && k != "" {
-			return l, true
+		if _, ok := s.Listings[k]; ok && k != "" {
+			return k, true
 		}
 	}
 	stored := make([]string, 0, len(s.Listings))
@@ -194,24 +195,37 @@ func (s *Store) Listing(keys ...string) (Listing, bool) {
 		l := s.Listings[at]
 		for _, k := range keys {
 			if k != "" && (k == l.Slug || k == l.SKU) {
-				return l, true
+				return at, true
 			}
 		}
 	}
-	return Listing{}, false
+	return "", false
+}
+
+// Listing is this store's listing for an item by any of its keys (ListingKey).
+func (s *Store) Listing(keys ...string) (Listing, bool) {
+	k, ok := s.ListingKey(keys...)
+	return s.Listings[k], ok
+}
+
+// KeysOf is the keys an item's listing is found by: its stored id, slug and
+// SKU, each "" when it has none. The id is read without item.Id(): a variant
+// decoded from its product's JSON has no datastore, and Id() would allocate a
+// key through it.
+func KeysOf(item mixin.Entity) []string {
+	v := reflect.Indirect(reflect.ValueOf(item))
+	return []string{stringField(v, "Id_"), stringField(v, "Slug"), stringField(v, "SKU")}
 }
 
 // UpdateFromListing applies this store's listing for a product, variant or
 // bundle to it, then prices it in the store's currency. An item with no listing
 // is left as it is.
 func (s *Store) UpdateFromListing(entity mixin.Entity) {
-	// The stored id, read without entity.Id(): a variant decoded from its
-	// product's JSON has no datastore, and Id() would allocate a key through it.
-	ev := reflect.Indirect(reflect.ValueOf(entity))
-	listing, ok := s.Listing(stringField(ev, "Id_"), stringField(ev, "Slug"), stringField(ev, "SKU"))
+	listing, ok := s.Listing(KeysOf(entity)...)
 	if !ok {
 		return
 	}
+	ev := reflect.Indirect(reflect.ValueOf(entity))
 
 	// Set every field the listing sets (non-zero) that the item has, with the
 	// same type: a listing's Availability is not a product's.

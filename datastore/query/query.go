@@ -337,10 +337,11 @@ func (q *Query) ById(id string, dst interface{}) (iface.Key, bool, error) {
 	// Assume encoded key
 	k, err := key.Decode(q.ctx, id)
 
-	// Try to fetch by key (can fail in rare edge cases). A key of another kind
-	// names another entity: a bundle's id is no product's. SQLite's Get selects
-	// by id alone, so without this check a product read by a bundle's id loaded
-	// the bundle into a Product; Postgres already matches the kind.
+	// Try to fetch by key (can fail in rare edge cases), only when the key is of
+	// this query's kind: a bundle's id is no product's. Both stores Get by the
+	// key's own kind, so without this check a product read by a bundle's id
+	// loaded the bundle into a Product, on SQLite and Postgres alike. An id that
+	// decodes to no kind (a slug, a name) is read under this kind below.
 	if err == nil && (q.kind == "" || k.Kind() == q.kind) {
 		if result, ok, _ := q.ByKey(k, dst); ok {
 			return result, true, nil

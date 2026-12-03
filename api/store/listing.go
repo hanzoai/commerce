@@ -8,6 +8,7 @@ import (
 
 	"github.com/hanzoai/commerce/datastore"
 	"github.com/hanzoai/commerce/middleware"
+	"github.com/hanzoai/commerce/models/bundle"
 	"github.com/hanzoai/commerce/models/product"
 	"github.com/hanzoai/commerce/models/store"
 	"github.com/hanzoai/commerce/models/variant"
@@ -39,47 +40,80 @@ func listListing(c *zip.Ctx) error {
 		return http.Fail(c, 404, fmt.Sprintf("Failed to retrieve store '%v': %v", id, err), err)
 	}
 
-	return http.Render(c, 200, visibleListings(c, db, stor))
-}
-
-// visibleListings is every listing for the org's admin. Anyone else, such as a
-// storefront with the Published key, sees a listing only when a shopper sees
-// the item it names.
-func visibleListings(c *zip.Ctx, db *datastore.Datastore, stor *store.Store) store.Listings {
+	// Every listing for the org's admin; anyone else, such as a storefront with
+	// the Published key, sees those that apply to an item a shopper sees.
 	if middleware.IsAdmin(c) {
-		return stor.Listings
+		return http.Render(c, 200, stor.Listings)
+	}
+	seen, err := shopperListings(db, stor)
+	if err != nil {
+		return http.Fail(c, 500, "Failed to read the store's items", err)
 	}
 	out := store.Listings{}
 	for k, l := range stor.Listings {
-		if listedVisible(db, stor, k, l) {
+		if seen[k] {
 			out[k] = l
 		}
 	}
-	return out
+	return http.Render(c, 200, out)
 }
 
-// listedVisible reports whether a shopper sees the item listing l names: the
-// variant it names (VariantId); else the product it names (ProductId, else the
-// key it is stored under, as a product's id or slug); else a variant by that
-// key (its id or SKU). A listing naming none of these, such as a bundle's, is
-// the admin's. Each read here is a lookup or two per listing.
-func listedVisible(db *datastore.Datastore, stor *store.Store, key string, l store.Listing) bool {
-	if l.VariantId != "" {
-		v := variant.New(db)
-		return v.GetById(l.VariantId) == nil && visible(db, stor, v)
+// shopperListings is the stored key of every listing that applies to an item a
+// shopper sees in stor: a shown product, each variant it holds, a variant record
+// of a shown product, and a shown bundle. It applies listings as shown does,
+// by Store.ListingKey, so a listing is a shopper's exactly when it prices or
+// shows what a shopper buys. It reads the org's products, variant records and
+// bundles in full, once per call.
+func shopperListings(db *datastore.Datastore, stor *store.Store) (map[string]bool, error) {
+	seen := map[string]bool{}
+	// Keys are read before shown applies a listing, which may rewrite them.
+	mark := func(keys []string) {
+		if k, ok := stor.ListingKey(keys...); ok {
+			seen[k] = true
+		}
 	}
-	ref := l.ProductId
-	if ref == "" {
-		ref = key
+
+	var products []*product.Product
+	if _, err := product.Query(db).GetAll(&products); err != nil {
+		return nil, err
 	}
-	if p := product.New(db); p.GetById(ref) == nil {
-		return visible(db, stor, p)
+	parents := map[string]bool{}
+	for _, p := range products {
+		keys := [][]string{store.KeysOf(p)}
+		for _, v := range p.Variants {
+			if v != nil {
+				keys = append(keys, store.KeysOf(v))
+			}
+		}
+		if !shown(stor, p) {
+			continue
+		}
+		parents[p.Id_] = true
+		for _, k := range keys {
+			mark(k)
+		}
 	}
-	if l.ProductId != "" {
-		return false
+
+	var variants []*variant.Variant
+	if _, err := variant.Query(db).GetAll(&variants); err != nil {
+		return nil, err
 	}
-	v := variant.New(db)
-	return v.GetById(key) == nil && visible(db, stor, v)
+	for _, v := range variants {
+		if keys := store.KeysOf(v); parents[v.ProductId] && shown(stor, v) {
+			mark(keys)
+		}
+	}
+
+	var bundles []*bundle.Bundle
+	if _, err := bundle.Query(db).GetAll(&bundles); err != nil {
+		return nil, err
+	}
+	for _, b := range bundles {
+		if keys := store.KeysOf(b); shown(stor, b) {
+			mark(keys)
+		}
+	}
+	return seen, nil
 }
 
 // Get single store listing for given product/variant
@@ -95,11 +129,15 @@ func getListing(c *zip.Ctx) error {
 	}
 
 	// The listing stored under key, else one naming key as its slug or SKU.
-	listing, ok := stor.Listing(key)
+	stored, ok := stor.ListingKey(key)
 
-	// A listing whose item a shopper does not see is the admin's to read.
-	if ok && !middleware.IsAdmin(c) && !listedVisible(db, stor, key, listing) {
-		ok = false
+	// A listing that applies to no item a shopper sees is the admin's to read.
+	if ok && !middleware.IsAdmin(c) {
+		seen, err := shopperListings(db, stor)
+		if err != nil {
+			return http.Fail(c, 500, "Failed to read the store's items", err)
+		}
+		ok = seen[stored]
 	}
 
 	// Do not override on create, user should explicitly update instead
@@ -108,7 +146,7 @@ func getListing(c *zip.Ctx) error {
 		return http.Fail(c, 404, msg, errors.New(msg))
 	}
 
-	return http.Render(c, 200, listing)
+	return http.Render(c, 200, stor.Listings[stored])
 }
 
 func createListing(c *zip.Ctx) error {
