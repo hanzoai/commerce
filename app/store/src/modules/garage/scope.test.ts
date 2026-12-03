@@ -61,4 +61,9 @@ test("compareKeep: only parts asked for, in the collection asked for, at most n"
     compareKeep(products, ["a", "b"], undefined, 3).map((p) => p.id),
     ["a", "b"]
   )
+  // And only parts the caller still counts as a fit.
+  assert.deepEqual(
+    compareKeep(products, ["a", "c", "d"], "c1", 2, (p) => p.id !== "a").map((p) => p.id),
+    ["c", "d"]
+  )
 })

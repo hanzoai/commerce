@@ -15,7 +15,7 @@ import { getProductPrice } from "@lib/util/get-product-price"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import { activeEntry, type GarageEntry } from "@modules/garage/garage"
 import { compareIds, compareKeep } from "@modules/garage/scope"
-import { fitCard, type FitCard } from "@modules/garage/verdict"
+import { fitCard, fitsNoOption, type FitCard } from "@modules/garage/verdict"
 import {
   conditionsOf,
   optionLine,
@@ -311,7 +311,14 @@ export async function FitmentCompare({
     },
   })
     .then(({ response }) =>
-      compareKeep(response.products, ids, collection, COMPARE)
+      compareKeep(
+        response.products,
+        ids,
+        collection,
+        COMPARE,
+        // A part whose rows cover none of the options on sale is not a fit.
+        (p) => !fitsNoOption(fits.get(p.id)!, p.variants ?? [])
+      )
     )
     .catch(() => [])
   if (!others.length) return null
@@ -325,7 +332,12 @@ export async function FitmentCompare({
   // This part from its own records, which say more than the eligible list.
   const ownFit =
     own.kind === "options"
-      ? ["Depends on the option", ...(own.options ?? []).map(optionLine)]
+      ? [
+          "Depends on the option",
+          ...(own.options?.map(optionLine) ?? [
+            "Choose an option to see whether it fits",
+          ]),
+        ]
       : [
           verdictPhrase(own.row),
           ...(conditionsOf(own.row) ? [conditionsOf(own.row)!] : []),
