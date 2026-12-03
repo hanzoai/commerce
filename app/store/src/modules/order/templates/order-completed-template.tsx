@@ -1,5 +1,5 @@
 import { Heading } from "@hanzo/commerce-ui"
-import { cookies as nextCookies } from "next/headers"
+import { readBrowserCookie } from "@lib/data/cookies"
 
 import CartTotals from "@modules/common/components/cart-totals"
 import Help from "@modules/order/components/help"
@@ -14,12 +14,10 @@ type OrderCompletedTemplateProps = {
   order: HttpTypes.StoreOrder
 }
 
-export default async function OrderCompletedTemplate({
+export default function OrderCompletedTemplate({
   order,
 }: OrderCompletedTemplateProps) {
-  const cookies = await nextCookies()
-
-  const isOnboarding = cookies.get("_hanzo_onboarding")?.value === "true"
+  const isOnboarding = readBrowserCookie("_hanzo_onboarding") === "true"
 
   return (
     <div className="py-6 min-h-[calc(100vh-64px)]">

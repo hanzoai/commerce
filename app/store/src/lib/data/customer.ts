@@ -1,12 +1,9 @@
-"use server"
-
 import { sdk } from "@lib/config"
 import commerceError from "@lib/util/commerce-error"
 import { HttpTypes } from "@hanzo/commerce-types"
-import { redirect } from "next/navigation"
+import { redirect } from "@lib/router"
 import {
   getAuthHeaders,
-  getCacheOptions,
   getCartId,
   removeAuthToken,
   removeCartId,
@@ -24,10 +21,6 @@ export const retrieveCustomer =
       ...authHeaders,
     }
 
-    const next = {
-      ...(await getCacheOptions("customers")),
-    }
-
     return await sdk.client
       .fetch<{ customer: HttpTypes.StoreCustomer }>(`/store/customers/me`, {
         method: "GET",
@@ -35,9 +28,7 @@ export const retrieveCustomer =
           fields: "*orders",
         },
         headers,
-        next,
-        cache: "force-cache",
-      })
+              })
       .then(({ customer }) => customer)
       .catch(() => null)
   }

@@ -26,6 +26,9 @@
   a {
     color: var(--text-primary);
   }
+  [data-brand-surface] a {
+    color: inherit;
+  }
 }
 
 /* Zen, from @hanzo/font — one variable file, declared twice because the
@@ -47,7 +50,7 @@
   font-style: normal;
   font-display: swap;
   size-adjust: 96.2%;
-  src: url("~@hanzo/font/dist/fonts/zen-sans/Zen-Variable.woff2") format("woff2");
+  src: url("@hanzo/font/dist/fonts/zen-sans/Zen-Variable.woff2") format("woff2");
 }
 
 @font-face {
@@ -56,7 +59,7 @@
   font-style: normal;
   font-display: swap;
   size-adjust: 96.2%;
-  src: url("~@hanzo/font/dist/fonts/zen-sans/Zen-Variable.woff2") format("woff2");
+  src: url("@hanzo/font/dist/fonts/zen-sans/Zen-Variable.woff2") format("woff2");
 }
 
 @font-face {
@@ -64,7 +67,7 @@
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
-  src: url("~@hanzo/font/dist/fonts/zen-mono/ZenMono-Variable.woff2") format("woff2");
+  src: url("@hanzo/font/dist/fonts/zen-mono/ZenMono-Variable.woff2") format("woff2");
 }
 
 /* The two names the component layer reads (@hanzo/ui declares them, this rebinds

@@ -1,25 +1,33 @@
 import { listProducts } from "@lib/data/products"
+import { useStoreData } from "@lib/hooks/use-store-data"
 import { HttpTypes } from "@hanzo/commerce-types"
 import ProductActions from "@modules/products/components/product-actions"
 
-/**
- * Fetches real time pricing for a product and renders the product actions component.
- */
-export default async function ProductActionsWrapper({
+export default function ProductActionsWrapper({
   id,
   region,
+  initialProduct,
 }: {
   id: string
   region: HttpTypes.StoreRegion
+  initialProduct?: HttpTypes.StoreProduct
 }) {
-  const product = await listProducts({
-    queryParams: { id: [id] },
-    regionId: region.id,
-  }).then(({ response }) => response.products[0])
+  const { data: product } = useStoreData(
+    () =>
+      listProducts({
+        queryParams: { id: [id] },
+        regionId: region.id,
+      })
+        .then(({ response }) => response.products[0] ?? initialProduct ?? null)
+        .catch(() => initialProduct ?? null),
+    [id, region.id],
+    ["products"]
+  )
 
-  if (!product) {
+  const active = product ?? initialProduct
+  if (!active) {
     return null
   }
 
-  return <ProductActions product={product} region={region} />
+  return <ProductActions product={active} region={region} />
 }
