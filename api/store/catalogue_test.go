@@ -18,6 +18,7 @@ import (
 	"github.com/zap-proto/zip"
 
 	"github.com/hanzoai/commerce/datastore"
+	"github.com/hanzoai/commerce/middleware"
 	"github.com/hanzoai/commerce/middleware/iammiddleware"
 	"github.com/hanzoai/commerce/models/bundle"
 	"github.com/hanzoai/commerce/models/collection"
@@ -537,9 +538,10 @@ func TestAStorefrontReadsAStoreAsItsShopfront(t *testing.T) {
 }
 
 // The storefront's minted Published token (POST /store/token) takes the legacy
-// token path: TokenRequired sets the token's org and permissions on the request,
-// and nothing of IAM. Through the store's routes it reads the store's
-// shopfront and cannot list stores; an Admin token gets the store whole.
+// token path: TokenRequired verifies it against its org and sets that org and
+// the token's permissions, and nothing of IAM. Through the store's routes it
+// reads the store's shopfront and cannot list stores; an Admin token of the
+// same org gets the store whole.
 func TestAStorefrontTokenReadsAStoreAsItsShopfront(t *testing.T) {
 	defer withResolver(t)()
 	s := newShop(t, "tokenfrontorg")
@@ -551,16 +553,26 @@ func TestAStorefrontTokenReadsAStoreAsItsShopfront(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	serve := func(perms bit.Field, path string) (int, string) {
+	// The org as TokenRequired reads it, with its tokens, as token.go mints them.
+	org := organization.New(datastore.New(context.Background()))
+	org.Name = s.org.Name
+	org.SecretKey = []byte("tokenfrontorg-secret")
+	if err := org.Put(); err != nil {
+		t.Fatal(err)
+	}
+	published := org.AddToken("storefront", permission.Published)
+	admin := org.AddToken("dashboard", permission.Admin)
+	if err := org.Put(); err != nil {
+		t.Fatal(err)
+	}
+
+	app := zip.New(zip.Config{DisableStartupMessage: true})
+	Route(app.Group(""), middleware.TokenRequired())
+	serve := func(token, path string) (int, string) {
 		t.Helper()
-		app := zip.New(zip.Config{DisableStartupMessage: true})
-		// What TokenRequired's legacy branch sets for a verified token.
-		Route(app.Group(""), func(c *zip.Ctx) error {
-			c.Locals("organization", s.org)
-			c.Locals("permissions", perms)
-			return c.Next()
-		})
-		resp, err := app.Test(httptest.NewRequest(http.MethodGet, path, nil))
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("Authorization", token)
+		resp, err := app.Test(req)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -568,7 +580,6 @@ func TestAStorefrontTokenReadsAStoreAsItsShopfront(t *testing.T) {
 		body, _ := io.ReadAll(resp.Body)
 		return resp.StatusCode, string(body)
 	}
-	published := bit.Field(permission.Published)
 
 	status, front := serve(published, "/store/"+s.store.Id())
 	if status != 200 || !strings.Contains(front, `"id":"`+s.store.Id()+`"`) {
@@ -582,8 +593,8 @@ func TestAStorefrontTokenReadsAStoreAsItsShopfront(t *testing.T) {
 	if status, body := serve(published, "/store"); status != 403 {
 		t.Errorf("storefront list: got %d %s, want 403", status, body)
 	}
-	if _, whole := serve(bit.Field(permission.Admin), "/store/"+s.store.Id()); !strings.Contains(whole, "mc-secret") {
-		t.Errorf("admin get: %s, want the store whole", whole)
+	if status, whole := serve(admin, "/store/"+s.store.Id()); status != 200 || !strings.Contains(whole, "mc-secret") {
+		t.Errorf("admin get: got %d %s, want the store whole", status, whole)
 	}
 }
 
