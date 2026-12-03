@@ -135,7 +135,8 @@ func (q productQuery) matches(p *product.Product) bool {
 	if q.slug != "" && p.Slug != q.slug {
 		return false
 	}
-	if q.ids != nil && !q.ids[p.Id()] {
+	// Id_, not Id(): a product read by GetAll has no datastore to allocate with.
+	if q.ids != nil && !q.ids[p.Id_] {
 		return false
 	}
 	if len(q.terms) == 0 {
@@ -177,7 +178,8 @@ func storeFor(c *zip.Ctx) *store.Store {
 // shown applies this store's listings to item (a product, variant or bundle)
 // and, for a product, to each of its variants, as an order prices them
 // (models/order UpdateEntitiesFromStore). It reports whether a shopper sees
-// item: not deleted, and not hidden once its listing is applied.
+// item: not deleted, not hidden once its listing is applied, and, for a kind
+// that is published (a bundle), published.
 func shown(stor *store.Store, item mixin.Entity) bool {
 	stor.UpdateFromListing(item)
 	if p, ok := item.(*product.Product); ok {
@@ -188,10 +190,22 @@ func shown(stor *store.Store, item mixin.Entity) bool {
 		}
 	}
 	v := reflect.Indirect(reflect.ValueOf(item))
-	for _, flag := range []string{"Deleted", "Hidden"} {
-		if f := v.FieldByName(flag); f.IsValid() && f.Kind() == reflect.Bool && f.Bool() {
-			return false
+	flag := func(name string) (set, has bool) {
+		f := v.FieldByName(name)
+		if !f.IsValid() || f.Kind() != reflect.Bool {
+			return false, false
 		}
+		return f.Bool(), true
+	}
+	if deleted, _ := flag("Deleted"); deleted {
+		return false
+	}
+	if hidden, _ := flag("Hidden"); hidden {
+		return false
+	}
+	// A bundle is shown only once published.
+	if published, has := flag("Published"); has && !published {
+		return false
 	}
 	return true
 }

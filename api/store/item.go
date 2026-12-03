@@ -48,8 +48,14 @@ func getItem(itemType string) zip.Handler {
 			return http.Fail(c, 404, fmt.Sprintf("Failed to retrieve '%s' using '%s': %v", itemType, key, err), err)
 		}
 
-		// The item as this store lists it; one a shopper may not see is not here.
-		if !shown(stor, entity) {
+		// The item as this store lists it; one a shopper may not see is not
+		// here. A variant is seen only with its product.
+		visible := shown(stor, entity)
+		if v, ok := entity.(*variant.Variant); ok && visible {
+			parent := product.New(db)
+			visible = parent.GetById(v.ProductId) == nil && shown(stor, parent)
+		}
+		if !visible {
 			err := fmt.Errorf("no %s '%s' in store '%v'", itemType, key, id)
 			return http.Fail(c, 404, err.Error(), err)
 		}

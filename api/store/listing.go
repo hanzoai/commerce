@@ -37,7 +37,22 @@ func listListing(c *zip.Ctx) error {
 		return http.Fail(c, 404, fmt.Sprintf("Failed to retrieve store '%v': %v", id, err), err)
 	}
 
-	return http.Render(c, 200, stor.Listings)
+	return http.Render(c, 200, visibleListings(c, stor.Listings))
+}
+
+// visibleListings is every listing for the org's admin; anyone else, such as a
+// storefront with the Published key, does not see the ones that hide an item.
+func visibleListings(c *zip.Ctx, all store.Listings) store.Listings {
+	if middleware.IsAdmin(c) {
+		return all
+	}
+	out := store.Listings{}
+	for k, l := range all {
+		if l.Hidden == nil || !*l.Hidden {
+			out[k] = l
+		}
+	}
+	return out
 }
 
 // Get single store listing for given product/variant
@@ -54,6 +69,11 @@ func getListing(c *zip.Ctx) error {
 
 	// The listing stored under key, else one naming key as its slug or SKU.
 	listing, ok := stor.Listing(key)
+
+	// A listing that hides its item is the admin's to read.
+	if ok && listing.Hidden != nil && *listing.Hidden && !middleware.IsAdmin(c) {
+		ok = false
+	}
 
 	// Do not override on create, user should explicitly update instead
 	if !ok {

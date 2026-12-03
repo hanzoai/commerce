@@ -135,6 +135,15 @@ test("a product without variants is bought as itself", () => {
   assert.equal(p.variants?.[0].calculated_price?.calculated_amount, 120)
 })
 
+test("a variant with no id cannot be put in a cart, so it is not offered", () => {
+  const { id: _, ...noId } = product.variants[1]
+  const p = toStoreProduct({ ...product, variants: [product.variants[0], noId] }, decimals)
+  assert.deepEqual(p.variants?.map((v) => v.id), ["v1"])
+  // none with an id: the product is bought as itself
+  const alone = toStoreProduct({ ...product, variants: [noId], price: 12000 }, decimals)
+  assert.deepEqual(alone.variants?.map((v) => v.id), ["p1"])
+})
+
 test("collections", () => {
   assert.deepEqual(
     toStoreCollection({ id: "c1", slug: "bmw", name: "BMW", published: true }),

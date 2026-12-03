@@ -9,6 +9,7 @@ import (
 	"github.com/hanzoai/commerce/models/mixin"
 	"github.com/hanzoai/commerce/models/shippingrates"
 	"github.com/hanzoai/commerce/models/taxrates"
+	"github.com/hanzoai/commerce/models/types/country"
 	"github.com/hanzoai/commerce/models/types/currency"
 	"github.com/hanzoai/commerce/models/types/shipping"
 	"github.com/hanzoai/commerce/models/types/weight"
@@ -239,44 +240,9 @@ func stringField(v reflect.Value, name string) string {
 	return f.String()
 }
 
-// ErrBadCountry is returned for a country that is not an ISO 3166-1 alpha-2 code.
+// ErrBadCountry is returned for a country that is not an ISO 3166-1 alpha-2
+// code of models/types/country (the 249 assigned; uk, eu, zz are not).
 var ErrBadCountry = errors.New("store: countries must be ISO 3166-1 alpha-2 codes")
-
-// countries is every officially assigned ISO 3166-1 alpha-2 code (249), lower
-// case. Reserved and retired codes (uk, eu, su, xk, zz…) are not countries a
-// store can sell to.
-var countries = func() map[string]bool {
-	m := map[string]bool{}
-	for _, c := range strings.Fields(
-		"ad ae af ag ai al am ao aq ar as at au aw ax az " +
-			"ba bb bd be bf bg bh bi bj bl bm bn bo bq br bs bt bv bw by bz " +
-			"ca cc cd cf cg ch ci ck cl cm cn co cr cu cv cw cx cy cz " +
-			"de dj dk dm do dz " +
-			"ec ee eg eh er es et " +
-			"fi fj fk fm fo fr " +
-			"ga gb gd ge gf gg gh gi gl gm gn gp gq gr gs gt gu gw gy " +
-			"hk hm hn hr ht hu " +
-			"id ie il im in io iq ir is it " +
-			"je jm jo jp " +
-			"ke kg kh ki km kn kp kr kw ky kz " +
-			"la lb lc li lk lr ls lt lu lv ly " +
-			"ma mc md me mf mg mh mk ml mm mn mo mp mq mr ms mt mu mv mw mx my mz " +
-			"na nc ne nf ng ni nl no np nr nu nz " +
-			"om " +
-			"pa pe pf pg ph pk pl pm pn pr ps pt pw py " +
-			"qa " +
-			"re ro rs ru rw " +
-			"sa sb sc sd se sg sh si sj sk sl sm sn so sr ss st sv sx sy sz " +
-			"tc td tf tg th tj tk tl tm tn to tr tt tv tw tz " +
-			"ua ug um us uy uz " +
-			"va vc ve vg vi vn vu " +
-			"wf ws " +
-			"ye yt " +
-			"za zm zw ") {
-		m[c] = true
-	}
-	return m
-}()
 
 // NormalizeCountries lower-cases the store's countries and drops repeats, in
 // order, or returns ErrBadCountry and leaves them as they were.
@@ -285,7 +251,7 @@ func (s *Store) NormalizeCountries() error {
 	seen := map[string]bool{}
 	for _, c := range s.Countries {
 		c = strings.ToLower(strings.TrimSpace(c))
-		if !countries[c] {
+		if _, ok := country.ByISO()[strings.ToUpper(c)]; len(c) != 2 || !ok {
 			return ErrBadCountry
 		}
 		if !seen[c] {

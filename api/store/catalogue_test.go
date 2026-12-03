@@ -4,6 +4,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -22,6 +23,8 @@ import (
 	commercestore "github.com/hanzoai/commerce/models/store"
 	"github.com/hanzoai/commerce/models/types/currency"
 	"github.com/hanzoai/commerce/models/variant"
+	"github.com/hanzoai/commerce/util/bit"
+	"github.com/hanzoai/commerce/util/permission"
 )
 
 // shop is one org with one EUR store, seeded through the org's own namespace.
@@ -70,12 +73,20 @@ func (s *shop) collection(slug, name string, published bool, products ...*produc
 	return col
 }
 
-// get serves one request as this org, through the handler the route binds.
+// get serves one request as this org, through the handler the route binds,
+// with the storefront's Published key.
 func (s *shop) get(pattern string, h zip.Handler, path string) (int, []byte) {
+	s.t.Helper()
+	return s.getAs(bit.Field(permission.Published), pattern, h, path)
+}
+
+// getAs is get with the given token permissions.
+func (s *shop) getAs(perms bit.Field, pattern string, h zip.Handler, path string) (int, []byte) {
 	s.t.Helper()
 	app := zip.New(zip.Config{DisableStartupMessage: true})
 	app.Raw(http.MethodGet, pattern, func(c *zip.Ctx) error {
 		c.Locals("organization", s.org)
+		c.Locals("permissions", perms)
 		return h(c)
 	})
 	resp, err := app.Test(httptest.NewRequest(http.MethodGet, path, nil))
@@ -201,15 +212,41 @@ func TestGetItemShowsOnlyWhatAShopperMaySee(t *testing.T) {
 			t.Errorf("product %q: status %d (%s), want %d", key, status, body, want)
 		}
 	}
+
+	// A variant is seen only with its product.
+	for slug, want := range map[string]int{"bonnet": 200, "draft": 404} {
+		parent := product.New(s.db)
+		if err := parent.GetById(slug); err != nil {
+			t.Fatal(err)
+		}
+		v := variant.New(s.db)
+		v.ProductId, v.SKU, v.Name = parent.Id(), "REC-"+slug, slug
+		if err := v.Create(); err != nil {
+			t.Fatal(err)
+		}
+		status, body := s.get("/v1/store/:storeid/variant/:key", getItem("variant"), "/v1/store/"+s.store.Id()+"/variant/"+v.Id())
+		if status != want {
+			t.Errorf("variant of %q: status %d (%s), want %d", slug, status, body, want)
+		}
+	}
 }
 
 // A bundle has no currency of its own; applying its listing must not panic
-// setting one.
+// setting one. A bundle is shown only once published.
 func TestGetItemAppliesABundlesListing(t *testing.T) {
 	defer withResolver(t)()
 	s := newShop(t, "bundleorg")
+	draft := bundle.New(s.db)
+	draft.Slug, draft.Name = "draft-kit", "Draft Kit"
+	if err := draft.Create(); err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := s.get("/v1/store/:storeid/bundle/:key", getItem("bundle"), "/v1/store/"+s.store.Id()+"/bundle/"+draft.Id()); status != 404 {
+		t.Fatalf("unpublished bundle: status %d, want 404", status)
+	}
+
 	b := bundle.New(s.db)
-	b.Slug, b.Name = "kit", "Kit"
+	b.Slug, b.Name, b.Published = "kit", "Kit", true
 	if err := b.Create(); err != nil {
 		t.Fatal(err)
 	}
@@ -416,5 +453,65 @@ func TestCatalogueCollections(t *testing.T) {
 		if status != want {
 			t.Errorf("collection %q: status %d, want %d", key, status, want)
 		}
+	}
+}
+
+// The storefront's Published key reads /store/current: it gets the shopfront,
+// never the store's integration keys, listings or contacts. The org's admin
+// gets the store whole.
+func TestCurrentShowsAShopfrontToANonAdmin(t *testing.T) {
+	defer withResolver(t)()
+	s := newShop(t, "frontorg")
+	s.store.Email = "owner@example.com"
+	s.store.Mailchimp.APIKey = "mc-secret"
+	s.store.Countries = []string{"ie"}
+	hide := true
+	s.store.Listings = commercestore.Listings{"secret-wing": {Hidden: &hide}}
+	if err := s.store.Put(); err != nil {
+		t.Fatal(err)
+	}
+
+	status, front := s.get("/v1/store/current", getCurrent, "/v1/store/current")
+	if status != 200 {
+		t.Fatalf("status %d (%s), want 200", status, front)
+	}
+	for _, leak := range []string{"mc-secret", "owner@example.com", "secret-wing", "listings"} {
+		if bytes.Contains(front, []byte(leak)) {
+			t.Errorf("shopfront carries %q: %s", leak, front)
+		}
+	}
+	if !bytes.Contains(front, []byte(`"countries":["ie"]`)) || !bytes.Contains(front, []byte(`"id":"`+s.store.Id()+`"`)) {
+		t.Errorf("shopfront %s, want its id and countries [ie]", front)
+	}
+
+	_, whole := s.getAs(bit.Field(permission.Admin), "/v1/store/current", getCurrent, "/v1/store/current")
+	if !bytes.Contains(whole, []byte("mc-secret")) || !bytes.Contains(whole, []byte("secret-wing")) {
+		t.Errorf("admin view %s, want the whole store", whole)
+	}
+}
+
+// A listing that hides an item is the admin's to read, not the storefront's.
+func TestHidingListingsAreTheAdmins(t *testing.T) {
+	defer withResolver(t)()
+	s := newShop(t, "hidelistorg")
+	hide, price := true, currency.Cents(1000)
+	s.store.Listings = commercestore.Listings{
+		"wing": {Hidden: &hide},
+		"lip":  {Price: &price},
+	}
+	if err := s.store.Put(); err != nil {
+		t.Fatal(err)
+	}
+	base := "/v1/store/" + s.store.Id() + "/listing"
+
+	_, list := s.get("/v1/store/:storeid/listing", listListing, base)
+	if bytes.Contains(list, []byte(`"wing"`)) || !bytes.Contains(list, []byte(`"lip"`)) {
+		t.Errorf("storefront listings %s, want lip and not wing", list)
+	}
+	if status, _ := s.get("/v1/store/:storeid/listing/:key", getListing, base+"/wing"); status != 404 {
+		t.Errorf("storefront reading the hiding listing: status %d, want 404", status)
+	}
+	if status, _ := s.getAs(bit.Field(permission.Admin), "/v1/store/:storeid/listing/:key", getListing, base+"/wing"); status != 200 {
+		t.Errorf("admin reading the hiding listing: status %d, want 200", status)
 	}
 }

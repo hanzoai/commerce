@@ -80,7 +80,7 @@ const stock = (available: boolean) =>
 
 const toVariant = (
   p: Product,
-  v: Variant,
+  v: Buyable,
   rank: number,
   decimals: Decimals
 ): HttpTypes.StoreProductVariant => {
@@ -117,13 +117,18 @@ const toVariant = (
   }
 }
 
+/** A variant a shopper can put in a cart: one with an id. */
+type Buyable = Variant & { id: string }
+
 /**
- * A product with no variants is bought as itself: its one variant is the
+ * The variants a shopper can buy: those with an id, since a cart line names
+ * one. A product with none is bought as itself: its one variant is the
  * product's own id, SKU and price.
  */
-const variantsOf = (p: Product): Variant[] =>
-  p.variants?.length
-    ? p.variants
+const variantsOf = (p: Product): Buyable[] => {
+  const buyable = (p.variants ?? []).filter((v): v is Buyable => !!v.id)
+  return buyable.length
+    ? buyable
     : [
         {
           id: p.id,
@@ -137,6 +142,7 @@ const variantsOf = (p: Product): Variant[] =>
           updatedAt: p.updatedAt,
         },
       ]
+}
 
 /**
  * A product as the storefront renders it. `decimals` is the page's own

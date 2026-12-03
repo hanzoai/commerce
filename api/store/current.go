@@ -12,6 +12,7 @@ import (
 	"github.com/hanzoai/commerce/datastore"
 	"github.com/hanzoai/commerce/middleware"
 	"github.com/hanzoai/commerce/models/store"
+	"github.com/hanzoai/commerce/models/types/currency"
 )
 
 // getCurrent returns the authenticated org's default store. It resolves the store
@@ -39,7 +40,7 @@ func getCurrent(c *zip.Ctx) error {
 		if err != nil || s == nil {
 			return c.JSON(http.StatusNotFound, map[string]string{"error": "store not found"})
 		}
-		return c.JSON(http.StatusOK, map[string]any{"store": s})
+		return c.JSON(http.StatusOK, map[string]any{"store": viewOf(c, s)})
 	}
 
 	// The org's own store, resolved-or-provisioned by the one core the plane op
@@ -51,5 +52,28 @@ func getCurrent(c *zip.Ctx) error {
 	case err != nil:
 		return c.JSON(http.StatusServiceUnavailable, map[string]string{"status": "unavailable"})
 	}
-	return c.JSON(http.StatusOK, map[string]any{"store": s})
+	return c.JSON(http.StatusOK, map[string]any{"store": viewOf(c, s)})
+}
+
+// shopfront is the store as a caller that is not its admin sees it, such as a
+// storefront holding the Published key: enough to sell from it, and none of its
+// settings, listings, contacts or integration keys.
+type shopfront struct {
+	Id        string        `json:"id"`
+	Name      string        `json:"name"`
+	Slug      string        `json:"slug"`
+	Currency  currency.Type `json:"currency"`
+	Countries []string      `json:"countries"`
+}
+
+// viewOf is s whole for the org's admin, else its shopfront.
+func viewOf(c *zip.Ctx, s *store.Store) any {
+	if middleware.IsAdmin(c) {
+		return s
+	}
+	countries := s.Countries
+	if countries == nil {
+		countries = []string{}
+	}
+	return shopfront{Id: s.Id_, Name: s.Name, Slug: s.Slug, Currency: s.Currency, Countries: countries}
 }

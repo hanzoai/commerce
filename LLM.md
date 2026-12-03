@@ -2491,7 +2491,13 @@ generic CRUD cannot validate or keep lineage), wired in `api/api.go` with the SA
 - `GET /v1/store/:storeid/collection[/:key]` — published collections, by name.
 - `GET /v1/store/:storeid/{product,variant,bundle}/:key` (`item.go`) reads the
   org's namespace (it read the shared DB and 404ed every real store) and 404s what
-  a shopper may not see, through the same `shown`.
+  a shopper may not see, through the same `shown`: deleted, hidden, an
+  unpublished bundle, or a variant whose product is not shown.
+- **What a non-admin reads.** `GET /store/current` answers a caller that is not
+  the org's admin (`middleware.IsAdmin`; e.g. the Published key) with the
+  shopfront only: `{id, name, slug, currency, countries}`, never settings,
+  listings, contacts or integration keys. `/:storeid/listing[/:key]` hide a
+  listing that hides its item from such a caller.
 - **Listings, one way.** `Store.Listing(keys...)` finds a listing by an item's id,
   slug or SKU (stored key first, then a listing naming the slug/SKU);
   `UpdateFromListing`, `getListing` and the catalogue all use it. A product's
@@ -2499,8 +2505,8 @@ generic CRUD cannot validate or keep lineage), wired in `api/api.go` with the SA
   them (`order.UpdateEntitiesFromStore`); a product with variants is bought, and
   priced, by variant.
 - **Countries.** `Store.Countries` is the ISO 3166-1 alpha-2 set the storefront
-  serves, lower case, normalised on every write (`NormalizeCountries`; reserved
-  codes such as `uk`, `eu`, `zz` are refused). app/store's middleware answers 500
+  serves, lower case, normalised on every write (`NormalizeCountries`, against
+  `models/types/country`; reserved codes such as `uk`, `eu`, `zz` are refused). app/store's middleware answers 500
   on every page while the store names none. Set it with
   `hanzo --as <org> commerce store update <storeid> --data '{"countries":["ie"]}'`;
   the admin settings page shows it read-only.
@@ -2516,8 +2522,12 @@ generic CRUD cannot validate or keep lineage), wired in `api/api.go` with the SA
   while a line item prices from the separate variant record by `VariantId`
   (`models/lineitem`); if the two disagree a shopper sees one price and is
   charged another. Keep them written together until there is one variant store.
-  A variant decoded from that JSON has no datastore: never call `Id()` on it
-  (it allocates a key and panics); read `Id_`, as `UpdateFromListing` does.
+  A variant decoded from that JSON has no datastore, and neither has a product
+  read by `GetAll`: never call `Id()` on them (it allocates a key through a nil
+  datastore and panics); read `Id_`, as `UpdateFromListing` and the catalogue do.
+  An embedded variant with no id cannot go in a cart, so the storefront does
+  not offer it (a product with none is bought as itself). A product with no
+  listing keeps its own currency, which may differ from the store's.
 
 ## Un-fork: THIS repo is canonical; cloud imports it (v1.47.0)
 Cloud's inlined fork (`hanzoai/cloud clients/commerce/`, no go.mod) is being

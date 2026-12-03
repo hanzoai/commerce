@@ -14,7 +14,8 @@ export type StoreCatalogueMedia = {
 }
 
 export type StoreCatalogueVariant = {
-  id: string
+  /** Absent on a variant embedded in its product with no record of its own. */
+  id?: string
   productId?: string
   sku: string
   name: string
