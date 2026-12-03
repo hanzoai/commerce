@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation"
 import { Suspense } from "react"
 
+import { getGarageFacets } from "@lib/data/garage"
+
 import InteractiveLink from "@modules/common/components/interactive-link"
 import SkeletonProductGrid from "@modules/skeletons/templates/skeleton-product-grid"
 import RefinementList from "@modules/store/components/refinement-list"
@@ -9,7 +11,7 @@ import LocalizedClientLink from "@modules/common/components/localized-client-lin
 import { CatalogState } from "@lib/util/catalog-url"
 import { HttpTypes } from "@hanzo/commerce-types"
 
-export default function CategoryTemplate({
+export default async function CategoryTemplate({
   category,
   state,
   countryCode,
@@ -36,7 +38,11 @@ export default function CategoryTemplate({
       className="flex flex-col small:flex-row small:items-start py-6 content-container"
       data-testid="category-container"
     >
-      <RefinementList state={state} data-testid="sort-by-container" />
+      <RefinementList
+        state={state}
+        vehicles={await getGarageFacets()}
+        data-testid="sort-by-container"
+      />
       <div className="w-full">
         <div className="flex flex-row mb-8 text-2xl-semi gap-4">
           {parents &&

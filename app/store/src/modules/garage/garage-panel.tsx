@@ -2,6 +2,7 @@
 
 import { useRef } from "react"
 
+import { vehiclePartsHref } from "@lib/util/catalog-url"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import VehiclePicker from "./vehicle-picker"
 import type { PickerVehicle } from "./picker"
@@ -71,7 +72,7 @@ export default function GaragePanel({
                       </button>
                     )}
                     {isActive && !gone && (
-                      <LocalizedClientLink href="/garage/parts" className={btn}>
+                      <LocalizedClientLink href={vehiclePartsHref(v.id)} className={btn}>
                         Parts for my {v.label}
                       </LocalizedClientLink>
                     )}

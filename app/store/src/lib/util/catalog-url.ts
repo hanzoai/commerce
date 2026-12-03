@@ -16,6 +16,13 @@ export type CatalogState = {
   collection?: string
   /** Category handle (store page only). */
   category?: string
+  /**
+   * A fitment vehicle id (`/v1/vehicle`). When set, the listing is the parts
+   * eligible for that vehicle, searched and paged: eligibility runs first.
+   */
+  vehicle?: string
+  /** With a vehicle: also list parts whose fit is recorded as not confirmed. */
+  unconfirmed?: boolean
 }
 
 type RawParams = Record<string, string | string[] | undefined>
@@ -31,17 +38,33 @@ const first = (v: string | string[] | undefined): string | undefined =>
 const handle = (v: string | undefined): string | undefined =>
   v && v.length <= 256 && !/[\u0000-\u001f]/.test(v) ? v : undefined
 
+/**
+ * A vehicle id is the API's lower-case slug form (`make.model.generation...`,
+ * `_` for an unstated part), so anything else is dropped rather than sent on.
+ */
+const vehicleId = (v: string | undefined): string | undefined =>
+  v &&
+  v.length <= 512 &&
+  v === v.toLowerCase() &&
+  /^[\p{L}\p{N}_][\p{L}\p{N}._-]*$/u.test(v)
+    ? v
+    : undefined
+
 /** Reads a page's `searchParams`, repairing every malformed value. */
 export function parseCatalogState(raw: RawParams = {}): CatalogState {
   const pageRaw = first(raw.page)
   const page =
     pageRaw && /^\d{1,6}$/.test(pageRaw) ? Math.max(1, Number(pageRaw)) : 1
 
+  const vehicle = vehicleId(first(raw.vehicle))
   return {
     q: (first(raw.q) ?? "").trim().slice(0, MAX_QUERY_LENGTH),
     page,
     collection: handle(first(raw.collection)),
     category: handle(first(raw.category)),
+    vehicle,
+    // Only meaningful within a vehicle's parts, so only kept with one.
+    unconfirmed: !!vehicle && first(raw.unconfirmed) === "1",
   }
 }
 
@@ -52,6 +75,8 @@ export function parseCatalogState(raw: RawParams = {}): CatalogState {
 export function catalogQuery(state: CatalogState): string {
   const p = new URLSearchParams()
   if (state.q) p.set("q", state.q)
+  if (state.vehicle) p.set("vehicle", state.vehicle)
+  if (state.vehicle && state.unconfirmed) p.set("unconfirmed", "1")
   if (state.collection) p.set("collection", state.collection)
   if (state.category) p.set("category", state.category)
   if (state.page > 1) p.set("page", String(state.page))
@@ -75,7 +100,7 @@ export function catalogHref(
 
 /** Whether any refinement narrows the list (drives the no-result wording). */
 export function isRefined(state: CatalogState): boolean {
-  return !!(state.q || state.collection || state.category)
+  return !!(state.q || state.collection || state.category || state.vehicle)
 }
 
 export function totalPages(count: number, perPage: number): number {
@@ -133,7 +158,14 @@ export function canonicalUrl({
   perPage: number
 }): string | undefined {
   if (!baseUrl) return undefined
+  // A vehicle view's count is the eligible set's, which the metadata pass does
+  // not compute; it gets no canonical rather than one built on the wrong count.
+  if (state.vehicle) return undefined
   if (count === 0 && (state.page > 1 || isRefined(state))) return undefined
   if (count > 0 && state.page > totalPages(count, perPage)) return undefined
   return `${baseUrl.replace(/\/+$/, "")}${catalogHref(path, state, { page: state.page })}`
 }
+
+/** The shop's parts for one vehicle: the store list scoped to it. */
+export const vehiclePartsHref = (vehicle: string) =>
+  catalogHref("/store", parseCatalogState({}), { vehicle })
