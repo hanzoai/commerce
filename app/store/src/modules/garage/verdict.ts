@@ -53,7 +53,10 @@ export type ProductFit = {
   own: boolean
   /** The offered rows of single variants, each with its own verdict. */
   variants: { id: string; view: VerdictView }[]
-  /** On a product-level fit: variants that have their own, non-fitting, row. */
+  /**
+   * On a product-level fit: variants whose own row is not offered here
+   * (incompatible, or unknown while unconfirmed parts are hidden).
+   */
   exceptVariants?: string[]
 }
 
@@ -129,8 +132,8 @@ export function fitCard(
   if (fit.exceptVariants) {
     options.push(
       known(fit.exceptVariants)
-        ? `Does not fit: ${fit.exceptVariants.map(title).join(", ")}`
-        : "Not every option fits"
+        ? `Not confirmed to fit: ${fit.exceptVariants.map(title).join(", ")}`
+        : "Not every option is confirmed to fit"
     )
   }
   return { ...fit.view, options }

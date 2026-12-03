@@ -102,8 +102,8 @@ test("fitCard: an option whose own verdict is unknown is named as not confirmed"
 
 test("fitCard: excluded options are named; unknown titles fall back to a plain warning", () => {
   const fit = fitsByProduct([row("verified", { productId: "p", exceptVariants: ["lhd"] })], false).get("p")!
-  assert.deepEqual(fitCard(fit, variants).options, ["Does not fit: Left-hand drive"])
-  assert.deepEqual(fitCard(fit, []).options, ["Not every option fits"])
+  assert.deepEqual(fitCard(fit, variants).options, ["Not confirmed to fit: Left-hand drive"])
+  assert.deepEqual(fitCard(fit, []).options, ["Not every option is confirmed to fit"])
 })
 
 test("fitCard: a variant-only fit names the options it covers and any that differ", () => {
@@ -129,4 +129,12 @@ test("fitCard: a whole-product fit with nothing differing says only the verdict"
     conditions: "After 03/2021",
     options: [],
   })
+})
+
+test("fitCard: an option left out only for being unconfirmed is not called incompatible", () => {
+  // Go lists an unknown variant row in exceptVariants when unknown is not asked for.
+  const fit = fitsByProduct([row("verified", { productId: "p", exceptVariants: ["rhd"] })], false).get("p")!
+  const line = fitCard(fit, variants).options[0]
+  assert.equal(line, "Not confirmed to fit: Right-hand drive")
+  assert.doesNotMatch(line, /Does not fit/)
 })
