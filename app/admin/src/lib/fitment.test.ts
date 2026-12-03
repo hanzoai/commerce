@@ -133,3 +133,14 @@ test('an answer never rolls a row back: crossed writes keep the larger lineage',
   assert.deepEqual(newer(shown, next), { ...next, productName: 'Front splitter' }, 'a newer one replaces it and keeps the joined name')
   assert.equal(newer(shown, { ...next, id: 'other' }), shown, 'another row never replaces this one')
 })
+
+test('a field the answer omits is gone from the row: conditions cleared by a new verdict do not linger', () => {
+  const shown = { ...row({ verdict: 'conditional', conditions: 'Sport trim only' }), productName: 'Mirror caps' }
+  // The server omits empty conditions (omitempty), so a re-assessed row arrives without the key.
+  const answer = row({ verdict: 'verified', revisions: [...row().revisions!, { seq: 2, verdict: 'verified', recordedBy: 'u', recordedAt: '2026-12-02T00:00:00Z' }] })
+  delete (answer as Partial<Fitment>).conditions
+  const kept = newer(shown, answer)
+  assert.equal(kept.verdict, 'verified')
+  assert.equal('conditions' in kept, false)
+  assert.equal(kept.productName, 'Mirror caps')
+})

@@ -29,7 +29,6 @@ import {
 } from '@/lib/fulfil'
 import type { Ctx, RowAction, Row } from '@/lib/resources'
 
-
 /** A dialog that runs one request and then shows its outcome. Closing after a call reloads the list. */
 function ActionDialog({
   trigger,

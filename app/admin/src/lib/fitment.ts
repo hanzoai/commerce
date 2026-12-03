@@ -161,14 +161,17 @@ export function fitmentOutcome(action: 'assess' | 'evidence', before: Fitment, a
   return { state: 'unconfirmed', message: 'The server answered without the new evidence, so nothing is shown as added. Reload to see the record.' }
 }
 
+/** A fitment row as the review shows it: the server's row plus the product name read from the product list. */
+export type Named = Fitment & { productName?: string }
+
 /**
  * The row to keep when a write's answer arrives. Lineage only grows, so an answer
  * holding less evidence or fewer revisions than the row already shown is an older
  * snapshot (two writes crossed in flight) and is not allowed to roll the row back.
+ * A newer answer REPLACES the row (only the joined product name is carried over):
+ * the server omits empty fields, so merging would keep a value it has cleared.
  */
-export function newer<T extends Fitment>(shown: T, answer: Fitment): T {
-  const size = (f: Fitment) => [count(f.evidence), count(f.revisions)]
-  const [e0, r0] = size(shown)
-  const [e1, r1] = size(answer)
-  return answer.id === shown.id && e1 >= e0 && r1 >= r0 ? { ...shown, ...answer } : shown
+export function newer(shown: Named, answer: Fitment): Named {
+  const grew = count(answer.evidence) >= count(shown.evidence) && count(answer.revisions) >= count(shown.revisions)
+  return answer.id === shown.id && grew ? { ...answer, productName: shown.productName } : shown
 }

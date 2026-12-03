@@ -37,12 +37,11 @@ import {
   toneOf,
   vehicleLabel,
   type Fitment,
+  type Named,
   type Vehicle,
 } from '@/lib/fitment'
 import { joinNames, type Outcome } from '@/lib/fulfil'
 import type { Ctx, Row } from '@/lib/resources'
-
-type Named = Fitment & { productName?: string }
 
 const when = (iso: string) => (iso ? new Date(iso).toLocaleString() : '—')
 

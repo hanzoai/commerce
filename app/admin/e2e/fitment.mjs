@@ -85,7 +85,7 @@ const goConst = (n) => rules.match(new RegExp(`\\b${n}\\s*=\\s*"([^"]+)"`))[1]
 const VERIFYING = rules.match(/func Verifies[\s\S]*?case ([^:]+):/)[1].split(',').map((n) => goConst(n.trim()))
 assert.equal(VERIFYING.length, 4, 'the verifying kinds were read from rules.go')
 function assessRefusal(f, verdict) {
-  if (verdict === 'verified' && !f.evidence.some((e) => VERIFYING.includes(e.kind))) return `Assess fitment: a verified fit needs at least one item of kind ${VERIFYING.join(', ')}`
+  if (verdict === 'verified' && !f.evidence.some((e) => VERIFYING.includes(e.kind))) return `Assess fitment: evidence: a verified fit needs at least one item of kind ${VERIFYING.join(', ')}`
   return null
 }
 
@@ -135,7 +135,9 @@ async function session({ w, h }, { mounted = true } = {}) {
         const why = assessRefusal(f, body.verdict)
         if (why) return route.fulfill(err(400, why))
         f.verdict = body.verdict
-        f.conditions = body.conditions ?? ''
+        // The server omits empty conditions (omitempty): a verdict without them has no key.
+        if (body.conditions) f.conditions = body.conditions
+        else delete f.conditions
         f.revisions = [...f.revisions, { seq: f.revisions.length + 1, verdict: body.verdict, conditions: body.conditions, note: body.note, recordedBy: 'acme-shop/owner', recordedAt: now }]
         return route.fulfill(json(200, f))
       }
