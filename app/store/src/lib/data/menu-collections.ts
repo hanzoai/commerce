@@ -8,7 +8,7 @@ export type MenuCollection = { id: string; handle: string; title: string }
  * "unavailable" rather than showing an empty list as if the store had none.
  */
 export const listMenuCollections = (): Promise<MenuCollection[] | null> =>
-  listCollections({ fields: "id,handle,title" })
+  listCollections()
     .then(({ collections }) =>
       collections.map(({ id, handle, title }) => ({ id, handle, title }))
     )

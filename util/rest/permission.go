@@ -153,12 +153,16 @@ var DefaultPermissions = map[string]Permissions{
 		"patch":  masks(Admin, ReadStore|WriteStore),
 		"update": masks(Admin, ReadStore|WriteStore),
 		// Published is the anonymous storefront read key (see permission.go doc:
-		// "Anonymous users (via published keys)"). A per-org storefront Published
-		// token reads the published catalog (store + embedded listings) so a
-		// logged-out shopper can browse — the same intent cart.create already
-		// grants Published. Write paths stay Admin/WriteStore only.
+		// "Anonymous users (via published keys)"). It may get a store, which
+		// api/store answers with the shopfront (no listings, contacts or
+		// integration keys), as it answers every caller that is not the
+		// org's admin (middleware.IsAdmin), a ReadStore holder included. The
+		// catalogue and listings a shopper sees are the store's own routes
+		// (api/store/catalogue.go, listing.go). It does not list stores: a
+		// storefront reads its one store at /store/current. Write paths stay
+		// Admin/WriteStore only.
 		"get":  masks(Admin, ReadStore, Published),
-		"list": masks(Admin, Store, Published),
+		"list": masks(Admin, Store),
 	},
 
 	"user": Permissions{

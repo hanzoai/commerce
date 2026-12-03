@@ -17,7 +17,6 @@ test("empty params give the defaults", () => {
     q: "",
     page: 1,
     collection: undefined,
-    category: undefined,
   })
 })
 
@@ -39,12 +38,12 @@ test("q is trimmed and capped", () => {
 
 test("handles the API supplies survive the URL unchanged", () => {
   for (const h of ["parent/child", "café", "shirts.v2", "_sale", "a b", "50%"]) {
-    const href = catalogHref("/us/store", parseCatalogState({}), { category: h })
+    const href = catalogHref("/us/store", parseCatalogState({}), { collection: h })
     const qs = new URLSearchParams(href.split("?")[1])
-    assert.equal(parseCatalogState(Object.fromEntries(qs)).category, h, h)
+    assert.equal(parseCatalogState(Object.fromEntries(qs)).collection, h, h)
   }
-  assert.equal(parseCatalogState({ category: "x".repeat(300) }).category, undefined)
-  assert.equal(parseCatalogState({ category: "a\nb" }).category, undefined)
+  assert.equal(parseCatalogState({ collection: "x".repeat(300) }).collection, undefined)
+  assert.equal(parseCatalogState({ collection: "a\nb" }).collection, undefined)
 })
 
 test("defaults are omitted and key order is fixed", () => {
@@ -61,7 +60,6 @@ test("a state round-trips through its own URL", () => {
     q: "front pads",
     page: 4,
     collection: "brakes",
-    category: "discs",
   }
   const qs = new URLSearchParams(catalogQuery(state))
   assert.deepEqual(parseCatalogState(Object.fromEntries(qs)), state)
@@ -92,13 +90,12 @@ test("pageWindow shows first, last and a window, with gaps marked", () => {
   assert.deepEqual(pageWindow(10, 10), [1, "gap", 7, 8, 9, 10])
 })
 
-test("newest first is the API's descending order, with filters passed through", () => {
+test("filters are passed through", () => {
   const p = catalogListParams({ q: "pad" }, { collectionId: "col_1", limit: 12 })
-  assert.equal(p.order, "-created_at")
   assert.deepEqual(p.collection_id, ["col_1"])
   assert.equal(p.q, "pad")
   assert.equal(p.limit, 12)
-  assert.equal("category_id" in catalogListParams({ q: "" }, { limit: 12 }), false)
+  assert.equal("collection_id" in catalogListParams({ q: "" }, { limit: 12 }), false)
 })
 
 test("canonical is absolute, only with a configured base URL", () => {

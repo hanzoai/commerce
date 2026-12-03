@@ -4,6 +4,7 @@ import "reflect"
 
 // Alias a few reflect types
 type Type reflect.Type
+type Value = reflect.Value
 
 // Alias a few consts
 const (

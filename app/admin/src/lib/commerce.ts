@@ -199,6 +199,8 @@ export type Store = {
   slug: string
   domain?: string
   currency?: string
+  /** ISO 3166-1 alpha-2, lower case: the countries the storefront serves. */
+  countries?: string[] | null
   email?: string
   phone?: string
   timezone?: string

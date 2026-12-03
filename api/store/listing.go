@@ -8,7 +8,11 @@ import (
 
 	"github.com/hanzoai/commerce/datastore"
 	"github.com/hanzoai/commerce/middleware"
+	"github.com/hanzoai/commerce/models/bundle"
+	"github.com/hanzoai/commerce/models/mixin"
+	"github.com/hanzoai/commerce/models/product"
 	"github.com/hanzoai/commerce/models/store"
+	"github.com/hanzoai/commerce/models/variant"
 	"github.com/hanzoai/commerce/util/json"
 	"github.com/hanzoai/commerce/util/json/http"
 )
@@ -37,7 +41,80 @@ func listListing(c *zip.Ctx) error {
 		return http.Fail(c, 404, fmt.Sprintf("Failed to retrieve store '%v': %v", id, err), err)
 	}
 
-	return http.Render(c, 200, stor.Listings)
+	// Every listing for the org's admin; anyone else, such as a storefront with
+	// the Published key, sees those that apply to an item a shopper sees.
+	if middleware.IsAdmin(c) {
+		return http.Render(c, 200, stor.Listings)
+	}
+	seen, err := shopperListings(db, stor, stor.Lookup())
+	if err != nil {
+		return http.Fail(c, 500, "Failed to read the store's items", err)
+	}
+	out := store.Listings{}
+	for k, l := range stor.Listings {
+		if seen[k] {
+			out[k] = l
+		}
+	}
+	return http.Render(c, 200, out)
+}
+
+// shopperListings is the stored key of every listing that applies to an item a
+// shopper sees in stor, read through lk, the read's one Lookup of stor: a shown product, each variant it holds, a visible
+// variant record, and a shown bundle. A listing applies to an item when the
+// store's Lookup finds it by the item's keys, as shown and an order find it, so
+// a listing is a shopper's exactly when it prices or shows what a shopper buys.
+// It reads the org's products, variant records and bundles in full, once, and
+// judges an item only when a listing applies to it (a variant record: one more
+// product read).
+func shopperListings(db *datastore.Datastore, stor *store.Store, lk *store.Lookup) (map[string]bool, error) {
+	seen := map[string]bool{}
+	if len(stor.Listings) == 0 {
+		return seen, nil
+	}
+	mark := func(item mixin.Entity, isShown func() bool) {
+		if k, ok := lk.Key(store.KeysOf(item)...); ok && !seen[k] && isShown() {
+			seen[k] = true
+		}
+	}
+
+	var products []*product.Product
+	if _, err := product.Query(db).GetAll(&products); err != nil {
+		return nil, err
+	}
+	for _, p := range products {
+		var on *bool
+		isShown := func() bool {
+			if on == nil {
+				ok := shown(lk, p)
+				on = &ok
+			}
+			return *on
+		}
+		mark(p, isShown)
+		for _, v := range p.Variants {
+			if v != nil {
+				mark(v, isShown)
+			}
+		}
+	}
+
+	var variants []*variant.Variant
+	if _, err := variant.Query(db).GetAll(&variants); err != nil {
+		return nil, err
+	}
+	for _, v := range variants {
+		mark(v, func() bool { return visible(db, lk, v) })
+	}
+
+	var bundles []*bundle.Bundle
+	if _, err := bundle.Query(db).GetAll(&bundles); err != nil {
+		return nil, err
+	}
+	for _, b := range bundles {
+		mark(b, func() bool { return shown(lk, b) })
+	}
+	return seen, nil
 }
 
 // Get single store listing for given product/variant
@@ -52,17 +129,17 @@ func getListing(c *zip.Ctx) error {
 		return http.Fail(c, 404, fmt.Sprintf("Failed to retrieve store '%v': %v", id, err), err)
 	}
 
-	// Try and grab listing
-	listing, ok := stor.Listings[key]
+	// The listing stored under key, else one naming key as its slug or SKU.
+	lk := stor.Lookup()
+	stored, ok := lk.Key(key)
 
-	// Maybe we have a slug or sku?
-	if !ok {
-		for _, listing = range stor.Listings {
-			if key == listing.Slug || key == listing.SKU {
-				ok = true
-				break
-			}
+	// A listing that applies to no item a shopper sees is the admin's to read.
+	if ok && !middleware.IsAdmin(c) {
+		seen, err := shopperListings(db, stor, lk)
+		if err != nil {
+			return http.Fail(c, 500, "Failed to read the store's items", err)
 		}
+		ok = seen[stored]
 	}
 
 	// Do not override on create, user should explicitly update instead
@@ -71,7 +148,7 @@ func getListing(c *zip.Ctx) error {
 		return http.Fail(c, 404, msg, errors.New(msg))
 	}
 
-	return http.Render(c, 200, listing)
+	return http.Render(c, 200, stor.Listings[stored])
 }
 
 func createListing(c *zip.Ctx) error {

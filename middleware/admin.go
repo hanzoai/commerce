@@ -40,6 +40,16 @@ import (
 // c["permissions"] without MustGet so a handler mounted without the token gate
 // fails closed (403) rather than panicking (500).
 func RequireAdmin(c *zip.Ctx) bool {
+	if IsAdmin(c) {
+		return true
+	}
+	_ = http.Fail(c, 403, "admin privileges required", errors.New("caller is not an admin"))
+	return false
+}
+
+// IsAdmin is RequireAdmin's predicate, answering without writing a response:
+// for a handler that serves an admin more than it serves anyone else.
+func IsAdmin(c *zip.Ctx) bool {
 	if v := c.Locals("permissions"); v != nil {
 		if f, ok := v.(bit.Field); ok && f.Has(permission.Admin) {
 			return true
@@ -51,6 +61,5 @@ func RequireAdmin(c *zip.Ctx) bool {
 			return true
 		}
 	}
-	_ = http.Fail(c, 403, "admin privileges required", errors.New("caller is not an admin"))
 	return false
 }

@@ -337,8 +337,12 @@ func (q *Query) ById(id string, dst interface{}) (iface.Key, bool, error) {
 	// Assume encoded key
 	k, err := key.Decode(q.ctx, id)
 
-	// Try to fetch by key (can fail in rare edge cases)
-	if err == nil {
+	// Try to fetch by key (can fail in rare edge cases), only when the key is of
+	// this query's kind: a bundle's id is no product's. Both stores Get by the
+	// key's own kind, so without this check a product read by a bundle's id
+	// loaded the bundle into a Product, on SQLite and Postgres alike. An id that
+	// decodes to no kind (a slug, a name) is read under this kind below.
+	if err == nil && (q.kind == "" || k.Kind() == q.kind) {
 		if result, ok, _ := q.ByKey(k, dst); ok {
 			return result, true, nil
 		}
@@ -346,9 +350,8 @@ func (q *Query) ById(id string, dst interface{}) (iface.Key, bool, error) {
 
 	// An id that is not an encoded key may be the row's own string id: a
 	// deterministic one (an idempotent write's "gcr_<hash>") is stored under this
-	// kind as given. A store that matches a key's kind exactly (Postgres) finds it
-	// only by a key of this kind, never by the kind-less key a failed decode
-	// yields.
+	// kind as given. It decodes to a key of no kind, which is never read above, so
+	// it is read here by a key of this kind alone.
 	if k == nil || k.Kind() != q.kind {
 		if result, ok, err := q.ByKey(key.NewKey(q.ctx, q.kind, id, 0, nil), dst); err != nil {
 			return nil, false, err

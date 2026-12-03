@@ -79,6 +79,9 @@ func patchStore(api *rest.Rest) zip.Handler {
 		if s.Currency == "" {
 			return currencyRequired(c)
 		}
+		if err := s.NormalizeCountries(); err != nil {
+			return api.Fail(c, http.StatusBadRequest, err.Error(), err)
+		}
 		if err := s.Update(); err != nil {
 			return api.Fail(c, http.StatusInternalServerError, "Failed to update store", err)
 		}
@@ -115,6 +118,9 @@ func decodeStore(c *zip.Ctx, api *rest.Rest, id string) (*store.Store, error) {
 	}
 	if s.Currency == "" {
 		return nil, currencyRequired(c)
+	}
+	if err := s.NormalizeCountries(); err != nil {
+		return nil, api.Fail(c, http.StatusBadRequest, err.Error(), err)
 	}
 	return s, nil
 }

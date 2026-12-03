@@ -24,3 +24,10 @@ test("fitment reads never fall back to the shopper's own credential", () => {
   const src = readFileSync(new URL("../../lib/data/fitment.ts", import.meta.url), "utf8")
   assert.doesNotMatch(src, /getAuthHeaders|_hanzo_jwt|from "\.\/cookies"/)
 })
+
+test("catalogue reads never fall back to the shopper's own credential", () => {
+  for (const file of ["catalogue.ts", "products.ts", "collections.ts", "regions.ts"]) {
+    const src = readFileSync(new URL(`../../lib/data/${file}`, import.meta.url), "utf8")
+    assert.doesNotMatch(src, /getAuthHeaders|_hanzo_jwt|from "\.\/cookies"/, file)
+  }
+})

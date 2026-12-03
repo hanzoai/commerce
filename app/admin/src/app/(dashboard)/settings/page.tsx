@@ -39,6 +39,7 @@ export default function SettingsPage() {
           ['Slug', state.store.slug],
           ['Domain', state.store.domain],
           ['Currency', state.store.currency?.toUpperCase()],
+          ['Countries', state.store.countries?.map((c) => c.toUpperCase()).join(', ') || undefined],
           ['Email', state.store.email],
           ['Phone', state.store.phone],
           ['Time zone', state.store.timezone],

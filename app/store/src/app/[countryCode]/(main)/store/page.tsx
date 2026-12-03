@@ -19,7 +19,7 @@ type Params = {
 
 /**
  * One view, one canonical URL: `?page=1`, stray params and spacing collapse.
- * Only the unfiltered list gets one: a collection or category filter is a
+ * Only the unfiltered list gets one: a collection filter is a
  * variant, and a handle the catalogue lacks is a soft 404.
  */
 export async function generateMetadata(props: Params): Promise<Metadata> {
@@ -29,7 +29,7 @@ export async function generateMetadata(props: Params): Promise<Metadata> {
     title: "Store",
     description: "Explore all of our products.",
   }
-  if (state.collection || state.category) return metadata
+  if (state.collection) return metadata
 
   // The same request the page makes, served from the data cache.
   const count = await listProducts({

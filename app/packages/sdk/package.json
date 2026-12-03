@@ -10,6 +10,10 @@
     ".": {
       "import": "./src/index.ts",
       "types": "./src/index.ts"
+    },
+    "./v1-path": {
+      "import": "./src/store/v1-path.ts",
+      "types": "./src/store/v1-path.ts"
     }
   },
   "repository": {

@@ -589,14 +589,15 @@ func (o *Order) GetItemEntities() error {
 
 // Update underlying line item entities using store listings
 func (o *Order) UpdateEntitiesFromStore(stor *store.Store) {
+	lk := stor.Lookup()
 	nItems := len(o.Items)
 	for i := 0; i < nItems; i++ {
 		if o.Items[i].Product != nil {
-			stor.UpdateFromListing(o.Items[i].Product)
+			lk.Apply(o.Items[i].Product)
 			continue
 		}
 		if o.Items[i].Variant != nil {
-			stor.UpdateFromListing(o.Items[i].Variant)
+			lk.Apply(o.Items[i].Variant)
 		}
 	}
 

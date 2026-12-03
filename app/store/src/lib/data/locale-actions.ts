@@ -51,7 +51,6 @@ export const updateLocale = async (localeCode: string): Promise<string> => {
 
   // Revalidate relevant caches to refresh content
   await revalidateCacheTag("products")
-  await revalidateCacheTag("categories")
   await revalidateCacheTag("collections")
 
   return localeCode

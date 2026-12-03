@@ -16,8 +16,6 @@ type RefinementListProps = {
   state: CatalogState
   /** Collections offered as a filter; absent where the page is itself one. */
   collections?: Facet[]
-  /** Categories offered as a filter; absent where the page is itself one. */
-  categories?: Facet[]
   "data-testid"?: string
 }
 
@@ -110,7 +108,6 @@ const SearchBox = ({
 const RefinementList = ({
   state,
   collections,
-  categories,
   "data-testid": dataTestId,
 }: RefinementListProps) => {
   const router = useRouter()
@@ -131,15 +128,6 @@ const RefinementList = ({
             catalogHref(pathname, state, { collection: h })
           }
           testId="facet-collection"
-        />
-      )}
-      {categories && categories.length > 0 && (
-        <FacetLinks
-          title="Category"
-          items={categories}
-          active={state.category}
-          hrefFor={(h) => catalogHref(pathname, state, { category: h })}
-          testId="facet-category"
         />
       )}
     </div>

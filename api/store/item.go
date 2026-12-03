@@ -2,7 +2,6 @@ package store
 
 import (
 	"fmt"
-	"reflect"
 
 	"github.com/zap-proto/zip"
 
@@ -15,24 +14,25 @@ import (
 	"github.com/hanzoai/commerce/util/json/http"
 )
 
-var types = map[string]reflect.Type{
-	"bundle":  reflect.ValueOf(bundle.Bundle{}).Type(),
-	"product": reflect.ValueOf(product.Product{}).Type(),
-	"variant": reflect.ValueOf(variant.Variant{}).Type(),
+// items makes an empty item of each kind a store can list, bound to db.
+var items = map[string]func(db *datastore.Datastore) mixin.Entity{
+	"bundle":  func(db *datastore.Datastore) mixin.Entity { return bundle.New(db) },
+	"product": func(db *datastore.Datastore) mixin.Entity { return product.New(db) },
+	"variant": func(db *datastore.Datastore) mixin.Entity { return variant.New(db) },
 }
 
-// Return product/variant updated against store listing
+// getItem answers GET /store/:storeid/<itemType>/:key (id or slug): one item
+// as this store lists it, or 404 when the store does not show it.
 func getItem(itemType string) zip.Handler {
-
-	// Get underlying type
-	typ, ok := types[itemType]
+	newItem, ok := items[itemType]
 	if !ok {
 		panic("Unable to get listing with item of that type.")
 	}
 
 	return func(c *zip.Ctx) error {
-		ctx := c.Context()
-		db := datastore.New(ctx)
+		// The org's own namespace, where its stores and items live. The shared
+		// system DB holds neither, so reading it 404ed every real store.
+		db := orgNamespacedDB(c)
 		id := c.Param("storeid")
 		key := c.Param("key")
 
@@ -42,20 +42,32 @@ func getItem(itemType string) zip.Handler {
 			return http.Fail(c, 404, fmt.Sprintf("Failed to retrieve store '%v': %v", id, err), err)
 		}
 
-		// Create new entity instance
-		entity := reflect.New(typ).Interface().(mixin.Entity)
-		model := mixin.BaseModel{Db: db, Entity: entity}
-		field := reflect.Indirect(reflect.ValueOf(entity)).FieldByName("Model")
-		field.Set(reflect.ValueOf(model))
-
 		// Try to get entity using key
+		entity := newItem(db)
 		if err := entity.GetById(key); err != nil {
 			return http.Fail(c, 404, fmt.Sprintf("Failed to retrieve '%s' using '%s': %v", itemType, key, err), err)
 		}
 
-		// Update product/variant using listing for said item
-		stor.UpdateFromListing(entity)
+		// The item as this store lists it; one a shopper may not see is not here.
+		if !visible(db, stor.Lookup(), entity) {
+			err := fmt.Errorf("no %s '%s' in store '%v'", itemType, key, id)
+			return http.Fail(c, 404, err.Error(), err)
+		}
 
-		return http.Render(c, 200, entity)
+		return http.Render(c, 200, shopOf(entity))
 	}
+}
+
+// visible reports whether a shopper sees item, with a store's listings (lk)
+// applied: shown, and a variant only with its product (by id or slug, as
+// GetById reads it).
+func visible(db *datastore.Datastore, lk *store.Lookup, item mixin.Entity) bool {
+	if !shown(lk, item) {
+		return false
+	}
+	if v, ok := item.(*variant.Variant); ok {
+		parent := product.New(db)
+		return parent.GetById(v.ProductId) == nil && shown(lk, parent)
+	}
+	return true
 }

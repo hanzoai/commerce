@@ -2478,6 +2478,88 @@ generic CRUD cannot validate or keep lineage), wired in `api/api.go` with the SA
   boundary against namespaced contexts), `api/fitment` (HTTP flow, authz, tenant
   boundary).
 
+## Published catalogue: what a storefront reads (CFE-01)
+`api/store/catalogue.go`, behind the org's Published storefront token
+(`publishedRequired`, `namespaced`; every read is the caller org's own namespace):
+- `GET /v1/store/:storeid/product` — the products a shopper sees in that store,
+  newest first: not deleted, and not hidden once the store's listings are applied.
+  Filters `q` (every term, case-blind, in name/slug/SKU/variant SKU), `slug`, `id`
+  (comma-separated), `collection` (a PUBLISHED collection, id or slug, else 404);
+  pages with `limit` (1–100, default 12) and `offset`. Answers
+  `{models, count, decimals}`; `decimals` is `currency.Type.Decimals()` for every
+  currency on the page, so a client reads cents by the API's rule, never by Intl.
+- `GET /v1/store/:storeid/collection[/:key]` — published collections, by name.
+- `GET /v1/store/:storeid/{product,variant,bundle}/:key` (`item.go`) reads the
+  org's namespace (it read the shared DB and 404ed every real store) and 404s what
+  a shopper may not see, through the same `shown`: deleted, hidden, an
+  unpublished bundle, or a variant whose product is not shown.
+- **What a non-admin reads.** A caller that is not the org's admin
+  (`middleware.IsAdmin`; e.g. the Published key) gets projections only:
+  `GET /store/current` and `GET /store/:storeid` (`getStore`) answer the
+  shopfront `{id, name, slug, currency, countries}` (the latter used to return
+  the store whole, listings and Mailchimp key included), and it cannot list
+  stores; products and variants are `shopProduct`/`shopVariant`
+  (`api/store/shop.go`: no stock counts, reservations, refs, costs or metadata);
+  `/:storeid/listing[/:key]` show a listing only when it applies to an item a
+  shopper sees (`shopperListings`): a shown product, a variant it holds, a variant
+  record that `visible` passes, or a shown bundle, each matched by the store's
+  `Lookup` as `shown` and an order match it. `getListing` judges the key the
+  listing is STORED under, never the key asked for: a listing is served exactly
+  when it is the one that applies to a shown item, whichever key reached it.
+  Listings are served under their stored keys, so one stored under a hidden
+  item's id that applies to a shown item by slug/SKU shows that id. A non-admin
+  listing read costs one full read of the org's products, variant records and
+  bundles (none when the store has no listings), plus one product read per
+  variant record that has a listing.
+- **An id names one kind.** `query.ById` uses a decoded key only when its kind is
+  the query's. Both SQLite and Postgres `Get` by the key's own kind, so
+  `product.GetById(<bundle id>)` used to load the bundle into a Product on both.
+  An id that decodes to no kind (a slug, a name, a string id) is read under the
+  query's kind only; on SQLite it used to match a row of any kind with that id.
+- **Listings, one way.** `Store.Lookup()` indexes a store's listings once per
+  read; `Lookup.Key(keys...)` finds the stored key of an item's listing by its
+  id, slug or SKU (`store.KeysOf`; stored key first, then the least stored key
+  naming the slug/SKU) and `Lookup.Apply` applies it. `shown`, `visible`,
+  `getListing`, `shopperListings` and `order.UpdateEntitiesFromStore` all use it.
+  One reader is not on it: the hosted Square checkout (`api/checkout/sessions.go`
+  `catalogPrice`, open to the Published key) prices from the first store's
+  listings alone, matching their `ProductId`/`VariantId`/`Slug`/`SKU` fields in
+  map order and never reading the product, so it can price or sell differently
+  from the catalogue, including a product hidden on its own record
+  (hanzo-inc/cloud#1175). A listing never rewrites what names its item (ProductId, Slug,
+  VariantId, SKU: "Not customizable"); it used to, so a listing could move a
+  hidden product's variant under a shown one. A product's
+  listing applies to the product, a variant's to the variant, as an order prices
+  them (`order.UpdateEntitiesFromStore`); a product with variants is bought, and
+  priced, by variant. Limits: a listing sets only non-zero values, so it cannot
+  set `available:false` or un-hide; it cannot hide a variant (Variant has no
+  `hidden`); writes (`createListing`/`patch`/`delete`, `SetListing`) take the
+  stored key only.
+- **Countries.** `Store.Countries` is the ISO 3166-1 alpha-2 set the storefront
+  serves, lower case, normalised on every write (`NormalizeCountries`, against
+  `models/types/country`; reserved codes such as `uk`, `eu`, `zz` are refused). app/store's middleware answers 500
+  on every page while the store names none. Set it with
+  `hanzo --as <org> commerce store update <storeid> --data '{"countries":["ie"]}'`;
+  the admin settings page shows it read-only.
+- app/store reads only this (`lib/data/{catalogue,products,collections,regions}.ts`,
+  mapped once in `lib/util/catalogue.ts`); the region IS the store. Categories had
+  no backend and were removed. Related products are those sharing the first
+  published collection that holds the product.
+- **Known limits:** each product list reads every org product (fine for a few
+  thousand; a query-side filter is the next step); `/store/current` returns the
+  org's first store, so an org with several stores cannot pick one yet. Cart and
+  checkout in app/store are still Medusa-shaped (#1089 remains open for them).
+  The catalogue shows a product's EMBEDDED variants (`Product.Variants_` JSON),
+  while a line item prices from the separate variant record by `VariantId`
+  (`models/lineitem`); if the two disagree a shopper sees one price and is
+  charged another. Keep them written together until there is one variant store.
+  A variant decoded from that JSON has no datastore, and neither has a product
+  read by `GetAll`: never call `Id()` on them (it allocates a key through a nil
+  datastore and panics); read `Id_`, as `Lookup.Apply` and the catalogue do.
+  An embedded variant with no id cannot go in a cart, so the storefront does
+  not offer it (a product with none is bought as itself). A product with no
+  listing keeps its own currency, which may differ from the store's.
+
 ## Un-fork: THIS repo is canonical; cloud imports it (v1.47.0)
 Cloud's inlined fork (`hanzoai/cloud clients/commerce/`, no go.mod) is being
 retired: cloud `import github.com/hanzoai/commerce` + a thin subsystems adapter.

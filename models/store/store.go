@@ -2,12 +2,13 @@ package store
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
 	"github.com/hanzoai/commerce/models/mixin"
 	"github.com/hanzoai/commerce/models/shippingrates"
 	"github.com/hanzoai/commerce/models/taxrates"
+	"github.com/hanzoai/commerce/models/types/country"
 	"github.com/hanzoai/commerce/models/types/currency"
 	"github.com/hanzoai/commerce/models/types/shipping"
 	"github.com/hanzoai/commerce/models/types/weight"
@@ -78,6 +79,11 @@ type Store struct {
 
 	// Currency for store
 	Currency currency.Type `json:"currency"`
+
+	// Countries the store sells to: ISO 3166-1 alpha-2 codes, lower case
+	// ("ie"). A storefront serves these and no others, so a store with none set
+	// serves no country.
+	Countries []string `json:"countries,omitempty"`
 
 	// Taxation information
 
@@ -168,33 +174,125 @@ func (s *Store) AddListing(id string, listing Listing) {
 	s.Listings[id] = listing
 }
 
-// Update product/variant using listing for said item
-func (s *Store) UpdateFromListing(entity mixin.Entity) {
-	// Check if we have a listing for this product/variant
-	listing, ok := s.Listings[entity.Id()]
+// Lookup finds a store's listings by an item's keys (KeysOf): a listing stored
+// under one of them first, else the first, by stored key, that names one of
+// them as its slug or SKU. Listings are stored under a product's slug (api/store
+// SetListing) or an item's id, so every reader finds them here, the one way
+// (one exception, api/checkout catalogPrice: LLM.md "Listings, one way",
+// hanzo-inc/cloud#1175). A Lookup reads the listings as they are when it is
+// made: make one per read, and use it for every item that read applies
+// listings to.
+type Lookup struct {
+	store *Store
+	// named is, for each slug or SKU a listing names, the least stored key of a
+	// listing naming it.
+	named map[string]string
+}
+
+// Lookup indexes this store's listings, once, for a read.
+func (s *Store) Lookup() *Lookup {
+	named := map[string]string{}
+	for at, l := range s.Listings {
+		for _, k := range []string{l.Slug, l.SKU} {
+			if prev, ok := named[k]; k != "" && (!ok || at < prev) {
+				named[k] = at
+			}
+		}
+	}
+	return &Lookup{store: s, named: named}
+}
+
+// Key is the key the listing for an item with these keys is stored under.
+func (l *Lookup) Key(keys ...string) (string, bool) {
+	for _, k := range keys {
+		if _, ok := l.store.Listings[k]; ok && k != "" {
+			return k, true
+		}
+	}
+	at, found := "", false
+	for _, k := range keys {
+		if named, ok := l.named[k]; ok && k != "" && (!found || named < at) {
+			at, found = named, true
+		}
+	}
+	return at, found
+}
+
+// identity is what names a listing's item, the Listing fields marked "Not
+// customizable": applying a listing never rewrites them, so an item is still
+// the item it was, under the keys it was found by.
+var identity = map[string]bool{"ProductId": true, "Slug": true, "VariantId": true, "SKU": true}
+
+// Apply applies the store's listing for a product, variant or bundle to it,
+// then prices it in the store's currency. An item with no listing is left as it
+// is.
+func (l *Lookup) Apply(item mixin.Entity) {
+	at, ok := l.Key(KeysOf(item)...)
 	if !ok {
-		log.Warn("No listing found that matches given %s", entity.Kind())
 		return
 	}
+	ev := reflect.Indirect(reflect.ValueOf(item))
 
-	log.Info("Listing Found %s", entity.Id(), s.Context())
-
-	ev := reflect.Indirect(reflect.ValueOf(entity))
-	lv := reflect.ValueOf(listing)
-
-	// Loop over listing fields and set any that this listing has that are non-nil
+	// Set every field the listing sets (non-zero) that the item has, with the
+	// same type, but its identity: a listing's Availability is not a product's.
+	lv := reflect.ValueOf(l.store.Listings[at])
 	for _, name := range ListingFields {
+		if identity[name] {
+			continue
+		}
 		field := ev.FieldByName(name)
 		val := reflect.Indirect(lv.FieldByName(name))
-		if val.IsValid() && !reflect.IsZero(val) && field.IsValid() {
+		if val.IsValid() && !reflect.IsZero(val) && field.IsValid() && field.CanSet() &&
+			val.Type().AssignableTo(field.Type()) {
 			field.Set(val)
-			log.Info("Name %v, Field %v", name, field, s.Context())
 		}
 	}
 
-	// Ensure currency is set to currency of store
-	field := ev.FieldByName("Currency")
-	field.Set(reflect.ValueOf(s.Currency))
+	// A bundle carries no currency of its own.
+	if field := ev.FieldByName("Currency"); field.IsValid() && field.CanSet() {
+		field.Set(reflect.ValueOf(l.store.Currency))
+	}
+}
+
+// KeysOf is the keys an item's listing is found by: its stored id, slug and
+// SKU, each "" when it has none. The id is read without item.Id(): a variant
+// decoded from its product's JSON has no datastore, and Id() would allocate a
+// key through it.
+func KeysOf(item mixin.Entity) []string {
+	v := reflect.Indirect(reflect.ValueOf(item))
+	return []string{stringField(v, "Id_"), stringField(v, "Slug"), stringField(v, "SKU")}
+}
+
+// stringField is v's string field name, or "" when it has none.
+func stringField(v reflect.Value, name string) string {
+	f := v.FieldByName(name)
+	if !f.IsValid() || f.Kind().String() != "string" {
+		return ""
+	}
+	return f.String()
+}
+
+// ErrBadCountry is returned for a country that is not an ISO 3166-1 alpha-2
+// code of models/types/country (the 249 assigned; uk, eu, zz are not).
+var ErrBadCountry = errors.New("store: countries must be ISO 3166-1 alpha-2 codes")
+
+// NormalizeCountries lower-cases the store's countries and drops repeats, in
+// order, or returns ErrBadCountry and leaves them as they were.
+func (s *Store) NormalizeCountries() error {
+	out := make([]string, 0, len(s.Countries))
+	seen := map[string]bool{}
+	for _, c := range s.Countries {
+		c = strings.ToLower(strings.TrimSpace(c))
+		if _, ok := country.ByISO()[strings.ToUpper(c)]; len(c) != 2 || !ok {
+			return ErrBadCountry
+		}
+		if !seen[c] {
+			seen[c] = true
+			out = append(out, c)
+		}
+	}
+	s.Countries = out
+	return nil
 }
 
 // Return TaxRates
