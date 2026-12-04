@@ -12,6 +12,13 @@ import (
 func Route(router *zip.Group, args ...zip.Handler) {
 	adminRequired := middleware.TokenRequired(permission.Admin)
 	publishedRequired := middleware.TokenRequired(permission.Admin, permission.Published)
+	// A store's listings are the org's own merchandising: its admin reads and
+	// writes them with the store bits it already holds for the store itself.
+	// Admin alone shut every org admin out of its own listings, since the
+	// org-admin grant never holds Admin. namespaced keeps each org in its own
+	// stores, so another org's store id is not found.
+	listingRead := middleware.TokenRequired(permission.Admin, permission.Published, permission.ReadStore)
+	listingWrite := middleware.TokenRequired(permission.Admin, permission.WriteStore)
 	namespaced := middleware.Namespace()
 
 	api := rest.New(store.Store{})
@@ -57,13 +64,13 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	api.GET("/:storeid/variant/:key", publishedRequired, namespaced, getItem("variant"))
 
 	// API for working with listings directly
-	api.GET("/:storeid/listing", publishedRequired, namespaced, listListing)
-	api.GET("/:storeid/listing/:key", publishedRequired, namespaced, getListing)
+	api.GET("/:storeid/listing", listingRead, namespaced, listListing)
+	api.GET("/:storeid/listing/:key", listingRead, namespaced, getListing)
 
-	api.POST("/:storeid/listing/:key", adminRequired, namespaced, createListing)
-	api.PUT("/:storeid/listing/:key", adminRequired, namespaced, updateListing)
-	api.PATCH("/:storeid/listing/:key", adminRequired, namespaced, patchListing)
-	api.DELETE("/:storeid/listing/:key", adminRequired, namespaced, deleteListing)
+	api.POST("/:storeid/listing/:key", listingWrite, namespaced, createListing)
+	api.PUT("/:storeid/listing/:key", listingWrite, namespaced, updateListing)
+	api.PATCH("/:storeid/listing/:key", listingWrite, namespaced, patchListing)
+	api.DELETE("/:storeid/listing/:key", listingWrite, namespaced, deleteListing)
 
 	api.Route(router, args...)
 }
