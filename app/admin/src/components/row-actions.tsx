@@ -11,7 +11,9 @@ import { useState } from 'react'
 import { Button, Dialog, Text, XStack, YStack } from '@hanzo/gui'
 import { DialogTemplate, FieldRow, FieldText, type Column } from '@hanzo/ui/product'
 
-import { act, CommerceError } from '@/lib/commerce'
+import { attempt } from '@/lib/commerce'
+import { OutcomeLine } from '@/components/answer'
+import { FitmentCell } from '@/components/fitment-review'
 import {
   adjustOutcome,
   adjustRequest,
@@ -19,34 +21,13 @@ import {
   cancelRequest,
   fulfilActions,
   fulfilOutcome,
-  refusal,
-  serverMessage,
   shipRequest,
   type Built,
   type FulfilmentRow,
   type Level,
   type Outcome,
 } from '@/lib/fulfil'
-import type { RowAction, Row } from '@/lib/resources'
-
-type Ctx = { org: string | null; onChanged: () => void }
-
-/** Send one built request and say what happened. A call that fails is the server's refusal, in its words. */
-async function send(built: Built, org: string | null, say: (answer: unknown) => Outcome): Promise<Outcome> {
-  if (!built.ok) return { state: 'refused', message: built.message }
-  try {
-    return say(await act<unknown>(built.request, org))
-  } catch (e) {
-    if (e instanceof CommerceError) return refusal(e.status, serverMessage(e.message, e.status))
-    return { state: 'refused', message: e instanceof Error ? e.message : 'The request did not reach the server.' }
-  }
-}
-
-const Outcome = ({ o }: { o: Outcome }) => (
-  <Text fontSize="$3" color={o.state === 'done' ? '$green10' : '$red10'} role="status">
-    {o.message}
-  </Text>
-)
+import type { Ctx, RowAction, Row } from '@/lib/resources'
 
 /** A dialog that runs one request and then shows its outcome. Closing after a call reloads the list. */
 function ActionDialog({
@@ -86,7 +67,7 @@ function ActionDialog({
   }
   const run = async () => {
     setBusy(true)
-    setOutcome(await send(build(), ctx.org, say))
+    setOutcome(await attempt(build(), ctx.org, say))
     setBusy(false)
   }
   return (
@@ -96,7 +77,7 @@ function ActionDialog({
       </Button>
       <DialogTemplate title={title} description={description} busy={busy} confirm={settled ? undefined : { label: confirmLabel, tone, onPress: run }} cancelLabel={settled ? 'Close' : 'Cancel'}>
         {settled ? null : children}
-        {outcome ? <Outcome o={outcome} /> : null}
+        {outcome ? <OutcomeLine o={outcome} /> : null}
       </DialogTemplate>
     </Dialog>
   )
@@ -175,12 +156,14 @@ function FulfilCell({ row, ctx }: { row: Row; ctx: Ctx }) {
   )
 }
 
+const CELLS: Record<RowAction, { width: number; Cell: (p: { row: Row; ctx: Ctx }) => React.ReactNode }> = {
+  adjust: { width: 90, Cell: AdjustCell },
+  fulfil: { width: 150, Cell: FulfilCell },
+  fitment: { width: 100, Cell: FitmentCell },
+}
+
 /** The trailing column for a resource's `act`. */
 export function actionColumn(kind: RowAction, ctx: Ctx): Column<Row> {
-  return {
-    key: '_actions',
-    header: '',
-    width: kind === 'fulfil' ? 150 : 90,
-    render: (row) => (kind === 'adjust' ? <AdjustCell row={row} ctx={ctx} /> : <FulfilCell row={row} ctx={ctx} />),
-  }
+  const { width, Cell } = CELLS[kind]
+  return { key: '_actions', header: '', width, render: (row) => <Cell row={row} ctx={ctx} /> }
 }
