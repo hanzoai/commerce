@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/billing/depositwatch"
-	"github.com/hanzoai/commerce/models/cryptopaymentintent"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/models/cryptopaymentintent"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 func TestSyncOnce_ExpiresStalePendingIntents(t *testing.T) {

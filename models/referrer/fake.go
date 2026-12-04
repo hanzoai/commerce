@@ -4,7 +4,7 @@ import (
 	"math/rand"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
+	"hanzo.ai/commerce/datastore"
 )
 
 func Fake(db *datastore.Datastore, userId string) *Referrer {

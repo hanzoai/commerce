@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // slowCreate holds each customer create open for a moment, as Square's round

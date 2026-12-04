@@ -3,11 +3,11 @@ package balance
 import (
 	"errors"
 
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/payment"
-	"github.com/hanzoai/commerce/models/types/accounts"
-	"github.com/hanzoai/commerce/models/user"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/payment"
+	"hanzo.ai/commerce/models/types/accounts"
+	"hanzo.ai/commerce/models/user"
 )
 
 var InsufficientCredit = errors.New("Insufficient credit")

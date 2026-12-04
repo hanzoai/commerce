@@ -9,8 +9,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/shippingoption"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/shippingoption"
 )
 
 // ShippingOptions lists the shipping options that serve a destination, priced in

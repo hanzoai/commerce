@@ -1,12 +1,12 @@
 package transaction
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/transaction/util"
-	"github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/transaction/util"
+	"hanzo.ai/commerce/util/json/http"
 )
 
 func List(c *zip.Ctx) error {

@@ -1,8 +1,8 @@
 package payment
 
 import (
-	"github.com/hanzoai/commerce/models/organization"
-	square "github.com/hanzoai/commerce/thirdparty/square"
+	"hanzo.ai/commerce/models/organization"
+	square "hanzo.ai/commerce/thirdparty/square"
 )
 
 // SquarePublic is the PUBLIC Square Web Payments config the browser needs to

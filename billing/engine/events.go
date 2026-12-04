@@ -4,11 +4,11 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/billingevent"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/billingevent"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 // Emit records a billing event, fully detached from the caller's request

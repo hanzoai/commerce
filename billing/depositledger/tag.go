@@ -6,8 +6,8 @@ import (
 	"math"
 	"strconv"
 
-	"github.com/hanzoai/commerce/billing/depositwatch"
-	"github.com/hanzoai/commerce/db"
+	"hanzo.ai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/db"
 )
 
 // The routing tag that says WHOSE a pooled deposit is.

@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/mintauth"
-	"github.com/hanzoai/commerce/models/organization"
+	"hanzo.ai/commerce/mintauth"
+	"hanzo.ai/commerce/models/organization"
 )
 
 // patient is how long one in-process request may take before the harness calls it

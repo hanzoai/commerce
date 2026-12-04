@@ -3,10 +3,10 @@ package test
 import (
 	"strings"
 
-	"github.com/hanzoai/commerce/models/wallet"
-	"github.com/hanzoai/commerce/util/json"
+	"hanzo.ai/commerce/models/wallet"
+	"hanzo.ai/commerce/util/json"
 
-	. "github.com/hanzoai/commerce/util/test/ginkgo"
+	. "hanzo.ai/commerce/util/test/ginkgo"
 )
 
 var _ = Describe("Account", func() {

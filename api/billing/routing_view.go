@@ -5,18 +5,18 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/checkout"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/routingpolicy"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/payment"
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/payment/routing"
-	jsonhttp "github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/checkout"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/routingpolicy"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/payment"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/routing"
+	jsonhttp "hanzo.ai/commerce/util/json/http"
 )
 
 func isCustodyOnlyProcessor(p processor.PaymentProcessor) bool {

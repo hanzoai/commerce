@@ -3,9 +3,9 @@ package test
 import (
 	"testing"
 
-	partial "github.com/hanzoai/commerce/util/searchpartial"
+	partial "hanzo.ai/commerce/util/searchpartial"
 
-	. "github.com/hanzoai/commerce/util/test/ginkgo"
+	. "hanzo.ai/commerce/util/test/ginkgo"
 )
 
 func Test(t *testing.T) {

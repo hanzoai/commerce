@@ -10,10 +10,10 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/datastore/query"
-	"github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/log"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/datastore/query"
+	"hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/log"
 )
 
 func Test(t *testing.T) {

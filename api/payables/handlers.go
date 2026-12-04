@@ -29,18 +29,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/money"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/money"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/middleware/iammiddleware"
-	"github.com/hanzoai/commerce/models/fee"
-	"github.com/hanzoai/commerce/models/transfer"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/permission"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/middleware/iammiddleware"
+	"hanzo.ai/commerce/models/fee"
+	"hanzo.ai/commerce/models/transfer"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/permission"
 )
 
 // Route registers the payables endpoints. What we owe across every payee is a

@@ -1,16 +1,16 @@
 package subscription
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	billing "github.com/hanzoai/commerce/api/billing"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/models/user"
-	"github.com/hanzoai/commerce/util/json"
+	billing "hanzo.ai/commerce/api/billing"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/models/user"
+	"hanzo.ai/commerce/util/json"
 )
 
 func subscriptionRequest(c *zip.Ctx, org *organization.Organization) (*SubscriptionReq, error) {

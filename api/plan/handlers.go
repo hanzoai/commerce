@@ -22,13 +22,13 @@ import (
 	"errors"
 	nethttp "net/http"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/middleware/iammiddleware"
-	"github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware/iammiddleware"
+	"hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/json/http"
 )
 
 // SeedSource yields the authoritative seed rows (the api/billing embed). It is

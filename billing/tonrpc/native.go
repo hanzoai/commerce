@@ -6,7 +6,7 @@ import (
 	"math/big"
 	"strings"
 
-	"github.com/hanzoai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/billing/depositwatch"
 )
 
 // Native reads native TON — the coin, not a jetton.

@@ -7,13 +7,13 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/organization"
-	submodel "github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/util/nscontext"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/organization"
+	submodel "hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/util/nscontext"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // subScopeAPI is a self-contained (independent of handlers_test.go) harness that

@@ -4,13 +4,13 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/store"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/store"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/json/http"
 )
 
 // orgNamespacedDB returns a datastore scoped to the authenticated org's namespace.

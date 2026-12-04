@@ -4,7 +4,7 @@ import (
 	ctx "context"
 	"sync"
 
-	"github.com/hanzoai/commerce/db"
+	"hanzo.ai/commerce/db"
 )
 
 var (

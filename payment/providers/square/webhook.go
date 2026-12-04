@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // ValidateWebhook is the one Square webhook verifier. HandleProviderWebhook

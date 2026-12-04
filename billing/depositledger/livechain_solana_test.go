@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/billing/depositwatch"
-	"github.com/hanzoai/commerce/billing/solanarpc"
+	"hanzo.ai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/billing/solanarpc"
 )
 
 // A LIVE read-path probe for Solana, and the sibling of TestLiveChainReadPath.

@@ -46,19 +46,19 @@ import (
 	"sync"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/billing/engine"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/coupon"
-	"github.com/hanzoai/commerce/models/couponredemption"
-	"github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/timeutil"
+	"hanzo.ai/commerce/billing/engine"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/coupon"
+	"hanzo.ai/commerce/models/couponredemption"
+	"hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/timeutil"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 // Why a coupon cannot be used, as the plans quote names it (couponError). A

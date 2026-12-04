@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // login is intentionally a 410 Gone redirect to Hanzo IAM.

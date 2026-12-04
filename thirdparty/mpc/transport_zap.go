@@ -10,7 +10,7 @@ import (
 
 	"github.com/luxfi/zap"
 
-	"github.com/hanzoai/commerce/util/zapwire"
+	"hanzo.ai/commerce/util/zapwire"
 )
 
 // ZAP opcodes on mpcd's MPC-API surface (lux/mpc pkg/api/zap_server.go).

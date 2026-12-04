@@ -41,19 +41,19 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/money"
+	"hanzo.ai/money"
 
-	"github.com/hanzoai/commerce/api/promo"
-	"github.com/hanzoai/commerce/billing/engine"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/idempotencykey"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/paymentorg"
-	"github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/api/promo"
+	"hanzo.ai/commerce/billing/engine"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/idempotencykey"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/paymentorg"
+	"hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // walletRail is a processor that can hold a payment, take it, or let it go.

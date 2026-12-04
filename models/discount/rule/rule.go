@@ -1,9 +1,9 @@
 package rule
 
 import (
-	"github.com/hanzoai/commerce/models/discount/action"
-	"github.com/hanzoai/commerce/models/discount/trigger"
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/discount/action"
+	"hanzo.ai/commerce/models/discount/trigger"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 // Quantity-based trigger

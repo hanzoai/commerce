@@ -8,10 +8,10 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hanzoai/commerce/agentic/internal/shoptest"
-	"github.com/hanzoai/commerce/checkout/retail"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/price"
+	"hanzo.ai/commerce/agentic/internal/shoptest"
+	"hanzo.ai/commerce/checkout/retail"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/price"
 )
 
 func desk(shops ...*shoptest.Shop) *Desk {

@@ -28,8 +28,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/models/transaction"
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/transaction"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 // Kind is the bucket a DEPOSIT funds: non-cash Credit or real-money Prepaid.

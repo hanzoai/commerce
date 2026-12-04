@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/billing/engine"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/billinginvoice"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/billing/engine"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billinginvoice"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // A plan paid outside checkout: an invoice raised by hand in the processor's

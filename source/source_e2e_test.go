@@ -18,18 +18,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/delay"
-	"github.com/hanzoai/commerce/middleware/iammiddleware"
-	"github.com/hanzoai/commerce/models/product"
-	"github.com/hanzoai/commerce/models/variant"
-	"github.com/hanzoai/commerce/source"
-	"github.com/hanzoai/commerce/source/hub"
-	"github.com/hanzoai/commerce/source/shopify"
-	"github.com/hanzoai/commerce/source/woocommerce"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/delay"
+	"hanzo.ai/commerce/middleware/iammiddleware"
+	"hanzo.ai/commerce/models/product"
+	"hanzo.ai/commerce/models/variant"
+	"hanzo.ai/commerce/source"
+	"hanzo.ai/commerce/source/hub"
+	"hanzo.ai/commerce/source/shopify"
+	"hanzo.ai/commerce/source/woocommerce"
 )
 
 type recordedGQL struct {

@@ -5,10 +5,10 @@ package engine
 import (
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/billinginvoice"
-	"github.com/hanzoai/commerce/models/meter"
-	"github.com/hanzoai/commerce/models/pricingrule"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billinginvoice"
+	"hanzo.ai/commerce/models/meter"
+	"hanzo.ai/commerce/models/pricingrule"
 )
 
 // AggregateUsage queries all meters, collects events for the given user

@@ -9,17 +9,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	billing "github.com/hanzoai/commerce/api/billing"
-	"github.com/hanzoai/commerce/api/resources"
-	"github.com/hanzoai/commerce/billing/paywall"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/util/bit"
-	"github.com/hanzoai/commerce/util/permission"
-	"github.com/hanzoai/commerce/util/test/ae"
+	billing "hanzo.ai/commerce/api/billing"
+	"hanzo.ai/commerce/api/resources"
+	"hanzo.ai/commerce/billing/paywall"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/util/bit"
+	"hanzo.ai/commerce/util/permission"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // gate mounts the real merchant product routes behind the real paywall.Require,

@@ -8,11 +8,11 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/refund"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/refund"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // Commerce never makes a refund. One is recorded only from the processor's signed

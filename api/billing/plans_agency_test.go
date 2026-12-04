@@ -3,8 +3,8 @@ package billing
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 func TestAgencyStarterAndBuild_SeededIntoExistingAuthorityWithoutMutatingExisting(t *testing.T) {

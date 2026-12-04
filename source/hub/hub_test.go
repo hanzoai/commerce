@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/delay"
-	"github.com/hanzoai/commerce/source/hub"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/delay"
+	"hanzo.ai/commerce/source/hub"
 )
 
 func TestSealAndOpenCredentialsBoundToOrgAndSource(t *testing.T) {

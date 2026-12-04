@@ -8,12 +8,12 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/hanzoai/commerce/datastore/iface"
-	"github.com/hanzoai/commerce/datastore/utils"
-	"github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/util/hashid"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/datastore/iface"
+	"hanzo.ai/commerce/datastore/utils"
+	"hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/util/hashid"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 // Key is a type alias for iface.Key

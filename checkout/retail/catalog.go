@@ -10,17 +10,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/geozone"
-	"github.com/hanzoai/commerce/models/price"
-	"github.com/hanzoai/commerce/models/pricelist"
-	"github.com/hanzoai/commerce/models/pricerule"
-	"github.com/hanzoai/commerce/models/region"
-	"github.com/hanzoai/commerce/models/shippingoption"
-	"github.com/hanzoai/commerce/models/shippingoptionrule"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/models/variant"
-	"github.com/hanzoai/commerce/models/variantinventorylink"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/geozone"
+	"hanzo.ai/commerce/models/price"
+	"hanzo.ai/commerce/models/pricelist"
+	"hanzo.ai/commerce/models/pricerule"
+	"hanzo.ai/commerce/models/region"
+	"hanzo.ai/commerce/models/shippingoption"
+	"hanzo.ai/commerce/models/shippingoptionrule"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/variant"
+	"hanzo.ai/commerce/models/variantinventorylink"
 )
 
 // market is the region a destination belongs to, and what it fixes: the currency

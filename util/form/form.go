@@ -2,10 +2,10 @@ package form
 
 import (
 	"github.com/gorilla/schema"
-	"github.com/zap-proto/fiber/v3/middleware/adaptor"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/fiber/v3/middleware/adaptor"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/log"
+	"hanzo.ai/commerce/log"
 )
 
 var decoder = schema.NewDecoder()

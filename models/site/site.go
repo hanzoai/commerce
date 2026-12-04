@@ -1,9 +1,9 @@
 package site
 
 import (
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/thirdparty/netlify"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/thirdparty/netlify"
 	"github.com/hanzoai/orm"
 )
 

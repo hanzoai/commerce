@@ -8,10 +8,10 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/money"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/money"
 )
 
 // SetProcessorsForOrg replaces the processor resolver, returning a cleanup function.

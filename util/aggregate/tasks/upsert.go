@@ -4,12 +4,12 @@ import (
 	"context"
 	"time"
 
-	"github.com/hanzoai/commerce/delay"
+	"hanzo.ai/commerce/delay"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/aggregate"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/aggregate"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 var upsertAggregate = delay.Func("UpsertAggregate", func(ctx context.Context, namespace, name, typ string, t time.Time, f string, deltaValue int, deltaVectorValue []int64) {

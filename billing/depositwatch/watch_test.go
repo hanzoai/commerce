@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/commerce/models/cryptopaymentintent"
+	"hanzo.ai/commerce/models/cryptopaymentintent"
 )
 
 // ── fakes ───────────────────────────────────────────────────────────────────

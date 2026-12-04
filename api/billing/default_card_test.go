@@ -15,10 +15,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/paymentmethod"
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/paymentmethod"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // vaultSeq vaults every nonce as a card of its own — a fresh id and fingerprint

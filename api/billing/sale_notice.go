@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/billing/engine"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/mail"
-	"github.com/hanzoai/commerce/models/plan"
+	"hanzo.ai/commerce/billing/engine"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/mail"
+	"hanzo.ai/commerce/models/plan"
 )
 
 // saleNotifyEnv names the addresses told about every paid plan sale, comma

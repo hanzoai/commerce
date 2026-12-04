@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/product"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/product"
 )
 
 var PendingReservationError = errors.New("Product is already being reserved.")

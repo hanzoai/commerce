@@ -3,16 +3,16 @@ package cart
 import (
 	"errors"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/cart"
-	"github.com/hanzoai/commerce/thirdparty/mailchimp"
-	"github.com/hanzoai/commerce/util/hashid"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/rest"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/cart"
+	"hanzo.ai/commerce/thirdparty/mailchimp"
+	"hanzo.ai/commerce/util/hashid"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/rest"
 )
 
 type SetReq struct {

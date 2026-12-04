@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/billinginvoice"
-	"github.com/hanzoai/commerce/models/checkoutsession"
-	"github.com/hanzoai/commerce/models/paymentmethod"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billinginvoice"
+	"hanzo.ai/commerce/models/checkoutsession"
+	"hanzo.ai/commerce/models/paymentmethod"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // The headless purchase surface, against Stripe's test mode: tokens are minted with Stripe's

@@ -5,11 +5,11 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/lineitem"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/product"
-	return_ "github.com/hanzoai/commerce/models/return"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/lineitem"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/product"
+	return_ "hanzo.ai/commerce/models/return"
 )
 
 var incrementSep = "."

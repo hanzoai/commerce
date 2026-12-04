@@ -10,20 +10,20 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/api/promo"
-	"github.com/hanzoai/commerce/billing/depositledger"
-	"github.com/hanzoai/commerce/billing/depositwatch"
-	"github.com/hanzoai/commerce/billing/gateway"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/cryptopaymentintent"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/pendingintent"
-	"github.com/hanzoai/commerce/payment/processor"
-	types "github.com/hanzoai/commerce/types"
-	jsonhttp "github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/api/promo"
+	"hanzo.ai/commerce/billing/depositledger"
+	"hanzo.ai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/billing/gateway"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/cryptopaymentintent"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/pendingintent"
+	"hanzo.ai/commerce/payment/processor"
+	types "hanzo.ai/commerce/types"
+	jsonhttp "hanzo.ai/commerce/util/json/http"
 )
 
 func init() {

@@ -10,11 +10,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/auth"
-	"github.com/hanzoai/commerce/models/catalogentry"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/auth"
+	"hanzo.ai/commerce/models/catalogentry"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // callCatalog drives handler h through a real request whose GetContext resolves

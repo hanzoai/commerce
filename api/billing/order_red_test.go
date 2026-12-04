@@ -12,8 +12,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // R1: a refund of the whole Enterprise payment ends the seats AND takes the

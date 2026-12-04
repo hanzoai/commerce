@@ -1,12 +1,12 @@
 package fixtures
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/models/deprecated/plan"
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/deprecated/plan"
+	"hanzo.ai/commerce/models/types/currency"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 var Plan = New("plan", func(c *zip.Ctx) *plan.Plan {

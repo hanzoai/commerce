@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/commerce/billing/custody"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/billing/custody"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // fakeMPCD stands in for mpcd. It records the body it was sent and answers with

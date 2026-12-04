@@ -6,13 +6,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/commerce/billing/creditledger"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/billingevent"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/pendingintent"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/billing/creditledger"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billingevent"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/pendingintent"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // A wallet payment of usd cents (paid in paidCur when it was quoted), settled and

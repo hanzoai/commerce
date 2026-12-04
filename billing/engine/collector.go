@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/billinginvoice"
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billinginvoice"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 // CollectionResult describes the outcome of a payment collection attempt.

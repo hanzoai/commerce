@@ -6,7 +6,7 @@ package gateway
 import (
 	"context"
 
-	"github.com/hanzoai/commerce/models/remittance"
+	"hanzo.ai/commerce/models/remittance"
 )
 
 // Treasury is the rail's position, for operators: per network, what the

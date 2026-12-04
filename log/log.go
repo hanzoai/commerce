@@ -7,9 +7,9 @@ import (
 
 	"github.com/op/go-logging"
 
-	"github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/spew"
+	"hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/spew"
 )
 
 // Create a new logger

@@ -3,11 +3,11 @@ package middleware
 import (
 	"errors"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/user"
-	"github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/user"
+	"hanzo.ai/commerce/util/json/http"
 )
 
 func AccountRequired() zip.Handler {

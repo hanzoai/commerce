@@ -9,12 +9,12 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/middleware/iammiddleware"
-	pkgAuth "github.com/hanzoai/commerce/pkg/auth"
-	"github.com/hanzoai/commerce/secret"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/middleware/iammiddleware"
+	pkgAuth "hanzo.ai/commerce/pkg/auth"
+	"hanzo.ai/commerce/secret"
 )
 
 // ResolveRequestOrg extracts the authenticated organization slug from a request

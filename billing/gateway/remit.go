@@ -15,11 +15,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/remittance"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/remittance"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 // View is a remittance as its payer reads it. Credited means the money is in

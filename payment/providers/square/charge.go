@@ -3,9 +3,9 @@ package square
 import (
 	"context"
 
-	"github.com/hanzoai/money"
+	"hanzo.ai/money"
 
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // Charge takes a tokenized payment and captures it at once. req.Token is a Square

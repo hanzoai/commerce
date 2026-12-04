@@ -5,12 +5,12 @@ import (
 
 	"github.com/icrowley/fake"
 
-	"github.com/hanzoai/commerce/models/lineitem"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/product"
-	"github.com/hanzoai/commerce/models/variant"
+	"hanzo.ai/commerce/models/lineitem"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/product"
+	"hanzo.ai/commerce/models/variant"
 
-	. "github.com/hanzoai/commerce/util/test/ginkgo"
+	. "hanzo.ai/commerce/util/test/ginkgo"
 )
 
 var _ = Describe("order", func() {

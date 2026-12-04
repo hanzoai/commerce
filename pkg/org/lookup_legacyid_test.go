@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/datastore/key"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/datastore/key"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // The 2026-07-18 SEV1 (api.hanzo.ai default model down) came from resolving an

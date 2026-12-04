@@ -13,7 +13,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/commerce/util/rand"
+	"hanzo.ai/commerce/util/rand"
 )
 
 var (

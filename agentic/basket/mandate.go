@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/checkout/retail"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/checkout/retail"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // Mandate is what an agent's payment credential is bound to, as the protocol carries

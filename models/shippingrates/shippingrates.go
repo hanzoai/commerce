@@ -1,10 +1,10 @@
 package shippingrates
 
 import (
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/models/types/georate"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/georate"
 	"github.com/hanzoai/orm"
 )
 

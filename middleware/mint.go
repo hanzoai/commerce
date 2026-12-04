@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // MintRoute is one money route: method and full path.

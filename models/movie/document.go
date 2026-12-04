@@ -1,7 +1,7 @@
 package movie
 
 import (
-	"github.com/hanzoai/commerce/models/mixin"
+	"hanzo.ai/commerce/models/mixin"
 )
 
 type Document struct {

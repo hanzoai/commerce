@@ -8,11 +8,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/commerce/api/billing"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/models/transaction"
+	"hanzo.ai/commerce/api/billing"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/models/transaction"
 )
 
 // options tunes one rollup: the usage/new-churn window, how many rows top-N lists

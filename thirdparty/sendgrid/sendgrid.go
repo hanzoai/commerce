@@ -8,7 +8,7 @@ import (
 	"github.com/hanzoai/sendgrid-go"
 	"github.com/sendgrid/rest"
 
-	"github.com/hanzoai/commerce/types/integration"
+	"hanzo.ai/commerce/types/integration"
 )
 
 type API struct {

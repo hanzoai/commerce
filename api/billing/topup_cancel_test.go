@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/pendingintent"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/pendingintent"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // cancellingStripe is a Stripe whose cancel moves the payment to canceled, as Stripe's does.

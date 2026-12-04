@@ -3,17 +3,17 @@ package bitcoin
 import (
 	"errors"
 
-	// "github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/models/blockchains"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/user"
+	// "hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/models/blockchains"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/user"
 
-	// "github.com/hanzoai/commerce/models/wallet"
-	// "github.com/hanzoai/commerce/thirdparty/bitcoin"
-	// "github.com/hanzoai/commerce/util/json"
-	// "github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/util/rand"
+	// "hanzo.ai/commerce/models/wallet"
+	// "hanzo.ai/commerce/thirdparty/bitcoin"
+	// "hanzo.ai/commerce/util/json"
+	// "hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/util/rand"
 )
 
 var PlatformWalletNotFound = errors.New("Platform Wallet Not Found.")

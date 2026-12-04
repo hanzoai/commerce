@@ -15,14 +15,14 @@ import (
 
 	authorizenet "github.com/hanzoai/goauthorizenet"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/payment"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/models/types/refs"
-	json2 "github.com/hanzoai/commerce/util/json"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/payment"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/refs"
+	json2 "hanzo.ai/commerce/util/json"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 type Client struct {

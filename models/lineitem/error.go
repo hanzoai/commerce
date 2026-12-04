@@ -1,6 +1,6 @@
 package lineitem
 
-import "github.com/hanzoai/commerce/util/spew"
+import "hanzo.ai/commerce/util/spew"
 
 type LineItemError struct {
 	Item *LineItem

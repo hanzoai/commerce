@@ -1,9 +1,9 @@
 package mixin
 
 import (
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/reflect"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/reflect"
 )
 
 // Create a new zero'd entity of this type

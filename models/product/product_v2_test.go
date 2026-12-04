@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/models/types/currency"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 func setupTestDB(t *testing.T) (db.DB, func()) {

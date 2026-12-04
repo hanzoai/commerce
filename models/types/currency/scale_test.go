@@ -4,8 +4,8 @@ import (
 	"math"
 	"testing"
 
-	"github.com/hanzoai/decimal"
-	"github.com/hanzoai/money"
+	"hanzo.ai/decimal"
+	"hanzo.ai/money"
 )
 
 // TestPercentRounds pins the rule at the one place every discount in the codebase now goes

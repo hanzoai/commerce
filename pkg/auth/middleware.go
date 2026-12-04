@@ -13,7 +13,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Header names — vendor-free X-* convention (see /Users/z/work/hanzo/CLAUDE.md).

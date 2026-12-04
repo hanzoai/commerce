@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/hanzoai/commerce/payment/fx"
+	"hanzo.ai/commerce/payment/fx"
 )
 
 func TestAQuotedRefundIsTakenBackInTheDollarsItCredited(t *testing.T) {

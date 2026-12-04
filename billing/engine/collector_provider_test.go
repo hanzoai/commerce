@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/billinginvoice"
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billinginvoice"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 // The ProviderCharger leg of the prepaid -> card waterfall. These pin the exact

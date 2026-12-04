@@ -25,16 +25,16 @@ import (
 	"sync"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/auth"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/organization"
-	pkgAuth "github.com/hanzoai/commerce/pkg/auth"
-	"github.com/hanzoai/commerce/pkg/org"
-	"github.com/hanzoai/commerce/util/bit"
-	jsonhttp "github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/permission"
+	"hanzo.ai/commerce/auth"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/organization"
+	pkgAuth "hanzo.ai/commerce/pkg/auth"
+	"hanzo.ai/commerce/pkg/org"
+	"hanzo.ai/commerce/util/bit"
+	jsonhttp "hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/permission"
 )
 
 // orgAdminGrant is the org-SCOPED merchant-management authority an edge-verified

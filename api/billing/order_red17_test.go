@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/idempotencykey"
-	"github.com/hanzoai/commerce/models/paymentorg"
-	"github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/idempotencykey"
+	"hanzo.ai/commerce/models/paymentorg"
+	"hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // A dispute won while the credit is undecided, then the credit, then a second WON

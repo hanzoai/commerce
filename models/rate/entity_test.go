@@ -5,7 +5,7 @@ package rate
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/models/mixin"
+	"hanzo.ai/commerce/models/mixin"
 )
 
 // A FIELD NAMED LIKE AN ENTITY METHOD SHADOWS IT, AND NOTHING SAYS SO.

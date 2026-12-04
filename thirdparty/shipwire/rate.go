@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/order"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/order"
 
-	. "github.com/hanzoai/commerce/thirdparty/shipwire/types"
+	. "hanzo.ai/commerce/thirdparty/shipwire/types"
 )
 
 func (c *Client) Rate(ord *order.Order) ([]Rates, *RateResponse, error) {

@@ -4,15 +4,15 @@ import (
 	"fmt"
 	"reflect"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/bundle"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/models/product"
-	"github.com/hanzoai/commerce/models/store"
-	"github.com/hanzoai/commerce/models/variant"
-	"github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/bundle"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/models/product"
+	"hanzo.ai/commerce/models/store"
+	"hanzo.ai/commerce/models/variant"
+	"hanzo.ai/commerce/util/json/http"
 )
 
 var types = map[string]reflect.Type{

@@ -1,7 +1,7 @@
 package permission
 
 import (
-	"github.com/hanzoai/commerce/util/bit"
+	"hanzo.ai/commerce/util/bit"
 )
 
 // There are three types of users that permissions commonly accomodate:

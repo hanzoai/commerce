@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/api/billing"
-	"github.com/hanzoai/commerce/billing/creditledger"
-	"github.com/hanzoai/commerce/models/organization"
+	"hanzo.ai/commerce/api/billing"
+	"hanzo.ai/commerce/billing/creditledger"
+	"hanzo.ai/commerce/models/organization"
 )
 
 // checkout stands in for api/billing's checkout and records how it was called.

@@ -16,9 +16,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/auth"
+	"hanzo.ai/commerce/auth"
 )
 
 // TestUISub_Resolves confirms the go:embed fs.Sub on "ui/dist" returns a

@@ -6,8 +6,8 @@ import (
 	"github.com/onsi/ginkgo/v2"
 	"github.com/onsi/gomega"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/util/retry"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/util/retry"
 )
 
 func Setup(suiteName string, t *testing.T) {

@@ -7,7 +7,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // A shared payment token with whitespace around it is still a shared payment token: it

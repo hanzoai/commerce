@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/hanzoai/commerce/models/types/analytics"
+	"hanzo.ai/commerce/models/types/analytics"
 )
 
 // StripeConnectToken holds legacy Stripe Connect OAuth credentials.

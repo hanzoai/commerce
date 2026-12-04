@@ -3,8 +3,8 @@ package test
 import (
 	"regexp"
 
-	"github.com/hanzoai/commerce/types/integration"
-	// "github.com/hanzoai/commerce/log"
+	"hanzo.ai/commerce/types/integration"
+	// "hanzo.ai/commerce/log"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"

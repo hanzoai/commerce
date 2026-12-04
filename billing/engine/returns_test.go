@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/models/billinginvoice"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/models/billinginvoice"
 )
 
 // replicas opens one store file twice, each with its own connections and its own

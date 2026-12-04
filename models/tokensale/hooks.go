@@ -1,8 +1,8 @@
 package tokensale
 
 import (
-	"github.com/hanzoai/commerce/models/blockchains"
-	"github.com/hanzoai/commerce/util/rand"
+	"hanzo.ai/commerce/models/blockchains"
+	"hanzo.ai/commerce/util/rand"
 )
 
 // Hooks

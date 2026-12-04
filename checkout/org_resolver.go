@@ -21,9 +21,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/payment"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/payment"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // OrgLoader loads an Organization by its IAM slug (read-only). It is injected

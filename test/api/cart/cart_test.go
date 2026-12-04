@@ -1,12 +1,12 @@
 package test
 
 import (
-	"github.com/hanzoai/commerce/models/cart"
-	"github.com/hanzoai/commerce/models/coupon"
-	"github.com/hanzoai/commerce/models/user"
+	"hanzo.ai/commerce/models/cart"
+	"hanzo.ai/commerce/models/coupon"
+	"hanzo.ai/commerce/models/user"
 	"github.com/icrowley/fake"
 
-	. "github.com/hanzoai/commerce/util/test/ginkgo"
+	. "hanzo.ai/commerce/util/test/ginkgo"
 )
 
 var _ = Describe("cart", func() {

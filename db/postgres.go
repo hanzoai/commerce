@@ -15,7 +15,7 @@ import (
 
 	_ "github.com/lib/pq" // PostgreSQL driver
 
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 // PostgresDBConfig holds configuration for a PostgreSQL database

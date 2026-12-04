@@ -10,10 +10,10 @@ import (
 	"net/http"
 	"time"
 
-	// "github.com/hanzoai/commerce/models"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/user"
+	// "hanzo.ai/commerce/models"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/user"
 )
 
 var baseUrl = "https://fts.prinpay.com:6443/cardconnect/rest" // 496160873888-CardConnect - USD - NORTH

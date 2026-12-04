@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/hanzoai/commerce/db"
+	"hanzo.ai/commerce/db"
 )
 
 // Wallet errors

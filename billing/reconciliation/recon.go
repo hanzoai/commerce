@@ -24,12 +24,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/mintauth"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/models/transaction"
-	"github.com/hanzoai/commerce/util/nscontext"
-	"github.com/hanzoai/commerce/util/val"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/mintauth"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/models/transaction"
+	"hanzo.ai/commerce/util/nscontext"
+	"hanzo.ai/commerce/util/val"
 	"github.com/hanzoai/orm"
 )
 

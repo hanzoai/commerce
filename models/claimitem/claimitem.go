@@ -10,8 +10,8 @@
 package claimitem
 
 import (
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/mixin"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/mixin"
 	"github.com/hanzoai/orm"
 )
 

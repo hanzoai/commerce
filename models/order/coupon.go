@@ -4,11 +4,11 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/coupon"
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/coupon"
+	"hanzo.ai/commerce/models/types/currency"
 
-	"github.com/hanzoai/commerce/models/lineitem"
+	"hanzo.ai/commerce/models/lineitem"
 )
 
 // Get line items from datastore

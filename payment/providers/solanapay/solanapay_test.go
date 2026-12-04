@@ -3,7 +3,7 @@ package solanapay
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 // The Solana Pay `amount` parameter is the token's own scale, not a fiat one:

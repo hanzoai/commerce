@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/commerce/infra"
+	"hanzo.ai/commerce/infra"
 )
 
 // Publisher sends commerce events to NATS/JetStream.

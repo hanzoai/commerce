@@ -13,9 +13,9 @@ import (
 	"testing"
 
 	"github.com/valyala/fasthttp"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/auth"
+	"hanzo.ai/commerce/auth"
 )
 
 // runEdgeAuth mounts EdgeAuth ahead of a probe and drives req through the real

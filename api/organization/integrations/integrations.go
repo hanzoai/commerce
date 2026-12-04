@@ -4,14 +4,14 @@ import (
 	"errors"
 	// "net/http/httputil"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/types/analytics"
-	"github.com/hanzoai/commerce/types/integration"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/types/analytics"
+	"hanzo.ai/commerce/types/integration"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/json/http"
 )
 
 func Get(c *zip.Ctx) error {

@@ -1,6 +1,6 @@
 package currency
 
-import "github.com/hanzoai/commerce/datastore"
+import "hanzo.ai/commerce/datastore"
 
 // seedRow is one reference currency: ISO-4217 code, display name, symbol, and
 // minor-unit decimal places. Kept as a small curated table (not derived from

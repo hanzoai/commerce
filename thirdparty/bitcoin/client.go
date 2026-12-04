@@ -11,11 +11,11 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/blockchains/blocktransaction"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/rand"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/blockchains/blocktransaction"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/rand"
 )
 
 var JsonRpcVersion = "1.0"

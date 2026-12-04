@@ -1,9 +1,9 @@
 package fixtures
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/models/collection"
+	"hanzo.ai/commerce/models/collection"
 )
 
 var Collection = New("collection", func(c *zip.Ctx) *collection.Collection {

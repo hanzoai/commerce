@@ -13,13 +13,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/api/billing"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/checkoutsession"
-	"github.com/hanzoai/commerce/models/idempotencykey"
-	"github.com/hanzoai/commerce/models/organization"
-	orgpkg "github.com/hanzoai/commerce/pkg/org"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/api/billing"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/checkoutsession"
+	"hanzo.ai/commerce/models/idempotencykey"
+	"hanzo.ai/commerce/models/organization"
+	orgpkg "hanzo.ai/commerce/pkg/org"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 // Commerce is a Backend, and an Orders, over commerce's headless purchase surface

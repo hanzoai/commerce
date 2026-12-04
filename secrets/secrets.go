@@ -20,9 +20,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/commerce/log"
+	"hanzo.ai/commerce/log"
 	"github.com/hanzoai/namespace"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Reader is the narrowest thing commerce needs: read one secret by reference.

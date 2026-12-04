@@ -18,10 +18,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/commerce/api/promo"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/subscription"
+	"hanzo.ai/commerce/api/promo"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/subscription"
 )
 
 // SetNextCoupon puts code at percent off the next renewal invoice of subject's

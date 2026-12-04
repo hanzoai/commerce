@@ -8,11 +8,11 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/hanzoai/commerce/agentic/basket"
-	"github.com/hanzoai/commerce/checkout/retail"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/price"
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/agentic/basket"
+	"hanzo.ai/commerce/checkout/retail"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/price"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 // A price that moves between what the agent was shown and its completion is

@@ -8,14 +8,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/billing/depositwatch"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/cryptopaymentintent"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/payment/processor"
-	_ "github.com/hanzoai/commerce/payment/providers"
-	"github.com/hanzoai/commerce/payment/routing"
-	"github.com/hanzoai/commerce/secrets"
+	"hanzo.ai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/cryptopaymentintent"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/payment/processor"
+	_ "hanzo.ai/commerce/payment/providers"
+	"hanzo.ai/commerce/payment/routing"
+	"hanzo.ai/commerce/secrets"
 )
 
 const poolContractPrefix = "pool:"

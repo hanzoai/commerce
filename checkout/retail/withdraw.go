@@ -9,9 +9,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/commerce/models/idempotencykey"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/organization"
+	"hanzo.ai/commerce/models/idempotencykey"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/organization"
 )
 
 // ErrAttempted is the answer of CancelUnasked to an order the processor may hold a

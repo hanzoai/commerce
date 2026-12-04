@@ -13,14 +13,14 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/events"
-	"github.com/hanzoai/commerce/log"
-	contribModel "github.com/hanzoai/commerce/models/contributor"
-	"github.com/hanzoai/commerce/models/fee"
-	"github.com/hanzoai/commerce/models/transaction"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/events"
+	"hanzo.ai/commerce/log"
+	contribModel "hanzo.ai/commerce/models/contributor"
+	"hanzo.ai/commerce/models/fee"
+	"hanzo.ai/commerce/models/transaction"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 // Config holds runtime configuration for the contributor payout cron.

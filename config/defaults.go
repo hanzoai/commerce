@@ -4,8 +4,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/hanzoai/commerce/types/email"
-	"github.com/hanzoai/commerce/types/integration"
+	"hanzo.ai/commerce/types/email"
+	"hanzo.ai/commerce/types/integration"
 )
 
 // envOrDefault returns the value of the environment variable named by the key,

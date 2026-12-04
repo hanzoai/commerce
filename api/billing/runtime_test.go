@@ -14,17 +14,17 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/hanzoai/commerce/billing/depositledger"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/cryptopaymentintent"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/routingpolicy"
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/payment/providers/kraken"
-	"github.com/hanzoai/commerce/payment/routing"
-	"github.com/hanzoai/commerce/secrets"
-	"github.com/hanzoai/commerce/thirdparty/mpc"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/billing/depositledger"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/cryptopaymentintent"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/routingpolicy"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/providers/kraken"
+	"hanzo.ai/commerce/payment/routing"
+	"hanzo.ai/commerce/secrets"
+	"hanzo.ai/commerce/thirdparty/mpc"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // mapSecrets is a KMS holding exactly the paths it is given.

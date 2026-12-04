@@ -13,8 +13,8 @@ import (
 	lru "github.com/hashicorp/golang-lru/v2"
 	"golang.org/x/sync/singleflight"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/db"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/db"
 )
 
 // countingDB wraps a db.DB and counts writes (Put) and reads (Query) so a test

@@ -3,11 +3,11 @@ package checkout
 import (
 	"errors"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/api/checkout/paypal"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/organization"
+	"hanzo.ai/commerce/api/checkout/paypal"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/organization"
 )
 
 func cancel(c *zip.Ctx, org *organization.Organization, ord *order.Order) (err error) {

@@ -15,13 +15,13 @@
 package sbomrecord
 
 import (
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/val"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/val"
 	"github.com/hanzoai/orm"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 var kind = "sbom-record"

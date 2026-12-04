@@ -14,7 +14,7 @@ import (
 
 	"github.com/luxfi/zap"
 
-	"github.com/hanzoai/commerce/util/zapwire"
+	"hanzo.ai/commerce/util/zapwire"
 )
 
 // Everything in this file runs over EVERY transport, and that is the whole

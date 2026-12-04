@@ -3,7 +3,7 @@ package square
 import (
 	"context"
 
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // The customer and card-on-file calls the billing handlers make on the registered

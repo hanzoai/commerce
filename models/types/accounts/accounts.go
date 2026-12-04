@@ -1,8 +1,8 @@
 package accounts
 
 import (
-	"github.com/hanzoai/commerce/models/blockchains"
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/blockchains"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 type Type string

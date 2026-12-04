@@ -1,18 +1,18 @@
 package inventory
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/middleware"
-	inventoryModel "github.com/hanzoai/commerce/models/inventory"
-	"github.com/hanzoai/commerce/models/inventorylevel"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/models/reservation"
-	"github.com/hanzoai/commerce/models/variantinventorylink"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/rest"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware"
+	inventoryModel "hanzo.ai/commerce/models/inventory"
+	"hanzo.ai/commerce/models/inventorylevel"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/models/reservation"
+	"hanzo.ai/commerce/models/variantinventorylink"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/rest"
 )
 
 func Route(router *zip.Group, args ...zip.Handler) {

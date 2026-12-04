@@ -7,8 +7,8 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/util/json"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/util/json"
 )
 
 type RecaptchaResponse struct {

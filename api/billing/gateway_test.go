@@ -12,9 +12,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/billing/gateway"
+	"hanzo.ai/commerce/billing/gateway"
 )
 
 // The rail's logic is proven in billing/gateway; these pin the TRANSPORT: who

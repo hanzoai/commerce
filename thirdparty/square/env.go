@@ -3,7 +3,7 @@ package square
 import (
 	"strings"
 
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // Credentials is the deployment's own Square account of one kind, as the routing

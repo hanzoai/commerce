@@ -7,7 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"github.com/hanzoai/authz"
+	"hanzo.ai/authz"
 	"net/url"
 	"os"
 	"strconv"
@@ -15,12 +15,12 @@ import (
 	"time"
 
 	"github.com/valyala/fasthttp"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/auth"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/middleware/iammiddleware"
-	"github.com/hanzoai/commerce/util/permission"
+	"hanzo.ai/commerce/auth"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/middleware/iammiddleware"
+	"hanzo.ai/commerce/util/permission"
 )
 
 // identityHeaders are every identity header an edge writes and commerce trusts

@@ -3,7 +3,7 @@ package employee
 import (
 	"math"
 
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 // Unlimited is the sentinel remaining-spend returned when an employee's limit

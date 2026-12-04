@@ -5,7 +5,7 @@ import (
 
 	"github.com/netlify/netlify-go"
 
-	"github.com/hanzoai/commerce/log"
+	"hanzo.ai/commerce/log"
 )
 
 type Client struct {

@@ -3,12 +3,12 @@ package engine
 import (
 	"fmt"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/balancetransaction"
-	"github.com/hanzoai/commerce/models/customerbalance"
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/balancetransaction"
+	"hanzo.ai/commerce/models/customerbalance"
+	"hanzo.ai/commerce/models/types/currency"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 // GetOrCreateCustomerBalance retrieves the customer balance for a given

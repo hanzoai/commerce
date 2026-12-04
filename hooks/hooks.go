@@ -29,7 +29,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Handler represents a hook handler

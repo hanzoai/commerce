@@ -18,7 +18,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/commerce/billing/tier"
+	"hanzo.ai/commerce/billing/tier"
 )
 
 // TestTheRegistryDoesNotHoldACapacity fails on any field of tier.Config whose

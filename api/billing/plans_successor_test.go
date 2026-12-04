@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/commerce/billing/tier"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/billing/tier"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // The $99 max rung left the catalog in @hanzo/plans 1.8.4. Its holders are still

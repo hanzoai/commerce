@@ -3,10 +3,10 @@ package billing
 import (
 	"strings"
 
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/paymentmethod"
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/types"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/paymentmethod"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/types"
 )
 
 // PayerIn is who is paying, as the host states them. Name and Email are the

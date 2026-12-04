@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/models/pendingintent"
+	"hanzo.ai/commerce/models/pendingintent"
 )
 
 // aged moves an open payment's record back by d, as if it had been opened d ago.

@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/payment/processor"
-	thirdparty "github.com/hanzoai/commerce/thirdparty/square"
+	"hanzo.ai/commerce/payment/processor"
+	thirdparty "hanzo.ai/commerce/thirdparty/square"
 )
 
 const (

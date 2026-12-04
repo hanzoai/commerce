@@ -7,11 +7,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/datastore/iface"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/discount/scope"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/datastore/iface"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/discount/scope"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 // In-memory cache for discount keys (replaces appengine memcache).

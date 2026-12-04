@@ -4,11 +4,11 @@ import (
 	"math/rand"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/models/types/accounts"
-	. "github.com/hanzoai/commerce/types"
-	"github.com/hanzoai/commerce/util/fake"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/models/types/accounts"
+	. "hanzo.ai/commerce/types"
+	"hanzo.ai/commerce/util/fake"
 )
 
 func Fake(db *datastore.Datastore) *Subscription {

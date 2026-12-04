@@ -7,7 +7,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 var (

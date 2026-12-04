@@ -12,8 +12,8 @@ import (
 
 	"github.com/luxfi/crypto"
 
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/payment/x402"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/payment/x402"
 )
 
 // Terms is everything a payer needs to sign a top-up, x402-style: where to

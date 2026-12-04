@@ -9,9 +9,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	pkgAuth "github.com/hanzoai/commerce/pkg/auth"
+	pkgAuth "hanzo.ai/commerce/pkg/auth"
 )
 
 // TestIsIAMAuthenticated pins the hardened contract: authentication is proven

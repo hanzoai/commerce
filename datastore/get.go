@@ -4,10 +4,10 @@ import (
 	"errors"
 	"reflect"
 
-	"github.com/hanzoai/commerce/datastore/key"
-	"github.com/hanzoai/commerce/datastore/utils"
-	"github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/log"
+	"hanzo.ai/commerce/datastore/key"
+	"hanzo.ai/commerce/datastore/utils"
+	"hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/log"
 )
 
 // Gets an entity using datastore.Key or encoded Key

@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 
-	"github.com/hanzoai/commerce/billing/husdindex"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/husdcursor"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/billing/husdindex"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/husdcursor"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 // systemNamespace holds cross-org indexer bookkeeping (cursor, and the issuance

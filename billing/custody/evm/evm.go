@@ -24,8 +24,8 @@ import (
 	"github.com/luxfi/geth/common"
 	"github.com/luxfi/geth/core/types"
 
-	"github.com/hanzoai/commerce/billing/custody"
-	"github.com/hanzoai/commerce/billing/husdindex"
+	"hanzo.ai/commerce/billing/custody"
+	"hanzo.ai/commerce/billing/husdindex"
 )
 
 // transferSelector is the first four bytes of keccak256("transfer(address,uint256)").

@@ -1,15 +1,15 @@
 package api
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/types/fulfillment"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/types/fulfillment"
 
-	. "github.com/hanzoai/commerce/thirdparty/shipwire/types"
+	. "hanzo.ai/commerce/thirdparty/shipwire/types"
 )
 
 func convertHold(h Hold) fulfillment.Hold {

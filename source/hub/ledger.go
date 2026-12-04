@@ -11,8 +11,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 // CanonicalVariant is the provider-neutral variant representation hashed by SyncLedger.

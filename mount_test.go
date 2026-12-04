@@ -11,7 +11,7 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // TestMount_RegistersHealth boots an empty zip.App, runs commerce.Mount,

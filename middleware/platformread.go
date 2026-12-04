@@ -6,10 +6,10 @@ package middleware
 import (
 	"errors"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/middleware/iammiddleware"
-	"github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/middleware/iammiddleware"
+	"hanzo.ai/commerce/util/json/http"
 )
 
 // MayReadPlatform is THE single predicate for "may this caller READ cross-org

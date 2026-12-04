@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // MountSPA registers the least-specific catch-all that serves the embedded

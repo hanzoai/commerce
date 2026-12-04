@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/secrets"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/secrets"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // wireReference must survive a bank memo field: uppercase [A-Z0-9-] only, and

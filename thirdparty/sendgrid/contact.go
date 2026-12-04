@@ -1,9 +1,9 @@
 package sendgrid
 
 import (
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/types/email"
-	"github.com/hanzoai/commerce/util/json"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/types/email"
+	"hanzo.ai/commerce/util/json"
 )
 
 type Error struct {
