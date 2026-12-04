@@ -1,9 +1,9 @@
 package user
 
 import (
-	"github.com/hanzoai/commerce/datastore"
-	. "github.com/hanzoai/commerce/types"
-	"github.com/hanzoai/commerce/util/fake"
+	"hanzo.ai/commerce/datastore"
+	. "hanzo.ai/commerce/types"
+	"hanzo.ai/commerce/util/fake"
 )
 
 func Fake(db *datastore.Datastore) *User {

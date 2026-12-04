@@ -14,14 +14,14 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/coupon"
-	"github.com/hanzoai/commerce/models/product"
-	"github.com/hanzoai/commerce/source/hub"
-	"github.com/hanzoai/commerce/source/shopify"
-	"github.com/hanzoai/commerce/source/woocommerce"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/coupon"
+	"hanzo.ai/commerce/models/product"
+	"hanzo.ai/commerce/source/hub"
+	"hanzo.ai/commerce/source/shopify"
+	"hanzo.ai/commerce/source/woocommerce"
 )
 
 // Bundle holds a wired multi-store Engine plus its Shopify and WooCommerce services.

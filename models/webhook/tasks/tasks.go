@@ -18,13 +18,13 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/hanzoai/outbound"
+	"hanzo.ai/outbound"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/delay"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/webhook"
-	"github.com/hanzoai/commerce/util/json"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/delay"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/webhook"
+	"hanzo.ai/commerce/util/json"
 )
 
 // Payload is the delivery body: the event's data. The hook's AccessToken is NOT

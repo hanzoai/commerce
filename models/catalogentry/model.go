@@ -1,9 +1,9 @@
 package catalogentry
 
 import (
-	"github.com/hanzoai/commerce/datastore"
+	"hanzo.ai/commerce/datastore"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 // A MODEL IS A CATALOG ENTRY.

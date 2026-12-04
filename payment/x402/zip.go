@@ -6,7 +6,7 @@ package x402
 import (
 	"net/http"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Paywall is Middleware for a zip router. It must be applied before the routes it

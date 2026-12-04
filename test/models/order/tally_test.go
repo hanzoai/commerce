@@ -1,12 +1,12 @@
 package test
 
 import (
-	"github.com/hanzoai/commerce/models/lineitem"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/rand"
+	"hanzo.ai/commerce/models/lineitem"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/rand"
 
-	. "github.com/hanzoai/commerce/util/test/ginkgo"
+	. "hanzo.ai/commerce/util/test/ginkgo"
 )
 
 var _ = Describe("Order.UpdateAndTally", func() {

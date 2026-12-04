@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/api/promo"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/billinginvoice"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/api/promo"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billinginvoice"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // What a subscription's period in hand was paid for — its seats and its money —

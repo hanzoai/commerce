@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/billinginvoice"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billinginvoice"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // scheduled stores a Pro row bought by card that starts at start, as a sale

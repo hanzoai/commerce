@@ -3,13 +3,13 @@ package billing
 import (
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/subscriptionschedule"
-	"github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/subscriptionschedule"
+	"hanzo.ai/commerce/util/json/http"
 )
 
 type createSchedulePhaseItem struct {

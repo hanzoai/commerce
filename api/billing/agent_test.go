@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // The catalog is in dollars, lists packs within the top-up bounds, and offers a payment type

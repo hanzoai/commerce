@@ -17,15 +17,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/delay"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/middleware/iammiddleware"
-	"github.com/hanzoai/commerce/source/hub"
-	"github.com/hanzoai/commerce/source/woocommerce"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/delay"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/middleware/iammiddleware"
+	"hanzo.ai/commerce/source/hub"
+	"hanzo.ai/commerce/source/woocommerce"
 )
 
 func setupTestDB(t *testing.T) *db.Manager {

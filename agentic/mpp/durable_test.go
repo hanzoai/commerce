@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // unique is a key no other test, and no earlier run of this one, has used.

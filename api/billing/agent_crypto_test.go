@@ -7,15 +7,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/billingevent"
-	"github.com/hanzoai/commerce/models/billinginvoice"
-	"github.com/hanzoai/commerce/models/checkoutsession"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/pendingintent"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billingevent"
+	"hanzo.ai/commerce/models/billinginvoice"
+	"hanzo.ai/commerce/models/checkoutsession"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/pendingintent"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // depositStripe is a Stripe that takes stablecoin deposits: each opened deposit is an intent

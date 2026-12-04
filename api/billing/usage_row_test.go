@@ -9,12 +9,12 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/meter"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/transaction"
-	"github.com/hanzoai/commerce/util/nscontext"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/meter"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/transaction"
+	"hanzo.ai/commerce/util/nscontext"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // Every served call writes a usage row, whatever it costs.

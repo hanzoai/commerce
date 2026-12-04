@@ -7,9 +7,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/commerce/billing/creditledger"
-	"github.com/hanzoai/commerce/billing/depositwatch"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/billing/creditledger"
+	"hanzo.ai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // ledger is the host's spendable ledger as commerce sees it when embedded: it

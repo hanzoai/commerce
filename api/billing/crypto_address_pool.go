@@ -7,11 +7,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/cryptopaymentintent"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/cryptopaymentintent"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 var poolMintMu sync.Mutex

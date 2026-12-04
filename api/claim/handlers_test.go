@@ -9,18 +9,18 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/auth"
-	"github.com/hanzoai/commerce/datastore"
-	claimModel "github.com/hanzoai/commerce/models/claim"
-	"github.com/hanzoai/commerce/models/lineitem"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/refund"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/nscontext"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/auth"
+	"hanzo.ai/commerce/datastore"
+	claimModel "hanzo.ai/commerce/models/claim"
+	"hanzo.ai/commerce/models/lineitem"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/refund"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/nscontext"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // seed installs the org + IAM claim so middleware.GetOrganization(c) and

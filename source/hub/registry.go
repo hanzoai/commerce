@@ -14,9 +14,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/stocklocation"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/stocklocation"
 )
 
 // RegisterInput describes the parameters to create or update a connected StoreSource.

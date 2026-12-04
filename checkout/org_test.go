@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/payment/providers/square"
-	"github.com/hanzoai/commerce/payment/providers/square/squaretest"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/providers/square"
+	"hanzo.ai/commerce/payment/providers/square/squaretest"
 )
 
 // serveOrg runs OrgJSON(r) against a synthetic request carrying the

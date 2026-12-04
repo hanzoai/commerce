@@ -8,19 +8,19 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/billing/depositledger"
-	"github.com/hanzoai/commerce/billing/depositwatch"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/checkoutsession"
-	"github.com/hanzoai/commerce/models/cryptopaymentintent"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/paymentorg"
-	"github.com/hanzoai/commerce/models/pendingintent"
-	"github.com/hanzoai/commerce/payment/processor"
-	jsonhttp "github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/billing/depositledger"
+	"hanzo.ai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/checkoutsession"
+	"hanzo.ai/commerce/models/cryptopaymentintent"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/paymentorg"
+	"hanzo.ai/commerce/models/pendingintent"
+	"hanzo.ai/commerce/payment/processor"
+	jsonhttp "hanzo.ai/commerce/util/json/http"
 )
 
 // GetCryptoDeposit reports an intent's state (pending -> confirming ->

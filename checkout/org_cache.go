@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/commerce/models/organization"
+	"hanzo.ai/commerce/models/organization"
 )
 
 // CachedOrgLoader wraps a slow, fallible org read in the two properties

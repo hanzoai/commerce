@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/paymentmethod"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/paymentmethod"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // Who is the person behind a billing subject, from the identity provider: their

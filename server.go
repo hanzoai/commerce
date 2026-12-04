@@ -4,10 +4,10 @@
 package commerce
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/pkg/auth"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/pkg/auth"
 )
 
 // installEdgeAuth registers the directly-exposed-edge anti-spoofing boundary.

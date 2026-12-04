@@ -3,19 +3,19 @@ package affiliate
 import (
 	"errors"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/affiliate"
-	"github.com/hanzoai/commerce/models/order"
-	mdlreferral "github.com/hanzoai/commerce/models/referral"
-	"github.com/hanzoai/commerce/models/referrer"
-	"github.com/hanzoai/commerce/models/transaction"
-	"github.com/hanzoai/commerce/models/user"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/rest"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/affiliate"
+	"hanzo.ai/commerce/models/order"
+	mdlreferral "hanzo.ai/commerce/models/referral"
+	"hanzo.ai/commerce/models/referrer"
+	"hanzo.ai/commerce/models/transaction"
+	"hanzo.ai/commerce/models/user"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/rest"
 )
 
 // affiliateConnect initiates payment processor OAuth for an affiliate.

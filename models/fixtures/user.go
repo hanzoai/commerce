@@ -1,11 +1,11 @@
 package fixtures
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/auth/password"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/user"
+	"hanzo.ai/commerce/auth/password"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/user"
 )
 
 var User = New("user", func(c *zip.Ctx) *user.User {

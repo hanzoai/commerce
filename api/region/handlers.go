@@ -3,14 +3,14 @@ package region
 import (
 	"errors"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/middleware"
-	regionModel "github.com/hanzoai/commerce/models/region"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/rest"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware"
+	regionModel "hanzo.ai/commerce/models/region"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/rest"
 )
 
 func Route(router *zip.Group, args ...zip.Handler) {

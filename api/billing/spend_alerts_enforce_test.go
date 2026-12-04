@@ -3,8 +3,8 @@ package billing
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // capEnforce reads the org's single stored cap back through the real list reader and

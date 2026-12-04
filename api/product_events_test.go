@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/events"
+	"hanzo.ai/commerce/events"
 )
 
 // driveProduct runs fn inside a real product request so c.Method / c.Param / c.Body

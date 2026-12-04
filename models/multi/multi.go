@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"sync"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/mixin"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/mixin"
 )
 
 // Vals should be a slice of models

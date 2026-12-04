@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // In a shared org every customer's subscriptions live in one namespace, so the org is

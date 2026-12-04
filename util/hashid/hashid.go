@@ -6,7 +6,7 @@ import (
 
 	"github.com/speps/go-hashids"
 
-	"github.com/hanzoai/commerce/config"
+	"hanzo.ai/commerce/config"
 )
 
 var hd = hashids.NewData()

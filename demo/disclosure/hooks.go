@@ -1,8 +1,8 @@
 package disclosure
 
 import (
-	"github.com/hanzoai/commerce/util/crypto/sha256"
-	"github.com/hanzoai/commerce/util/webhook"
+	"hanzo.ai/commerce/util/crypto/sha256"
+	"hanzo.ai/commerce/util/webhook"
 )
 
 // Hooks

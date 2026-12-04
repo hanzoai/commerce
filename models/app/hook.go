@@ -1,7 +1,7 @@
 package app
 
 import (
-	"github.com/hanzoai/commerce/util/rand"
+	"hanzo.ai/commerce/util/rand"
 )
 
 // Hooks

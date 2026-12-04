@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/types"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/types"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // A trial opened before commerce stopped selling trials runs to its end and ends

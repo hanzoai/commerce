@@ -12,13 +12,13 @@ import (
 	"errors"
 	nethttp "net/http"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	invitemodel "github.com/hanzoai/commerce/billing/invite"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/middleware/iammiddleware"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/json/http"
+	invitemodel "hanzo.ai/commerce/billing/invite"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/middleware/iammiddleware"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/json/http"
 )
 
 // Route mounts the invite surface under /v1/commerce/invite. args carry the

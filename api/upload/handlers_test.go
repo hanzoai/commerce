@@ -14,11 +14,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/auth"
-	"github.com/hanzoai/commerce/infra"
-	"github.com/hanzoai/commerce/models/organization"
+	"hanzo.ai/commerce/auth"
+	"hanzo.ai/commerce/infra"
+	"hanzo.ai/commerce/models/organization"
 )
 
 // fakeStore records the last uploaded key + returns a deterministic public URL.

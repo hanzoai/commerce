@@ -3,9 +3,9 @@ package accesstoken
 import (
 	"time"
 
-	"github.com/hanzoai/commerce/util/bit"
-	"github.com/hanzoai/commerce/util/jwt"
-	"github.com/hanzoai/commerce/util/rand"
+	"hanzo.ai/commerce/util/bit"
+	"hanzo.ai/commerce/util/jwt"
+	"hanzo.ai/commerce/util/rand"
 )
 
 const (

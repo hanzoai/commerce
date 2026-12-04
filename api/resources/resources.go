@@ -26,25 +26,25 @@
 package resources
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	return_ "github.com/hanzoai/commerce/models/return"
+	return_ "hanzo.ai/commerce/models/return"
 
-	"github.com/hanzoai/commerce/demo/disclosure"
-	"github.com/hanzoai/commerce/demo/tokentransaction"
-	"github.com/hanzoai/commerce/models/collection"
-	"github.com/hanzoai/commerce/models/discount"
-	"github.com/hanzoai/commerce/models/movie"
-	"github.com/hanzoai/commerce/models/note"
-	"github.com/hanzoai/commerce/models/product"
-	"github.com/hanzoai/commerce/models/saleschannel"
-	"github.com/hanzoai/commerce/models/stocklocation"
-	"github.com/hanzoai/commerce/models/transfer"
-	"github.com/hanzoai/commerce/models/variant"
-	"github.com/hanzoai/commerce/models/wallet"
-	"github.com/hanzoai/commerce/models/watchlist"
+	"hanzo.ai/commerce/demo/disclosure"
+	"hanzo.ai/commerce/demo/tokentransaction"
+	"hanzo.ai/commerce/models/collection"
+	"hanzo.ai/commerce/models/discount"
+	"hanzo.ai/commerce/models/movie"
+	"hanzo.ai/commerce/models/note"
+	"hanzo.ai/commerce/models/product"
+	"hanzo.ai/commerce/models/saleschannel"
+	"hanzo.ai/commerce/models/stocklocation"
+	"hanzo.ai/commerce/models/transfer"
+	"hanzo.ai/commerce/models/variant"
+	"hanzo.ai/commerce/models/wallet"
+	"hanzo.ai/commerce/models/watchlist"
 
-	"github.com/hanzoai/commerce/util/rest"
+	"hanzo.ai/commerce/util/rest"
 )
 
 // Route registers the merchant resources on api.

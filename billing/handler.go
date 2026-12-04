@@ -17,9 +17,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/auth"
+	"hanzo.ai/commerce/auth"
 )
 
 // adminRoles is the set of IAM roles authorized to load the billing admin

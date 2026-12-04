@@ -1,7 +1,7 @@
 package disclosure
 
 import (
-	"github.com/hanzoai/commerce/models/mixin"
+	"hanzo.ai/commerce/models/mixin"
 )
 
 // Datastructure for Bitcoin Transaction

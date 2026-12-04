@@ -5,15 +5,15 @@ import (
 
 	"context"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/payment"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/models/user"
-	"github.com/hanzoai/commerce/payment/processor"
-	squarelib "github.com/hanzoai/commerce/thirdparty/square"
-	"github.com/hanzoai/commerce/types"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/payment"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/user"
+	"hanzo.ai/commerce/payment/processor"
+	squarelib "hanzo.ai/commerce/thirdparty/square"
+	"hanzo.ai/commerce/types"
 )
 
 func Authorize(org *organization.Organization, ord *order.Order, usr *user.User, pay *payment.Payment) error {

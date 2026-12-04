@@ -1,8 +1,8 @@
 package sendgrid
 
 import (
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/types/email"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/types/email"
 )
 
 // Add subscriber to list

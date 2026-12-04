@@ -17,13 +17,13 @@
 package catalogentry
 
 import (
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/json"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/json"
 	"github.com/hanzoai/orm"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 func init() { orm.Register[CatalogEntry]("catalog-entry") }

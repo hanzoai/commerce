@@ -10,10 +10,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/commerce/billing/depositwatch"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/payment/routing"
+	"hanzo.ai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/routing"
 )
 
 // defaultInterval is how often the watcher looks at the chains.

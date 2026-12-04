@@ -4,11 +4,11 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/billingevent"
-	"github.com/hanzoai/commerce/models/billinginvoice"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billingevent"
+	"hanzo.ai/commerce/models/billinginvoice"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // The ladder end to end, on a real store: the @hanzo/plans 1.10.1 catalog is

@@ -10,14 +10,14 @@ import (
 	"time"
 
 	fb "github.com/huandu/facebook"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/util/cache"
+	"hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/util/cache"
 
-	// "github.com/hanzoai/commerce/models"
+	// "hanzo.ai/commerce/models"
 
-	"github.com/hanzoai/commerce/log"
+	"hanzo.ai/commerce/log"
 )
 
 var appId = config.Facebook.AppId

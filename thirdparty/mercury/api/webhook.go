@@ -4,16 +4,16 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/payment"
-	"github.com/hanzoai/commerce/thirdparty/mercury"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/payment"
+	"hanzo.ai/commerce/thirdparty/mercury"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 var (

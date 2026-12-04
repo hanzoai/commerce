@@ -4,11 +4,11 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/billing/paywall"
-	"github.com/hanzoai/commerce/datastore"
-	storemodel "github.com/hanzoai/commerce/models/store"
+	"hanzo.ai/commerce/billing/paywall"
+	"hanzo.ai/commerce/datastore"
+	storemodel "hanzo.ai/commerce/models/store"
 )
 
 // accessState is GET /store/access: whether the org may use the commerce

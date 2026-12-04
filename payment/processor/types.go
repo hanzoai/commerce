@@ -1,8 +1,8 @@
 package processor
 
 import (
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/money"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/money"
 )
 
 // ProcessorType identifies the payment processor

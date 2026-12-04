@@ -9,11 +9,11 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/auth"
-	"github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/auth"
+	"hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // callPlan drives the REAL AdminRoute wiring (so :slug binds) through a request

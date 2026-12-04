@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // TestPublishedTiersCarryLicensing: the seed persists what the catalog publishes

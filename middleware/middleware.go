@@ -1,9 +1,9 @@
 package middleware
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/mintauth"
+	"hanzo.ai/commerce/mintauth"
 )
 
 // RequestContext extracts the standard Go context from the HTTP request

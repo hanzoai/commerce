@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/util/json"
+	"hanzo.ai/commerce/util/json"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 // OpenRouter is the third-party upstream we resell. This file is the ONE place

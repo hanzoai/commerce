@@ -8,15 +8,15 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/paymentmethod"
-	"github.com/hanzoai/commerce/util/bit"
-	"github.com/hanzoai/commerce/util/nscontext"
-	"github.com/hanzoai/commerce/util/permission"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/paymentmethod"
+	"hanzo.ai/commerce/util/bit"
+	"hanzo.ai/commerce/util/nscontext"
+	"hanzo.ai/commerce/util/permission"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // The portal payment-method pair is now REACHABLE — the list is what a proxying

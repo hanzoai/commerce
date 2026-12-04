@@ -3,8 +3,8 @@ package lineitem
 import (
 	"math/rand"
 
-	"github.com/hanzoai/commerce/models/product"
-	"github.com/hanzoai/commerce/models/variant"
+	"hanzo.ai/commerce/models/product"
+	"hanzo.ai/commerce/models/variant"
 )
 
 func Fake(item interface{}) LineItem {

@@ -3,18 +3,18 @@ package referral
 import (
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/middleware/iammiddleware"
-	mdlreferral "github.com/hanzoai/commerce/models/referral"
-	"github.com/hanzoai/commerce/models/referrer"
-	"github.com/hanzoai/commerce/models/types/client"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/rest"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/middleware/iammiddleware"
+	mdlreferral "hanzo.ai/commerce/models/referral"
+	"hanzo.ai/commerce/models/referrer"
+	"hanzo.ai/commerce/models/types/client"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/rest"
 )
 
 // referrerCreate returns the custom Create handler for referrer CRUD.

@@ -7,20 +7,20 @@ package producttaxonomy
 import (
 	"errors"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/productcategory"
-	"github.com/hanzoai/commerce/models/productoption"
-	"github.com/hanzoai/commerce/models/productoptionvalue"
-	"github.com/hanzoai/commerce/models/producttag"
-	"github.com/hanzoai/commerce/models/producttype"
-	"github.com/hanzoai/commerce/models/refundreason"
-	"github.com/hanzoai/commerce/models/returnreason"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/rest"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/productcategory"
+	"hanzo.ai/commerce/models/productoption"
+	"hanzo.ai/commerce/models/productoptionvalue"
+	"hanzo.ai/commerce/models/producttag"
+	"hanzo.ai/commerce/models/producttype"
+	"hanzo.ai/commerce/models/refundreason"
+	"hanzo.ai/commerce/models/returnreason"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/rest"
 )
 
 func Route(router *zip.Group, args ...zip.Handler) {

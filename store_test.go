@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/pkg/auth"
+	"hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/pkg/auth"
 )
 
 // testHandler runs fn with the request context. Used by middleware tests

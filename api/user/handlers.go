@@ -1,13 +1,13 @@
 package user
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/api/user/wallet"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/user"
-	"github.com/hanzoai/commerce/util/permission"
-	"github.com/hanzoai/commerce/util/rest"
+	"hanzo.ai/commerce/api/user/wallet"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/user"
+	"hanzo.ai/commerce/util/permission"
+	"hanzo.ai/commerce/util/rest"
 )
 
 func Route(router *zip.Group, args ...zip.Handler) {

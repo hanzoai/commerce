@@ -3,13 +3,13 @@ package order
 import (
 	"fmt"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/payment"
-	"github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/payment"
+	"hanzo.ai/commerce/util/json/http"
 )
 
 func Payments(c *zip.Ctx) error {

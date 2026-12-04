@@ -4,7 +4,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/hanzoai/commerce/models/fulfillmentmodel"
+	"hanzo.ai/commerce/models/fulfillmentmodel"
 )
 
 // Sources of a timeline entry.

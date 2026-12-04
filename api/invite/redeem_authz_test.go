@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	invitemodel "github.com/hanzoai/commerce/billing/invite"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/middleware/iammiddleware"
-	"github.com/hanzoai/commerce/util/test/ae"
-	"github.com/hanzoai/commerce/util/test/zipclient"
+	invitemodel "hanzo.ai/commerce/billing/invite"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/middleware/iammiddleware"
+	"hanzo.ai/commerce/util/test/ae"
+	"hanzo.ai/commerce/util/test/zipclient"
 )
 
 // TestRedeem_AdmitsOrgAdmin proves the paywall invite-redeem surface admits a

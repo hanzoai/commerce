@@ -1,11 +1,11 @@
 package blockchain
 
 import (
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/user"
-	"github.com/hanzoai/commerce/models/wallet"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/user"
+	"hanzo.ai/commerce/models/wallet"
 )
 
 // GetUserOrderByWallet returns the (user, order, wallet) triple associated

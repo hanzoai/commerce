@@ -6,9 +6,9 @@ import (
 	"math/big"
 	"testing"
 
-	"github.com/hanzoai/commerce/billing/depositwatch"
-	"github.com/hanzoai/commerce/models/cryptopaymentintent"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/models/cryptopaymentintent"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // The pairs are the menu itself: a chain and a token each on offer are not a pair

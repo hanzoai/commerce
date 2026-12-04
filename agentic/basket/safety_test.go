@@ -11,12 +11,12 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/commerce/agentic/internal/shoptest"
-	"github.com/hanzoai/commerce/checkout/retail"
-	"github.com/hanzoai/commerce/models/price"
-	"github.com/hanzoai/commerce/models/retailsession"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/agentic/internal/shoptest"
+	"hanzo.ai/commerce/checkout/retail"
+	"hanzo.ai/commerce/models/price"
+	"hanzo.ai/commerce/models/retailsession"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // open opens a one-line basket of the mirror cap, option chosen, ready to pay.

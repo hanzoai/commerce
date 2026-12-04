@@ -5,13 +5,13 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/commerce/datastore"
-	dbpkg "github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/models/fulfillmentmodel"
-	"github.com/hanzoai/commerce/models/lineitem"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/util/nscontext"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	dbpkg "hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/models/fulfillmentmodel"
+	"hanzo.ai/commerce/models/lineitem"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/util/nscontext"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // TestShipCancel_NonAdmin403: ship and cancel change what a customer is told and

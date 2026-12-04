@@ -11,11 +11,11 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/auth"
-	"github.com/hanzoai/commerce/models/rate"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/auth"
+	"hanzo.ai/commerce/models/rate"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // A RATE IS CROSS-TENANT MONEY: one row decides what every customer pays. So the

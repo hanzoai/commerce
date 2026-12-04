@@ -1,9 +1,9 @@
 package draftorder
 
 import (
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/draftorderitem"
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/draftorderitem"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 // Items returns the line items of a draft order, scoped to db's namespace.

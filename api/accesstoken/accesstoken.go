@@ -3,18 +3,18 @@ package accesstoken
 import (
 	"errors"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/auth/password"
-	"github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/user"
-	"github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/permission"
-	"github.com/hanzoai/commerce/util/session"
+	"hanzo.ai/commerce/auth/password"
+	"hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/user"
+	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/permission"
+	"hanzo.ai/commerce/util/session"
 )
 
 func getAccessToken(c *zip.Ctx, id, email, pass string, test bool) error {

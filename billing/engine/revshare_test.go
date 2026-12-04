@@ -3,7 +3,7 @@ package engine
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/config"
+	"hanzo.ai/commerce/config"
 )
 
 func TestTierForReferralCount_Starter(t *testing.T) {

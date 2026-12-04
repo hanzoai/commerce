@@ -1,8 +1,8 @@
 package billing
 
 import (
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/payment/routing"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/routing"
 )
 
 // applyEnvDisabledProcessors clamps any processor named in COMMERCE_DISABLED_PROCESSORS

@@ -5,8 +5,8 @@ import (
 	"math/big"
 	"testing"
 
-	"github.com/hanzoai/commerce/treasury"
-	"github.com/hanzoai/commerce/util/husd"
+	"hanzo.ai/commerce/treasury"
+	"hanzo.ai/commerce/util/husd"
 )
 
 // --- fakes ---

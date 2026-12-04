@@ -3,8 +3,8 @@ package sendgrid
 import (
 	"github.com/hanzoai/sendgrid-go/helpers/mail"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/types/email"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/types/email"
 )
 
 // Send email

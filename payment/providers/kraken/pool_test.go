@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 func newTestKrakenProcessor(t *testing.T, handler http.HandlerFunc) (*Processor, *httptest.Server) {

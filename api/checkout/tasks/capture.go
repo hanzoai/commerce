@@ -3,13 +3,13 @@ package tasks
 import (
 	"context"
 
-	"github.com/hanzoai/commerce/api/checkout/util"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/delay"
-	"github.com/hanzoai/commerce/email"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/user"
+	"hanzo.ai/commerce/api/checkout/util"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/delay"
+	"hanzo.ai/commerce/email"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/user"
 )
 
 var CaptureAsync = delay.Func("capture-async", func(ctx context.Context, orgId string, ordId string) {

@@ -1,8 +1,8 @@
 package analytics
 
 import (
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/json"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/json"
 )
 
 var t bool

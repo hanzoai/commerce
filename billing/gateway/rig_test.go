@@ -19,13 +19,13 @@ import (
 
 	"github.com/luxfi/crypto"
 
-	"github.com/hanzoai/commerce/billing/bucket"
-	"github.com/hanzoai/commerce/billing/creditledger"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/remittance"
-	txutil "github.com/hanzoai/commerce/models/transaction/util"
-	"github.com/hanzoai/commerce/payment/x402"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/billing/bucket"
+	"hanzo.ai/commerce/billing/creditledger"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/remittance"
+	txutil "hanzo.ai/commerce/models/transaction/util"
+	"hanzo.ai/commerce/payment/x402"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // The rig: a real datastore (util/test/ae), a fake chain carrying USDC that

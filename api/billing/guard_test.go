@@ -6,13 +6,13 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/commerce/billing/creditledger"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/autorecharge"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/paymentmethod"
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/billing/creditledger"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/autorecharge"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/paymentmethod"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // ─── one low-balance trigger, one charge ─────────────────────────────────────

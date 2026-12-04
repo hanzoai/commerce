@@ -3,7 +3,7 @@ package depositwatch
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/models/cryptopaymentintent"
+	"hanzo.ai/commerce/models/cryptopaymentintent"
 )
 
 // One payer's SECOND deposit must not stop the asset.

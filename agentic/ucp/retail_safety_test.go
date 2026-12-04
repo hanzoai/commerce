@@ -6,9 +6,9 @@ package ucp
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/price"
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/price"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 // A price that moves between what the platform was shown and its completion is

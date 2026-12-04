@@ -1,11 +1,11 @@
 package productcachedvalues
 
 import (
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/models/types/dimensions"
-	"github.com/hanzoai/commerce/models/types/weight"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/dimensions"
+	"hanzo.ai/commerce/models/types/weight"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 // Values on product that need to be cached on the lineitem

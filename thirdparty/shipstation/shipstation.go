@@ -3,15 +3,15 @@ package shipstation
 import (
 	"net/http"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/auth"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/thirdparty/shipstation/export"
-	"github.com/hanzoai/commerce/thirdparty/shipstation/shipnotify"
+	"hanzo.ai/commerce/auth"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/thirdparty/shipstation/export"
+	"hanzo.ai/commerce/thirdparty/shipstation/shipnotify"
 )
 
 func setOrg(c *zip.Ctx) error {

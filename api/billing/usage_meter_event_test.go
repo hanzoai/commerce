@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/meter"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/meter"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // seedUsageMeter creates the "api-usage" meter RecordUsage looks for, summing the

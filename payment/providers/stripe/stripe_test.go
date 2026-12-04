@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // newTestProvider creates a Provider pointing at a test HTTP server.

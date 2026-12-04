@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/auth"
+	"hanzo.ai/commerce/auth"
 )
 
 // TestB2B_MoneyRoutes_NonAdmin_403 proves the HIGH-4 fix for the B2B custom

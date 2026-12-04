@@ -3,7 +3,7 @@ package tokentransaction
 import (
 	"time"
 
-	"github.com/hanzoai/commerce/models/mixin"
+	"hanzo.ai/commerce/models/mixin"
 )
 
 // Datastructure for Bitcoin Transaction

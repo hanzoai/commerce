@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/models/billinginvoice"
-	"github.com/hanzoai/commerce/models/credit"
-	"github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/models/subscriptionitem"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/types"
+	"hanzo.ai/commerce/models/billinginvoice"
+	"hanzo.ai/commerce/models/credit"
+	"hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/models/subscriptionitem"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/types"
 )
 
 // ---------------------------------------------------------------------------

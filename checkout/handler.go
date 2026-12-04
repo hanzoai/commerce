@@ -11,7 +11,7 @@ import (
 	"mime"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // SPAHandler returns the zip.Handler that serves the embedded checkout

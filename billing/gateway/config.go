@@ -10,7 +10,7 @@ import (
 
 	"github.com/luxfi/crypto"
 
-	"github.com/hanzoai/commerce/payment/x402"
+	"hanzo.ai/commerce/payment/x402"
 )
 
 // The deployment arms the rail with three values:

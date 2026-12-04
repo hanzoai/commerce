@@ -4,14 +4,14 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hanzoai/money"
+	"hanzo.ai/money"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/paymentintent"
-	"github.com/hanzoai/commerce/models/paymentmethod"
-	"github.com/hanzoai/commerce/models/setupintent"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/paymentintent"
+	"hanzo.ai/commerce/models/paymentmethod"
+	"hanzo.ai/commerce/models/setupintent"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // CreatePaymentIntentParams contains parameters for creating a payment intent.

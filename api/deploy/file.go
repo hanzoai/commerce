@@ -1,14 +1,14 @@
 package site
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	// "github.com/hanzoai/commerce/datastore"
-	// "github.com/hanzoai/commerce/models/site"
-	"github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/thirdparty/netlify"
+	// "hanzo.ai/commerce/datastore"
+	// "hanzo.ai/commerce/models/site"
+	"hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/thirdparty/netlify"
 )
 
 func listFiles(c *zip.Ctx) error {

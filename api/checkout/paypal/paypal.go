@@ -1,13 +1,13 @@
 package paypal
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/datastore/iface"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/payment"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/datastore/iface"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/payment"
 )
 
 type PayKeyResponse struct {

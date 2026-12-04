@@ -1,13 +1,13 @@
 package order
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	checkoutApi "github.com/hanzoai/commerce/api/checkout"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/util/permission"
-	"github.com/hanzoai/commerce/util/rest"
+	checkoutApi "hanzo.ai/commerce/api/checkout"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/util/permission"
+	"hanzo.ai/commerce/util/rest"
 )
 
 func Route(router *zip.Group, args ...zip.Handler) {

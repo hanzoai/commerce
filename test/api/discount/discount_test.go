@@ -4,10 +4,10 @@ import (
 	"math/rand"
 	"time"
 
-	"github.com/hanzoai/commerce/models/discount"
+	"hanzo.ai/commerce/models/discount"
 	"github.com/icrowley/fake"
 
-	. "github.com/hanzoai/commerce/util/test/ginkgo"
+	. "hanzo.ai/commerce/util/test/ginkgo"
 )
 
 var _ = Describe("discount", func() {

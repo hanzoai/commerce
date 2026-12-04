@@ -1,9 +1,9 @@
 package site
 
 import (
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/thirdparty/netlify"
-	"github.com/hanzoai/commerce/util/fake"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/thirdparty/netlify"
+	"hanzo.ai/commerce/util/fake"
 )
 
 func Fake(db *datastore.Datastore) *Site {

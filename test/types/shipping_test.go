@@ -1,12 +1,12 @@
 package test
 
 import (
-	"github.com/hanzoai/commerce/models/product"
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/product"
+	"hanzo.ai/commerce/models/types/currency"
 
-	. "github.com/hanzoai/commerce/models/types/productcachedvalues"
-	. "github.com/hanzoai/commerce/models/types/shipping"
-	. "github.com/hanzoai/commerce/models/types/weight"
+	. "hanzo.ai/commerce/models/types/productcachedvalues"
+	. "hanzo.ai/commerce/models/types/shipping"
+	. "hanzo.ai/commerce/models/types/weight"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"

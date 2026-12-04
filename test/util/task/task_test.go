@@ -3,8 +3,8 @@ package test
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/util/task"
-	. "github.com/hanzoai/commerce/util/test/ginkgo"
+	"hanzo.ai/commerce/util/task"
+	. "hanzo.ai/commerce/util/test/ginkgo"
 )
 
 func Test(t *testing.T) {

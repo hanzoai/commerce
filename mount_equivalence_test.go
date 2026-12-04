@@ -15,7 +15,7 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // TestMount_EquivalentToStandalone proves the cloud mount and the standalone

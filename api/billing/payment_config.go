@@ -4,14 +4,14 @@ import (
 	"context"
 	"errors"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/payment"
-	"github.com/hanzoai/commerce/payment/processor"
-	jsonhttp "github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/payment"
+	"hanzo.ai/commerce/payment/processor"
+	jsonhttp "hanzo.ai/commerce/util/json/http"
 )
 
 // PayPalPublicConfig is the PUBLIC PayPal JS SDK configuration returned alongside

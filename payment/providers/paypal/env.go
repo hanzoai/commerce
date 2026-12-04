@@ -3,7 +3,7 @@ package paypal
 import (
 	"strings"
 
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // Credentials holds PayPal REST API v2 credentials of one kind (sandbox or live),

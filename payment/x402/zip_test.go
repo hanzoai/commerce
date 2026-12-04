@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // zipRig serves routes behind Paywall on a zip app.

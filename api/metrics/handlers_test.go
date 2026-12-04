@@ -6,18 +6,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/api/billing"
-	"github.com/hanzoai/commerce/auth"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/models/transaction"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/types"
-	"github.com/hanzoai/commerce/util/bit"
-	"github.com/hanzoai/commerce/util/permission"
+	"hanzo.ai/commerce/api/billing"
+	"hanzo.ai/commerce/auth"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/models/transaction"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/types"
+	"hanzo.ai/commerce/util/bit"
+	"hanzo.ai/commerce/util/permission"
 )
 
 // testApp backs the synthetic request contexts the gate tests run against.

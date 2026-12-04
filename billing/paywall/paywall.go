@@ -38,16 +38,16 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	billing "github.com/hanzoai/commerce/api/billing"
-	"github.com/hanzoai/commerce/billing/invite"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/middleware/iammiddleware"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/models/transaction"
+	billing "hanzo.ai/commerce/api/billing"
+	"hanzo.ai/commerce/billing/invite"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/middleware/iammiddleware"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/models/transaction"
 )
 
 // DeniedCode is the machine-readable denial code the console routes to an

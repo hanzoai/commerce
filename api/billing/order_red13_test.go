@@ -18,13 +18,13 @@ import (
 	"time"
 	_ "unsafe"
 
-	"github.com/hanzoai/commerce/datastore"
-	dbpkg "github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/models/idempotencykey"
-	"github.com/hanzoai/commerce/models/paymentorg"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	dbpkg "hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/models/idempotencykey"
+	"hanzo.ai/commerce/models/paymentorg"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 //go:linkname idemNow github.com/hanzoai/commerce/models/idempotencykey.nowFn

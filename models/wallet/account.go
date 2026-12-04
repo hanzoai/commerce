@@ -3,10 +3,10 @@ package wallet
 import (
 	"time"
 
-	"github.com/hanzoai/commerce/models/blockchains"
+	"hanzo.ai/commerce/models/blockchains"
 
-	"github.com/hanzoai/commerce/util/crypto/aes"
-	"github.com/hanzoai/commerce/util/rand"
+	"hanzo.ai/commerce/util/crypto/aes"
+	"hanzo.ai/commerce/util/rand"
 )
 
 type Account struct {

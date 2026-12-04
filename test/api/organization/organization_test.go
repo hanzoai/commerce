@@ -4,26 +4,26 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/commerce/api/organization/newroutes"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/blockchains"
-	"github.com/hanzoai/commerce/models/fixtures"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/models/user"
-	"github.com/hanzoai/commerce/models/wallet"
-	"github.com/hanzoai/commerce/util/nscontext"
-	"github.com/hanzoai/commerce/util/zipctx"
+	"hanzo.ai/commerce/api/organization/newroutes"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/blockchains"
+	"hanzo.ai/commerce/models/fixtures"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/user"
+	"hanzo.ai/commerce/models/wallet"
+	"hanzo.ai/commerce/util/nscontext"
+	"hanzo.ai/commerce/util/zipctx"
 
-	//"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/util/permission"
-	"github.com/hanzoai/commerce/util/test/ae"
-	"github.com/hanzoai/commerce/util/test/zipclient"
+	//"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/util/permission"
+	"hanzo.ai/commerce/util/test/ae"
+	"hanzo.ai/commerce/util/test/zipclient"
 
-	. "github.com/hanzoai/commerce/util/test/ginkgo"
+	. "hanzo.ai/commerce/util/test/ginkgo"
 
-	organizationApi "github.com/hanzoai/commerce/api/organization"
+	organizationApi "hanzo.ai/commerce/api/organization"
 )
 
 func Test(t *testing.T) {

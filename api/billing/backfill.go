@@ -30,12 +30,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/events"
-	"github.com/hanzoai/commerce/models/billinginvoice"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/models/transaction"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/events"
+	"hanzo.ai/commerce/models/billinginvoice"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/models/transaction"
 )
 
 // BackfillOptions bounds one backfill run.

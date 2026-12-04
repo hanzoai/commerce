@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 const (

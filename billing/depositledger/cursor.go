@@ -12,10 +12,10 @@ import (
 	"context"
 	"errors"
 
-	"github.com/hanzoai/commerce/billing/depositwatch"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/depositcursor"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/depositcursor"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 // systemNamespace holds cross-org scanner bookkeeping — one place, not per

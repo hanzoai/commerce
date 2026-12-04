@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/hanzoai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/billing/depositwatch"
 )
 
 // The picker must never name an asset nothing can credit.

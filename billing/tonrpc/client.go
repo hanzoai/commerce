@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/billing/depositwatch"
 )
 
 // opInternalTransfer is the jetton wallet's INBOUND credit message: the one a

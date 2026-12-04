@@ -11,14 +11,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/creditgrant"
-	"github.com/hanzoai/commerce/models/meter"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/pricingrule"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/creditgrant"
+	"hanzo.ai/commerce/models/meter"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/pricingrule"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // previewOrg holds 3000c of metered usage for subject and a 1000c credit grant.

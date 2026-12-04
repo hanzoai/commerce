@@ -4,9 +4,9 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/types/country"
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/types/country"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 type GeoRate struct {

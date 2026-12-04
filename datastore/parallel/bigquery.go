@@ -5,11 +5,11 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/delay"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/thirdparty/bigquery"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/delay"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/thirdparty/bigquery"
 )
 
 func NewBigQuery(name string, fn interface{}) *ParallelFn {

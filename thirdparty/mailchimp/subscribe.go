@@ -3,12 +3,12 @@ package mailchimp
 import (
 	"github.com/hanzoai/gochimp3"
 
-	"github.com/hanzoai/commerce/log"
-	// "github.com/hanzoai/commerce/models/types/client"
-	"github.com/hanzoai/commerce/types/email"
-	"github.com/hanzoai/commerce/util/json"
+	"hanzo.ai/commerce/log"
+	// "hanzo.ai/commerce/models/types/client"
+	"hanzo.ai/commerce/types/email"
+	"hanzo.ai/commerce/util/json"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 func (api API) Subscribe(list *email.List, sub *email.Subscriber) error {

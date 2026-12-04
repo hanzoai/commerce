@@ -39,7 +39,7 @@ import (
 	// Register commerce-owned base migrations. The init() in each file under
 	// commerce/store/migrations appends to core.AppMigrations. Importing here
 	// ensures they run before the store is handed to the handlers.
-	_ "github.com/hanzoai/commerce/store/migrations"
+	_ "hanzo.ai/commerce/store/migrations"
 )
 
 // Host is what a host that keeps no state on its own disk hands the Base in place

@@ -20,7 +20,7 @@ import (
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 	luxcrypto "github.com/luxfi/crypto"
 
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/currency"
 
 	//"github.com/btcsuite/btcd/wire"
 	"github.com/btcsuite/btcd/btcec/v2"
@@ -30,11 +30,11 @@ import (
 	"github.com/btcsuite/btcd/btcutil/base58"
 	ecdsa2 "github.com/decred/dcrd/dcrec/secp256k1/v4/ecdsa"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/blockchains"
-	"github.com/hanzoai/commerce/models/blockchains/blocktransaction"
-	"github.com/hanzoai/commerce/util/json"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/blockchains"
+	"hanzo.ai/commerce/models/blockchains/blocktransaction"
+	"hanzo.ai/commerce/util/json"
 )
 
 // The steps notated in the variable names here relate to the steps outlined in

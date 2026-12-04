@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/transaction"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/transaction"
 )
 
 // ledgerUsage is the platform-wide aggregate of the metering ledger for a period:

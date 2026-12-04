@@ -1,8 +1,8 @@
 package currency
 
 import (
-	"github.com/hanzoai/decimal"
-	"github.com/hanzoai/money"
+	"hanzo.ai/decimal"
+	"hanzo.ai/money"
 )
 
 // Scale returns c scaled by an exact rate — a discount, a commission, a tax — rounded to a

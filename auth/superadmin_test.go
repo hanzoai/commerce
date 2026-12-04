@@ -3,7 +3,7 @@ package auth
 import (
 	"testing"
 
-	"github.com/hanzoai/authz"
+	"hanzo.ai/authz"
 )
 
 // TestIAMClaims_IsSuperAdmin pins the canonical platform-sudo predicate shared by

@@ -12,14 +12,14 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/hanzoai/commerce/billing/creditledger"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/mintauth"
-	"github.com/hanzoai/commerce/models/remittance"
-	"github.com/hanzoai/commerce/models/transaction"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/types"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/billing/creditledger"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/mintauth"
+	"hanzo.ai/commerce/models/remittance"
+	"hanzo.ai/commerce/models/transaction"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/types"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 // The money is written the way every settled top-up is written

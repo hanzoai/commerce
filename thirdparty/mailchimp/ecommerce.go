@@ -5,15 +5,15 @@ import (
 
 	"github.com/hanzoai/gochimp3"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/cart"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/product"
-	"github.com/hanzoai/commerce/models/store"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/models/user"
-	"github.com/hanzoai/commerce/models/variant"
-	"github.com/hanzoai/commerce/util/json"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/cart"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/product"
+	"hanzo.ai/commerce/models/store"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/user"
+	"hanzo.ai/commerce/models/variant"
+	"hanzo.ai/commerce/util/json"
 )
 
 // centsToFloat is the last inch before gochimp3, whose money fields are float64

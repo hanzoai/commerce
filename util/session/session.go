@@ -4,11 +4,11 @@ import (
 	"net/http"
 
 	"github.com/gorilla/sessions"
-	"github.com/zap-proto/fiber/v3/middleware/adaptor"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/fiber/v3/middleware/adaptor"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/log"
+	"hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/log"
 )
 
 var store = sessions.NewCookieStore([]byte(config.Secret))

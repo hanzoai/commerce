@@ -3,12 +3,12 @@ package billing
 import (
 	"strings"
 
-	"github.com/hanzoai/account"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/account"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/middleware/iammiddleware"
-	"github.com/hanzoai/commerce/util/bit"
-	"github.com/hanzoai/commerce/util/permission"
+	"hanzo.ai/commerce/middleware/iammiddleware"
+	"hanzo.ai/commerce/util/bit"
+	"hanzo.ai/commerce/util/permission"
 )
 
 // isPrivilegedBillingCaller reports whether the authenticated caller may act on

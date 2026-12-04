@@ -3,10 +3,10 @@ package test
 import (
 	nethttp "net/http"
 
-	billingApi "github.com/hanzoai/commerce/api/billing"
+	billingApi "hanzo.ai/commerce/api/billing"
 
-	. "github.com/hanzoai/commerce/util/test/ginkgo"
-	. "github.com/hanzoai/commerce/util/test/zipclient"
+	. "hanzo.ai/commerce/util/test/ginkgo"
+	. "hanzo.ai/commerce/util/test/zipclient"
 )
 
 // Response types for JSON parsing

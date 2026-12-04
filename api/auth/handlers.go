@@ -3,7 +3,7 @@ package auth
 import (
 	"net/http"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func Route(router *zip.Group, args ...zip.Handler) {

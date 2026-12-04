@@ -4,9 +4,9 @@ import (
 	"log"
 	"os"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/util/default_"
+	"hanzo.ai/commerce/util/default_"
 )
 
 func main() {

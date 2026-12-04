@@ -1,10 +1,10 @@
 package checkout
 
 import (
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/processor"
 	"testing"
 
-	"github.com/hanzoai/commerce/models/organization"
+	"hanzo.ai/commerce/models/organization"
 )
 
 // A test-mode org with no Square account of its own, on a deployment with no

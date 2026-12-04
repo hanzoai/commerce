@@ -5,7 +5,7 @@ import (
 
 	"github.com/plaid/plaid-go/v15/plaid"
 
-	. "github.com/hanzoai/commerce/thirdparty/paymentmethods"
+	. "hanzo.ai/commerce/thirdparty/paymentmethods"
 )
 
 type Environment plaid.Environment

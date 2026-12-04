@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/hanzoai/commerce/log"
+	"hanzo.ai/commerce/log"
 )
 
 const (

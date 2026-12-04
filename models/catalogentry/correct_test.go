@@ -3,7 +3,7 @@ package catalogentry
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // A row born wrong stays wrong forever unless something reads the snapshot back

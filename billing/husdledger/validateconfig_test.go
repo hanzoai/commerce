@@ -3,7 +3,7 @@ package husdledger
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/util/husd"
+	"hanzo.ai/commerce/util/husd"
 )
 
 // cfgTokenKey is the shared HUSD config shape a deploy carries for the OSS

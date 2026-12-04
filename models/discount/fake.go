@@ -4,10 +4,10 @@ import (
 	"math/rand"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/discount/scope"
-	"github.com/hanzoai/commerce/models/discount/target"
-	"github.com/hanzoai/commerce/util/fake"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/discount/scope"
+	"hanzo.ai/commerce/models/discount/target"
+	"hanzo.ai/commerce/util/fake"
 )
 
 func Fake(db *datastore.Datastore) *Discount {

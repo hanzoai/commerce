@@ -3,14 +3,14 @@ package lineitem
 import (
 	"fmt"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/models/product"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/models/types/productcachedvalues"
-	"github.com/hanzoai/commerce/models/variant"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/models/product"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/productcachedvalues"
+	"hanzo.ai/commerce/models/variant"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 type LineItem struct {

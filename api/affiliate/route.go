@@ -1,13 +1,13 @@
 package affiliate
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/middleware"
-	mdlaffiliate "github.com/hanzoai/commerce/models/affiliate"
-	"github.com/hanzoai/commerce/models/contributor"
-	"github.com/hanzoai/commerce/util/permission"
-	"github.com/hanzoai/commerce/util/rest"
+	"hanzo.ai/commerce/middleware"
+	mdlaffiliate "hanzo.ai/commerce/models/affiliate"
+	"hanzo.ai/commerce/models/contributor"
+	"hanzo.ai/commerce/util/permission"
+	"hanzo.ai/commerce/util/rest"
 )
 
 // Route registers affiliate and contributor routes.

@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/secrets"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/secrets"
 )
 
 // tenancyStore answers orgs/<org>/… only to a call acting for <org>, as cloud's

@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/commerce/models/company"
-	"github.com/hanzoai/commerce/models/supplysource"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/models/company"
+	"hanzo.ai/commerce/models/supplysource"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // plainCompany makes a company that is not a supplier.

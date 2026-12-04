@@ -1,13 +1,13 @@
 package organization
 
 import (
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/app"
-	"github.com/hanzoai/commerce/models/namespace"
-	"github.com/hanzoai/commerce/models/store"
-	"github.com/hanzoai/commerce/secret"
-	"github.com/hanzoai/commerce/util/rand"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/app"
+	"hanzo.ai/commerce/models/namespace"
+	"hanzo.ai/commerce/models/store"
+	"hanzo.ai/commerce/secret"
+	"hanzo.ai/commerce/util/rand"
 )
 
 const (

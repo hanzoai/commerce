@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 
-	"github.com/hanzoai/money"
+	"hanzo.ai/money"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/payment"
-	squarelib "github.com/hanzoai/commerce/thirdparty/square"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/payment"
+	squarelib "hanzo.ai/commerce/thirdparty/square"
 )
 
 var FailedToCapturePayment = errors.New("failed to capture Square payment")

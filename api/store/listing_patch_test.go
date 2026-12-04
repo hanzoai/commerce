@@ -10,12 +10,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/organization"
-	commercestore "github.com/hanzoai/commerce/models/store"
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/organization"
+	commercestore "hanzo.ai/commerce/models/store"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 // PATCH on a listing applies the body to the stored listing: a plain field it names

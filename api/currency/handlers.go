@@ -13,12 +13,12 @@ package currency
 import (
 	nethttp "net/http"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	currencyModel "github.com/hanzoai/commerce/models/currency"
-	"github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/rest"
+	"hanzo.ai/commerce/datastore"
+	currencyModel "hanzo.ai/commerce/models/currency"
+	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/rest"
 )
 
 // Route wires the admin CRUD on the /v1 bundle. Currencies use the DEFAULT

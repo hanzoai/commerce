@@ -17,10 +17,10 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/auth"
-	"github.com/hanzoai/commerce/middleware/iammiddleware"
+	"hanzo.ai/commerce/auth"
+	"hanzo.ai/commerce/middleware/iammiddleware"
 )
 
 // signer stands up a JWKS for one RSA key and installs the IAM client EdgeAuth

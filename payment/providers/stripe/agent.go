@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // agentVersion is the API version Shared Payment Tokens and stablecoin deposit mode are in

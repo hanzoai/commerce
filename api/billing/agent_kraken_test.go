@@ -12,13 +12,13 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/commerce/billing/depositledger"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/payment/providers/kraken"
-	"github.com/hanzoai/commerce/payment/routing"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/billing/depositledger"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/providers/kraken"
+	"hanzo.ai/commerce/payment/routing"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // TestAgentDiscoveryCatalogAndCheckout_KrakenWithoutStripe verifies that when

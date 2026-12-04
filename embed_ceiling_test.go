@@ -3,7 +3,7 @@ package commerce
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/models/organization"
+	"hanzo.ai/commerce/models/organization"
 )
 
 // A host's declaration maps to a cap: none for "" and Live, Test for Test and

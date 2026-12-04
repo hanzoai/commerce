@@ -3,17 +3,17 @@ package organization
 import (
 	"net/http"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/api/organization/analytics"
-	"github.com/hanzoai/commerce/api/organization/integrations"
-	"github.com/hanzoai/commerce/api/organization/wallet"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/util/permission"
-	"github.com/hanzoai/commerce/util/rest"
+	"hanzo.ai/commerce/api/organization/analytics"
+	"hanzo.ai/commerce/api/organization/integrations"
+	"hanzo.ai/commerce/api/organization/wallet"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/util/permission"
+	"hanzo.ai/commerce/util/rest"
 
-	. "github.com/hanzoai/commerce/api/organization/newroutes"
+	. "hanzo.ai/commerce/api/organization/newroutes"
 )
 
 func Route(router *zip.Group, args ...zip.Handler) {

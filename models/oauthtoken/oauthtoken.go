@@ -4,12 +4,12 @@ import (
 	"math"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/util/bit"
-	"github.com/hanzoai/commerce/util/jwt"
-	"github.com/hanzoai/commerce/util/rand"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/util/bit"
+	"hanzo.ai/commerce/util/jwt"
+	"hanzo.ai/commerce/util/rand"
 	"github.com/hanzoai/orm"
 )
 

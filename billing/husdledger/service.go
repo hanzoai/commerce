@@ -7,14 +7,14 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/hanzoai/commerce/billing/husdindex"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/treasury"
-	"github.com/hanzoai/commerce/treasury/datastorestore"
-	"github.com/hanzoai/commerce/util/blockchain"
-	"github.com/hanzoai/commerce/util/husd"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/billing/husdindex"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/treasury"
+	"hanzo.ai/commerce/treasury/datastorestore"
+	"hanzo.ai/commerce/util/blockchain"
+	"hanzo.ai/commerce/util/husd"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 // Service is the chain-backed credit ledger, wired to production stores. It owns

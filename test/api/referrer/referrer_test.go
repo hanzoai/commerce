@@ -4,12 +4,12 @@ import (
 	"math/rand"
 	"time"
 
-	"github.com/hanzoai/commerce/models/affiliate"
-	"github.com/hanzoai/commerce/models/referrer"
-	"github.com/hanzoai/commerce/models/user"
+	"hanzo.ai/commerce/models/affiliate"
+	"hanzo.ai/commerce/models/referrer"
+	"hanzo.ai/commerce/models/user"
 	"github.com/icrowley/fake"
 
-	. "github.com/hanzoai/commerce/util/test/ginkgo"
+	. "hanzo.ai/commerce/util/test/ginkgo"
 )
 
 var _ = Describe("referrer", func() {

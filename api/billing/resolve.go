@@ -1,9 +1,9 @@
 package billing
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/account"
+	"hanzo.ai/account"
 )
 
 // Who pays is not commerce's opinion. It is the credential's own signed statement,

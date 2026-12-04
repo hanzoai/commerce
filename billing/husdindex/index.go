@@ -7,8 +7,8 @@ import (
 	"math/big"
 	"slices"
 
-	"github.com/hanzoai/commerce/treasury"
-	"github.com/hanzoai/commerce/util/husd"
+	"hanzo.ai/commerce/treasury"
+	"hanzo.ai/commerce/util/husd"
 )
 
 // Reader is the subset of the RPC client the projector needs. *Client satisfies

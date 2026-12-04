@@ -10,11 +10,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/commerce/api/billing"
-	"github.com/hanzoai/commerce/billing/creditledger"
-	"github.com/hanzoai/commerce/models/checkoutsession"
-	"github.com/hanzoai/commerce/models/organization"
-	orgpkg "github.com/hanzoai/commerce/pkg/org"
+	"hanzo.ai/commerce/api/billing"
+	"hanzo.ai/commerce/billing/creditledger"
+	"hanzo.ai/commerce/models/checkoutsession"
+	"hanzo.ai/commerce/models/organization"
+	orgpkg "hanzo.ai/commerce/pkg/org"
 )
 
 // usd is the currency of api/billing's agent checkout.

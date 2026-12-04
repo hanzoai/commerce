@@ -6,18 +6,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/payment"
-	"github.com/hanzoai/commerce/models/referrer"
-	"github.com/hanzoai/commerce/models/token"
-	"github.com/hanzoai/commerce/models/types/country"
-	"github.com/hanzoai/commerce/models/user"
-	"github.com/hanzoai/commerce/types/email"
-	"github.com/hanzoai/commerce/util/json"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/payment"
+	"hanzo.ai/commerce/models/referrer"
+	"hanzo.ai/commerce/models/token"
+	"hanzo.ai/commerce/models/types/country"
+	"hanzo.ai/commerce/models/user"
+	"hanzo.ai/commerce/types/email"
+	"hanzo.ai/commerce/util/json"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 // Create new message using provided defaults

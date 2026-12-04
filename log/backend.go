@@ -8,7 +8,7 @@ import (
 
 	"github.com/op/go-logging"
 
-	"github.com/hanzoai/commerce/config"
+	"hanzo.ai/commerce/config"
 )
 
 // LogLevel represents log severity levels

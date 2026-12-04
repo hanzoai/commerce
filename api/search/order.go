@@ -4,17 +4,17 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/datastore/iface"
-	"github.com/hanzoai/commerce/datastore/key"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/util/hashid"
-	"github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/search"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/datastore/iface"
+	"hanzo.ai/commerce/datastore/key"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/util/hashid"
+	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/search"
 )
 
 func searchOrder(c *zip.Ctx) error {

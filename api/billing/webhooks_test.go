@@ -15,14 +15,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/datastore/query"
-	dbpkg "github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/payment/processor"
-	squareprovider "github.com/hanzoai/commerce/payment/providers/square"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/datastore/query"
+	dbpkg "hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/payment/processor"
+	squareprovider "hanzo.ai/commerce/payment/providers/square"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // squareSigHeader is the exact header Square sends with each webhook

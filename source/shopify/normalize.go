@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/source/hub"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/source/hub"
 )
 
 // CurrencyDecimals returns the minor-unit exponent for ISO-4217 currency codes.

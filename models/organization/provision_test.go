@@ -7,8 +7,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // bearerNames are credential-shaped values a caller can type at the untrusted

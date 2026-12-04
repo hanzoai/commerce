@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/billinginvoice"
-	"github.com/hanzoai/commerce/models/credit"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/models/paymentorg"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billinginvoice"
+	"hanzo.ai/commerce/models/credit"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/models/paymentorg"
 )
 
 // A payment's refunds and dispute — on its invoice, or on a wallet payment's record

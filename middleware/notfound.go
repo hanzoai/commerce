@@ -4,8 +4,8 @@ import (
 	"errors"
 	"os"
 
-	"github.com/zap-proto/fiber/v3"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/fiber/v3"
+	"zap-proto.io/zip"
 )
 
 // Serve custom 404 page.

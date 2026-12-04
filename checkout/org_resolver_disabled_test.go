@@ -3,8 +3,8 @@ package checkout
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 func TestOrgResolverHidesStripeWhenDisabledByPolicyOrEnv(t *testing.T) {

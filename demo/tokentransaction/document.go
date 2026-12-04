@@ -1,8 +1,8 @@
 package tokentransaction
 
 import (
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/util/search"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/util/search"
 )
 
 type Document struct {

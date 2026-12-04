@@ -35,8 +35,8 @@ import (
 	"github.com/btcsuite/btcd/wire"
 	"github.com/luxfi/crypto"
 
-	"github.com/hanzoai/commerce/billing/bitcoinrpc"
-	"github.com/hanzoai/commerce/billing/custody"
+	"hanzo.ai/commerce/billing/bitcoinrpc"
+	"hanzo.ai/commerce/billing/custody"
 )
 
 const (

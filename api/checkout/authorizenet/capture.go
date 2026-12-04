@@ -3,11 +3,11 @@ package authorizenet
 import (
 	"errors"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/payment"
-	"github.com/hanzoai/commerce/thirdparty/authorizenet"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/payment"
+	"hanzo.ai/commerce/thirdparty/authorizenet"
 )
 
 var FailedToCaptureCharge = errors.New("Failed to capture charge")

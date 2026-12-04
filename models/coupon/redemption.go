@@ -3,8 +3,8 @@ package coupon
 import (
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
 )
 
 type Redemption struct {

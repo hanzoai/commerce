@@ -1,7 +1,7 @@
 package organization
 
 import (
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/processor"
 	"sync"
 	"testing"
 )

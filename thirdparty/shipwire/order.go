@@ -3,11 +3,11 @@ package shipwire
 import (
 	"strconv"
 
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/types/fulfillment"
-	"github.com/hanzoai/commerce/models/user"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/types/fulfillment"
+	"hanzo.ai/commerce/models/user"
 
-	. "github.com/hanzoai/commerce/thirdparty/shipwire/types"
+	. "hanzo.ai/commerce/thirdparty/shipwire/types"
 )
 
 func (c *Client) CreateOrder(ord *order.Order, usr *user.User, opts OrderOptions) (*Order, *Response, error) {

@@ -4,8 +4,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 func orRow(slug, inCost string) ModelRow {

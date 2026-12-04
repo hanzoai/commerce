@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/util/json"
+	"hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/util/json"
 )
 
 // Client is a Cloudflare API v4 client.

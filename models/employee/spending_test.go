@@ -3,7 +3,7 @@ package employee
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 func TestRemainingSpendCents(t *testing.T) {

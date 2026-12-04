@@ -11,26 +11,26 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/billing/creditledger"
-	"github.com/hanzoai/commerce/billing/engine"
-	"github.com/hanzoai/commerce/checkout"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/mintauth"
-	"github.com/hanzoai/commerce/models/billingevent"
-	"github.com/hanzoai/commerce/models/billinginvoice"
-	"github.com/hanzoai/commerce/models/dispute"
-	"github.com/hanzoai/commerce/models/idempotencykey"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/paymentorg"
-	"github.com/hanzoai/commerce/models/pendingintent"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/models/transaction"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/billing/creditledger"
+	"hanzo.ai/commerce/billing/engine"
+	"hanzo.ai/commerce/checkout"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/mintauth"
+	"hanzo.ai/commerce/models/billingevent"
+	"hanzo.ai/commerce/models/billinginvoice"
+	"hanzo.ai/commerce/models/dispute"
+	"hanzo.ai/commerce/models/idempotencykey"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/paymentorg"
+	"hanzo.ai/commerce/models/pendingintent"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/models/transaction"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/util/nscontext"
 
 	// Blank-import the provider barrel so every provider's init() registers
 	// with processor.Global() before HandleProviderWebhook runs. Without this
@@ -38,10 +38,10 @@ import (
 	// provider's ValidateWebhook (the per-org payment.ProcessorsForOrg path is
 	// separate and unaffected). This is the single owning import for the
 	// generic webhook dispatcher; do not scatter barrel imports elsewhere.
-	_ "github.com/hanzoai/commerce/payment/providers"
-	jsonhttp "github.com/hanzoai/commerce/util/json/http"
+	_ "hanzo.ai/commerce/payment/providers"
+	jsonhttp "hanzo.ai/commerce/util/json/http"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 // HandleProviderWebhook is the single ingress for payment-provider webhooks.

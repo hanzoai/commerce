@@ -3,10 +3,10 @@ package billing
 import (
 	"net/http"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/billing/depositledger"
-	"github.com/hanzoai/commerce/middleware/iammiddleware"
+	"hanzo.ai/commerce/billing/depositledger"
+	"hanzo.ai/commerce/middleware/iammiddleware"
 )
 
 // DepositWatcherStatus reports what the crypto deposit rail is watching and how

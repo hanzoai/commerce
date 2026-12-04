@@ -1,7 +1,7 @@
 package commission
 
 import (
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 type Commission struct {
