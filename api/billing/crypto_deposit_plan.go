@@ -51,24 +51,36 @@ func CreateCryptoDepositForPlan(ctx context.Context, org *organization.Organizat
 	}
 	chargeCents := q.charge
 	couponCode := ""
+	testModeCoupon := false
 	if raw := strings.TrimSpace(planIn.Coupon); raw != "" {
 		couponCode = promo.CouponCode(raw)
-		if couponCode == "" || !engine.BillsMonthly(q.plan) {
+		if couponCode == "" {
 			return CryptoDeposit{}, depositValidationError{"coupon is not valid for this plan"}
 		}
-		offer, reason := promo.FindCoupon(ctx, couponCode, time.Now())
-		if reason == "" && !everyLine(q.slug, q.lines, offer.AppliesTo) {
-			reason = promo.CouponNotApplicable
-		}
-		if reason != "" {
-			return CryptoDeposit{}, depositValidationError{couponRefusal(couponCode, q.slug, reason)}
-		}
-		if promo.Redeemed(ctx, couponCode, org.Name) {
-			return CryptoDeposit{}, depositValidationError{fmt.Sprintf("%v (%s)", promo.ErrCouponRedeemedByOrg, couponCode)}
-		}
-		chargeCents = engine.Discounted(chargeCents, offer.Coupon().Percent)
-		if chargeCents <= 0 {
-			return CryptoDeposit{}, depositValidationError{"coupon leaves nothing to charge"}
+		if promo.IsTestModeCoupon(couponCode) {
+			if !promo.TestModeAllowed(payer, planIn.Email) {
+				return CryptoDeposit{}, depositValidationError{couponRefusal(couponCode, q.slug, promo.CouponUnknown)}
+			}
+			testModeCoupon = true
+			chargeCents = promo.TestModePriceCents
+		} else {
+			if !engine.BillsMonthly(q.plan) {
+				return CryptoDeposit{}, depositValidationError{"coupon is not valid for this plan"}
+			}
+			offer, reason := promo.FindCoupon(ctx, couponCode, time.Now())
+			if reason == "" && !everyLine(q.slug, q.lines, offer.AppliesTo) {
+				reason = promo.CouponNotApplicable
+			}
+			if reason != "" {
+				return CryptoDeposit{}, depositValidationError{couponRefusal(couponCode, q.slug, reason)}
+			}
+			if promo.Redeemed(ctx, couponCode, org.Name) {
+				return CryptoDeposit{}, depositValidationError{fmt.Sprintf("%v (%s)", promo.ErrCouponRedeemedByOrg, couponCode)}
+			}
+			chargeCents = engine.Discounted(chargeCents, offer.Coupon().Percent)
+			if chargeCents <= 0 {
+				return CryptoDeposit{}, depositValidationError{"coupon leaves nothing to charge"}
+			}
 		}
 	}
 	normChain := strings.ToLower(strings.TrimSpace(chain))
@@ -134,6 +146,15 @@ func CreateCryptoDepositForPlan(ctx context.Context, org *organization.Organizat
 		intent.Metadata["interval"] = string(q.plan.Interval)
 		intent.Metadata["coupon"] = couponCode
 		intent.Metadata["chargeCents"] = chargeCents
+		if testModeCoupon {
+			if dep.MinimumCents > chargeCents {
+				chargeCents = dep.MinimumCents
+				intent.Amount = chargeCents
+				intent.Metadata["chargeCents"] = chargeCents
+			}
+			intent.Metadata["testMode"] = true
+			intent.Metadata["maxCreditCents"] = promo.TestModeMaxCreditCents
+		}
 		_ = intent.Update()
 		dep = toCryptoDepositResponse(intent)
 	}
@@ -143,6 +164,12 @@ func CreateCryptoDepositForPlan(ctx context.Context, org *organization.Organizat
 // activateCryptoPlan opens a plan subscription once a plan-bound crypto deposit confirms.
 func activateCryptoPlan(ctx context.Context, orgName, subject string, intent *cryptopaymentintent.CryptoPaymentIntent, depositedCents int64, txHash string) (string, int64, error) {
 	if intent == nil || intent.Metadata == nil {
+		return "", 0, nil
+	}
+	if tm, _ := intent.Metadata["testMode"].(bool); tm {
+		return "", 0, nil
+	}
+	if cc, _ := intent.Metadata["coupon"].(string); promo.IsTestModeCoupon(cc) {
 		return "", 0, nil
 	}
 	planID, _ := intent.Metadata["planId"].(string)

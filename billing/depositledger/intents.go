@@ -421,29 +421,57 @@ func (intentStore) Credit(ctx context.Context, c depositwatch.Credit) (bool, err
 
 	subID := alreadySubID
 	consumed := alreadyConsumed
-	if subID == "" && planActivator != nil && intent != nil && intent.Metadata != nil {
-		if existingSub, _ := intent.Metadata["subscriptionId"].(string); existingSub != "" {
-			subID = existingSub
-			switch v := intent.Metadata["chargeCents"].(type) {
+	testModeIntent := false
+	maxTestCredit := int64(100)
+	if intent != nil && intent.Metadata != nil {
+		if tm, _ := intent.Metadata["testMode"].(bool); tm {
+			testModeIntent = true
+			switch v := intent.Metadata["maxCreditCents"].(type) {
 			case float64:
-				consumed = int64(v)
+				if int64(v) > 0 && int64(v) < maxTestCredit {
+					maxTestCredit = int64(v)
+				}
 			case int64:
-				consumed = v
+				if v > 0 && v < maxTestCredit {
+					maxTestCredit = v
+				}
 			}
-		} else if pid, _ := intent.Metadata["planId"].(string); strings.TrimSpace(pid) != "" {
-			openedSub, used, perr := planActivator(ctx, c.Org, c.Subject, intent, amount, c.TxHash)
-			if perr != nil {
-				return false, fmt.Errorf("depositledger: activate plan %s for %s: %w", pid, c.DedupKey, perr)
-			}
-			if openedSub != "" {
-				subID, consumed = openedSub, used
-				intent.Metadata["subscriptionId"] = openedSub
-				_ = intent.Update()
+		}
+		if !testModeIntent && subID == "" && planActivator != nil {
+			if existingSub, _ := intent.Metadata["subscriptionId"].(string); existingSub != "" {
+				subID = existingSub
+				switch v := intent.Metadata["chargeCents"].(type) {
+				case float64:
+					consumed = int64(v)
+				case int64:
+					consumed = v
+				}
+			} else if pid, _ := intent.Metadata["planId"].(string); strings.TrimSpace(pid) != "" {
+				openedSub, used, perr := planActivator(ctx, c.Org, c.Subject, intent, amount, c.TxHash)
+				if perr != nil {
+					return false, fmt.Errorf("depositledger: activate plan %s for %s: %w", pid, c.DedupKey, perr)
+				}
+				if openedSub != "" {
+					subID, consumed = openedSub, used
+					intent.Metadata["subscriptionId"] = openedSub
+					_ = intent.Update()
+				}
 			}
 		}
 	}
 
 	walletCredit := amount - consumed
+	creditTag := depositTag
+	creditTest := c.Test
+	creditCash := true
+	if testModeIntent {
+		if walletCredit > maxTestCredit {
+			walletCredit = maxTestCredit
+		}
+		creditTag = "qa-test-mode"
+		creditTest = true
+		creditCash = false
+	}
 	if walletCredit > 0 {
 		if led := creditledger.Get(); led != nil {
 			if _, _, err := led.Credit(ctx, creditledger.CreditInput{
@@ -451,11 +479,11 @@ func (intentStore) Credit(ctx context.Context, c depositwatch.Credit) (bool, err
 				Subject:        c.Subject,
 				Currency:       "usd",
 				Reason:         fmt.Sprintf("crypto deposit %s %s on %s (%s)", c.Units, strings.ToUpper(c.Token), c.Chain, c.TxHash),
-				Tag:            depositTag,
-				IdempotencyKey: depositTag + ":" + c.DedupKey,
+				Tag:            creditTag,
+				IdempotencyKey: creditTag + ":" + c.DedupKey,
 				AmountCents:    walletCredit,
-				Test:           c.Test,
-				Cash:           true, // the customer's own confirmed on-chain transfer
+				Test:           creditTest,
+				Cash:           creditCash,
 			}); err != nil {
 				return false, fmt.Errorf("depositledger: fund %s: %w", c.DedupKey, err)
 			}

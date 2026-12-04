@@ -52,6 +52,7 @@ type PayPalOrderIn struct {
 	// Shared fields.
 	Currency       string       `json:"currency,omitempty"`
 	Subject        string       `json:"-"`
+	Email          string       `json:"-"`
 	IdempotencyKey string       `json:"-"`
 	Promo          *promo.Promo `json:"-"`
 }
@@ -142,8 +143,9 @@ func CreatePayPalOrder(ctx context.Context, org *organization.Organization, in P
 			return nil, saleErrToFault(perr)
 		}
 
+		testModeCoupon := promo.IsTestModeCoupon(in.Coupon)
 		held := billingSubscription(db, in.Subject, org.TestMode())
-		if held != nil {
+		if held != nil && !testModeCoupon {
 			heldSlug := held.Plan.Slug
 			if heldSlug == "" {
 				heldSlug = held.PlanId
@@ -167,25 +169,32 @@ func CreatePayPalOrder(ctx context.Context, org *organization.Organization, in P
 			if couponCode == "" {
 				return nil, fault(http.StatusBadRequest, "coupon is not valid", nil)
 			}
-			if !engine.BillsMonthly(q.plan) {
-				return nil, fault(http.StatusBadRequest,
-					fmt.Sprintf("coupon %s takes a percent off monthly periods, so it applies to monthly billing only", couponCode), nil)
-			}
-			offer, reason := promo.FindCoupon(ctx, couponCode, time.Now())
-			if reason == "" && !everyLine(q.slug, q.lines, offer.AppliesTo) {
-				reason = promo.CouponNotApplicable
-			}
-			if reason != "" {
-				return nil, fault(http.StatusBadRequest, couponRefusal(couponCode, q.slug, reason), nil)
-			}
-			if promo.Redeemed(ctx, couponCode, org.Name) {
-				return nil, fault(http.StatusConflict, fmt.Sprintf("%v (%s)", promo.ErrCouponRedeemedByOrg, couponCode), nil)
-			}
-			cpn := offer.Coupon()
-			chargeCents = engine.Discounted(chargeCents, cpn.Percent)
-			if chargeCents <= 0 {
-				return nil, fault(http.StatusBadRequest,
-					fmt.Sprintf("coupon %s leaves nothing to charge for plan %q, and a card sale must charge something", couponCode, q.slug), nil)
+			if testModeCoupon {
+				if !promo.TestModeAllowed(in.Subject, in.Email) {
+					return nil, fault(http.StatusBadRequest, couponRefusal(couponCode, q.slug, promo.CouponUnknown), nil)
+				}
+				chargeCents = promo.TestModePriceCents
+			} else {
+				if !engine.BillsMonthly(q.plan) {
+					return nil, fault(http.StatusBadRequest,
+						fmt.Sprintf("coupon %s takes a percent off monthly periods, so it applies to monthly billing only", couponCode), nil)
+				}
+				offer, reason := promo.FindCoupon(ctx, couponCode, time.Now())
+				if reason == "" && !everyLine(q.slug, q.lines, offer.AppliesTo) {
+					reason = promo.CouponNotApplicable
+				}
+				if reason != "" {
+					return nil, fault(http.StatusBadRequest, couponRefusal(couponCode, q.slug, reason), nil)
+				}
+				if promo.Redeemed(ctx, couponCode, org.Name) {
+					return nil, fault(http.StatusConflict, fmt.Sprintf("%v (%s)", promo.ErrCouponRedeemedByOrg, couponCode), nil)
+				}
+				cpn := offer.Coupon()
+				chargeCents = engine.Discounted(chargeCents, cpn.Percent)
+				if chargeCents <= 0 {
+					return nil, fault(http.StatusBadRequest,
+						fmt.Sprintf("coupon %s leaves nothing to charge for plan %q, and a card sale must charge something", couponCode, q.slug), nil)
+				}
 			}
 		}
 
@@ -271,6 +280,7 @@ func CreatePayPalBillingOrder(c *zip.Ctx) error {
 			}
 			subject = own
 		}
+		req.Email = strings.TrimSpace(c.Header("X-User-Email"))
 		req.Promo = promo.Active(c)
 	} else {
 		subject = userBillingKey(c)

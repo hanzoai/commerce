@@ -40,6 +40,7 @@ type CryptoPlanIn struct {
 	Level    int            `json:"level,omitempty"`
 	Interval types.Interval `json:"interval,omitempty"`
 	Coupon   string         `json:"coupon,omitempty"`
+	Email    string         `json:"-"`
 	Promo    *promo.Promo   `json:"-"`
 }
 
@@ -779,6 +780,7 @@ func CreateBillingCryptoDeposit(c *zip.Ctx) error {
 		Level:    req.Level,
 		Interval: req.Interval,
 		Coupon:   req.Coupon,
+		Email:    strings.TrimSpace(c.Header("X-User-Email")),
 		Promo:    promo.Active(c),
 	})
 	switch {
