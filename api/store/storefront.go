@@ -105,12 +105,15 @@ type storeProductDTO struct {
 }
 
 type storeCollectionDTO struct {
-	ID        string         `json:"id"`
-	Title     string         `json:"title"`
-	Handle    string         `json:"handle"`
-	Metadata  map[string]any `json:"metadata,omitempty"`
-	CreatedAt string         `json:"created_at,omitempty"`
-	UpdatedAt string         `json:"updated_at,omitempty"`
+	ID           string         `json:"id"`
+	Title        string         `json:"title"`
+	Handle       string         `json:"handle"`
+	Description  string         `json:"description,omitempty"`
+	Image        string         `json:"image,omitempty"`
+	ProductCount int            `json:"product_count"`
+	Metadata     map[string]any `json:"metadata,omitempty"`
+	CreatedAt    string         `json:"created_at,omitempty"`
+	UpdatedAt    string         `json:"updated_at,omitempty"`
 }
 
 type storeCategoryDTO struct {
@@ -483,6 +486,31 @@ func projectProduct(p *product.Product, variants []*variant.Variant, collectionI
 	if len(p.Metadata) > 0 {
 		meta = p.Metadata
 	}
+	tags := make([]map[string]string, 0)
+	if meta != nil {
+		if rawTags, ok := meta["tags"]; ok {
+			switch tv := rawTags.(type) {
+			case []any:
+				for i, item := range tv {
+					if str, ok := item.(string); ok && strings.TrimSpace(str) != "" {
+						tags = append(tags, map[string]string{
+							"id":    fmt.Sprintf("%s_tag_%d", p.Id(), i),
+							"value": strings.TrimSpace(str),
+						})
+					}
+				}
+			case []string:
+				for i, str := range tv {
+					if strings.TrimSpace(str) != "" {
+						tags = append(tags, map[string]string{
+							"id":    fmt.Sprintf("%s_tag_%d", p.Id(), i),
+							"value": strings.TrimSpace(str),
+						})
+					}
+				}
+			}
+		}
+	}
 	dto := storeProductDTO{
 		ID:           p.Id(),
 		Title:        p.Name,
@@ -495,7 +523,7 @@ func projectProduct(p *product.Product, variants []*variant.Variant, collectionI
 		Images:       imgs,
 		Options:      opts,
 		Variants:     vDTOs,
-		Tags:         []map[string]string{},
+		Tags:         tags,
 		Metadata:     meta,
 	}
 	if !p.CreatedAt.IsZero() {
@@ -543,9 +571,12 @@ func containsAny(set []string, target string) bool {
 }
 
 func listStoreProducts(c *zip.Ctx) error {
-	db := orgNamespacedDB(c)
-
-	regions, fallbackCur, _ := loadStoreRegions(c)
+	snap, err := getStoreCatalogSnap(c)
+	if err != nil {
+		return http.Fail(c, 500, "Failed to list products", err)
+	}
+	regions := snap.regions
+	fallbackCur := snap.fallbackCur
 	if reqRegion := strings.TrimSpace(c.Query("region_id")); reqRegion != "" {
 		for _, r := range regions {
 			if r.ID == reqRegion && r.CurrencyCode != "" {
@@ -554,34 +585,12 @@ func listStoreProducts(c *zip.Ctx) error {
 			}
 		}
 	}
-
-	prods := make([]*product.Product, 0)
-	if _, err := product.Query(db).GetAll(&prods); err != nil {
-		return http.Fail(c, 500, "Failed to list products", err)
-	}
-
-	allVars := make([]*variant.Variant, 0)
-	_, _ = variant.Query(db).GetAll(&allVars)
-	varsByProd := map[string][]*variant.Variant{}
-	for _, v := range allVars {
-		if v != nil && !v.Deleted && v.ProductId != "" {
-			varsByProd[v.ProductId] = append(varsByProd[v.ProductId], v)
-		}
-	}
-
-	// Build productId -> collectionId map from org collections.
-	colls := make([]*collection.Collection, 0)
-	_, _ = collection.Query(db).GetAll(&colls)
-	prodColl := map[string]string{}
-	for _, co := range colls {
-		if co == nil || co.Deleted {
-			continue
-		}
-		for _, pid := range co.ProductIds {
-			if prodColl[pid] == "" {
-				prodColl[pid] = co.Id()
-			}
-		}
+	prods := snap.prods
+	varsByProd := snap.varsByProd
+	prodColls := snap.prodColls
+	collSlugByID := snap.collSlugByID
+	if setStorefrontCacheHeaders(c, snap, 30) {
+		return nil
 	}
 
 	handleFilter := strings.TrimSpace(c.Query("handle"))
@@ -601,29 +610,69 @@ func listStoreProducts(c *zip.Ctx) error {
 		if len(idFilters) > 0 && !containsAny(idFilters, p.Id()) && !containsAny(idFilters, p.Slug) {
 			continue
 		}
-		cid := prodColl[p.Id()]
-		if cid == "" && p.Metadata != nil {
-			if s, ok := p.Metadata["collection_id"].(string); ok {
+		cid := ""
+		if p.Metadata != nil {
+			if s, ok := p.Metadata["collection_id"].(string); ok && s != "" {
 				cid = s
 			}
 		}
-		if len(collFilters) > 0 && !containsAny(collFilters, cid) {
-			continue
+		allCids := prodColls[p.Id()]
+		if cid == "" && len(allCids) > 0 {
+			cid = allCids[0]
 		}
-		if len(catFilters) > 0 {
-			catID := ""
-			if p.Metadata != nil {
-				if s, ok := p.Metadata["category_id"].(string); ok {
-					catID = s
+		if len(collFilters) > 0 {
+			matched := containsAny(collFilters, cid)
+			if !matched {
+				for _, cID := range allCids {
+					if containsAny(collFilters, cID) || containsAny(collFilters, collSlugByID[cID]) {
+						matched = true
+						break
+					}
 				}
 			}
-			if !containsAny(catFilters, catID) {
+			if !matched && cid != "" && containsAny(collFilters, collSlugByID[cid]) {
+				matched = true
+			}
+			if !matched {
+				continue
+			}
+		}
+		if len(catFilters) > 0 {
+			matchedCat := false
+			if p.Metadata != nil {
+				if s, ok := p.Metadata["category_id"].(string); ok && containsAny(catFilters, s) {
+					matchedCat = true
+				}
+				if !matchedCat {
+					if s, ok := p.Metadata["category_handle"].(string); ok && containsAny(catFilters, s) {
+						matchedCat = true
+					}
+				}
+				if !matchedCat {
+					if arr, ok := p.Metadata["category_ids"].([]any); ok {
+						for _, item := range arr {
+							if s, ok := item.(string); ok && containsAny(catFilters, s) {
+								matchedCat = true
+								break
+							}
+						}
+					}
+				}
+			}
+			if !matchedCat {
 				continue
 			}
 		}
 		if qFilter != "" {
-			hay := strings.ToLower(p.Name + " " + p.Slug + " " + p.Description + " " + p.SKU + " " + p.Headline)
-			if !strings.Contains(hay, qFilter) {
+			hay := strings.ToLower(p.Name + " " + p.Slug + " " + p.Description + " " + p.SKU + " " + p.Headline + " " + collSlugByID[cid])
+			matchedQ := true
+			for _, tok := range strings.Fields(qFilter) {
+				if !strings.Contains(hay, tok) {
+					matchedQ = false
+					break
+				}
+			}
+			if !matchedQ {
 				continue
 			}
 		}
@@ -674,8 +723,32 @@ func getStoreProduct(c *zip.Ctx) error {
 			if len(vs) == 0 && len(p.Variants) > 0 {
 				vs = p.Variants
 			}
+			cid := ""
+			if p.Metadata != nil {
+				if cs, ok := p.Metadata["collection_id"].(string); ok {
+					cid = cs
+				}
+			}
+			if cid == "" {
+				colls := make([]*collection.Collection, 0)
+				_, _ = collection.Query(db).GetAll(&colls)
+				for _, co := range colls {
+					if co == nil || co.Deleted {
+						continue
+					}
+					for _, pid := range co.ProductIds {
+						if pid == p.Id() {
+							cid = co.Id()
+							break
+						}
+					}
+					if cid != "" {
+						break
+					}
+				}
+			}
 			return http.Render(c, 200, map[string]any{
-				"product": projectProduct(p, vs, "", fallbackCur),
+				"product": projectProduct(p, vs, cid, fallbackCur),
 			})
 		}
 	}
@@ -687,10 +760,34 @@ func projectCollection(co *collection.Collection) storeCollectionDTO {
 	if handle == "" {
 		handle = co.Id()
 	}
+	meta := map[string]any{
+		"product_count": len(co.ProductIds),
+	}
+	if desc := strings.TrimSpace(co.Description); desc != "" {
+		meta["description"] = desc
+	}
+	imgURL := ""
+	var imgs []string
+	for _, m := range co.Media {
+		if u := strings.TrimSpace(m.Url); u != "" {
+			if imgURL == "" {
+				imgURL = u
+			}
+			imgs = append(imgs, u)
+		}
+	}
+	if imgURL != "" {
+		meta["image"] = imgURL
+		meta["images"] = imgs
+	}
 	dto := storeCollectionDTO{
-		ID:     co.Id(),
-		Title:  co.Name,
-		Handle: handle,
+		ID:           co.Id(),
+		Title:        co.Name,
+		Handle:       handle,
+		Description:  strings.TrimSpace(co.Description),
+		Image:        imgURL,
+		ProductCount: len(co.ProductIds),
+		Metadata:     meta,
 	}
 	if !co.CreatedAt.IsZero() {
 		dto.CreatedAt = co.CreatedAt.UTC().Format(time.RFC3339)
@@ -718,6 +815,12 @@ func listStoreCollections(c *zip.Ctx) error {
 		}
 		out = append(out, projectCollection(co))
 	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].ProductCount != out[j].ProductCount {
+			return out[i].ProductCount > out[j].ProductCount
+		}
+		return out[i].Title < out[j].Title
+	})
 	limit, offset := parsePageParams(c)
 	page := paginateSlice(out, limit, offset)
 	return http.Render(c, 200, map[string]any{
@@ -879,6 +982,12 @@ func listStoreShippingOptions(c *zip.Ctx) error {
 			ProviderID: so.ProviderId,
 		})
 	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Amount != out[j].Amount {
+			return out[i].Amount < out[j].Amount
+		}
+		return out[i].Name < out[j].Name
+	})
 	return http.Render(c, 200, map[string]any{
 		"shipping_options": out,
 		"count":            len(out),

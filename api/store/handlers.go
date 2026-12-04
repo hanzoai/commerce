@@ -46,6 +46,7 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	api.GET("/regions", listingRead, namespaced, listStoreRegions)
 	api.GET("/regions/:regionid", listingRead, namespaced, getStoreRegion)
 	api.GET("/products", listingRead, namespaced, listStoreProducts)
+	api.GET("/search-index", listingRead, namespaced, getStoreSearchIndex)
 	api.GET("/products/:productid", listingRead, namespaced, getStoreProduct)
 	api.GET("/collections", listingRead, namespaced, listStoreCollections)
 	api.GET("/collections/:collectionid", listingRead, namespaced, getStoreCollection)
