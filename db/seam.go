@@ -7,7 +7,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/namespace"
 )
 
 // Seam is how a host that keeps every store in one place gives commerce its tenants'

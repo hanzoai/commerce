@@ -5,7 +5,7 @@ import (
 	"hanzo.ai/commerce/models/mixin"
 	"hanzo.ai/commerce/models/types/commission"
 	"hanzo.ai/commerce/models/types/schedule"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/orm"
 )
 
 func init() { orm.Register[Affiliate]("affiliate") }

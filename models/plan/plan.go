@@ -16,7 +16,7 @@ import (
 	"hanzo.ai/commerce/util/json"
 	"hanzo.ai/commerce/util/nscontext"
 	"hanzo.ai/commerce/util/val"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/orm"
 
 	. "hanzo.ai/commerce/types"
 )

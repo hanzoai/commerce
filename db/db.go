@@ -22,8 +22,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/namespace"
-	ormdb "github.com/hanzoai/orm/db"
+	"hanzo.ai/namespace"
+	ormdb "hanzo.ai/orm/db"
 )
 
 // Tenant types. They name the two keyspaces the registry keeps apart — a user

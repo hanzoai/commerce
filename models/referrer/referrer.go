@@ -20,7 +20,7 @@ import (
 	"hanzo.ai/commerce/util/json"
 	"hanzo.ai/commerce/util/rand"
 	"hanzo.ai/commerce/util/timeutil"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/orm"
 
 	. "hanzo.ai/commerce/types"
 )

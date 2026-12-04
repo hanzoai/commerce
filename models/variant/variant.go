@@ -5,7 +5,7 @@ import (
 	"hanzo.ai/commerce/models/mixin"
 	"hanzo.ai/commerce/models/types/productcachedvalues"
 	"hanzo.ai/commerce/util/val"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/orm"
 
 	. "hanzo.ai/commerce/types"
 )

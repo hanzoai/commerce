@@ -3,7 +3,7 @@ package customergroupmembership
 import (
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/models/mixin"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/orm"
 )
 
 func init() { orm.Register[CustomerGroupMembership]("customergroupmembership") }

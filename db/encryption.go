@@ -41,9 +41,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/cek"
-	"github.com/hanzoai/namespace"
-	sqlitedrv "github.com/hanzoai/sqlite"
+	"hanzo.ai/cek"
+	"hanzo.ai/namespace"
+	sqlitedrv "hanzo.ai/sqlite"
 )
 
 const (

@@ -22,7 +22,7 @@ import (
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/models/mixin"
 	"hanzo.ai/commerce/util/nscontext"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/orm"
 )
 
 // Namespace is the platform-global namespace limits live in: the SAME "system"

@@ -5,7 +5,7 @@ import (
 	"hanzo.ai/commerce/models/mixin"
 	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/models/types/georate"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/orm"
 )
 
 func init() { orm.Register[TaxRates]("taxrates") }

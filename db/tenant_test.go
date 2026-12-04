@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	sqlitedrv "github.com/hanzoai/sqlite"
+	sqlitedrv "hanzo.ai/sqlite"
 )
 
 type tenantThing struct {

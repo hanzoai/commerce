@@ -10,7 +10,7 @@ import (
 	"hanzo.ai/commerce/models/blockchains/blockaddress"
 	"hanzo.ai/commerce/models/mixin"
 	"hanzo.ai/commerce/util/nscontext"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/orm"
 )
 
 func init() { orm.Register[Wallet]("wallet") }

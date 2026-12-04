@@ -10,7 +10,7 @@ import (
 	"hanzo.ai/commerce/util/bit"
 	"hanzo.ai/commerce/util/jwt"
 	"hanzo.ai/commerce/util/rand"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/orm"
 )
 
 var kind = "oauthtoken"

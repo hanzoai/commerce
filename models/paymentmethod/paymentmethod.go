@@ -6,7 +6,7 @@ import (
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/models/mixin"
 	"hanzo.ai/commerce/types"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/orm"
 )
 
 var kind = "paymentmethod"

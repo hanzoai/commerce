@@ -7,7 +7,7 @@ import (
 	// "hanzo.ai/commerce/models/payment"
 	// "hanzo.ai/commerce/models/types/pricing"
 	"hanzo.ai/commerce/models/wallet"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/orm"
 )
 
 func init() { orm.Register[TokenSale]("tokensale") }

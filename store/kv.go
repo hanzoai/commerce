@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/base/core"
+	"hanzo.ai/base/core"
 )
 
 // ErrKVNotFound is returned by KVStore.Get and KVStore.GetExpiry when no live

@@ -5,7 +5,7 @@ import (
 	"hanzo.ai/commerce/models/mixin"
 	"hanzo.ai/commerce/models/referral"
 	"hanzo.ai/commerce/models/types/currency"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/orm"
 )
 
 func init() { orm.Register[ReferralProgram]("referralprogram") }

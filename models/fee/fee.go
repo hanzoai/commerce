@@ -9,7 +9,7 @@ import (
 	"hanzo.ai/commerce/models/types/commission"
 	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/models/types/schedule"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/orm"
 )
 
 func init() { orm.Register[Fee]("fee") }
