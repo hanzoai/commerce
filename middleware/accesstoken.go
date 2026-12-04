@@ -60,6 +60,11 @@ func parseAccessToken(c *zip.Ctx) {
 		accessToken = accessTokenFromHeader(c.Header("Authorization"))
 	}
 
+	// Fallback to storefront publishable API key header (@hanzo/commerce-sdk).
+	if accessToken == "" {
+		accessToken = strings.TrimSpace(c.Header("x-publishable-api-key"))
+	}
+
 	// If it's still not set and dev server is running, grab from session
 	if accessToken == "" && config.IsDevelopment {
 		value, _ := session.Get(c, "access-token")
