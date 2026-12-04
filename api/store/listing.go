@@ -123,6 +123,10 @@ func updateListing(c *zip.Ctx) error {
 	// surface is written the same way — decoded ONTO the existing listing, never
 	// replacing it.
 	listings, existed, err := SetListing(c.Context(), org, id, key, c.Body())
+	if errors.Is(err, datastore.ErrNoSuchEntity) {
+		// Not in this org's namespace: another org's store id is not found here.
+		return http.Fail(c, 404, fmt.Sprintf("Failed to retrieve store '%v'", id), err)
+	}
 	if err != nil {
 		return http.Fail(c, 500, "Failed to save store listings", err)
 	}
