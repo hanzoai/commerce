@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/hanzoai/orm"
+	"hanzo.ai/orm"
 
 	"github.com/dustin/go-humanize"
 

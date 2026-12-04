@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/namespace"
-	sqlitedrv "github.com/hanzoai/sqlite"
+	"hanzo.ai/namespace"
+	sqlitedrv "hanzo.ai/sqlite"
 
 	"hanzo.ai/commerce/util/nscontext"
 )

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	sqlitedrv "github.com/hanzoai/sqlite"
+	sqlitedrv "hanzo.ai/sqlite"
 )
 
 // ledgerRow is a minimal money-shaped entity used by the proof tests. Its

@@ -20,18 +20,12 @@ require (
 	github.com/gorilla/schema v1.4.1
 	github.com/gorilla/sessions v1.4.0
 	github.com/hanzo-ds/go v1.0.1
-	github.com/hanzoai/base v1.5.110
-	github.com/hanzoai/cek v0.2.10
 	github.com/hanzoai/goauthorizenet v1.0.0
 	github.com/hanzoai/gochimp3 v1.0.0
 	github.com/hanzoai/kms/sdk/go v1.1.7
-	github.com/hanzoai/namespace v1.2.0
-	github.com/hanzoai/orm v0.6.31
 	github.com/hanzoai/pubsub-go v1.53.0
 	github.com/hanzoai/search-go v0.36.0
 	github.com/hanzoai/sendgrid-go v1.3.1
-	github.com/hanzoai/sqlite v0.5.10
-	github.com/hanzoai/tasks v1.53.3
 	github.com/hanzokv/go/v9 v9.22.0
 	github.com/hanzos3/go v1.0.2
 	github.com/hashicorp/golang-lru/v2 v2.0.7
@@ -64,9 +58,15 @@ require (
 	golang.org/x/sync v0.23.0
 	hanzo.ai/account v0.3.4
 	hanzo.ai/authz v1.10.48
+	hanzo.ai/base v1.5.112
+	hanzo.ai/cek v0.2.12
 	hanzo.ai/decimal v0.1.3
 	hanzo.ai/money v0.2.6
+	hanzo.ai/namespace v1.2.1
+	hanzo.ai/orm v0.6.46
 	hanzo.ai/outbound v1.0.1
+	hanzo.ai/sqlite v0.5.12
+	hanzo.ai/tasks v1.53.13
 	zap-proto.io/fiber/v3 v3.4.2
 	zap-proto.io/zip v1.37.50
 )
@@ -118,10 +118,6 @@ require (
 	github.com/gtank/merlin v0.1.1 // indirect
 	github.com/gtank/ristretto255 v0.2.0 // indirect
 	github.com/hanzo-ds/native v0.71.0 // indirect
-	github.com/hanzoai/authz v1.10.42 // indirect
-	github.com/hanzoai/csqlite v0.1.2 // indirect
-	github.com/hanzoai/dbx v1.17.4 // indirect
-	github.com/hanzoai/sqlcipher v0.1.1 // indirect
 	github.com/hanzos3/crc64nvme v1.1.2 // indirect
 	github.com/hanzos3/md5-simd v1.1.3 // indirect
 	github.com/holiman/uint256 v1.3.2 // indirect
@@ -191,11 +187,6 @@ require (
 	github.com/tinylib/msgp v1.6.4 // indirect
 	github.com/valyala/bytebufferpool v1.0.0 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
-	github.com/zap-proto/fiber/v3 v3.2.1 // indirect
-	github.com/zap-proto/go v1.8.3 // indirect
-	github.com/zap-proto/http v0.3.12 // indirect
-	github.com/zap-proto/mcp v1.0.5 // indirect
-	github.com/zap-proto/zip v1.37.43 // indirect
 	github.com/zeebo/blake3 v0.2.4 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/otel v1.44.0 // indirect
@@ -219,6 +210,9 @@ require (
 	google.golang.org/protobuf v1.36.11 // indirect
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
+	hanzo.ai/csqlite v0.1.4 // indirect
+	hanzo.ai/dbx v1.17.6 // indirect
+	hanzo.ai/sqlcipher v0.1.2 // indirect
 	modernc.org/libc v1.72.3 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.11.0 // indirect

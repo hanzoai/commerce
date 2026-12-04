@@ -8,7 +8,7 @@ import (
 	"hanzo.ai/commerce/models/oauthtoken"
 	"hanzo.ai/commerce/util/bit"
 	"hanzo.ai/commerce/util/permission"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/orm"
 )
 
 const (

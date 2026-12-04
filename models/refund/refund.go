@@ -4,7 +4,7 @@ import (
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/models/mixin"
 	"hanzo.ai/commerce/models/types/currency"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/orm"
 )
 
 func init() { orm.Register[Refund]("refund") }

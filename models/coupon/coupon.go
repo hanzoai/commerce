@@ -9,7 +9,7 @@ import (
 	"hanzo.ai/commerce/models/mixin"
 	"hanzo.ai/commerce/util/hashid"
 	"hanzo.ai/commerce/util/timeutil"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/orm"
 )
 
 func init() { orm.Register[Coupon]("coupon") }

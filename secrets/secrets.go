@@ -21,7 +21,7 @@ import (
 	"sync"
 
 	"hanzo.ai/commerce/log"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/namespace"
 	"zap-proto.io/zip"
 )
 

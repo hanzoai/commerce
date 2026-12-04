@@ -20,7 +20,7 @@ import (
 	"hanzo.ai/commerce/models/mixin"
 	"hanzo.ai/commerce/secret"
 	"hanzo.ai/commerce/util/nscontext"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/orm"
 )
 
 func init() {

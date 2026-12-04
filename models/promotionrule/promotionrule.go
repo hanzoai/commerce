@@ -4,7 +4,7 @@ import (
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/models/mixin"
 	"hanzo.ai/commerce/util/json"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/orm"
 )
 
 func init() { orm.Register[PromotionRule]("promotionrule") }

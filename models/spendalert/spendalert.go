@@ -6,7 +6,7 @@ import (
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/models/mixin"
 	"hanzo.ai/commerce/util/val"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/orm"
 )
 
 func init() { orm.Register[SpendAlert]("spend-alert") }

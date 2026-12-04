@@ -17,7 +17,7 @@ import (
 	"hanzo.ai/commerce/models/dispute"
 	"hanzo.ai/commerce/models/mixin"
 	"hanzo.ai/commerce/util/nscontext"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/orm"
 )
 
 func init() {

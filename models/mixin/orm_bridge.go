@@ -27,7 +27,7 @@ import (
 	dskey "hanzo.ai/commerce/datastore/key"
 	"hanzo.ai/commerce/datastore/query"
 	"hanzo.ai/commerce/util/hashid"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/orm"
 )
 
 // Model[T] embeds orm.Model[T] and provides mixin.Entity compatibility.

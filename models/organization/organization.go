@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/orm"
+	"hanzo.ai/orm"
 
 	"github.com/ryanuber/go-glob"
 
