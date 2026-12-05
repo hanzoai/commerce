@@ -1,74 +1,46 @@
 "use client"
 
-import React, { useEffect, useActionState } from "react";
-
-import Input from "@modules/common/components/input"
-
-import AccountInfo from "../account-info"
+import React from "react"
+import { ArrowUpRightMini } from "@hanzo/commerce-icons"
+import { Button, Text } from "@hanzo/commerce-ui"
 import { HttpTypes } from "@hanzo/commerce-types"
-// import { updateCustomer } from "@lib/data/customer"
+import { resolveIamAccountUrl } from "@lib/config-url"
 
 type MyInformationProps = {
   customer: HttpTypes.StoreCustomer
 }
 
 const ProfileEmail: React.FC<MyInformationProps> = ({ customer }) => {
-  const [successState, setSuccessState] = React.useState(false)
-
-  // TODO: It seems we don't support updating emails now?
-  const updateCustomerEmail = (
-    _currentState: Record<string, unknown>,
-    formData: FormData
-  ) => {
-    const customer = {
-      email: formData.get("email") as string,
-    }
-
-    try {
-      // await updateCustomer(customer)
-      return { success: true, error: null }
-    } catch (error: any) {
-      return { success: false, error: error.toString() }
-    }
-  }
-
-  const [state, formAction] = useActionState(updateCustomerEmail, {
-    error: false,
-    success: false,
-  })
-
-  const clearState = () => {
-    setSuccessState(false)
-  }
-
-  useEffect(() => {
-    setSuccessState(state.success)
-  }, [state])
+  const iamAccountUrl = resolveIamAccountUrl()
 
   return (
-    <form action={formAction} className="w-full">
-      <AccountInfo
-        label="Email"
-        currentInfo={`${customer.email}`}
-        isSuccess={successState}
-        isError={!!state.error}
-        errorMessage={state.error}
-        clearState={clearState}
-        data-testid="account-email-editor"
-      >
-        <div className="grid grid-cols-1 gap-y-2">
-          <Input
-            label="Email"
-            name="email"
-            type="email"
-            autoComplete="email"
-            required
-            defaultValue={customer.email}
-            data-testid="email-input"
-          />
+    <div className="w-full text-small-regular" data-testid="account-email-editor">
+      <div className="flex flex-col gap-y-3 sm:flex-row sm:items-end sm:justify-between gap-x-4">
+        <div className="flex flex-col gap-y-1">
+          <span className="uppercase text-ui-fg-base">Email</span>
+          <span className="font-semibold text-ui-fg-base" data-testid="current-info">
+            {customer.email}
+          </span>
+          <Text className="text-small-regular text-ui-fg-subtle">
+            Managed through Hanzo ID. Update your verified email address in your identity settings.
+          </Text>
         </div>
-      </AccountInfo>
-    </form>
+        <div className="shrink-0">
+          <Button variant="secondary" className="min-h-[32px] py-1.5" asChild>
+            <a
+              href={iamAccountUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="manage-email-iam-link"
+              className="inline-flex items-center gap-x-1.5"
+            >
+              <span>Manage in Hanzo ID</span>
+              <ArrowUpRightMini />
+            </a>
+          </Button>
+        </div>
+      </div>
+    </div>
   )
 }
 

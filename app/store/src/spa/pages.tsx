@@ -29,6 +29,7 @@ import Overview from "@modules/account/components/overview"
 import ProfileBillingAddress from "@modules/account/components/profile-billing-address"
 import ProfileEmail from "@modules/account/components/profile-email"
 import ProfileName from "@modules/account/components/profile-name"
+import ProfilePassword from "@modules/account/components/profile-password"
 import ProfilePhone from "@modules/account/components/profile-phone"
 import TransferRequestForm from "@modules/account/components/transfer-request-form"
 import CartTemplate from "@modules/cart/templates"
@@ -531,6 +532,8 @@ export function AccountProfilePage() {
         <ProfileEmail customer={data.customer} />
         <div className="w-full h-px bg-gray-200" />
         <ProfilePhone customer={data.customer} />
+        <div className="w-full h-px bg-gray-200" />
+        <ProfilePassword customer={data.customer} />
         <div className="w-full h-px bg-gray-200" />
         <ProfileBillingAddress customer={data.customer} regions={data.regions} />
       </div>
