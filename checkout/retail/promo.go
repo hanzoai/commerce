@@ -10,12 +10,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/applicationmethod"
-	"github.com/hanzoai/commerce/models/campaignbudget"
-	"github.com/hanzoai/commerce/models/promotion"
-	"github.com/hanzoai/commerce/models/promotionrule"
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/applicationmethod"
+	"hanzo.ai/commerce/models/campaignbudget"
+	"hanzo.ai/commerce/models/promotion"
+	"hanzo.ai/commerce/models/promotionrule"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 // Promotions are read from models/promotion: a promotion is found by its Code and

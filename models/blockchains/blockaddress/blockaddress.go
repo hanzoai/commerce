@@ -1,12 +1,12 @@
 package blockaddress
 
 import (
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/util/nscontext"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/util/nscontext"
+	"hanzo.ai/orm"
 
-	. "github.com/hanzoai/commerce/models/blockchains"
+	. "hanzo.ai/commerce/models/blockchains"
 )
 
 func init() { orm.Register[BlockAddress]("blockaddress") }

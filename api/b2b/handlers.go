@@ -9,18 +9,18 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/approval"
-	"github.com/hanzoai/commerce/models/company"
-	"github.com/hanzoai/commerce/models/employee"
-	"github.com/hanzoai/commerce/models/quote"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/rest"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/approval"
+	"hanzo.ai/commerce/models/company"
+	"hanzo.ai/commerce/models/employee"
+	"hanzo.ai/commerce/models/quote"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/rest"
 )
 
 func Route(router *zip.Group, args ...zip.Handler) {

@@ -8,17 +8,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/creditgrant"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/creditgrant"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/json/http"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 type createCreditGrantRequest struct {

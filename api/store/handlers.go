@@ -1,17 +1,24 @@
 package store
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/store"
-	"github.com/hanzoai/commerce/util/permission"
-	"github.com/hanzoai/commerce/util/rest"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/store"
+	"hanzo.ai/commerce/util/permission"
+	"hanzo.ai/commerce/util/rest"
 )
 
 func Route(router *zip.Group, args ...zip.Handler) {
 	adminRequired := middleware.TokenRequired(permission.Admin)
 	publishedRequired := middleware.TokenRequired(permission.Admin, permission.Published)
+	// A store's listings are the org's own merchandising: its admin reads and
+	// writes them with the store bits it already holds for the store itself.
+	// Admin alone shut every org admin out of its own listings, since the
+	// org-admin grant never holds Admin. namespaced keeps each org in its own
+	// stores, so another org's store id is not found.
+	listingRead := middleware.TokenRequired(permission.Admin, permission.Published, permission.ReadStore)
+	listingWrite := middleware.TokenRequired(permission.Admin, permission.WriteStore)
 	namespaced := middleware.Namespace()
 
 	api := rest.New(store.Store{})
@@ -32,6 +39,22 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	// path b). Admin-gated + org-bound; the returned token is stored in KMS and
 	// injected as HANZO_COMMERCE_STOREFRONT_TOKEN on the storefront.
 	api.POST("/token", adminRequired, namespaced, mintStorefrontToken)
+
+	// Public storefront catalog read projections (@hanzo/commerce-sdk).
+	// Strictly read-only, gated by Published/ReadStore/Admin and bound to the
+	// token/caller org's own namespaced datastore (never cross-tenant).
+	api.GET("/regions", listingRead, namespaced, listStoreRegions)
+	api.GET("/regions/:regionid", listingRead, namespaced, getStoreRegion)
+	api.GET("/products", listingRead, namespaced, listStoreProducts)
+	api.GET("/search-index", listingRead, namespaced, getStoreSearchIndex)
+	api.GET("/products/:productid", listingRead, namespaced, getStoreProduct)
+	api.GET("/collections", listingRead, namespaced, listStoreCollections)
+	api.GET("/collections/:collectionid", listingRead, namespaced, getStoreCollection)
+	api.GET("/product-categories", listingRead, namespaced, listStoreCategories)
+	api.GET("/product-variants/:variantid", listingRead, namespaced, getStoreVariant)
+	api.GET("/locales", listingRead, namespaced, listStoreLocales)
+	api.GET("/payment-providers", listingRead, namespaced, listStorePaymentProviders)
+	api.GET("/shipping-options", listingRead, namespaced, listStoreShippingOptions)
 
 	// API for getting a full product/variant/bundle for a specific store
 	api.POST("/:storeid/authorize", publishedRequired, namespaced, authorize)
@@ -57,13 +80,13 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	api.GET("/:storeid/variant/:key", publishedRequired, namespaced, getItem("variant"))
 
 	// API for working with listings directly
-	api.GET("/:storeid/listing", publishedRequired, namespaced, listListing)
-	api.GET("/:storeid/listing/:key", publishedRequired, namespaced, getListing)
+	api.GET("/:storeid/listing", listingRead, namespaced, listListing)
+	api.GET("/:storeid/listing/:key", listingRead, namespaced, getListing)
 
-	api.POST("/:storeid/listing/:key", adminRequired, namespaced, createListing)
-	api.PUT("/:storeid/listing/:key", adminRequired, namespaced, updateListing)
-	api.PATCH("/:storeid/listing/:key", adminRequired, namespaced, patchListing)
-	api.DELETE("/:storeid/listing/:key", adminRequired, namespaced, deleteListing)
+	api.POST("/:storeid/listing/:key", listingWrite, namespaced, createListing)
+	api.PUT("/:storeid/listing/:key", listingWrite, namespaced, updateListing)
+	api.PATCH("/:storeid/listing/:key", listingWrite, namespaced, patchListing)
+	api.DELETE("/:storeid/listing/:key", listingWrite, namespaced, deleteListing)
 
 	api.Route(router, args...)
 }

@@ -1,11 +1,11 @@
 package affiliate
 
 import (
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/models/types/commission"
-	"github.com/hanzoai/commerce/models/types/schedule"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/models/types/commission"
+	"hanzo.ai/commerce/models/types/schedule"
+	"hanzo.ai/orm"
 )
 
 func init() { orm.Register[Affiliate]("affiliate") }

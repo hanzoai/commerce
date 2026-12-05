@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // An order the retail checkout placed ships through retail.Service.Fulfil, which

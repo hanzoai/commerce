@@ -3,13 +3,13 @@ package commerce
 import (
 	"context"
 	"fmt"
-	billingPkg "github.com/hanzoai/commerce/api/billing"
+	billingPkg "hanzo.ai/commerce/api/billing"
 	"strings"
 
-	"github.com/hanzoai/commerce/billing/custody"
-	"github.com/hanzoai/commerce/billing/depositledger"
-	"github.com/hanzoai/commerce/billing/depositwatch"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/billing/custody"
+	"hanzo.ai/commerce/billing/depositledger"
+	"hanzo.ai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // Sweep collects deposited money out of every custody address holding one asset

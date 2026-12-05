@@ -21,7 +21,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/billing/depositwatch"
 )
 
 // Decimals is 8 by protocol. A native coin has no contract to read it from.

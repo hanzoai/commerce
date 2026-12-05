@@ -17,10 +17,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/subscription"
-	types "github.com/hanzoai/commerce/types"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/subscription"
+	types "hanzo.ai/commerce/types"
 )
 
 // AdjustIn moves the end of one subscription's period.

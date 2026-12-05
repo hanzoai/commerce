@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // TestGroupUseIsPrefixScopedNotMembership is the EXPERIMENT that fixes Mint's

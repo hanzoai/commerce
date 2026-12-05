@@ -13,7 +13,7 @@ import (
 	"strings"
 	"syscall"
 
-	commerce "github.com/hanzoai/commerce"
+	commerce "hanzo.ai/commerce"
 )
 
 // runSweep is the one thing this binary does that is not serving.

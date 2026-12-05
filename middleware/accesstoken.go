@@ -5,19 +5,19 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/middleware/iammiddleware"
-	"github.com/hanzoai/commerce/models/organization"
-	orgpkg "github.com/hanzoai/commerce/pkg/org"
-	"github.com/hanzoai/commerce/secret"
-	"github.com/hanzoai/commerce/util/bit"
-	"github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/permission"
-	"github.com/hanzoai/commerce/util/session"
+	"hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/middleware/iammiddleware"
+	"hanzo.ai/commerce/models/organization"
+	orgpkg "hanzo.ai/commerce/pkg/org"
+	"hanzo.ai/commerce/secret"
+	"hanzo.ai/commerce/util/bit"
+	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/permission"
+	"hanzo.ai/commerce/util/session"
 )
 
 func splitAuthorization(fieldValue string) (string, string) {
@@ -58,6 +58,11 @@ func parseAccessToken(c *zip.Ctx) {
 	// Try to grab key from Authorization header (basic auth)
 	if accessToken == "" {
 		accessToken = accessTokenFromHeader(c.Header("Authorization"))
+	}
+
+	// Fallback to storefront publishable API key header (@hanzo/commerce-sdk).
+	if accessToken == "" {
+		accessToken = strings.TrimSpace(c.Header("x-publishable-api-key"))
 	}
 
 	// If it's still not set and dev server is running, grab from session

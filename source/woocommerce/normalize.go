@@ -10,9 +10,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/source/hub"
-	"github.com/hanzoai/commerce/source/shopify"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/source/hub"
+	"hanzo.ai/commerce/source/shopify"
 )
 
 const (

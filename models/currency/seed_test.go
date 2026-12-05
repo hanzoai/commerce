@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/store"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/store"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // defaultDB returns a datastore in the default (global) namespace — the same

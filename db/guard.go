@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/commerce/secret"
+	"hanzo.ai/commerce/secret"
 )
 
 // The credential guard on _entities, below the ORM.

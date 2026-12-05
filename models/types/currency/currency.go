@@ -4,7 +4,7 @@ import (
 	"math/big"
 	"strings"
 
-	"github.com/hanzoai/money"
+	"hanzo.ai/money"
 )
 
 type Type string

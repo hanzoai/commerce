@@ -8,9 +8,9 @@ import (
 
 	"github.com/keighl/mandrill"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/types/email"
-	"github.com/hanzoai/commerce/types/integration"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/types/email"
+	"hanzo.ai/commerce/types/integration"
 )
 
 type Client struct {

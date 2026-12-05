@@ -5,16 +5,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/email"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/token"
-	"github.com/hanzoai/commerce/models/user"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/email"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/token"
+	"hanzo.ai/commerce/models/user"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/json/http"
 )
 
 type twoStageEnableReq struct {

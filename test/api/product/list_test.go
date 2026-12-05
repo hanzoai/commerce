@@ -1,12 +1,12 @@
 package test
 
 import (
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/product"
-	"github.com/hanzoai/commerce/util/hashid"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/product"
+	"hanzo.ai/commerce/util/hashid"
+	"hanzo.ai/commerce/util/nscontext"
 
-	. "github.com/hanzoai/commerce/util/test/ginkgo"
+	. "hanzo.ai/commerce/util/test/ginkgo"
 )
 
 // productList mirrors the rest.Pagination envelope the console Store pages read.

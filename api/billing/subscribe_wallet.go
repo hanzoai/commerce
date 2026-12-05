@@ -41,19 +41,19 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/money"
+	"hanzo.ai/money"
 
-	"github.com/hanzoai/commerce/api/promo"
-	"github.com/hanzoai/commerce/billing/engine"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/idempotencykey"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/paymentorg"
-	"github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/api/promo"
+	"hanzo.ai/commerce/billing/engine"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/idempotencykey"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/paymentorg"
+	"hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // walletRail is a processor that can hold a payment, take it, or let it go.
@@ -232,7 +232,7 @@ func walletSale(ctx context.Context, db *datastore.Datastore, org *organization.
 		// PayPal & Venmo plan orders open with intent CAPTURE (Venmo requires CAPTURE
 		// in PayPal Orders v2). Reserve any coupon before capturing the approved order;
 		// fall back to Authorize+Capture only for an in-flight AUTHORIZE order.
-		if t.coupon.Code != "" {
+		if t.coupon.Code != "" && !promo.IsTestModeCoupon(t.coupon.Code) {
 			h, herr := promo.Reserve(work, t.coupon.Code, org.Name, "paypal:"+in.Subject, time.Now())
 			if herr != nil {
 				t.abandon()
@@ -315,7 +315,7 @@ func walletSale(ctx context.Context, db *datastore.Datastore, org *organization.
 		// The coupon's use, reserved against the card behind the wallet under the
 		// coupon's lock, exactly as a typed card's is: an org or a card that has used
 		// the code is refused here, before anything is taken.
-		if t.coupon.Code != "" {
+		if t.coupon.Code != "" && !promo.IsTestModeCoupon(t.coupon.Code) {
 			card := walletCard(auth)
 			if card == "" {
 				void()
@@ -359,6 +359,25 @@ func walletSale(ctx context.Context, db *datastore.Datastore, org *organization.
 	ref := auth.ProcessorRef
 	if res != nil && res.ProcessorRef != "" {
 		ref = res.ProcessorRef
+	}
+
+	if promo.IsTestModeCoupon(t.coupon.Code) {
+		sale := &Sale{
+			PlanID:          t.planID,
+			Level:           in.Level,
+			Interval:        t.plan.Interval,
+			PaymentMethodID: "credits",
+			AmountCents:     t.charge,
+			Seats:           t.seats + int64(lineSeats(t.lines)),
+			Category:        t.plan.Category,
+			Currency:        string(t.cur),
+			Status:          "ok",
+			Coupon:          t.coupon.Code,
+			CouponPercent:   t.coupon.Percent,
+			CouponMonths:    t.coupon.Months,
+			TestMode:        true,
+		}
+		return settleTestModeSale(work, org, in, t.rec, sale, ref)
 	}
 
 	// The subscription, opened as one paid from the balance is, because that is

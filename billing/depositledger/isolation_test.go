@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/billing/depositwatch"
-	"github.com/hanzoai/commerce/models/cryptopaymentintent"
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/payment/routing"
+	"hanzo.ai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/models/cryptopaymentintent"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/routing"
 )
 
 type isoReader struct {

@@ -25,9 +25,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/payment/fx"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/payment/fx"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // Policy is how an org's new card checkouts are divided.

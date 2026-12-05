@@ -3,10 +3,10 @@ package billing
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/billing/creditledger"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/paymentorg"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/billing/creditledger"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/paymentorg"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // A dispute that withholds the funds of the SALE that switched a reload on (a stolen

@@ -3,9 +3,9 @@ package shipwire
 import (
 	"strconv"
 
-	"github.com/hanzoai/commerce/models/order"
+	"hanzo.ai/commerce/models/order"
 
-	. "github.com/hanzoai/commerce/thirdparty/shipwire/types"
+	. "hanzo.ai/commerce/thirdparty/shipwire/types"
 )
 
 func (c *Client) CreateReturn(ord *order.Order, opts ReturnOptions) (*Return, *Response, error) {

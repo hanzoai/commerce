@@ -8,7 +8,7 @@ import {
   SelectValue,
 } from "@hanzo/ui"
 import { useEffect, useMemo, useState, useTransition } from "react"
-import { useRouter } from "next/navigation"
+import { useRouter } from "@lib/router"
 import ReactCountryFlag from "react-country-flag"
 
 import { StateType } from "@lib/hooks/use-toggle-state"

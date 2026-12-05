@@ -1,4 +1,3 @@
-import { notFound } from "next/navigation"
 import { Suspense } from "react"
 
 import { getGarageFacets } from "@lib/data/garage"
@@ -11,7 +10,7 @@ import LocalizedClientLink from "@modules/common/components/localized-client-lin
 import { CatalogState } from "@lib/util/catalog-url"
 import { HttpTypes } from "@hanzo/commerce-types"
 
-export default async function CategoryTemplate({
+export default function CategoryTemplate({
   category,
   state,
   countryCode,
@@ -20,7 +19,7 @@ export default async function CategoryTemplate({
   state: CatalogState
   countryCode: string
 }) {
-  if (!category || !countryCode) notFound()
+  if (!category || !countryCode) return null
 
   const parents = [] as HttpTypes.StoreProductCategory[]
 
@@ -40,7 +39,7 @@ export default async function CategoryTemplate({
     >
       <RefinementList
         state={state}
-        vehicles={await getGarageFacets()}
+        vehicles={getGarageFacets()}
         data-testid="sort-by-container"
       />
       <div className="w-full">

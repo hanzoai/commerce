@@ -6,8 +6,8 @@ package organization
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // born sets Born for one test and restores it after.

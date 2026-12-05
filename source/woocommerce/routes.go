@@ -10,12 +10,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/middleware/iammiddleware"
-	"github.com/hanzoai/commerce/models/idempotencykey"
-	"github.com/hanzoai/commerce/source/hub"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/middleware/iammiddleware"
+	"hanzo.ai/commerce/models/idempotencykey"
+	"hanzo.ai/commerce/source/hub"
 )
 
 // Service handles /v1/source/woocommerce/* endpoints and outbound WooCommerce sync.

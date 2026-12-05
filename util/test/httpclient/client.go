@@ -9,9 +9,9 @@ import (
 	"strconv"
 	"strings"
 
-	// "github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/util/json"
+	// "hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/util/json"
 )
 
 func getModuleHost(ctx context.Context, moduleName string) string {

@@ -24,14 +24,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/idempotencykey"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/paymentmethod"
-	"github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/idempotencykey"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/paymentmethod"
+	"hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 // prepaidSource reports whether a sale's source names prepaid money rather than a

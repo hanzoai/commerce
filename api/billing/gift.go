@@ -22,12 +22,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/billinginvoice"
-	"github.com/hanzoai/commerce/models/idempotencykey"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/paymentmethod"
-	"github.com/hanzoai/commerce/models/subscription"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billinginvoice"
+	"hanzo.ai/commerce/models/idempotencykey"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/paymentmethod"
+	"hanzo.ai/commerce/models/subscription"
 )
 
 // giftProvider marks a row nobody paid for: the provider billing/grant stamps

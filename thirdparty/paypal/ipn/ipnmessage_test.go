@@ -4,7 +4,7 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 // The IPN amount field is "<CURRENCY> <decimal>" — the currency is right there

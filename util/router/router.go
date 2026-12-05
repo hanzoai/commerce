@@ -4,11 +4,11 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/middleware"
+	"hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/middleware"
 )
 
 // New mounts the module's route group on app under its configured prefix, with

@@ -7,12 +7,12 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/hanzoai/commerce/datastore/iface"
-	"github.com/hanzoai/commerce/datastore/key"
-	"github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/log"
+	"hanzo.ai/commerce/datastore/iface"
+	"hanzo.ai/commerce/datastore/key"
+	"hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/log"
 
-	. "github.com/hanzoai/commerce/datastore/utils"
+	. "hanzo.ai/commerce/datastore/utils"
 )
 
 // defaultDB is the fallback database for queries created without an explicit db.DB.

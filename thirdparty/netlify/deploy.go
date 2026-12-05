@@ -6,7 +6,7 @@ import (
 
 	"github.com/netlify/netlify-go"
 
-	"github.com/hanzoai/commerce/log"
+	"hanzo.ai/commerce/log"
 )
 
 func (c *Client) CreateDeploy(ste *Site, digest *Digest, draft bool) (*Deploy, error) {

@@ -1,11 +1,11 @@
 package test
 
 import (
-	"github.com/hanzoai/commerce/models/affiliate"
-	"github.com/hanzoai/commerce/models/user"
-	"github.com/hanzoai/commerce/util/fake"
+	"hanzo.ai/commerce/models/affiliate"
+	"hanzo.ai/commerce/models/user"
+	"hanzo.ai/commerce/util/fake"
 
-	. "github.com/hanzoai/commerce/util/test/ginkgo"
+	. "hanzo.ai/commerce/util/test/ginkgo"
 )
 
 // XDescribe — skipped pending fix for multi-tenant user lookup mismatch

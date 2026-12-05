@@ -1,7 +1,7 @@
 package wallet
 
 import (
-	"github.com/hanzoai/commerce/datastore"
+	"hanzo.ai/commerce/datastore"
 )
 
 type WalletHolder struct {

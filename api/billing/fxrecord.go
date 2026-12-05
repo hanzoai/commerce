@@ -5,10 +5,10 @@ import (
 	"math"
 	"strings"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/pendingintent"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/pendingintent"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // fxRecord is what a payment made in the buyer's currency cost and settled for, written

@@ -28,9 +28,9 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/husdissuance"
-	"github.com/hanzoai/commerce/treasury"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/husdissuance"
+	"hanzo.ai/commerce/treasury"
 )
 
 // Store implements treasury.IssuanceStore against a datastore.

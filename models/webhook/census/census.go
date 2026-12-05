@@ -22,10 +22,10 @@ import (
 	"net/url"
 	"sort"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/webhook"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/webhook"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 // Subscriber is one legacy webhook row as the census reports it: where it is,

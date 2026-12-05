@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/money"
+	"hanzo.ai/money"
 
 	"github.com/google/uuid"
 
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/types/integration"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/types/integration"
 )
 
 // WireProcessor implements the processor.PaymentProcessor interface

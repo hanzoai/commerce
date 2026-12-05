@@ -4,13 +4,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/billing/tier"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/billinginvoice"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/billing/tier"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billinginvoice"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // A gift is days of a plan given, not sold. These pin what it gives, that it

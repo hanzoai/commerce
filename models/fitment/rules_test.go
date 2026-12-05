@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/util/val"
+	"hanzo.ai/commerce/util/val"
 )
 
 var now = time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)

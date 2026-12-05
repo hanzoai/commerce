@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/billing/depositwatch"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/cryptopaymentintent"
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/util/nscontext"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/cryptopaymentintent"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/util/nscontext"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // The MINT side of the pooled model.

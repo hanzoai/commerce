@@ -22,7 +22,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/commerce/middleware"
+	"hanzo.ai/commerce/middleware"
 )
 
 // TestMintRegistry_DeclarationImpliesEnforcement proves the registry does not

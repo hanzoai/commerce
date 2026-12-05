@@ -3,13 +3,13 @@ package referral
 import (
 	"net/http"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/middleware"
-	mdlreferral "github.com/hanzoai/commerce/models/referral"
-	"github.com/hanzoai/commerce/models/referrer"
-	"github.com/hanzoai/commerce/util/rest"
+	"hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/middleware"
+	mdlreferral "hanzo.ai/commerce/models/referral"
+	"hanzo.ai/commerce/models/referrer"
+	"hanzo.ai/commerce/util/rest"
 )
 
 // loadProgramConfig returns the parsed referral program config.

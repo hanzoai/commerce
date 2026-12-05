@@ -5,10 +5,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/middleware"
-	jsonhttp "github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/middleware"
+	jsonhttp "hanzo.ai/commerce/util/json/http"
 )
 
 // topupTokenRequest is the wire body. There is deliberately NO userId field: the

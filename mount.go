@@ -26,7 +26,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Mount registers commerce on app per the HIP-0106 contract.

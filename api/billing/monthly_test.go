@@ -3,9 +3,9 @@ package billing
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/models/types/currency"
-	types "github.com/hanzoai/commerce/types"
+	"hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/models/types/currency"
+	types "hanzo.ai/commerce/types"
 )
 
 // A row stating no annual price — no AnnualTotal, no PriceAnnual, no legacy year —

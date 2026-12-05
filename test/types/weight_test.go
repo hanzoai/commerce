@@ -1,7 +1,7 @@
 package test
 
 import (
-	. "github.com/hanzoai/commerce/models/types/weight"
+	. "hanzo.ai/commerce/models/types/weight"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"

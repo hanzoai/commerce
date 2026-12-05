@@ -9,13 +9,13 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/api/promo"
-	"github.com/hanzoai/commerce/datastore"
-	promotionModel "github.com/hanzoai/commerce/models/promotion"
-	"github.com/hanzoai/commerce/util/nscontext"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/api/promo"
+	"hanzo.ai/commerce/datastore"
+	promotionModel "hanzo.ai/commerce/models/promotion"
+	"hanzo.ai/commerce/util/nscontext"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // End-to-end at the API layer: a SuperAdmin PUTs a 50%-off promo on "go", and

@@ -1,7 +1,7 @@
 package mpc
 
 import (
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // The rail registers itself from the environment, through the one function that

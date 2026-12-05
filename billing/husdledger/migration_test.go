@@ -7,20 +7,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/billing/bucket"
-	"github.com/hanzoai/commerce/billing/husdindex"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/transaction"
-	txutil "github.com/hanzoai/commerce/models/transaction/util"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/treasury"
-	"github.com/hanzoai/commerce/util/blockchain"
-	"github.com/hanzoai/commerce/util/husd"
-	"github.com/hanzoai/commerce/util/nscontext"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/billing/bucket"
+	"hanzo.ai/commerce/billing/husdindex"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/transaction"
+	txutil "hanzo.ai/commerce/models/transaction/util"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/treasury"
+	"hanzo.ai/commerce/util/blockchain"
+	"hanzo.ai/commerce/util/husd"
+	"hanzo.ai/commerce/util/nscontext"
+	"hanzo.ai/commerce/util/test/ae"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 // fakeChain simulates the HUSD chain for the migration proof: the treasury mint

@@ -3,7 +3,7 @@ package costs
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/models/catalogentry"
+	"hanzo.ai/commerce/models/catalogentry"
 )
 
 func mtok(slug, upstream, in, out string) *catalogentry.CatalogEntry {

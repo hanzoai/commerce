@@ -1,7 +1,7 @@
 package oauthtoken
 
 import (
-	"github.com/hanzoai/commerce/datastore"
+	"hanzo.ai/commerce/datastore"
 )
 
 func (t *Token) Load(properties []datastore.Property) error {

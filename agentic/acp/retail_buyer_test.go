@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/agentic/internal/shoptest"
-	"github.com/hanzoai/commerce/models/guestcustomer"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/agentic/internal/shoptest"
+	"hanzo.ai/commerce/models/guestcustomer"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // grantExpires is the one expiry of the test grant, fixed when the package's

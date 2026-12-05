@@ -4,22 +4,22 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/fixtures"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/transaction"
-	"github.com/hanzoai/commerce/models/transaction/util"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/models/user"
-	"github.com/hanzoai/commerce/thirdparty/bitcoin"
-	"github.com/hanzoai/commerce/util/test/ae"
-	"github.com/hanzoai/commerce/util/zipctx"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/fixtures"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/transaction"
+	"hanzo.ai/commerce/models/transaction/util"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/user"
+	"hanzo.ai/commerce/thirdparty/bitcoin"
+	"hanzo.ai/commerce/util/test/ae"
+	"hanzo.ai/commerce/util/zipctx"
 
-	. "github.com/hanzoai/commerce/util/test/ginkgo"
-	. "github.com/hanzoai/commerce/util/test/zipclient"
+	. "hanzo.ai/commerce/util/test/ginkgo"
+	. "hanzo.ai/commerce/util/test/zipclient"
 
-	accountApi "github.com/hanzoai/commerce/api/account"
+	accountApi "hanzo.ai/commerce/api/account"
 )
 
 func Test(t *testing.T) {

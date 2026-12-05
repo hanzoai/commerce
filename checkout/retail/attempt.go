@@ -8,9 +8,9 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/idempotencykey"
-	"github.com/hanzoai/commerce/models/organization"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/idempotencykey"
+	"hanzo.ai/commerce/models/organization"
 )
 
 // Attempt reads the order an idempotency key placed, or is placing, without changing

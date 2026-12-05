@@ -3,12 +3,12 @@ package test
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/models/shippingrates"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/models/types/georate"
-	"github.com/hanzoai/commerce/util/fake"
+	"hanzo.ai/commerce/models/shippingrates"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/georate"
+	"hanzo.ai/commerce/util/fake"
 
-	. "github.com/hanzoai/commerce/util/test/ginkgo"
+	. "hanzo.ai/commerce/util/test/ginkgo"
 )
 
 func Test(t *testing.T) {

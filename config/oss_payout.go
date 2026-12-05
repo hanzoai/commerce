@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"sync"
 
-	"github.com/hanzoai/commerce/ossattr"
+	"hanzo.ai/commerce/ossattr"
 )
 
 //go:embed oss-payout.json

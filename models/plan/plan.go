@@ -8,17 +8,17 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/models/types/refs"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/nscontext"
-	"github.com/hanzoai/commerce/util/val"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/refs"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/nscontext"
+	"hanzo.ai/commerce/util/val"
+	"hanzo.ai/orm"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 // seedMu serializes concurrent Seed calls IN-PROCESS so the per-slug

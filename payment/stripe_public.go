@@ -3,9 +3,9 @@ package payment
 import (
 	"strings"
 
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/payment/providers/stripe"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/providers/stripe"
 )
 
 // StripePublic is the PUBLIC Stripe.js configuration a browser needs to mount

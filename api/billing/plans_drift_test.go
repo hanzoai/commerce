@@ -7,7 +7,7 @@ import (
 	"math"
 	"testing"
 
-	types "github.com/hanzoai/commerce/types"
+	types "hanzo.ai/commerce/types"
 )
 
 // Step 0 drift guard. The vendored @hanzo/plans JSON (api/billing/plans/*.json)

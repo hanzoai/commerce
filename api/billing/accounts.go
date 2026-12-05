@@ -5,12 +5,12 @@ import (
 	"errors"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/middleware/iammiddleware"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/middleware/iammiddleware"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/util/json/http"
 )
 
 // Account is a billing account. In Commerce an organization IS the account, so

@@ -3,10 +3,10 @@ package search
 import (
 	"net/http"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/util/permission"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/util/permission"
 )
 
 func Route(router *zip.Group, args ...zip.Handler) {

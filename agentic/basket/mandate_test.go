@@ -11,14 +11,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/agentic/internal/shoptest"
-	"github.com/hanzoai/commerce/checkout/retail"
-	"github.com/hanzoai/commerce/models/guestcustomer"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/retailsession"
-	"github.com/hanzoai/commerce/models/user"
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/types/website"
+	"hanzo.ai/commerce/agentic/internal/shoptest"
+	"hanzo.ai/commerce/checkout/retail"
+	"hanzo.ai/commerce/models/guestcustomer"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/retailsession"
+	"hanzo.ai/commerce/models/user"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/types/website"
 )
 
 var noon = time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)

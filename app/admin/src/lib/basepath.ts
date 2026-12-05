@@ -1,12 +1,11 @@
 /**
- * Where this export is MOUNTED. `next.config.ts` feeds it to Next's `basePath`,
- * which rewrites every chunk URL and every route `<Link>`/`useRouter`/
- * `usePathname` resolves — so app code should keep using those and never spell
- * the prefix itself.
+ * Where this static SPA is mounted. `scripts/build.ts` sets `publicPath` to
+ * `${BASE_PATH}/assets/` and `src/lib/router.ts` prefixes/strips `BASE_PATH` on
+ * every navigation and pathname read, so app code spells mount-relative paths
+ * (`/overview`, `/orders`, `/login`) everywhere.
  *
- * This constant exists for the two things Next cannot rewrite: an absolute OIDC
- * redirect URI, and a hard navigation OUT of this export (the hanzoai/billing
- * bundle the Go binary mounts next endpoint at `<base>/billing`). One definition, so
- * the built export and the server mount can never disagree about where it lives.
+ * This constant is also used for absolute OIDC redirect URIs and hard
+ * navigations out of the SPA so the built bundle and the server mount always
+ * agree on where it lives.
  */
 export const BASE_PATH = '/admin'

@@ -3,16 +3,16 @@ package checkout
 import (
 	"strings"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/events"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/payment"
-	"github.com/hanzoai/commerce/models/types/accounts"
-	"github.com/hanzoai/commerce/models/types/fulfillment"
-	"github.com/hanzoai/commerce/models/user"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/events"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/payment"
+	"hanzo.ai/commerce/models/types/accounts"
+	"hanzo.ai/commerce/models/types/fulfillment"
+	"hanzo.ai/commerce/models/user"
 
-	stringutil "github.com/hanzoai/commerce/util/strings"
+	stringutil "hanzo.ai/commerce/util/strings"
 )
 
 // orderLineItemInfos extracts line item metadata from an order for event publishing.

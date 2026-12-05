@@ -5,17 +5,17 @@ import (
 	"math"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/taxprovider"
-	"github.com/hanzoai/commerce/models/taxrate"
-	"github.com/hanzoai/commerce/models/taxraterule"
-	"github.com/hanzoai/commerce/models/taxregion"
-	"github.com/hanzoai/commerce/util/json"
-	jsonhttp "github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/rest"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/taxprovider"
+	"hanzo.ai/commerce/models/taxrate"
+	"hanzo.ai/commerce/models/taxraterule"
+	"hanzo.ai/commerce/models/taxregion"
+	"hanzo.ai/commerce/util/json"
+	jsonhttp "hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/rest"
 )
 
 // Ensure imports are used.

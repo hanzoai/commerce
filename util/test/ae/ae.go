@@ -6,11 +6,11 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/datastore/query"
-	"github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/delay"
-	"github.com/hanzoai/commerce/log"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/datastore/query"
+	"hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/delay"
+	"hanzo.ai/commerce/log"
 )
 
 // drainTimeout bounds the wait for background tasks at suite teardown. Long

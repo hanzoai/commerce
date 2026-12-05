@@ -4,11 +4,11 @@ import (
 	"context"
 	"sort"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/models/types/currency"
-	types "github.com/hanzoai/commerce/types"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/models/types/currency"
+	types "hanzo.ai/commerce/types"
 )
 
 // The plan authority (models/plan, "system" namespace) is seeded from — and

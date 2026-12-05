@@ -23,10 +23,10 @@ import (
 	"context"
 	"strings"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/events"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/spendalert"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/events"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/spendalert"
 )
 
 // alertLevel ranks how far a scope's period spend has crossed: none < warn < over.

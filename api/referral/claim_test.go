@@ -9,16 +9,16 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/auth"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/creditgrant"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/referral"
-	"github.com/hanzoai/commerce/models/referrer"
-	"github.com/hanzoai/commerce/util/nscontext"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/auth"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/creditgrant"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/referral"
+	"hanzo.ai/commerce/models/referrer"
+	"hanzo.ai/commerce/util/nscontext"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // Claiming a referral code MINTS NOTHING. It used to write two CreditGrants —

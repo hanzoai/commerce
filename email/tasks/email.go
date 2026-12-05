@@ -4,14 +4,14 @@ import (
 	"context"
 	"errors"
 
-	"github.com/hanzoai/commerce/delay"
+	"hanzo.ai/commerce/delay"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/thirdparty/mandrill"
-	"github.com/hanzoai/commerce/thirdparty/sendgrid"
-	"github.com/hanzoai/commerce/thirdparty/smtprelay"
-	"github.com/hanzoai/commerce/types/email"
-	"github.com/hanzoai/commerce/types/integration"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/thirdparty/mandrill"
+	"hanzo.ai/commerce/thirdparty/sendgrid"
+	"hanzo.ai/commerce/thirdparty/smtprelay"
+	"hanzo.ai/commerce/types/email"
+	"hanzo.ai/commerce/types/integration"
 )
 
 func getEmailSender(c context.Context, in integration.Integration) (email.Sender, error) {

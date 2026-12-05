@@ -6,8 +6,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/db"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/db"
 )
 
 // Two processes over one store sight one key at once, many times each: exactly one

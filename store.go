@@ -7,8 +7,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/pkg/auth"
+	"hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/pkg/auth"
 )
 
 // Store is the per-request, org-scoped data layer. Each request lands

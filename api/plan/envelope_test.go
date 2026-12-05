@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // A plan can be RE-DESCRIBED through the admin CRUD, not just repriced.

@@ -3,9 +3,9 @@ package variant
 import (
 	"math/rand"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/fake"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/fake"
 )
 
 func Fake(db *datastore.Datastore, productId string) *Variant {

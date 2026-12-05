@@ -104,12 +104,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/checkout/retail"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/guestcustomer"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/retailsession"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/checkout/retail"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/guestcustomer"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/retailsession"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // Sentinel errors. Refusals of the retail core are its own sentinels (retail.Err*),

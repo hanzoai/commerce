@@ -2,7 +2,7 @@
 
 import { clx } from "@hanzo/commerce-ui"
 import { ArrowRightOnRectangle } from "@hanzo/commerce-icons"
-import { useParams, usePathname } from "next/navigation"
+import { useParams, usePathname } from "@lib/router"
 
 import ChevronDown from "@modules/common/icons/chevron-down"
 import User from "@modules/common/icons/user"

@@ -1,9 +1,9 @@
 package shipwire
 
 import (
-	"github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/util/json"
+	"hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/util/json"
 )
 
 func Import(db *datastore.Datastore, filename string) {

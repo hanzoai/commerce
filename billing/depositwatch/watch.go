@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/commerce/models/cryptopaymentintent"
+	"hanzo.ai/commerce/models/cryptopaymentintent"
 )
 
 // Reader reads ONE asset's chain state. billing/solanarpc.Client satisfies it

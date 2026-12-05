@@ -4,13 +4,13 @@ import (
 	"errors"
 	"time"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/payment"
-	"github.com/hanzoai/commerce/models/user"
-	"github.com/hanzoai/commerce/thirdparty/authorizenet"
-	"github.com/hanzoai/commerce/util/json"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/payment"
+	"hanzo.ai/commerce/models/user"
+	"hanzo.ai/commerce/thirdparty/authorizenet"
+	"hanzo.ai/commerce/util/json"
 )
 
 var NothingToAuthorizeError = errors.New("Nothing to Authorize (Items or Subscriptions)")

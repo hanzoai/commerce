@@ -5,17 +5,17 @@ import (
 	"strconv"
 	"testing"
 
-	billingApi "github.com/hanzoai/commerce/api/billing"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/middleware/iammiddleware"
-	"github.com/hanzoai/commerce/models/fixtures"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/util/permission"
-	"github.com/hanzoai/commerce/util/test/ae"
-	"github.com/hanzoai/commerce/util/test/zipclient"
-	"github.com/hanzoai/commerce/util/zipctx"
+	billingApi "hanzo.ai/commerce/api/billing"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware/iammiddleware"
+	"hanzo.ai/commerce/models/fixtures"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/util/permission"
+	"hanzo.ai/commerce/util/test/ae"
+	"hanzo.ai/commerce/util/test/zipclient"
+	"hanzo.ai/commerce/util/zipctx"
 
-	. "github.com/hanzoai/commerce/util/test/ginkgo"
+	. "hanzo.ai/commerce/util/test/ginkgo"
 )
 
 // The suite drives the FULL billing surface, which includes money-MINT routes

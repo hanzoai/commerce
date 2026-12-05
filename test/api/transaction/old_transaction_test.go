@@ -1,13 +1,13 @@
 package test
 
 // import (
-// 	"github.com/hanzoai/commerce/models/transaction"
-// 	"github.com/hanzoai/commerce/models/types/currency"
-// 	"github.com/hanzoai/commerce/util/fake"
-// 	"github.com/hanzoai/commerce/log"
+// 	"hanzo.ai/commerce/models/transaction"
+// 	"hanzo.ai/commerce/models/types/currency"
+// 	"hanzo.ai/commerce/util/fake"
+// 	"hanzo.ai/commerce/log"
 // 	"math/rand"
 
-// 	. "github.com/hanzoai/commerce/util/test/ginkgo"
+// 	. "hanzo.ai/commerce/util/test/ginkgo"
 // )
 
 // var _ = Describe("transaction", func() {

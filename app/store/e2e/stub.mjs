@@ -193,6 +193,13 @@ const fitmentRoute = (path, query, auth) => {
 // ---- END fitment fixtures
 
 createServer((req, res) => {
+  // The built SPA is served from its own origin and calls this one directly.
+  res.setHeader("access-control-allow-origin", "*")
+  res.setHeader("access-control-allow-headers", "*")
+  if (req.method === "OPTIONS") {
+    res.writeHead(204)
+    return res.end()
+  }
   const url = new URL(req.url, "http://x")
   const path = url.pathname
   const q = url.searchParams

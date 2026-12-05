@@ -5,10 +5,10 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/cache"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/cache"
 )
 
 type currencyValue map[currency.Type]int

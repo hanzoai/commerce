@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 func nsCtx(ns string) context.Context {

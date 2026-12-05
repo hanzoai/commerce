@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 /**
- * Vehicle-aware search against a RUNNING store (BASE=http://127.0.0.1:8011,
- * backed by e2e/stub.mjs with HANZO_COMMERCE_STOREFRONT_TOKEN=stub-token):
+ * Vehicle-aware search against a BUILT store served by `hanzo serve out`
+ * (BASE=http://127.0.0.1:3410; built with HANZO_COMMERCE_API_URL pointing at
+ * e2e/stub.mjs and HANZO_COMMERCE_STOREFRONT_TOKEN=stub-token; the stub is a
+ * fixture, its vehicles and parts are not real). SHOTS=<dir> also writes
+ * screenshots at 1280 and 375 wide. A catalogue that does not answer is said,
+ * never drawn as an empty one.
  * a chassis code in the search offers the real vehicles it names and never
  * applies one on its own; choosing one (by keyboard) scopes the list to the
  * eligible parts with the rest of the search kept; every card carries its
@@ -10,9 +14,12 @@
  */
 import { chromium } from "@playwright/test"
 
-const BASE = process.env.BASE || "http://127.0.0.1:8011"
+const BASE = process.env.BASE || "http://127.0.0.1:3410"
 const SPORT = "examplar.series-3.g80.saloon.sport.sport-bumper"
-const br = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+const br = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH,
+  channel: process.env.PW_CHANNEL,
+})
 const p = await br.newPage({ viewport: { width: 1280, height: 900 } })
 const out = []
 const ok = (n, c) => {
@@ -20,8 +27,7 @@ const ok = (n, c) => {
   if (!c) process.exitCode = 1
 }
 const go = (path) => p.goto(`${BASE}${path}`, { waitUntil: "load" })
-// Streamed sections can sit in the DOM twice (hidden, then swapped in): only
-// what a person can see counts.
+// Only what a person can see counts.
 const seen = (id) => p.locator(`[data-testid="${id}"]:visible`)
 const texts = (id) => seen(id).allInnerTexts()
 
@@ -60,10 +66,12 @@ ok("a product verdict no option takes is not the headline", /Fits with condition
 ok("a fitted part the catalogue lacks is counted, not hidden", /1 part with a fitment record is not in this catalogue/.test(await seen("vehicle-unmatched").first().innerText()))
 await seen("vehicle-scope-unconfirmed").first().click()
 await p.waitForURL(/unconfirmed=1/)
-await seen("vehicle-scope").first().waitFor()
+await seen("fit-label").filter({ hasText: "Fit not confirmed" }).first().waitFor()
 ok("unconfirmed parts can be shown, labelled", (await texts("fit-label")).includes("Fit not confirmed") && (await texts("product-title")).length === 5)
 await seen("vehicle-scope-clear").first().click()
 await p.waitForURL((u) => !u.searchParams.has("vehicle"))
+await seen("products-list").first().waitFor()
+await p.waitForFunction(() => !document.querySelector('[data-testid="vehicle-scope"]'))
 ok("the scope can be left", (await seen("product-title").count()) === 12)
 
 await go("/us/store?vehicle=examplar.series-3.f30")
@@ -76,6 +84,37 @@ ok("version words rank but drop no vehicle", (await texts("vehicle-suggestion"))
 ok("and stay in the search", new URL(await seen("vehicle-suggestion").first().getAttribute("href"), BASE).searchParams.get("q") === "sport exhaust")
 await go("/us/store?q=carbon%20mirror")
 ok("a search naming no vehicle offers none", (await seen("vehicle-suggestions").count()) === 0)
+
+// A catalogue that does not answer is an error the shopper can retry, never an
+// empty list: the plain list, and a vehicle's parts.
+const failing = (re) => p.route(re, (r) => r.fulfill({ status: 500, body: "{}" }))
+await failing(/\/store\/products/)
+await go("/us/store")
+await seen("products-error").first().waitFor()
+ok("a plain list that fails is an error, not an empty catalogue", (await seen("no-results").count()) === 0 && /not an empty catalogue/.test(await seen("products-error").first().innerText()))
+await go(`/us/store?vehicle=${SPORT}`)
+await seen("vehicle-unavailable").first().waitFor()
+ok("a vehicle's parts that fail to load say so", (await seen("no-results").count()) === 0 && /could not be loaded/.test(await seen("vehicle-unavailable").first().innerText()))
+await p.unroute(/\/store\/products/)
+await seen("vehicle-scope-clear").first().click()
+await seen("products-list").first().waitFor()
+ok("and the list returns once the catalogue answers", (await seen("product-title").count()) === 12)
+
+if (process.env.SHOTS) {
+  const shot = async (name, path, ready, fail) => {
+    for (const w of [1280, 375]) {
+      await p.setViewportSize({ width: w, height: 900 })
+      if (fail) await failing(/\/store\/products/)
+      await go(path)
+      await seen(ready).first().waitFor()
+      await p.screenshot({ path: `${process.env.SHOTS}/${w}-${name}.png`, fullPage: true })
+      if (fail) await p.unroute(/\/store\/products/)
+    }
+  }
+  await shot("catalogue-no-vehicle", "/us/store", "products-list")
+  await shot("catalogue-vehicle-eligible-first", `/us/store?vehicle=${SPORT}`, "fit-label")
+  await shot("api-failure", "/us/store", "products-error", true)
+}
 
 console.log(out.join("\n"))
 await br.close()

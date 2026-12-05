@@ -3,11 +3,11 @@ package test
 import (
 	"strings"
 
-	"github.com/hanzoai/commerce/models/blockchains"
-	"github.com/hanzoai/commerce/models/blockchains/blockaddress"
-	"github.com/hanzoai/commerce/models/wallet"
+	"hanzo.ai/commerce/models/blockchains"
+	"hanzo.ai/commerce/models/blockchains/blockaddress"
+	"hanzo.ai/commerce/models/wallet"
 
-	. "github.com/hanzoai/commerce/util/test/ginkgo"
+	. "hanzo.ai/commerce/util/test/ginkgo"
 )
 
 var _ = Describe("Wallet", func() {

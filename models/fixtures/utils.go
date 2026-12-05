@@ -4,8 +4,8 @@ package fixtures
 import (
 	// "github.com/vanng822/go-premailer/premailer"
 
-	"github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/util/fs"
+	"hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/util/fs"
 )
 
 func readEmailTemplate(path string) string {

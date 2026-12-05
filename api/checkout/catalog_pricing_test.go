@@ -3,8 +3,8 @@ package checkout
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/models/store"
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/store"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 func cents(v int64) *currency.Cents { c := currency.Cents(v); return &c }

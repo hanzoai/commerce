@@ -3,7 +3,7 @@ package billing
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/billing/depositwatch"
 )
 
 // An address is handed out only for an asset something is watching.

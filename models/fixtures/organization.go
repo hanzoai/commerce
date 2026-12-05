@@ -1,20 +1,20 @@
 package fixtures
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/blockchains"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/shippingrates"
-	"github.com/hanzoai/commerce/models/store"
-	"github.com/hanzoai/commerce/models/taxrates"
-	"github.com/hanzoai/commerce/models/types/georate"
-	"github.com/hanzoai/commerce/models/user"
-	"github.com/hanzoai/commerce/types/website"
-	"github.com/hanzoai/commerce/util/hashid"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/blockchains"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/shippingrates"
+	"hanzo.ai/commerce/models/store"
+	"hanzo.ai/commerce/models/taxrates"
+	"hanzo.ai/commerce/models/types/georate"
+	"hanzo.ai/commerce/models/user"
+	"hanzo.ai/commerce/types/website"
+	"hanzo.ai/commerce/util/hashid"
 
-	. "github.com/hanzoai/commerce/models/types/analytics"
+	. "hanzo.ai/commerce/models/types/analytics"
 )
 
 var Organization = New("organization", func(c *zip.Ctx) *organization.Organization {

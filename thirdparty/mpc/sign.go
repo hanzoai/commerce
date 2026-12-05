@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/commerce/billing/custody"
+	"hanzo.ai/commerce/billing/custody"
 )
 
 // signReq is mpcd's POST /sign body (luxfi/mpc cmd/mpcd/main.go).

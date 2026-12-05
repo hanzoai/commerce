@@ -1,7 +1,7 @@
 package tokentransaction
 
 import (
-	"github.com/hanzoai/commerce/datastore"
+	"hanzo.ai/commerce/datastore"
 )
 
 var kind = "tokentransaction"

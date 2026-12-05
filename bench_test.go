@@ -9,10 +9,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/middleware"
-	ujson "github.com/hanzoai/commerce/util/json"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/middleware"
+	ujson "hanzo.ai/commerce/util/json"
+	"zap-proto.io/zip"
 )
 
 // --------------------------------------------------------------------------

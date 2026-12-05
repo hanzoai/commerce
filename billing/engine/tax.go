@@ -1,12 +1,12 @@
 package engine
 
 import (
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/billinginvoice"
-	"github.com/hanzoai/commerce/models/taxrate"
-	"github.com/hanzoai/commerce/models/taxregion"
-	"github.com/hanzoai/commerce/types"
-	"github.com/hanzoai/money"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billinginvoice"
+	"hanzo.ai/commerce/models/taxrate"
+	"hanzo.ai/commerce/models/taxregion"
+	"hanzo.ai/commerce/types"
+	"hanzo.ai/money"
 )
 
 // TaxLine represents a single tax computation on an invoice.

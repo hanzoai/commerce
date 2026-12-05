@@ -1,4 +1,4 @@
-import Link from "next/link"
+import Link from "@lib/link"
 
 import { CatalogState, catalogHref } from "@lib/util/catalog-url"
 import type { PickerVehicle } from "@modules/garage/picker"

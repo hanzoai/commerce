@@ -1,15 +1,15 @@
 package test
 
 import (
-	"github.com/hanzoai/commerce/models/lineitem"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/product"
-	"github.com/hanzoai/commerce/models/referral"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/models/user"
-	"github.com/hanzoai/commerce/models/variant"
+	"hanzo.ai/commerce/models/lineitem"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/product"
+	"hanzo.ai/commerce/models/referral"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/user"
+	"hanzo.ai/commerce/models/variant"
 
-	. "github.com/hanzoai/commerce/util/test/ginkgo"
+	. "hanzo.ai/commerce/util/test/ginkgo"
 )
 
 var _ = Describe("referral", func() {

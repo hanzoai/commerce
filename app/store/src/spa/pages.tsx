@@ -1,0 +1,579 @@
+import React, { useEffect } from "react"
+import { ArrowUpRightMini } from "@hanzo/commerce-icons"
+import { Heading, Text } from "@hanzo/commerce-ui"
+import { getBrand } from "@lib/brand"
+import { resolveConfiguredBaseUrl } from "@lib/config-url"
+import { retrieveCart } from "@lib/data/cart"
+import { getCategoryByHandle } from "@lib/data/categories"
+import { getCollectionByHandle } from "@lib/data/collections"
+import { retrieveCustomer } from "@lib/data/customer"
+import { listVehicles } from "@lib/data/fitment"
+import { listMenuCollections } from "@lib/data/menu-collections"
+import {
+  acceptTransferRequest,
+  declineTransferRequest,
+  listOrders,
+  retrieveOrder,
+} from "@lib/data/orders"
+import { listProducts } from "@lib/data/products"
+import { getRegion, listRegions } from "@lib/data/regions"
+import { useStoreData } from "@lib/hooks/use-store-data"
+import Link from "@lib/link"
+import { useSearchParams } from "@lib/router"
+import { parseCatalogState } from "@lib/util/catalog-url"
+import AddressBook from "@modules/account/components/address-book"
+import OrderOverview from "@modules/account/components/order-overview"
+import Overview from "@modules/account/components/overview"
+import ProfileBillingAddress from "@modules/account/components/profile-billing-address"
+import ProfileEmail from "@modules/account/components/profile-email"
+import ProfileName from "@modules/account/components/profile-name"
+import ProfilePassword from "@modules/account/components/profile-password"
+import ProfilePhone from "@modules/account/components/profile-phone"
+import TransferRequestForm from "@modules/account/components/transfer-request-form"
+import CartTemplate from "@modules/cart/templates"
+import CategoryTemplate from "@modules/categories/templates"
+import PaymentWrapper from "@modules/checkout/components/payment-wrapper"
+import CheckoutForm from "@modules/checkout/templates/checkout-form"
+import CheckoutSummary from "@modules/checkout/templates/checkout-summary"
+import CollectionTemplate from "@modules/collections/templates"
+import Divider from "@modules/common/components/divider"
+import InteractiveLink from "@modules/common/components/interactive-link"
+import Spinner from "@modules/common/icons/spinner"
+import GaragePanel from "@modules/garage/garage-panel"
+import FeaturedProducts from "@modules/home/components/featured-products"
+import Hero from "@modules/home/components/hero"
+import TransferActions from "@modules/order/components/transfer-actions"
+import TransferImage from "@modules/order/components/transfer-image"
+import OrderCompletedTemplate from "@modules/order/templates/order-completed-template"
+import OrderDetailsTemplate from "@modules/order/templates/order-details-template"
+import { productPageImages } from "@modules/products/lib/page-data"
+import {
+  buildProductJsonLd,
+  jsonLdScript,
+} from "@modules/products/lib/structured-data"
+import ProductTemplate from "@modules/products/templates"
+import SkeletonCartPage from "@modules/skeletons/templates/skeleton-cart-page"
+import SkeletonOrderConfirmed from "@modules/skeletons/templates/skeleton-order-confirmed"
+import SkeletonProductGrid from "@modules/skeletons/templates/skeleton-product-grid"
+import StoreTemplate from "@modules/store/templates"
+
+function useDocumentTitle(title: string) {
+  useEffect(() => {
+    const brand = getBrand().name
+    document.title = title === brand ? brand : `${title} | ${brand}`
+  }, [title])
+}
+
+function searchParamsToRecord(sp: URLSearchParams): Record<string, string | string[] | undefined> {
+  const rec: Record<string, string | string[] | undefined> = {}
+  sp.forEach((value, key) => {
+    const existing = rec[key]
+    if (existing === undefined) rec[key] = value
+    else if (Array.isArray(existing)) existing.push(value)
+    else rec[key] = [existing, value]
+  })
+  return rec
+}
+
+export function NotFoundPage({ message }: { message?: string }) {
+  useDocumentTitle("404")
+  return (
+    <div className="flex flex-col gap-4 items-center justify-center min-h-[calc(100vh-64px)]">
+      <h1 className="text-2xl-semi text-ui-fg-base">Page not found</h1>
+      <p className="text-small-regular text-ui-fg-base">
+        {message ?? "The page you tried to access does not exist."}
+      </p>
+      <Link className="flex gap-x-1 items-center group" href="/">
+        <Text className="text-ui-fg-interactive">Go to frontpage</Text>
+        <ArrowUpRightMini
+          className="group-hover:rotate-45 ease-in-out duration-150"
+          color="var(--fg-interactive)"
+        />
+      </Link>
+    </div>
+  )
+}
+
+export function HomePage({ countryCode }: { countryCode: string }) {
+  const brand = getBrand()
+  useDocumentTitle(brand.name)
+
+  const { data } = useStoreData(
+    async () => {
+      const [region, collections] = await Promise.all([
+        getRegion(countryCode).catch(() => null),
+        listMenuCollections().catch(() => null),
+      ])
+      return { region, collections }
+    },
+    [countryCode],
+    ["regions", "collections"]
+  )
+
+  return (
+    <>
+      <Hero />
+      <div className="py-12">
+        <ul className="flex flex-col gap-x-6">
+          {data?.region && data.collections && data.collections.length > 0 ? (
+            <FeaturedProducts
+              collections={data.collections}
+              region={data.region}
+            />
+          ) : (
+            <li
+              className="content-container text-ui-fg-subtle"
+              data-testid="home-collections-unavailable"
+            >
+              Catalog is syncing — check back shortly.
+            </li>
+          )}
+        </ul>
+      </div>
+    </>
+  )
+}
+
+export function StorePage({ countryCode }: { countryCode: string }) {
+  useDocumentTitle("Store")
+  const sp = useSearchParams()
+  const state = parseCatalogState(searchParamsToRecord(sp))
+  return <StoreTemplate state={state} countryCode={countryCode} />
+}
+
+export function CollectionPage({
+  countryCode,
+  handle,
+}: {
+  countryCode: string
+  handle: string
+}) {
+  const sp = useSearchParams()
+  const state = parseCatalogState(searchParamsToRecord(sp))
+  const { data: collection, loading } = useStoreData(
+    () => getCollectionByHandle(handle),
+    [handle],
+    ["collections"]
+  )
+
+  useDocumentTitle(collection?.title ?? "Collection")
+
+  if (loading && collection === undefined) {
+    return (
+      <div className="content-container py-12">
+        <SkeletonProductGrid />
+      </div>
+    )
+  }
+  if (!collection) {
+    return <NotFoundPage />
+  }
+  return (
+    <CollectionTemplate
+      collection={collection}
+      state={state}
+      countryCode={countryCode}
+    />
+  )
+}
+
+export function CategoryPage({
+  countryCode,
+  categorySegments,
+}: {
+  countryCode: string
+  categorySegments: string[]
+}) {
+  const sp = useSearchParams()
+  const state = parseCatalogState(searchParamsToRecord(sp))
+  const key = categorySegments.join("/")
+  const { data: productCategory, loading } = useStoreData(
+    () => getCategoryByHandle(categorySegments),
+    [key],
+    ["categories"]
+  )
+
+  useDocumentTitle(productCategory?.name ?? "Category")
+
+  if (loading && productCategory === undefined) {
+    return (
+      <div className="content-container py-12">
+        <SkeletonProductGrid />
+      </div>
+    )
+  }
+  if (!productCategory) {
+    return <NotFoundPage />
+  }
+  return (
+    <CategoryTemplate
+      category={productCategory}
+      state={state}
+      countryCode={countryCode}
+    />
+  )
+}
+
+export function ProductPage({
+  countryCode,
+  handle,
+}: {
+  countryCode: string
+  handle: string
+}) {
+  const sp = useSearchParams()
+  const selectedVariantId = sp.get("v_id") ?? undefined
+
+  const { data, loading } = useStoreData(
+    async () => {
+      const region = await getRegion(countryCode)
+      if (!region) return null
+      const pricedProduct = await listProducts({
+        countryCode,
+        queryParams: { handle },
+      })
+        .then(({ response }) => response.products[0])
+        .catch(() => undefined)
+      return pricedProduct ? { region, product: pricedProduct } : null
+    },
+    [countryCode, handle],
+    ["products", "regions"]
+  )
+
+  useDocumentTitle(data?.product?.title ?? "Product")
+
+  if (loading && data === undefined) {
+    return (
+      <div className="flex items-center justify-center py-24">
+        <Spinner size={36} />
+      </div>
+    )
+  }
+
+  const images = productPageImages(data?.product, selectedVariantId)
+  if (!data?.product || !data.region || !images) {
+    return <NotFoundPage />
+  }
+
+  const baseUrl = resolveConfiguredBaseUrl()
+  const jsonLd = buildProductJsonLd({
+    product: data.product,
+    url: baseUrl ? `${baseUrl}/${countryCode}/products/${data.product.handle}` : null,
+  })
+
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: jsonLdScript(jsonLd) }}
+      />
+      <ProductTemplate
+        product={data.product}
+        region={data.region}
+        countryCode={countryCode}
+        images={images}
+      />
+    </>
+  )
+}
+
+export function CartPage() {
+  useDocumentTitle("Cart")
+  const { data, loading } = useStoreData(
+    async () => {
+      const [cart, customer] = await Promise.all([
+        retrieveCart().catch(() => null),
+        retrieveCustomer().catch(() => null),
+      ])
+      return { cart, customer }
+    },
+    [],
+    ["carts", "customers"]
+  )
+
+  if (loading && !data) {
+    return <SkeletonCartPage />
+  }
+  return <CartTemplate cart={data?.cart ?? null} customer={data?.customer ?? null} />
+}
+
+export function CheckoutPage() {
+  useDocumentTitle("Checkout")
+  const { data, loading } = useStoreData(
+    async () => {
+      const [cart, customer] = await Promise.all([
+        retrieveCart().catch(() => null),
+        retrieveCustomer().catch(() => null),
+      ])
+      return { cart, customer }
+    },
+    [],
+    ["carts", "customers"]
+  )
+
+  if (loading && !data) {
+    return (
+      <div className="flex items-center justify-center py-24">
+        <Spinner size={36} />
+      </div>
+    )
+  }
+  if (!data?.cart) {
+    return (
+      <div className="flex flex-col gap-4 items-center justify-center min-h-[calc(100vh-64px)]">
+        <h1 className="text-2xl-semi text-ui-fg-base">Your cart is empty</h1>
+        <InteractiveLink href="/store">Browse products</InteractiveLink>
+      </div>
+    )
+  }
+  return (
+    <div className="grid grid-cols-1 small:grid-cols-[1fr_416px] content-container gap-x-40 py-12">
+      <PaymentWrapper cart={data.cart}>
+        <CheckoutForm cart={data.cart} customer={data.customer} />
+      </PaymentWrapper>
+      <CheckoutSummary cart={data.cart} />
+    </div>
+  )
+}
+
+export function GaragePage() {
+  useDocumentTitle("My garage")
+  const { data: result } = useStoreData(() => listVehicles(), [])
+
+  return (
+    <div className="content-container py-12">
+      <h1 className="text-2xl-semi mb-8">My garage</h1>
+      <GaragePanel
+        vehicles={result?.ok ? result.vehicles : null}
+        unavailable={result && !result.ok ? result.message : undefined}
+      />
+    </div>
+  )
+}
+
+export function AccountOverviewPage() {
+  useDocumentTitle("Account")
+  const { data } = useStoreData(
+    async () => {
+      const [customer, orders] = await Promise.all([
+        retrieveCustomer().catch(() => null),
+        listOrders().catch(() => null),
+      ])
+      return { customer, orders }
+    },
+    [],
+    ["customers", "orders"]
+  )
+  if (!data?.customer) return null
+  return <Overview customer={data.customer} orders={data.orders} />
+}
+
+export function AccountProfilePage() {
+  useDocumentTitle("Profile")
+  const { data } = useStoreData(
+    async () => {
+      const [customer, regions] = await Promise.all([
+        retrieveCustomer().catch(() => null),
+        listRegions().catch(() => []),
+      ])
+      return { customer, regions }
+    },
+    [],
+    ["customers", "regions"]
+  )
+  if (!data?.customer) return null
+  return (
+    <div className="w-full" data-testid="profile-page-wrapper">
+      <div className="mb-8 flex flex-col gap-y-4">
+        <h1 className="text-2xl-semi">Profile</h1>
+        <p className="text-base-regular">
+          View and update your profile information, including your name, email,
+          and phone number. You can also update your billing address, or change
+          your password.
+        </p>
+      </div>
+      <div className="flex flex-col gap-y-8 w-full">
+        <ProfileName customer={data.customer} />
+        <div className="w-full h-px bg-gray-200" />
+        <ProfileEmail customer={data.customer} />
+        <div className="w-full h-px bg-gray-200" />
+        <ProfilePhone customer={data.customer} />
+        <div className="w-full h-px bg-gray-200" />
+        <ProfilePassword customer={data.customer} />
+        <div className="w-full h-px bg-gray-200" />
+        <ProfileBillingAddress customer={data.customer} regions={data.regions} />
+      </div>
+    </div>
+  )
+}
+
+export function AccountAddressesPage({ countryCode }: { countryCode: string }) {
+  useDocumentTitle("Addresses")
+  const { data } = useStoreData(
+    async () => {
+      const [customer, region] = await Promise.all([
+        retrieveCustomer().catch(() => null),
+        getRegion(countryCode).catch(() => null),
+      ])
+      return { customer, region }
+    },
+    [countryCode],
+    ["customers", "regions"]
+  )
+  if (!data?.customer || !data.region) return null
+  return (
+    <div className="w-full" data-testid="addresses-page-wrapper">
+      <div className="mb-8 flex flex-col gap-y-4">
+        <h1 className="text-2xl-semi">Shipping Addresses</h1>
+        <p className="text-base-regular">
+          View and update your shipping addresses, you can add as many as you
+          like. Saving your addresses will make them available during checkout.
+        </p>
+      </div>
+      <AddressBook customer={data.customer} region={data.region} />
+    </div>
+  )
+}
+
+export function AccountOrdersPage() {
+  useDocumentTitle("Orders")
+  const { data: orders } = useStoreData(
+    () => listOrders().catch(() => []),
+    [],
+    ["orders"]
+  )
+  if (!orders) return null
+  return (
+    <div className="w-full" data-testid="orders-page-wrapper">
+      <div className="mb-8 flex flex-col gap-y-4">
+        <h1 className="text-2xl-semi">Orders</h1>
+        <p className="text-base-regular">
+          View your previous orders and their status. You can also create
+          returns or exchanges for your orders if needed.
+        </p>
+      </div>
+      <div>
+        <OrderOverview orders={orders} />
+        <Divider className="my-16" />
+        <TransferRequestForm />
+      </div>
+    </div>
+  )
+}
+
+export function AccountOrderDetailPage({ id }: { id: string }) {
+  const { data: order, loading } = useStoreData(
+    () => retrieveOrder(id).catch(() => null),
+    [id],
+    ["orders"]
+  )
+  useDocumentTitle(order ? `Order #${order.display_id}` : "Order")
+  if (loading && order === undefined) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <Spinner size={36} />
+      </div>
+    )
+  }
+  if (!order) return <NotFoundPage />
+  return <OrderDetailsTemplate order={order} />
+}
+
+export function OrderConfirmedPage({ id }: { id: string }) {
+  useDocumentTitle("Order Confirmed")
+  const { data: order, loading } = useStoreData(
+    () => retrieveOrder(id).catch(() => null),
+    [id],
+    ["orders"]
+  )
+  if (loading && order === undefined) {
+    return <SkeletonOrderConfirmed />
+  }
+  if (!order) return <NotFoundPage />
+  return <OrderCompletedTemplate order={order} />
+}
+
+export function OrderTransferPage({ id, token }: { id: string; token: string }) {
+  useDocumentTitle("Order Transfer")
+  return (
+    <div className="flex flex-col gap-y-4 items-start w-2/5 mx-auto mt-10 mb-20">
+      <TransferImage />
+      <div className="flex flex-col gap-y-6">
+        <Heading level="h1" className="text-xl text-zinc-900">
+          Transfer request for order {id}
+        </Heading>
+        <Text className="text-zinc-600">
+          You&#39;ve received a request to transfer ownership of your order ({id}).
+          If you agree to this request, you can approve the transfer by clicking
+          the button below.
+        </Text>
+        <div className="w-full h-px bg-zinc-200" />
+        <Text className="text-zinc-600">
+          If you accept, the new owner will take over all responsibilities and
+          permissions associated with this order.
+        </Text>
+        <Text className="text-zinc-600">
+          If you do not recognize this request or wish to retain ownership, no
+          further action is required.
+        </Text>
+        <div className="w-full h-px bg-zinc-200" />
+        <TransferActions id={id} token={token} />
+      </div>
+    </div>
+  )
+}
+
+export function OrderTransferActionPage({
+  id,
+  token,
+  action,
+}: {
+  id: string
+  token: string
+  action: "accept" | "decline"
+}) {
+  useDocumentTitle(action === "accept" ? "Order Transferred" : "Order Transfer Declined")
+  const { data } = useStoreData(
+    () =>
+      action === "accept"
+        ? acceptTransferRequest(id, token)
+        : declineTransferRequest(id, token),
+    [id, token, action]
+  )
+  if (!data) {
+    return (
+      <div className="flex items-center justify-center py-24">
+        <Spinner size={36} />
+      </div>
+    )
+  }
+  return (
+    <div className="flex flex-col gap-y-4 items-start w-2/5 mx-auto mt-10 mb-20">
+      <TransferImage />
+      <div className="flex flex-col gap-y-6">
+        {data.success ? (
+          <>
+            <Heading level="h1" className="text-xl text-zinc-900">
+              {action === "accept" ? "Order transfered!" : "Order transfer declined!"}
+            </Heading>
+            <Text className="text-zinc-600">
+              {action === "accept"
+                ? `Order ${id} has been successfully transfered to the new owner.`
+                : `Transfer of order ${id} has been successfully declined.`}
+            </Text>
+          </>
+        ) : (
+          <>
+            <Text className="text-zinc-600">
+              There was an error {action === "accept" ? "accepting" : "declining"} the
+              transfer. Please try again.
+            </Text>
+            {data.error && (
+              <Text className="text-red-500">Error message: {data.error}</Text>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  )
+}

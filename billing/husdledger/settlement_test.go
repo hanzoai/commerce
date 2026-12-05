@@ -5,12 +5,12 @@ import (
 	"math/big"
 	"testing"
 
-	"github.com/hanzoai/commerce/billing/husdindex"
-	"github.com/hanzoai/commerce/models/transaction"
-	"github.com/hanzoai/commerce/treasury"
-	"github.com/hanzoai/commerce/util/blockchain"
-	"github.com/hanzoai/commerce/util/husd"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/billing/husdindex"
+	"hanzo.ai/commerce/models/transaction"
+	"hanzo.ai/commerce/treasury"
+	"hanzo.ai/commerce/util/blockchain"
+	"hanzo.ai/commerce/util/husd"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // CGO/sqlite integration test (CI): proves the Step-5 settlement wiring end to

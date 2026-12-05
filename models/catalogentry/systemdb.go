@@ -3,8 +3,8 @@ package catalogentry
 import (
 	"context"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 // systemNamespace is the platform-global namespace the catalog lives in — not a

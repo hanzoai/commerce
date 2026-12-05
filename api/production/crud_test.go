@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/commerce/models/company"
-	"github.com/hanzoai/commerce/models/productionjob"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/models/company"
+	"hanzo.ai/commerce/models/productionjob"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // TestJobReads_AdminOnly: a job's history carries the shop's notes and who took

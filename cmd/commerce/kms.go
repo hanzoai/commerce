@@ -12,7 +12,7 @@ import (
 
 	"github.com/hanzoai/kms/sdk/go/kmsclient"
 
-	commerce "github.com/hanzoai/commerce"
+	commerce "hanzo.ai/commerce"
 )
 
 // secretReader is a standalone commerce's secret plane: Hanzo KMS through

@@ -5,10 +5,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/commerce/billing/husdindex"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/treasury"
+	"hanzo.ai/commerce/billing/husdindex"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/treasury"
 )
 
 // addressBook is the production husdindex.AddressBook: it enumerates every

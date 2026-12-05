@@ -5,7 +5,7 @@ import (
 
 	"github.com/cenkalti/backoff"
 
-	"github.com/hanzoai/commerce/log"
+	"hanzo.ai/commerce/log"
 )
 
 func Retry(times int, fn func() error) error {

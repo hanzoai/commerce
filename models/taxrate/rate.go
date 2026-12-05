@@ -4,8 +4,8 @@
 package taxrate
 
 import (
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/taxregion"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/taxregion"
 )
 
 // EffectiveRate is the tax rate a destination owes: the one rule behind both

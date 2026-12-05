@@ -1,5 +1,6 @@
 import { listProducts } from "@lib/data/products"
 import { getRegion } from "@lib/data/regions"
+import { useStoreData } from "@lib/hooks/use-store-data"
 import { HttpTypes } from "@hanzo/commerce-types"
 import Product from "../product-preview"
 
@@ -8,41 +9,39 @@ type RelatedProductsProps = {
   countryCode: string
 }
 
-export default async function RelatedProducts({
+export default function RelatedProducts({
   product,
   countryCode,
 }: RelatedProductsProps) {
-  const region = await getRegion(countryCode)
+  const { data } = useStoreData(
+    async () => {
+      const region = await getRegion(countryCode)
+      if (!region) return null
+      const queryParams: HttpTypes.StoreProductListParams = {}
+      if (region.id) queryParams.region_id = region.id
+      if (product.collection_id) queryParams.collection_id = [product.collection_id]
+      if (product.tags) {
+        queryParams.tag_id = product.tags
+          .map((t) => t.id)
+          .filter(Boolean) as string[]
+      }
+      queryParams.is_giftcard = false
 
-  if (!region) {
-    return null
-  }
+      const { response } = await listProducts({
+        queryParams,
+        countryCode,
+      }).catch(() => ({ response: { products: [] as HttpTypes.StoreProduct[], count: 0 } }))
 
-  // edit this function to define your related products logic
-  const queryParams: HttpTypes.StoreProductListParams = {}
-  if (region?.id) {
-    queryParams.region_id = region.id
-  }
-  if (product.collection_id) {
-    queryParams.collection_id = [product.collection_id]
-  }
-  if (product.tags) {
-    queryParams.tag_id = product.tags
-      .map((t) => t.id)
-      .filter(Boolean) as string[]
-  }
-  queryParams.is_giftcard = false
+      return {
+        region,
+        products: response.products.filter((p) => p.id !== product.id),
+      }
+    },
+    [product.id, product.collection_id, countryCode],
+    ["products", "regions"]
+  )
 
-  const products = await listProducts({
-    queryParams,
-    countryCode,
-  }).then(({ response }) => {
-    return response.products.filter(
-      (responseProduct) => responseProduct.id !== product.id
-    )
-  })
-
-  if (!products.length) {
+  if (!data || !data.products.length) {
     return null
   }
 
@@ -58,9 +57,9 @@ export default async function RelatedProducts({
       </div>
 
       <ul className="grid grid-cols-2 small:grid-cols-3 medium:grid-cols-4 gap-x-6 gap-y-8">
-        {products.map((product) => (
-          <li key={product.id}>
-            <Product region={region} product={product} />
+        {data.products.map((item) => (
+          <li key={item.id}>
+            <Product region={data.region} product={item} />
           </li>
         ))}
       </ul>

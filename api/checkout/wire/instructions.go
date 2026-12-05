@@ -3,11 +3,11 @@ package wire
 import (
 	"errors"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/payment"
-	"github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/payment"
+	"hanzo.ai/commerce/util/json/http"
 )
 
 type wireInstructionsResponse struct {

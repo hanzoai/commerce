@@ -6,19 +6,19 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/billing/bucket"
-	"github.com/hanzoai/commerce/billing/creditledger"
-	"github.com/hanzoai/commerce/billing/engine"
-	"github.com/hanzoai/commerce/billing/tier"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/models/transaction"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/billing/bucket"
+	"hanzo.ai/commerce/billing/creditledger"
+	"hanzo.ai/commerce/billing/engine"
+	"hanzo.ai/commerce/billing/tier"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/models/transaction"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/json/http"
 )
 
 // TierLimits is what a tier ALLOWS, as the wire has always carried it: the

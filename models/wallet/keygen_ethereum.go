@@ -8,7 +8,7 @@ import (
 
 	luxcrypto "github.com/luxfi/crypto"
 
-	"github.com/hanzoai/commerce/models/blockchains"
+	"hanzo.ai/commerce/models/blockchains"
 )
 
 // Ethereum key generation lives here (not in luxfi/cevm) because the

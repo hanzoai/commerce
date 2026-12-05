@@ -1,8 +1,8 @@
 package utils
 
 import (
-	"github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/log"
+	"hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/log"
 )
 
 // ErrFieldMismatch is returned when a field in the entity does not match

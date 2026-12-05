@@ -10,10 +10,10 @@ import (
 	"syscall"
 	"time"
 
-	commerce "github.com/hanzoai/commerce"
+	commerce "hanzo.ai/commerce"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
-	"github.com/zap-proto/zip/middleware"
+	"zap-proto.io/zip"
+	"zap-proto.io/zip/middleware"
 )
 
 // bootCloud serves commerce as a subsystem inside a zip.App per the

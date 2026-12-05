@@ -22,7 +22,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // CachePublic returns middleware that sets public cache headers with the given TTL.

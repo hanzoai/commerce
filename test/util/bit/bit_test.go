@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/util/bit"
+	"hanzo.ai/commerce/util/bit"
 
-	. "github.com/hanzoai/commerce/util/test/ginkgo"
+	. "hanzo.ai/commerce/util/test/ginkgo"
 )
 
 func Test(t *testing.T) {

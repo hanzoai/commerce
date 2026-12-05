@@ -3,8 +3,8 @@ package processor
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/money"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/money"
 )
 
 // A refund amount must name its own currency. When RefundRequest carried a bare

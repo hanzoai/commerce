@@ -3,7 +3,7 @@ package test
 import (
 	"sort"
 
-	. "github.com/hanzoai/commerce/models/types/country"
+	. "hanzo.ai/commerce/models/types/country"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"

@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	ormdb "github.com/hanzoai/orm/db"
+	ormdb "hanzo.ai/orm/db"
 )
 
 // tenantDB is a DB for one tenant that holds no database open.

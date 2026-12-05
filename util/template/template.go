@@ -5,16 +5,16 @@ import (
 
 	"github.com/aymerick/raymond"
 	"github.com/flosch/pongo2"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
 	"sync"
 
-	"github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/types/country"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/fs"
-	"github.com/hanzoai/commerce/util/json"
+	"hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/types/country"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/fs"
+	"hanzo.ai/commerce/util/json"
 )
 
 var cwd, _ = os.Getwd()

@@ -3,13 +3,13 @@ package store
 import (
 	"fmt"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/store"
-	"github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/store"
+	"hanzo.ai/commerce/util/json/http"
 
-	checkoutApi "github.com/hanzoai/commerce/api/checkout"
+	checkoutApi "hanzo.ai/commerce/api/checkout"
 )
 
 // setStore loads the store into the request locals and returns a non-nil error

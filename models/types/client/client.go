@@ -3,7 +3,7 @@ package client
 import (
 	"strconv"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 type GeoPoint struct {

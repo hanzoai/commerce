@@ -16,24 +16,24 @@ package commerce
 import (
 	"context"
 	"fmt"
-	"github.com/hanzoai/commerce/billing/paywall"
+	"hanzo.ai/commerce/billing/paywall"
 	"log/slog"
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/secrets"
+	"hanzo.ai/commerce/secrets"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	billingPkg "github.com/hanzoai/commerce/api/billing"
-	"github.com/hanzoai/commerce/billing/creditledger"
-	"github.com/hanzoai/commerce/billing/depositledger"
-	"github.com/hanzoai/commerce/billing/gateway"
-	"github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/mail"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/webhook/census"
-	commercestore "github.com/hanzoai/commerce/store"
+	billingPkg "hanzo.ai/commerce/api/billing"
+	"hanzo.ai/commerce/billing/creditledger"
+	"hanzo.ai/commerce/billing/depositledger"
+	"hanzo.ai/commerce/billing/gateway"
+	"hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/mail"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/webhook/census"
+	commercestore "hanzo.ai/commerce/store"
 )
 
 // legacyWebhooks logs the census of commerce's legacy webhook rows: one line per

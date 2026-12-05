@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/hanzoai/money"
+	"hanzo.ai/money"
 )
 
 // TestOutputValueConvertsToExactSatoshi pins the UTXO value Bitcoin Core reports.

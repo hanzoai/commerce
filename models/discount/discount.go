@@ -3,14 +3,14 @@ package discount
 import (
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/discount/rule"
-	"github.com/hanzoai/commerce/models/discount/scope"
-	"github.com/hanzoai/commerce/models/discount/target"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/util/timeutil"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/discount/rule"
+	"hanzo.ai/commerce/models/discount/scope"
+	"hanzo.ai/commerce/models/discount/target"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/util/timeutil"
+	"hanzo.ai/orm"
 )
 
 func init() { orm.Register[Discount]("discount") }

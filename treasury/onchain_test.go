@@ -42,10 +42,10 @@ import (
 
 	luxcrypto "github.com/luxfi/crypto"
 
-	"github.com/hanzoai/commerce/billing/husdindex"
-	"github.com/hanzoai/commerce/treasury"
-	"github.com/hanzoai/commerce/util/blockchain"
-	"github.com/hanzoai/commerce/util/husd"
+	"hanzo.ai/commerce/billing/husdindex"
+	"hanzo.ai/commerce/treasury"
+	"hanzo.ai/commerce/util/blockchain"
+	"hanzo.ai/commerce/util/husd"
 )
 
 const (

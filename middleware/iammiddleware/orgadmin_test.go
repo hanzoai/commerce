@@ -6,8 +6,8 @@ package iammiddleware
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/util/bit"
-	"github.com/hanzoai/commerce/util/permission"
+	"hanzo.ai/commerce/util/bit"
+	"hanzo.ai/commerce/util/permission"
 )
 
 // TestOrgAdminGrant_CoversOnboardingCatalog pins the self-serve onboarding

@@ -8,7 +8,7 @@ import RefinementList from "@modules/store/components/refinement-list"
 import PaginatedProducts from "@modules/store/templates/paginated-products"
 import { HttpTypes } from "@hanzo/commerce-types"
 
-export default async function CollectionTemplate({
+export default function CollectionTemplate({
   state,
   collection,
   countryCode,
@@ -19,7 +19,7 @@ export default async function CollectionTemplate({
 }) {
   return (
     <div className="flex flex-col small:flex-row small:items-start py-6 content-container">
-      <RefinementList state={state} vehicles={await getGarageFacets()} />
+      <RefinementList state={state} vehicles={getGarageFacets()} />
       <div className="w-full">
         <div className="mb-8 text-2xl-semi">
           <h1>{collection.title}</h1>

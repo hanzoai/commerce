@@ -3,8 +3,8 @@ package plan
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // A row's reload figures persist with its limits: a present zero (unbounded) comes

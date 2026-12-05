@@ -7,7 +7,7 @@ import (
 
 	"github.com/hanzoai/gochimp3"
 
-	"github.com/hanzoai/commerce/types/integration"
+	"hanzo.ai/commerce/types/integration"
 )
 
 type API struct {

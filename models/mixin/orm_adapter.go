@@ -12,10 +12,10 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/datastore/iface"
-	"github.com/hanzoai/commerce/datastore/key"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/datastore/iface"
+	"hanzo.ai/commerce/datastore/key"
+	"hanzo.ai/orm"
 )
 
 // DatastoreAdapter wraps *datastore.Datastore to implement orm.DB.

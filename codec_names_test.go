@@ -10,7 +10,7 @@ import (
 	"testing"
 	"unicode"
 
-	"github.com/hanzoai/orm"
+	"hanzo.ai/orm"
 )
 
 // A Postgres row is stored under two sets of names (db.encodeRow): the codec's —

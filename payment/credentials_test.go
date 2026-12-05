@@ -9,12 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/payment/providers/square"
-	"github.com/hanzoai/commerce/secrets"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/providers/square"
+	"hanzo.ai/commerce/secrets"
 )
 
 // tenancyStore is the host's secret plane with cloud's tenancy rule (apps/kms

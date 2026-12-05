@@ -1,7 +1,7 @@
 package billing
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // GetCapabilities returns the billing platform's supported features,

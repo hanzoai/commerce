@@ -1,11 +1,11 @@
 package middleware
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/auth"
-	"github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/log"
+	"hanzo.ai/commerce/auth"
+	"hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/log"
 )
 
 // Updates session with login information, does not require it

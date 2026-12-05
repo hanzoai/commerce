@@ -5,8 +5,8 @@ package rate
 import (
 	"context"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/rate"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/rate"
 )
 
 // The meters the platform charges for that are NOT priced anywhere else.

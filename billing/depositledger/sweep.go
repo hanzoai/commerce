@@ -7,12 +7,12 @@ import (
 
 	"github.com/btcsuite/btcd/chaincfg"
 
-	"github.com/hanzoai/commerce/billing/custody"
-	"github.com/hanzoai/commerce/billing/custody/bitcoin"
-	"github.com/hanzoai/commerce/billing/custody/evm"
-	"github.com/hanzoai/commerce/billing/custody/solana"
-	"github.com/hanzoai/commerce/billing/depositwatch"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/billing/custody"
+	"hanzo.ai/commerce/billing/custody/bitcoin"
+	"hanzo.ai/commerce/billing/custody/evm"
+	"hanzo.ai/commerce/billing/custody/solana"
+	"hanzo.ai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // The other direction. This file is to money leaving what the rest of the

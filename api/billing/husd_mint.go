@@ -5,14 +5,14 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/billing/bucket"
-	"github.com/hanzoai/commerce/billing/husdledger"
-	"github.com/hanzoai/commerce/mintauth"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/treasury"
-	"github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/billing/bucket"
+	"hanzo.ai/commerce/billing/husdledger"
+	"hanzo.ai/commerce/mintauth"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/treasury"
+	"hanzo.ai/commerce/util/json/http"
 )
 
 // This file is the Step-4 rewire seam: the billing money-in handlers (deposit,

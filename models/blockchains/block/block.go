@@ -1,11 +1,11 @@
 package block
 
 import (
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/orm"
 
-	. "github.com/hanzoai/commerce/models/blockchains"
+	. "hanzo.ai/commerce/models/blockchains"
 )
 
 func init() { orm.Register[Block]("block") }

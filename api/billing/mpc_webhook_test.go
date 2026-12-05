@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/thirdparty/mpc"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/thirdparty/mpc"
 )
 
 // mpcSigHeader is the header the MPC service sends its digest in.

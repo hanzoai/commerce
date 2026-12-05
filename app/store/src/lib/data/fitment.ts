@@ -1,5 +1,4 @@
-import "server-only"
-
+import { getRuntimeEnv } from "@lib/runtime-env"
 import { sdk } from "@lib/config"
 import { HttpTypes } from "@hanzo/commerce-types"
 import { listProducts } from "@lib/data/products"
@@ -59,7 +58,7 @@ const fail = (e: unknown): Unavailable => {
 export const listVehicles = async (): Promise<
   Fetched<{ vehicles: HttpTypes.StoreVehicle[] }>
 > => {
-  const headers = storefrontHeaders(process.env)
+  const headers = storefrontHeaders(getRuntimeEnv())
   if (!headers) return noToken
   try {
     const vehicles = await sdk.store.fitment.vehicles(headers)
@@ -73,7 +72,7 @@ export const listEligible = async (
   vehicleId: string,
   includeUnknown = false
 ): Promise<Fetched<{ eligible: HttpTypes.StoreEligibleResponse }>> => {
-  const headers = storefrontHeaders(process.env)
+  const headers = storefrontHeaders(getRuntimeEnv())
   if (!headers) return noToken
   try {
     const eligible = await sdk.store.fitment.eligible(

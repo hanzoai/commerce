@@ -1,10 +1,10 @@
 package middleware
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/util/template"
+	"hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/util/template"
 )
 
 var template503 = `

@@ -3,8 +3,8 @@ package workflows
 import (
 	"time"
 
-	"github.com/hanzoai/tasks/pkg/sdk/temporal"
-	"github.com/hanzoai/tasks/pkg/sdk/workflow"
+	"hanzo.ai/tasks/pkg/sdk/temporal"
+	"hanzo.ai/tasks/pkg/sdk/workflow"
 )
 
 // DunningParams configures the dunning retry workflow.

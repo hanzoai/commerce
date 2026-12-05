@@ -1,8 +1,8 @@
 package api
 
 import (
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/mixin"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/mixin"
 )
 
 func logApiRoutes(entities []mixin.Entity) {

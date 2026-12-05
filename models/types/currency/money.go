@@ -3,7 +3,7 @@ package currency
 import (
 	"strings"
 
-	"github.com/hanzoai/money"
+	"hanzo.ai/money"
 )
 
 // Money is an amount and the asset it is denominated in, as ONE value.

@@ -12,14 +12,14 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	dsquery "github.com/hanzoai/commerce/datastore/query"
-	"github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/datastore"
+	dsquery "hanzo.ai/commerce/datastore/query"
+	"hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 // TestStatus_ResolverInstalled_FindsPerOrgOrder is the Red MED-1 regression

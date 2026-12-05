@@ -1,6 +1,6 @@
 package husdissuance
 
-import "github.com/hanzoai/commerce/models/mixin"
+import "hanzo.ai/commerce/models/mixin"
 
 // Compile-time guard: every model MUST satisfy mixin.Entity. A struct field
 // named like an embedded Model[T] method (Key/Id/Kind/Save/…) silently shadows

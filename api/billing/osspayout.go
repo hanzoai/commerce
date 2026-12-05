@@ -5,15 +5,15 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/ossaccrual"
-	"github.com/hanzoai/commerce/models/sbomrecord"
-	"github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/ossaccrual"
+	"hanzo.ai/commerce/models/sbomrecord"
+	"hanzo.ai/commerce/util/json/http"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 // systemDB returns a datastore for the global "system" namespace, where SBOM

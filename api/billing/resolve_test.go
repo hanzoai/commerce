@@ -5,10 +5,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/account"
-	"github.com/hanzoai/commerce/models/organization"
+	"hanzo.ai/account"
+	"hanzo.ai/commerce/models/organization"
 )
 
 // subjectFor drives payer through a real request, exactly as the edge leaves it:

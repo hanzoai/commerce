@@ -4,15 +4,15 @@ import (
 	"context"
 	"strconv"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/delay"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/user"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/delay"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/user"
 
-	// mandrill "github.com/hanzoai/commerce/thirdparty/mandrill/tasks"
-	"github.com/hanzoai/commerce/thirdparty/woopra"
+	// mandrill "hanzo.ai/commerce/thirdparty/mandrill/tasks"
+	"hanzo.ai/commerce/thirdparty/woopra"
 )
 
 // Fire webhooks

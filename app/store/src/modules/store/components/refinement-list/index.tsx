@@ -1,7 +1,7 @@
 "use client"
 
-import Link from "next/link"
-import { usePathname, useRouter } from "next/navigation"
+import Link from "@lib/link"
+import { usePathname, useRouter } from "@lib/router"
 import { FormEvent, useState } from "react"
 
 import {

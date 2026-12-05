@@ -1,9 +1,7 @@
-"use server"
-
 import { sdk } from "@lib/config"
 import { HttpTypes } from "@hanzo/commerce-types"
 
-import { getAuthHeaders, getCacheOptions } from "./cookies"
+import { getAuthHeaders } from "./cookies"
 
 export const retrieveVariant = async (
   variant_id: string
@@ -16,10 +14,6 @@ export const retrieveVariant = async (
     ...authHeaders,
   }
 
-  const next = {
-    ...(await getCacheOptions("variants")),
-  }
-
   return await sdk.client
     .fetch<{ variant: HttpTypes.StoreProductVariant }>(
       `/store/product-variants/${variant_id}`,
@@ -29,9 +23,7 @@ export const retrieveVariant = async (
           fields: "*images",
         },
         headers,
-        next,
-        cache: "force-cache",
-      }
+              }
     )
     .then(({ variant }) => variant)
     .catch(() => null)

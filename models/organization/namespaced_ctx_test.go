@@ -19,8 +19,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/commerce/mintauth"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/mintauth"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 // mintEntity is a Guarded entity that always mints spendable balance, so

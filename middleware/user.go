@@ -1,13 +1,13 @@
 package middleware
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/auth"
-	"github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/user"
-	"github.com/hanzoai/commerce/util/session"
+	"hanzo.ai/commerce/auth"
+	"hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/user"
+	"hanzo.ai/commerce/util/session"
 )
 
 func AcquireUser(moduleName string) zip.Handler {

@@ -3,9 +3,9 @@ package test
 import (
 	"time"
 
-	// "github.com/hanzoai/commerce/log"
+	// "hanzo.ai/commerce/log"
 
-	. "github.com/hanzoai/commerce/models/types/schedule"
+	. "hanzo.ai/commerce/models/types/schedule"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"

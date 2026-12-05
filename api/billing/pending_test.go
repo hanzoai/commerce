@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/models/pendingintent"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/models/pendingintent"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // The reconciler's population: intents recorded and not yet settled, once their

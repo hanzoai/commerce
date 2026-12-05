@@ -12,35 +12,35 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/account"
+	"hanzo.ai/account"
 
-	"github.com/hanzoai/commerce/api/promo"
-	"github.com/hanzoai/commerce/billing/creditledger"
-	"github.com/hanzoai/money"
+	"hanzo.ai/commerce/api/promo"
+	"hanzo.ai/commerce/billing/creditledger"
+	"hanzo.ai/money"
 
-	"github.com/hanzoai/commerce/billing/engine"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/events"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/billinginvoice"
-	"github.com/hanzoai/commerce/models/idempotencykey"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/paymentmethod"
-	"github.com/hanzoai/commerce/models/paymentorg"
-	"github.com/hanzoai/commerce/models/pendingintent"
-	"github.com/hanzoai/commerce/models/plan"
-	storemodel "github.com/hanzoai/commerce/models/store"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/payment"
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/payment/routing"
-	pkgauth "github.com/hanzoai/commerce/pkg/auth"
-	types "github.com/hanzoai/commerce/types"
-	"github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/billing/engine"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/events"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/billinginvoice"
+	"hanzo.ai/commerce/models/idempotencykey"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/paymentmethod"
+	"hanzo.ai/commerce/models/paymentorg"
+	"hanzo.ai/commerce/models/pendingintent"
+	"hanzo.ai/commerce/models/plan"
+	storemodel "hanzo.ai/commerce/models/store"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/payment"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/routing"
+	pkgauth "hanzo.ai/commerce/pkg/auth"
+	types "hanzo.ai/commerce/types"
+	"hanzo.ai/commerce/util/json/http"
 )
 
 // processorsForOrg resolves the per-org payment processor registry — the ONE seam
@@ -314,6 +314,7 @@ type Sale struct {
 	Coupon        string `json:"coupon,omitempty"`
 	CouponPercent int    `json:"couponPercent,omitempty"`
 	CouponMonths  int    `json:"couponMonths,omitempty"`
+	TestMode      bool   `json:"testMode,omitempty"`
 	// Reload is what the sale did to the buyer's auto-recharge, present for a
 	// plan that switches one on (planReload) unless the buyer declined it.
 	Reload *Arming `json:"reload,omitempty"`
@@ -571,7 +572,7 @@ func subscribe(ctx context.Context, org *organization.Organization, in Subscribe
 		switch {
 		case couponCode == "":
 			return nil, saleRefusal{saleRefused, "coupon is not valid"}
-		case !engine.BillsMonthly(p):
+		case !engine.BillsMonthly(p) && !promo.IsTestModeCoupon(couponCode):
 			return nil, saleRefusal{saleRefused,
 				fmt.Sprintf("coupon %s takes a percent off monthly periods, so it applies to monthly billing only", couponCode)}
 		}
@@ -708,8 +709,16 @@ func subscribe(ctx context.Context, org *organization.Organization, in Subscribe
 	// must replay that receipt — asking first would answer a conflict to the customer
 	// whose payment actually went through.
 	held := billingSubscription(db, in.Subject, org.TestMode())
+	testModeCoupon := promo.IsTestModeCoupon(couponCode)
+	if testModeCoupon && !promo.TestModeAllowed(in.Subject, in.Email) {
+		abandon()
+		return nil, saleRefusal{saleRefused, couponRefusal(couponCode, p.Slug, promo.CouponUnknown)}
+	}
 	// A card plan already waiting to start is this subject's next plan, so a second
-	// one is refused as a second paid plan is.
+	// one is refused as a second paid plan is. Test-mode QA checkouts bypass
+	// subscription conflict guards because they never touch or replace subscriptions.
+	starts := time.Time{}
+	if !testModeCoupon {
 	if waiting := scheduledFor(db, in.Subject, org.TestMode()); waiting != nil {
 		abandon()
 		return nil, saleRefusal{saleHeld, fmt.Sprintf(
@@ -719,7 +728,6 @@ func subscribe(ctx context.Context, org *organization.Organization, in Subscribe
 	// A plan paid outside checkout, or one the balance used to renew, does not renew
 	// by card. Bought by card while it runs, the card plan starts when it ends, so
 	// nothing is paid twice: the card is kept now and charged at that start.
-	starts := time.Time{}
 	if held != nil && followed(held) {
 		starts = held.PeriodEnd
 	}
@@ -761,6 +769,7 @@ func subscribe(ctx context.Context, org *organization.Organization, in Subscribe
 				heldSlug, held.Id())}
 		}
 	}
+	}
 
 	slug := p.Slug
 	if slug == "" {
@@ -776,24 +785,30 @@ func subscribe(ctx context.Context, org *organization.Organization, in Subscribe
 	cpn := engine.Coupon{}
 	var couponPlans []string
 	if couponCode != "" {
-		offer, reason := promo.FindCoupon(ctx, couponCode, time.Now())
-		if reason == "" && !everyLine(slug, lines, offer.AppliesTo) {
-			reason = promo.CouponNotApplicable
-		}
-		if reason != "" {
-			abandon()
-			return nil, saleRefusal{saleRefused, couponRefusal(couponCode, slug, reason)}
-		}
-		if promo.Redeemed(ctx, couponCode, org.Name) {
-			abandon()
-			return nil, saleRefusal{saleHeld, fmt.Sprintf("%v (%s)", promo.ErrCouponRedeemedByOrg, couponCode)}
-		}
-		cpn, couponPlans = offer.Coupon(), offer.Plans
-		chargeCents = engine.Discounted(chargeCents, cpn.Percent)
-		if chargeCents <= 0 {
-			abandon()
-			return nil, saleRefusal{saleRefused,
-				fmt.Sprintf("coupon %s leaves nothing to charge for plan %q, and a card sale must charge something", couponCode, planID)}
+		if testModeCoupon {
+			cpn = engine.Coupon{Code: promo.TestModeCoupon, Percent: 99, Month: 1, Months: 1}
+			chargeCents = promo.TestModePriceCents
+			bal = 0
+		} else {
+			offer, reason := promo.FindCoupon(ctx, couponCode, time.Now())
+			if reason == "" && !everyLine(slug, lines, offer.AppliesTo) {
+				reason = promo.CouponNotApplicable
+			}
+			if reason != "" {
+				abandon()
+				return nil, saleRefusal{saleRefused, couponRefusal(couponCode, slug, reason)}
+			}
+			if promo.Redeemed(ctx, couponCode, org.Name) {
+				abandon()
+				return nil, saleRefusal{saleHeld, fmt.Sprintf("%v (%s)", promo.ErrCouponRedeemedByOrg, couponCode)}
+			}
+			cpn, couponPlans = offer.Coupon(), offer.Plans
+			chargeCents = engine.Discounted(chargeCents, cpn.Percent)
+			if chargeCents <= 0 {
+				abandon()
+				return nil, saleRefusal{saleRefused,
+					fmt.Sprintf("coupon %s leaves nothing to charge for plan %q, and a card sale must charge something", couponCode, planID)}
+			}
 		}
 	}
 	listCents := int64(p.Price)*seatMult + lineCents(lines)
@@ -898,7 +913,7 @@ func subscribe(ctx context.Context, org *organization.Organization, in Subscribe
 	// once the card is known and before any money moves. A decline gives the use
 	// back; once the charge settles it is spent, whatever happens after.
 	var hold *promo.Hold
-	if cpn.Code != "" {
+	if cpn.Code != "" && !promo.IsTestModeCoupon(cpn.Code) {
 		h, herr := promo.Reserve(ctx, cpn.Code, org.Name, instrumentOf(pm), time.Now())
 		if herr != nil {
 			unvault()
@@ -1330,9 +1345,54 @@ func opened(db *datastore.Datastore, subject string, test bool, payment string) 
 // (sub, or a new one), the period it paid, the payment's record of both, the
 // receipt, and then the starting balance (conclude). Every write that fails leaves
 // the guard started, holding the draft, for the retry to finish.
+// settleTestModeSale concludes an allowlisted ILOVEHANZO QA checkout after a
+// real $1.00 payment rail settlement. It NEVER creates, activates, replaces, or
+// cancels any subscription, NEVER arms auto-reload, and caps any credited AI
+// balance strictly at <= $1.00 (promo.TestModeMaxCreditCents) regardless of cart.
+func settleTestModeSale(ctx context.Context, org *organization.Organization, in SubscribeIn, rec *idempotencykey.IdempotencyKey, sale *Sale, payment string) (*saleOutcome, error) {
+	creditCents := sale.AmountCents
+	if creditCents > promo.TestModeMaxCreditCents {
+		creditCents = promo.TestModeMaxCreditCents
+	}
+	if creditCents < 0 {
+		creditCents = 0
+	}
+	if creditCents > 0 {
+		if led := creditledger.Get(); led != nil {
+			entryID, _, err := led.Credit(ctx, creditledger.CreditInput{
+				Org:            strings.ToLower(strings.TrimSpace(org.Name)),
+				Subject:        in.Subject,
+				Currency:       cmp.Or(strings.ToLower(strings.TrimSpace(sale.Currency)), "usd"),
+				Reason:         fmt.Sprintf("QA test-mode checkout %s (%s)", sale.PlanID, sale.Coupon),
+				Tag:            "qa-test-mode",
+				IdempotencyKey: "qa-test-mode:" + payment,
+				AmountCents:    creditCents,
+				Test:           true,
+				Cash:           false,
+			})
+			if err != nil {
+				log.Warn("subscribe test-mode credit failed (subject=%s payment=%s): %v", in.Subject, payment, err)
+			} else {
+				sale.BalanceID = entryID
+			}
+		}
+	}
+	sale.SubscriptionID = ""
+	sale.InvoiceID = ""
+	sale.Replaced = ""
+	sale.BalanceCents = creditCents
+	sale.TestMode = true
+	sale.Status = "ok"
+	sealSale(rec, sale)
+	return &saleOutcome{Sale: sale}, nil
+}
+
 func sell(ctx context.Context, db *datastore.Datastore, org *organization.Organization, in SubscribeIn, rec *idempotencykey.IdempotencyKey, p *plan.Plan, sub *subscription.Subscription, qty int, lines []subscription.Line, d *draft) (*saleOutcome, error) {
 	sale := d.Sale
 	cpn := engine.Coupon{Code: sale.Coupon, Percent: sale.CouponPercent, Months: sale.CouponMonths}
+	if promo.IsTestModeCoupon(cpn.Code) {
+		return settleTestModeSale(ctx, org, in, rec, &sale, d.Payment)
+	}
 	if sub == nil {
 		// Created because the payment settled (mint authority = the settled
 		// charge — the CreateBillingSubscription C1-a gate is deliberately not on

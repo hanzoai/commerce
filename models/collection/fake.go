@@ -1,9 +1,9 @@
 package collection
 
 import (
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/util/fake"
-	"github.com/hanzoai/commerce/util/slug"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/util/fake"
+	"hanzo.ai/commerce/util/slug"
 )
 
 func Fake(db *datastore.Datastore, itemIdType string, itemIds ...string) *Collection {
