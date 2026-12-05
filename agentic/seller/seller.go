@@ -18,8 +18,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/hanzoai/commerce/checkout"
-	"github.com/hanzoai/commerce/models/organization"
+	"hanzo.ai/commerce/checkout"
+	"hanzo.ai/commerce/models/organization"
 )
 
 // ErrUnknownHost is what a Resolver returns for a host no verified claim names, or one

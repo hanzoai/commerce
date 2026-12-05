@@ -3,9 +3,9 @@ package subscription
 import (
 	"strings"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/models/user"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/models/user"
 )
 
 type SubscriptionReq struct {

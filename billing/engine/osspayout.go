@@ -10,14 +10,14 @@
 package engine
 
 import (
-	"github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/ossaccrual"
-	"github.com/hanzoai/commerce/models/sbomrecord"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/ossattr"
-	"github.com/hanzoai/commerce/ossfunding"
+	"hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/ossaccrual"
+	"hanzo.ai/commerce/models/sbomrecord"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/ossattr"
+	"hanzo.ai/commerce/ossfunding"
 )
 
 // platformDB returns a datastore for the global platform/system namespace where

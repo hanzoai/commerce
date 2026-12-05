@@ -21,11 +21,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/idempotencykey"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/subscription"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/idempotencykey"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/subscription"
 )
 
 // RemindLeads are how long before a period ends its subscriber is reminded,

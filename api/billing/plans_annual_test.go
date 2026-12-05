@@ -3,11 +3,11 @@ package billing
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/hanzoai/commerce/models/plan"
+	"hanzo.ai/commerce/models/plan"
 	"math"
 	"testing"
 
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // sameCents compares two optional annual prices by value; both-absent is equal.

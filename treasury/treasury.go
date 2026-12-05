@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/mintauth"
-	"github.com/hanzoai/commerce/util/blockchain"
-	"github.com/hanzoai/commerce/util/husd"
+	"hanzo.ai/commerce/mintauth"
+	"hanzo.ai/commerce/util/blockchain"
+	"hanzo.ai/commerce/util/husd"
 )
 
 // Step 2: the mint service. treasury.Mint is the ONE way a credit comes into

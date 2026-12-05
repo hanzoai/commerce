@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/money"
+	"hanzo.ai/money"
 
 	"github.com/google/uuid"
 	square "github.com/square/square-go-sdk/v3"
@@ -18,8 +18,8 @@ import (
 	"github.com/square/square-go-sdk/v3/payments"
 	"github.com/square/square-go-sdk/v3/refunds"
 
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // SquareProcessor is the Square API client: payments, refunds, customers and

@@ -3,12 +3,12 @@ package app
 import (
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/models/oauthtoken"
-	"github.com/hanzoai/commerce/util/bit"
-	"github.com/hanzoai/commerce/util/permission"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/models/oauthtoken"
+	"hanzo.ai/commerce/util/bit"
+	"hanzo.ai/commerce/util/permission"
+	"hanzo.ai/orm"
 )
 
 const (

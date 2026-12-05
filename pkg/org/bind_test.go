@@ -9,10 +9,10 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/types/pricing"
-	"github.com/hanzoai/commerce/types/accesstoken"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/types/pricing"
+	"hanzo.ai/commerce/types/accesstoken"
 )
 
 // cachedOrg builds an entry as it sits in the cache after a real resolve: an org

@@ -3,7 +3,7 @@ package catalogentry
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // The failure a rename invites is silence. scoped() keeps only entries whose

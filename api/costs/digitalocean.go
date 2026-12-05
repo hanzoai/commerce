@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 // doAPIBase is the DigitalOcean API root. The billing endpoints are stable v2

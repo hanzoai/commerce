@@ -3,10 +3,10 @@ package namespace
 import (
 	"strconv"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
 )
 
 type Organization struct {

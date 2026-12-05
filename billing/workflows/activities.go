@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/commerce/billing/engine"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/billinginvoice"
-	"github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/models/subscription"
+	"hanzo.ai/commerce/billing/engine"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billinginvoice"
+	"hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/models/subscription"
 )
 
 // Activity parameter and result types

@@ -4,7 +4,7 @@ import (
 	"math/rand"
 	"reflect"
 
-	"github.com/hanzoai/commerce/util/slug"
+	"hanzo.ai/commerce/util/slug"
 )
 
 type fieldMap map[string]reflect.Value

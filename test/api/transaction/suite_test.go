@@ -4,15 +4,15 @@ import (
 	"net/http"
 	"testing"
 
-	transactionApi "github.com/hanzoai/commerce/api/transaction"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/fixtures"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/util/test/ae"
-	"github.com/hanzoai/commerce/util/test/zipclient"
-	"github.com/hanzoai/commerce/util/zipctx"
+	transactionApi "hanzo.ai/commerce/api/transaction"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/fixtures"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/util/test/ae"
+	"hanzo.ai/commerce/util/test/zipclient"
+	"hanzo.ai/commerce/util/zipctx"
 
-	. "github.com/hanzoai/commerce/util/test/ginkgo"
+	. "hanzo.ai/commerce/util/test/ginkgo"
 )
 
 func Test(t *testing.T) {

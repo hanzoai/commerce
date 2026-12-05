@@ -1,7 +1,7 @@
 package migrations
 
 import (
-	"github.com/hanzoai/base/core"
+	"hanzo.ai/base/core"
 )
 
 // 1754600000 — the IAM org is the org; commerce keeps no registry of its own.

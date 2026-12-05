@@ -1,6 +1,6 @@
 package paymentprocessors
 
-import "github.com/hanzoai/commerce/models/types/currency"
+import "hanzo.ai/commerce/models/types/currency"
 
 type Processor string
 

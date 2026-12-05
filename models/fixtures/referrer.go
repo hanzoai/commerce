@@ -1,11 +1,11 @@
 package fixtures
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/models/referralprogram"
-	"github.com/hanzoai/commerce/models/referrer"
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/referralprogram"
+	"hanzo.ai/commerce/models/referrer"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 var Referrer = New("referrer", func(c *zip.Ctx) *referrer.Referrer {

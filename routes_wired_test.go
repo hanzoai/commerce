@@ -12,7 +12,7 @@ package commerce
 import (
 	"bytes"
 	"encoding/json"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/processor"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -21,7 +21,7 @@ import (
 	"testing"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // bootTestCommerce constructs a real App with the lightest viable config and

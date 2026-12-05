@@ -22,9 +22,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/middleware/iammiddleware"
+	"hanzo.ai/commerce/middleware/iammiddleware"
 )
 
 func TestFallthroughWithoutHeaders(t *testing.T) {

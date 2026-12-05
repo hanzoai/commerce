@@ -12,17 +12,17 @@ package draftorder
 import (
 	"errors"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/middleware"
-	draftorderModel "github.com/hanzoai/commerce/models/draftorder"
-	"github.com/hanzoai/commerce/models/draftorderitem"
-	"github.com/hanzoai/commerce/models/lineitem"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/rest"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware"
+	draftorderModel "hanzo.ai/commerce/models/draftorder"
+	"hanzo.ai/commerce/models/draftorderitem"
+	"hanzo.ai/commerce/models/lineitem"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/rest"
 )
 
 func Route(router *zip.Group, args ...zip.Handler) {

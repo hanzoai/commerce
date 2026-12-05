@@ -17,7 +17,7 @@ import (
 	// db/encryption.go) — mattn/SQLCipher under CGO, pure-Go modernc under
 	// CGO_ENABLED=0. It is the ONE sqlite backend; commerce imports no mattn or
 	// modernc driver directly. Open via encDriverDSN, never a raw driver name.
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 // SQLiteDBConfig holds configuration for a SQLite database

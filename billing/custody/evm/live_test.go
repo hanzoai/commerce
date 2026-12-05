@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/billing/custody"
-	"github.com/hanzoai/commerce/billing/husdindex"
+	"hanzo.ai/commerce/billing/custody"
+	"hanzo.ai/commerce/billing/husdindex"
 )
 
 // A LIVE read against Ethereum mainnet. It NEVER broadcasts.

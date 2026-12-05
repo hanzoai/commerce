@@ -10,17 +10,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	billing "github.com/hanzoai/commerce/api/billing"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/plan"
-	submodel "github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/types"
-	"github.com/hanzoai/commerce/util/nscontext"
-	"github.com/hanzoai/commerce/util/test/ae"
+	billing "hanzo.ai/commerce/api/billing"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/plan"
+	submodel "hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/types"
+	"hanzo.ai/commerce/util/nscontext"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // subAPI wires the real exported subscription handlers behind a seed middleware

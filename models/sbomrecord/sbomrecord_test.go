@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/commerce/datastore"
+	"hanzo.ai/commerce/datastore"
 )
 
 func testDB() *datastore.Datastore { return datastore.New(context.Background()) }

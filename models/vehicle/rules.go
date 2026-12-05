@@ -6,7 +6,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/hanzoai/commerce/util/val"
+	"hanzo.ai/commerce/util/val"
 )
 
 // This file is the vehicle's PURE rules: no datastore, no HTTP, no clock but the

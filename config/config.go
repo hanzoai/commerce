@@ -7,8 +7,8 @@ import (
 	"path"
 	"strings"
 
-	"github.com/hanzoai/commerce/types/email"
-	"github.com/hanzoai/commerce/types/integration"
+	"hanzo.ai/commerce/types/email"
+	"hanzo.ai/commerce/types/integration"
 )
 
 var demoMode = true

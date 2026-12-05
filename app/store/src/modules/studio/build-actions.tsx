@@ -1,9 +1,9 @@
 "use client"
 
-import { useRouter } from "next/navigation"
 import { useState, useTransition } from "react"
 
 import { addToCart } from "@lib/data/cart"
+import { useRouter } from "@lib/router"
 import { addEach, type CartItem } from "./add-each"
 import { useSavedBuilds } from "./use-saved-builds"
 
@@ -31,7 +31,7 @@ export default function BuildActions({
   const router = useRouter()
   const { save, saved, persisted } = useSavedBuilds()
   const [pending, start] = useTransition()
-  const [status, setStatus] = useState<string | null>(null)
+  const [status, setStatus] = useState<{ text: string; failed?: true } | null>(null)
   const [shareUrl, setShareUrl] = useState<string | null>(null)
   const isSaved = saved.some((s) => s.query === query)
 
@@ -49,11 +49,13 @@ export default function BuildActions({
       setInCart(r.done)
       if (!r.failed) return router.push(`/${countryCode}/cart`)
       const inNames = items.filter((i) => r.done.includes(i.variantId)).map((i) => i.title)
-      setStatus(
-        `${r.failed.title} could not be added to the cart.` +
+      setStatus({
+        failed: true,
+        text:
+          `${r.failed.title} could not be added to the cart.` +
           (inNames.length ? ` Already in your cart: ${inNames.join(", ")}.` : "") +
-          " Try again to add the rest."
-      )
+          " Try again to add the rest.",
+      })
     })
 
   const share = async () => {
@@ -61,10 +63,10 @@ export default function BuildActions({
     try {
       await navigator.clipboard.writeText(url)
       setShareUrl(null)
-      setStatus(`Link copied. ${HOLDS}`)
+      setStatus({ text: `Link copied. ${HOLDS}` })
     } catch {
       setShareUrl(url)
-      setStatus(`Copy this link to share the build. ${HOLDS}`)
+      setStatus({ text: `Copy this link to share the build. ${HOLDS}` })
     }
   }
 
@@ -105,8 +107,13 @@ export default function BuildActions({
             : "This browser would not keep it, so it is saved for this visit only."}
         </p>
       )}
-      <div aria-live="polite" className="txt-small" data-testid="build-status">
-        {status}
+      <div
+        role={status?.failed ? "alert" : "status"}
+        className={`txt-small ${status?.failed ? "border border-ui-border-strong p-3 font-semibold" : ""}`}
+        data-testid="build-status"
+        data-failed={status?.failed || undefined}
+      >
+        {status?.text}
       </div>
       {shareUrl && (
         <input

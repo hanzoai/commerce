@@ -5,12 +5,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/auth"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/user"
+	"hanzo.ai/commerce/auth"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/user"
 )
 
 func parseAuthHeader(fieldValue string) (string, string) {

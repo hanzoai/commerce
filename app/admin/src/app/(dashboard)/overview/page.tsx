@@ -10,7 +10,7 @@
  * that (its own state card), never folded into "this org has no store".
  */
 import { useCallback, useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter } from '@/lib/router'
 import { Button, XStack, YStack } from '@hanzo/gui'
 import {
   CreditCard,

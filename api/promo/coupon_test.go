@@ -13,19 +13,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/auth"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/billingevent"
-	"github.com/hanzoai/commerce/models/coupon"
-	"github.com/hanzoai/commerce/models/couponredemption"
-	"github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/bit"
-	"github.com/hanzoai/commerce/util/nscontext"
-	"github.com/hanzoai/commerce/util/permission"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/auth"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billingevent"
+	"hanzo.ai/commerce/models/coupon"
+	"hanzo.ai/commerce/models/couponredemption"
+	"hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/bit"
+	"hanzo.ai/commerce/util/nscontext"
+	"hanzo.ai/commerce/util/permission"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // warmCoupons opens the platform namespace's coupon kinds once, so the writes a

@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // A plan move is scored by list price, never by an AI allowance the catalog no

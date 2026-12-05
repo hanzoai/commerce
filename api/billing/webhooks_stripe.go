@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // normalizeStripeWebhookEvent puts a verified Stripe delivery into the shape the

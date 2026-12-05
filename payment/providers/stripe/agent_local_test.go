@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 type rewriteTransport struct {

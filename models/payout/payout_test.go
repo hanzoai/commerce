@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
+	"hanzo.ai/commerce/datastore"
 )
 
 func testDB() *datastore.Datastore {

@@ -3,10 +3,10 @@ package http
 import (
 	"net/http"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/util/hashid"
-	"github.com/hanzoai/commerce/util/template"
+	"hanzo.ai/commerce/util/hashid"
+	"hanzo.ai/commerce/util/template"
 )
 
 func decodeKey(c *zip.Ctx) error {

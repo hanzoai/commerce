@@ -3,7 +3,7 @@ package oauthtoken
 import (
 	"errors"
 
-	"github.com/hanzoai/commerce/util/jwt"
+	"hanzo.ai/commerce/util/jwt"
 )
 
 var (

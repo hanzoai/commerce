@@ -13,13 +13,13 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	commercedb "github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/models/price"
-	"github.com/hanzoai/commerce/util/nscontext"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	commercedb "hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/models/price"
+	"hanzo.ai/commerce/util/nscontext"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // With the org-store resolver installed, as in production, an organization's

@@ -3,10 +3,10 @@ package auth
 import (
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/auth/password"
-	"github.com/hanzoai/commerce/util/form"
+	"hanzo.ai/commerce/auth/password"
+	"hanzo.ai/commerce/util/form"
 )
 
 type LoginForm struct {

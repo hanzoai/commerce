@@ -1,18 +1,18 @@
 package account
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/paymentmethod"
-	"github.com/hanzoai/commerce/thirdparty/paymentmethods/plaid"
-	"github.com/hanzoai/commerce/types/integration"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/paymentmethod"
+	"hanzo.ai/commerce/thirdparty/paymentmethods/plaid"
+	"hanzo.ai/commerce/types/integration"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/json/http"
 
 	. "encoding/json"
 
-	. "github.com/hanzoai/commerce/thirdparty/paymentmethods"
+	. "hanzo.ai/commerce/thirdparty/paymentmethods"
 )
 
 type CreateReq struct {

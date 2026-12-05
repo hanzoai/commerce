@@ -3,8 +3,8 @@ package datastore
 import (
 	"fmt"
 
-	"github.com/hanzoai/commerce/datastore/iface"
-	"github.com/hanzoai/commerce/datastore/key"
+	"hanzo.ai/commerce/datastore/iface"
+	"hanzo.ai/commerce/datastore/key"
 )
 
 // Key is the interface for datastore keys

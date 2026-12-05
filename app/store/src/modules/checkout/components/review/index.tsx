@@ -3,7 +3,7 @@
 import { Heading, Text, clx } from "@hanzo/commerce-ui"
 
 import PaymentButton from "../payment-button"
-import { useSearchParams } from "next/navigation"
+import { useSearchParams } from "@lib/router"
 
 const Review = ({ cart }: { cart: any }) => {
   const searchParams = useSearchParams()

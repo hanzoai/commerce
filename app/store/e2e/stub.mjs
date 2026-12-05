@@ -63,7 +63,7 @@ const products = Array.from({ length: 30 }, (_, i) => {
 })
 // ---- BEGIN build fixtures (CFE-06): where each fitted part sits, one fixture
 // photograph (a flat grey PNG drawn here, not a picture of any real part; a
-// data URL, which next/image serves as is), and a side part with two variants.
+// data URL), and a side part with two variants.
 // Test fixture data, not the live catalogue.
 products[0].metadata = { area: "front" }
 products[1].metadata = { area: "rear" }
@@ -218,6 +218,9 @@ const fitmentRoute = (path, query, auth) => {
 // ---- END fitment fixtures
 
 const added = []
+// `/__stub/cart-route?on=0` makes the cart answer 404, as the Go API does today
+// (no /store/carts route); `on=1` restores it.
+let cartRoute = true
 
 createServer((req, res) => {
   const url = new URL(req.url, "http://x")
@@ -225,6 +228,15 @@ createServer((req, res) => {
   const q = url.searchParams
   // Cart writes (CFE-06 add-to-cart): every create answers cart_1, and each
   // line-item POST is recorded so a check can read back what was added.
+  if (path === "/__stub/cart-route") {
+    cartRoute = q.get("on") !== "0"
+    res.writeHead(204)
+    return res.end()
+  }
+  if (!cartRoute && req.method === "POST" && path.startsWith("/store/carts")) {
+    res.writeHead(404, { "content-type": "application/json" })
+    return res.end(JSON.stringify({ message: "stub: no route " + path }))
+  }
   if (req.method === "POST" && (path === "/store/carts" || path === "/store/carts/cart_1/line-items")) {
     let body = ""
     req.on("data", (c) => (body += c))

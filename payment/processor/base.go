@@ -3,9 +3,9 @@ package processor
 import (
 	"context"
 
-	"github.com/hanzoai/money"
+	"hanzo.ai/money"
 
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 // BaseProcessor provides common functionality for all processors

@@ -1,35 +1,51 @@
-import { resolveCommerceApiUrl, resolvePublishableKey } from "@lib/config-url"
+import { resolveBrowserCommerceApiUrl, resolvePublishableKey } from "@lib/config-url"
 import { getLocaleHeader } from "@lib/util/get-locale-header"
 import HanzoCommerce, { FetchArgs, FetchInput } from "@hanzo/commerce-sdk"
 
-const HANZO_COMMERCE_API_URL = resolveCommerceApiUrl()
+const API_TIMEOUT_MS = 8000
 
-export const sdk = new HanzoCommerce({
-  baseUrl: HANZO_COMMERCE_API_URL,
-  debug: process.env.NODE_ENV === "development",
-  publishableKey: resolvePublishableKey(),
-})
+const createSdk = () => {
+  const instance = new HanzoCommerce({
+    baseUrl: resolveBrowserCommerceApiUrl(),
+    debug: false,
+    publishableKey: resolvePublishableKey(),
+  })
 
-const originalFetch = sdk.client.fetch.bind(sdk.client)
+  const originalFetch = instance.client.fetch.bind(instance.client)
 
-sdk.client.fetch = async <T>(
-  input: FetchInput,
-  init?: FetchArgs
-): Promise<T> => {
-  const headers = init?.headers ?? {}
-  let localeHeader: Record<string, string | null> | undefined
-  try {
-    localeHeader = await getLocaleHeader()
-    headers["x-commerce-locale"] ??= localeHeader["x-commerce-locale"]
-  } catch {}
+  instance.client.fetch = async <T>(
+    input: FetchInput,
+    init?: FetchArgs
+  ): Promise<T> => {
+    const headers: Record<string, string | null> = {}
+    if (init?.headers) {
+      for (const [k, v] of Object.entries(init.headers)) {
+        if (typeof v === "string" || v === null) {
+          headers[k] = v
+        }
+      }
+    }
+    try {
+      const localeHeader = await getLocaleHeader()
+      if (localeHeader["x-commerce-locale"]) {
+        headers["x-commerce-locale"] ??= localeHeader["x-commerce-locale"]
+      }
+    } catch {}
 
-  const newHeaders = {
-    ...localeHeader,
-    ...headers,
+    const signal =
+      init?.signal ??
+      (typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
+        ? AbortSignal.timeout(API_TIMEOUT_MS)
+        : undefined)
+
+    return originalFetch(input, {
+      ...init,
+      headers,
+      ...(signal ? { signal } : {}),
+    })
   }
-  init = {
-    ...init,
-    headers: newHeaders,
-  }
-  return originalFetch(input, init)
+
+  return instance
 }
+
+export const sdk = createSdk()

@@ -15,7 +15,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 func TestKrakenGenerateAddress_NewAddressPerPayment(t *testing.T) {

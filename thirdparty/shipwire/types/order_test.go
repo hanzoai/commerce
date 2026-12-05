@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/hanzoai/money"
+	"hanzo.ai/money"
 )
 
 // TestPricingTotalDecodesExactly pins the fulfillment cost Shipwire reports.

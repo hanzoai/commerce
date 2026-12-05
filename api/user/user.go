@@ -1,24 +1,24 @@
 package user
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/auth/password"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/demo/tokentransaction"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/affiliate"
-	"github.com/hanzoai/commerce/models/deprecated/subscription"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/paymentmethod"
-	"github.com/hanzoai/commerce/models/referral"
-	"github.com/hanzoai/commerce/models/referrer"
-	"github.com/hanzoai/commerce/models/transaction/util"
-	"github.com/hanzoai/commerce/models/transfer"
-	"github.com/hanzoai/commerce/models/user"
-	"github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/rand"
+	"hanzo.ai/commerce/auth/password"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/demo/tokentransaction"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/affiliate"
+	"hanzo.ai/commerce/models/deprecated/subscription"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/paymentmethod"
+	"hanzo.ai/commerce/models/referral"
+	"hanzo.ai/commerce/models/referrer"
+	"hanzo.ai/commerce/models/transaction/util"
+	"hanzo.ai/commerce/models/transfer"
+	"hanzo.ai/commerce/models/user"
+	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/rand"
 )
 
 type Password struct {

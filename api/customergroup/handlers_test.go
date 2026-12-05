@@ -9,14 +9,14 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	customergroupModel "github.com/hanzoai/commerce/models/customergroup"
-	"github.com/hanzoai/commerce/models/customergroupmembership"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/util/nscontext"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	customergroupModel "hanzo.ai/commerce/models/customergroup"
+	"hanzo.ai/commerce/models/customergroupmembership"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/util/nscontext"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // customergroupAPI wires the real member add/remove/list handlers behind a seed

@@ -3,9 +3,9 @@ package mixin
 import (
 	"errors"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/types/accesstoken"
-	"github.com/hanzoai/commerce/util/bit"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/types/accesstoken"
+	"hanzo.ai/commerce/util/bit"
 )
 
 // Error for expired jti's

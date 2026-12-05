@@ -11,13 +11,13 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/models/types/productcachedvalues"
-	"github.com/hanzoai/commerce/models/types/refs"
-	"github.com/hanzoai/commerce/util/val"
+	"hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/productcachedvalues"
+	"hanzo.ai/commerce/models/types/refs"
+	"hanzo.ai/commerce/util/val"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 // Common errors for Product operations

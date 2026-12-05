@@ -6,13 +6,13 @@ import (
 	"sort"
 	"strconv"
 
-	"github.com/hanzoai/commerce/delay"
+	"hanzo.ai/commerce/delay"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/util/fakecontext"
-	"github.com/hanzoai/commerce/util/zipctx"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/util/fakecontext"
+	"hanzo.ai/commerce/util/zipctx"
 )
 
 var (

@@ -4,7 +4,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Try and detect verbose flag set on request, we only log DEBUG level in

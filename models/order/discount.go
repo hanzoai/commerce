@@ -1,14 +1,14 @@
 package order
 
 import (
-	"github.com/hanzoai/commerce/datastore/iface"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/discount"
-	"github.com/hanzoai/commerce/models/discount/scope"
-	"github.com/hanzoai/commerce/models/discount/target"
-	"github.com/hanzoai/commerce/models/discount/trigger"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/money"
+	"hanzo.ai/commerce/datastore/iface"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/discount"
+	"hanzo.ai/commerce/models/discount/scope"
+	"hanzo.ai/commerce/models/discount/target"
+	"hanzo.ai/commerce/models/discount/trigger"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/money"
 )
 
 // Append discounts which are valid for order creation date

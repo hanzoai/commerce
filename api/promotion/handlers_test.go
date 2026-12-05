@@ -10,14 +10,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/applicationmethod"
-	"github.com/hanzoai/commerce/models/campaignbudget"
-	promotionModel "github.com/hanzoai/commerce/models/promotion"
-	"github.com/hanzoai/commerce/util/nscontext"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/applicationmethod"
+	"hanzo.ai/commerce/models/campaignbudget"
+	promotionModel "hanzo.ai/commerce/models/promotion"
+	"hanzo.ai/commerce/util/nscontext"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // evalOver drives the real Evaluate handler with body over a request whose

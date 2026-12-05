@@ -3,8 +3,8 @@ package datastore
 import (
 	"errors"
 
-	"github.com/hanzoai/commerce/datastore/key"
-	"github.com/hanzoai/commerce/db"
+	"hanzo.ai/commerce/datastore/key"
+	"hanzo.ai/commerce/db"
 )
 
 // Delete an entity

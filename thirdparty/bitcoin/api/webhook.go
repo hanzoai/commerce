@@ -5,19 +5,19 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/blockchains"
-	"github.com/hanzoai/commerce/models/blockchains/blockaddress"
-	"github.com/hanzoai/commerce/models/blockchains/blocktransaction"
-	"github.com/hanzoai/commerce/thirdparty/bitcoin/tasks"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/blockchains"
+	"hanzo.ai/commerce/models/blockchains/blockaddress"
+	"hanzo.ai/commerce/models/blockchains/blocktransaction"
+	"hanzo.ai/commerce/thirdparty/bitcoin/tasks"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/json/http"
 
-	. "github.com/hanzoai/commerce/models/blockchains"
+	. "hanzo.ai/commerce/models/blockchains"
 )
 
 type Kind string

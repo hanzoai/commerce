@@ -1,7 +1,7 @@
 package netlify
 
 import (
-	"github.com/hanzoai/commerce/log"
+	"hanzo.ai/commerce/log"
 
 	"github.com/netlify/netlify-go"
 )

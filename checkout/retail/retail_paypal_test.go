@@ -7,8 +7,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // payPal is the test processor presenting itself as PayPal: PayPal is neither a

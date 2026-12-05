@@ -8,10 +8,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/hanzoai/commerce/datastore"
-	commercedb "github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/util/nscontext"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	commercedb "hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/util/nscontext"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // With the org-store resolver installed, as in production, an organization's tax

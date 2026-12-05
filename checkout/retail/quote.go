@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/taxrate"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/taxrate"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // Limits on one cart, so a request cannot be made to do unbounded work.

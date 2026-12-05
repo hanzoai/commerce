@@ -4,7 +4,7 @@ import (
 	"io/ioutil"
 	"net/http"
 
-	"github.com/hanzoai/commerce/log"
+	"hanzo.ai/commerce/log"
 )
 
 type Response struct {

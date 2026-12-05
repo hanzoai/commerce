@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/commerce/models/pendingintent"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/models/pendingintent"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 func TestGetCryptoDeposit_StripeIntentReconcilesSucceededAndCanceled(t *testing.T) {

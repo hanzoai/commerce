@@ -3,19 +3,19 @@ package library
 import (
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
 	"sync"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/shippingrates"
-	"github.com/hanzoai/commerce/models/store"
-	"github.com/hanzoai/commerce/models/taxrates"
-	"github.com/hanzoai/commerce/models/types/country"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/shippingrates"
+	"hanzo.ai/commerce/models/store"
+	"hanzo.ai/commerce/models/taxrates"
+	"hanzo.ai/commerce/models/types/country"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/json/http"
 )
 
 // Countries Loading

@@ -6,10 +6,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/util/nscontext"
-	"github.com/hanzoai/commerce/util/test/ae"
-	"github.com/hanzoai/commerce/util/val"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/util/nscontext"
+	"hanzo.ai/commerce/util/test/ae"
+	"hanzo.ai/commerce/util/val"
 )
 
 // dbFor builds the datastore from a namespaced CONTEXT, as production does

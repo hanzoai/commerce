@@ -9,17 +9,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/auth"
-	"github.com/hanzoai/commerce/billing/tier"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/creditgrant"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/util/bit"
-	"github.com/hanzoai/commerce/util/permission"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/auth"
+	"hanzo.ai/commerce/billing/tier"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/creditgrant"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/util/bit"
+	"hanzo.ai/commerce/util/permission"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // Our own orgs. Each resolves exactly like a customer's: a plan only from a real

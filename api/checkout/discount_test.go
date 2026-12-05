@@ -3,7 +3,7 @@ package checkout
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/models/coupon"
+	"hanzo.ai/commerce/models/coupon"
 )
 
 // TestApplyDiscountRounds pins the rounding rule on the checkout path.

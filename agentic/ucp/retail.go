@@ -13,11 +13,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/agentic/basket"
-	"github.com/hanzoai/commerce/agentic/seller"
-	"github.com/hanzoai/commerce/checkout/retail"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/retailsession"
+	"hanzo.ai/commerce/agentic/basket"
+	"hanzo.ai/commerce/agentic/seller"
+	"hanzo.ai/commerce/checkout/retail"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/retailsession"
 )
 
 // Retail is a Backend, and an Orders, over commerce's retail order core

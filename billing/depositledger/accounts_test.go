@@ -3,8 +3,8 @@ package depositledger
 import (
 	"strings"
 
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/payment/routing"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/routing"
 )
 
 // accountsOf is the deposit accounts a table written as CRYPTO_DEPOSIT_* pairs describes, so a

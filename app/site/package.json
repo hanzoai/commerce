@@ -3,10 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev -p 3002",
-    "build": "next build",
-    "start": "next start",
-    "lint": "next lint --fix",
+    "dev": "node scripts/dev.ts",
+    "build": "node scripts/build.ts",
+    "preview": "hanzo serve out -p 3002",
+    "start": "hanzo serve out -p 3002",
+    "test": "node --test \"lib/**/*.test.ts\"",
     "typecheck": "../node_modules/tsgo/bin/tsc --noEmit --incremental false"
   },
   "dependencies": {
@@ -21,29 +22,28 @@
     "@hanzogui/next-theme": "catalog:",
     "@hanzogui/react-native-svg": "catalog:",
     "@hanzogui/web": "catalog:",
-    "@mdx-js/loader": "catalog:",
     "@mdx-js/react": "catalog:",
-    "@next/mdx": "catalog:",
-    "@stefanprobst/rehype-extract-toc": "catalog:",
     "clsx": "catalog:",
-    "next": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "react-native-web": "catalog:",
-    "rehype-mdx-code-props": "catalog:",
-    "rehype-slug": "catalog:",
-    "remark-frontmatter": "catalog:"
+    "react-native-web": "catalog:"
   },
   "devDependencies": {
+    "@mdx-js/mdx": "catalog:",
+    "@stefanprobst/rehype-extract-toc": "catalog:",
     "@types/mdx": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "esbuild": "catalog:",
     "react-native": "catalog:",
+    "rehype-mdx-code-props": "catalog:",
+    "rehype-slug": "catalog:",
+    "remark-frontmatter": "catalog:",
     "typescript": "catalog:"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "license": "MIT OR Apache-2.0"
 }

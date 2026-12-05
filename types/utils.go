@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 // DisplayPrice renders a price for a human: symbol, grouped thousands, the

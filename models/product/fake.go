@@ -1,10 +1,10 @@
 package product
 
 import (
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/fake"
-	"github.com/hanzoai/commerce/util/slug"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/fake"
+	"hanzo.ai/commerce/util/slug"
 )
 
 func Fake(db *datastore.Datastore) *Product {

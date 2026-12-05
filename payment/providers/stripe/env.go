@@ -3,7 +3,7 @@ package stripe
 import (
 	"strings"
 
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // Credentials are the deployment's Stripe API keys of one kind (test or live).

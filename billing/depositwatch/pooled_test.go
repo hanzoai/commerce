@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/commerce/models/cryptopaymentintent"
+	"hanzo.ai/commerce/models/cryptopaymentintent"
 )
 
 // The POOLED deposit model, which is XRPL's and nobody else's here.

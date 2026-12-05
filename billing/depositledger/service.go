@@ -4,15 +4,16 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/commerce/billing/depositwatch"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/payment/routing"
+	"hanzo.ai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/routing"
 )
 
 // defaultInterval is how often the watcher looks at the chains.
@@ -39,10 +40,15 @@ type Service struct {
 	interval time.Duration
 	reader   func(depositwatch.Asset) (depositwatch.Reader, error)
 
+	nowFn            func() time.Time
 	mu               sync.Mutex
 	cancel           context.CancelFunc
 	done             chan struct{}
 	lastPoolSyncNano atomic.Int64
+}
+
+type stalePendingExpirer interface {
+	ExpireStalePending(ctx context.Context, now time.Time) (int, error)
 }
 
 // state is one reading of the policy's deposit accounts: the assets, the chain watcher
@@ -62,6 +68,7 @@ type builder struct {
 	cursor   depositwatch.Cursor
 	reader   func(depositwatch.Asset) (depositwatch.Reader, error)
 	interval time.Duration
+	nowFn    func() time.Time
 }
 
 // WithStore overrides the intent/ledger store.
@@ -78,6 +85,9 @@ func WithReader(fn func(depositwatch.Asset) (depositwatch.Reader, error)) Option
 
 // WithInterval overrides the schedule period.
 func WithInterval(d time.Duration) Option { return func(b *builder) { b.interval = d } }
+
+// WithClock overrides the clock used by SyncOnce (for deterministic tests).
+func WithClock(fn func() time.Time) Option { return func(b *builder) { b.nowFn = fn } }
 
 // New builds the watcher from the policy's accounts.
 //
@@ -97,7 +107,7 @@ func New(accounts []routing.Account, opts ...Option) (*Service, error) {
 		o(b)
 	}
 
-	s := &Service{store: b.store, cursor: b.cursor, interval: b.interval, reader: b.reader}
+	s := &Service{store: b.store, cursor: b.cursor, interval: b.interval, reader: b.reader, nowFn: b.nowFn}
 	st, err := s.build(context.Background(), accounts)
 	if err != nil {
 		return nil, err
@@ -109,7 +119,7 @@ func New(accounts []routing.Account, opts ...Option) (*Service, error) {
 // build reads the accounts into a watch set. It fails closed on an incoherent table and
 // changes nothing.
 func (s *Service) build(ctx context.Context, accounts []routing.Account) (*state, error) {
-	assets, err := depositwatch.AssetsFromAccounts(accounts)
+	assets, err := depositwatch.AssetsFromAccounts(applyEnvRPCOverrides(accounts))
 	if err != nil {
 		return nil, err
 	}
@@ -274,29 +284,97 @@ func rpcHost(raw string) string {
 	return u.Scheme + "://" + u.Host
 }
 
+const (
+	// Per-pass bounds so a stalled on-chain RPC never blocks or starves
+	// exchange/pool deposit polling (e.g. Kraken) or stale-intent expiration on the same tick.
+	watcherSyncTimeout = 45 * time.Second
+	poolSyncTimeout    = 25 * time.Second
+	expireSyncTimeout  = 45 * time.Second
+)
+
+// applyEnvRPCOverrides lets runtime CRYPTO_DEPOSIT_RPC_<CHAIN> env overrides
+// replace stale or rate-limited public RPC URLs persisted in routing-policy
+// accounts without mutating the caller's slice.
+func applyEnvRPCOverrides(accounts []routing.Account) []routing.Account {
+	if len(accounts) == 0 {
+		return accounts
+	}
+	out := make([]routing.Account, len(accounts))
+	copy(out, accounts)
+	for i := range out {
+		if !out[i].On || out[i].Network == "" || processor.IsDepositPoolProcessor(out[i].Processor) {
+			continue
+		}
+		envKey := "CRYPTO_DEPOSIT_RPC_" + strings.ToUpper(strings.TrimSpace(out[i].Network))
+		if v := strings.TrimSpace(os.Getenv(envKey)); v != "" {
+			out[i].Endpoint = v
+		}
+	}
+	return out
+}
+
 // SyncOnce runs one pass. Idempotent, and safe to run concurrently with the
 // schedule or with another replica. The on-chain RPC watcher and any configured
-// DepositPoolProcessor status/replenishment passes run independently so a
-// rate-limited chain RPC never starves provider crediting, pool warming or rotation.
+// DepositPoolProcessor status/replenishment passes run concurrently under
+// independent timeouts so a slow or rate-limited chain RPC never delays or
+// starves provider crediting, pool warming, or rotation.
 func (s *Service) SyncOnce(ctx context.Context) (int, error) {
 	if !s.Enabled() {
 		return 0, nil
 	}
-	var total int
-	var wErr, pErr error
+	var (
+		wg              sync.WaitGroup
+		watcherN, poolN int
+		wErr, pErr, eErr error
+	)
 	st := s.state()
 	if st.watcher != nil {
-		var n int
-		n, wErr = st.watcher.Sync(ctx)
-		total += n
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			wCtx, cancel := context.WithTimeout(ctx, watcherSyncTimeout)
+			defer cancel()
+			watcherN, wErr = st.watcher.Sync(wCtx)
+		}()
 	}
 	if len(st.pools) > 0 {
-		var n int
-		n, pErr = s.syncPools(ctx, st)
-		s.lastPoolSyncNano.Store(time.Now().UnixNano())
-		total += n
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			pCtx, cancel := context.WithTimeout(ctx, poolSyncTimeout)
+			defer cancel()
+			poolN, pErr = s.syncPools(pCtx, st)
+			s.lastPoolSyncNano.Store(time.Now().UnixNano())
+		}()
 	}
-	return total, errors.Join(wErr, pErr)
+	if exp, ok := s.store.(stalePendingExpirer); ok {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			now := time.Now().UTC()
+			if s.nowFn != nil {
+				now = s.nowFn().UTC()
+			}
+			eCtx, cancel := context.WithTimeout(ctx, expireSyncTimeout)
+			defer cancel()
+			_, eErr = exp.ExpireStalePending(eCtx, now)
+		}()
+	}
+	wg.Wait()
+	return watcherN + poolN, errors.Join(wErr, pErr, eErr)
+}
+
+// ExpireStalePending sweeps all stale pending deposit intents using the
+// service's configured store (a no-op when the store does not support expiry).
+func (s *Service) ExpireStalePending(ctx context.Context, now time.Time) (int, error) {
+	if s == nil {
+		return 0, nil
+	}
+	exp, ok := s.store.(stalePendingExpirer)
+	if !ok {
+		return 0, nil
+	}
+	return exp.ExpireStalePending(ctx, now)
 }
 
 // SyncPoolsIfStale runs only the DepositPoolProcessor status / pool pass (without

@@ -18,10 +18,10 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/store"
-	"github.com/hanzoai/commerce/util/json"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/store"
+	"hanzo.ai/commerce/util/json"
 )
 
 // Current is the org's own store, provisioned on first ask.

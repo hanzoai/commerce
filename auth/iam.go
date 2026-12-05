@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt"
-	"github.com/hanzoai/authz"
+	"hanzo.ai/authz"
 )
 
 // Standard OAuth2/OIDC errors

@@ -15,9 +15,9 @@ import (
 
 	"github.com/luxfi/crypto"
 
-	"github.com/hanzoai/commerce/billing/husdindex"
-	"github.com/hanzoai/commerce/models/remittance"
-	"github.com/hanzoai/commerce/payment/x402"
+	"hanzo.ai/commerce/billing/husdindex"
+	"hanzo.ai/commerce/models/remittance"
+	"hanzo.ai/commerce/payment/x402"
 )
 
 // The four bytes that pick a function, and the topic that names an event, are

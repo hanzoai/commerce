@@ -1,7 +1,7 @@
 package accesstoken
 
 import (
-	"github.com/hanzoai/commerce/util/jwt"
+	"hanzo.ai/commerce/util/jwt"
 )
 
 var (

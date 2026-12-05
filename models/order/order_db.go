@@ -13,18 +13,18 @@ import (
 
 	"github.com/dustin/go-humanize"
 
-	"github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/coupon"
-	"github.com/hanzoai/commerce/models/discount"
-	"github.com/hanzoai/commerce/models/lineitem"
-	"github.com/hanzoai/commerce/models/payment"
-	"github.com/hanzoai/commerce/models/paymentmethod"
-	"github.com/hanzoai/commerce/models/types/accounts"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/models/types/fulfillment"
+	"hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/coupon"
+	"hanzo.ai/commerce/models/discount"
+	"hanzo.ai/commerce/models/lineitem"
+	"hanzo.ai/commerce/models/payment"
+	"hanzo.ai/commerce/models/paymentmethod"
+	"hanzo.ai/commerce/models/types/accounts"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/fulfillment"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 // OrderDB is the modernized Order model using the new db.DB interface.

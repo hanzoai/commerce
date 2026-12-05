@@ -15,8 +15,8 @@ import (
 	"github.com/luxfi/geth/common"
 	"github.com/luxfi/geth/core/types"
 
-	"github.com/hanzoai/commerce/billing/custody"
-	"github.com/hanzoai/commerce/billing/husdindex"
+	"hanzo.ai/commerce/billing/custody"
+	"hanzo.ai/commerce/billing/husdindex"
 )
 
 // --- The external vectors -------------------------------------------------

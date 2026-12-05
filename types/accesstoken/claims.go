@@ -3,8 +3,8 @@ package accesstoken
 import (
 	"encoding/json"
 
-	"github.com/hanzoai/commerce/util/bit"
-	"github.com/hanzoai/commerce/util/jwt"
+	"hanzo.ai/commerce/util/bit"
+	"hanzo.ai/commerce/util/jwt"
 )
 
 type Claims struct {

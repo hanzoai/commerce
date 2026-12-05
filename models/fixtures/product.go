@@ -1,10 +1,10 @@
 package fixtures
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/models/product"
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/product"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 var Product = New("product", func(c *zip.Ctx) *product.Product {

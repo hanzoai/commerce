@@ -5,7 +5,7 @@ import (
 
 	"github.com/shopspring/decimal"
 
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 // Rate is ONE metered component of an entry's economics, in ONE unit.

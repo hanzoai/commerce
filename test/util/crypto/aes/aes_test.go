@@ -3,11 +3,11 @@ package test
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/util/crypto/aes"
-	"github.com/hanzoai/commerce/util/rand"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/util/crypto/aes"
+	"hanzo.ai/commerce/util/rand"
 
-	. "github.com/hanzoai/commerce/util/test/ginkgo"
+	. "hanzo.ai/commerce/util/test/ginkgo"
 )
 
 var msg = "This is the test message. It better pass."

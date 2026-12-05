@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/api/promo"
+	"hanzo.ai/commerce/api/promo"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/billinginvoice"
-	"github.com/hanzoai/commerce/models/subscription"
-	types "github.com/hanzoai/commerce/types"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billinginvoice"
+	"hanzo.ai/commerce/models/subscription"
+	types "hanzo.ai/commerce/types"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // A team is sold in two seat types that one team can mix — team, the standard

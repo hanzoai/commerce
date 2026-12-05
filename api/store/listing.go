@@ -4,13 +4,13 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/store"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/store"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/json/http"
 )
 
 // orgNamespacedDB returns a datastore scoped to the authenticated org's namespace.
@@ -123,6 +123,10 @@ func updateListing(c *zip.Ctx) error {
 	// surface is written the same way — decoded ONTO the existing listing, never
 	// replacing it.
 	listings, existed, err := SetListing(c.Context(), org, id, key, c.Body())
+	if errors.Is(err, datastore.ErrNoSuchEntity) {
+		// Not in this org's namespace: another org's store id is not found here.
+		return http.Fail(c, 404, fmt.Sprintf("Failed to retrieve store '%v'", id), err)
+	}
 	if err != nil {
 		return http.Fail(c, 500, "Failed to save store listings", err)
 	}

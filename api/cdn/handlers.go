@@ -3,10 +3,10 @@ package cdn
 import (
 	"net/http"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/api/cdn/analytics"
-	"github.com/hanzoai/commerce/api/cdn/native"
+	"hanzo.ai/commerce/api/cdn/analytics"
+	"hanzo.ai/commerce/api/cdn/native"
 )
 
 func Route(r *zip.Group, args ...zip.Handler) {

@@ -3,7 +3,7 @@ package wallet
 import (
 	"errors"
 
-	"github.com/hanzoai/commerce/models/blockchains"
+	"hanzo.ai/commerce/models/blockchains"
 )
 
 // KeyGen returns (privateKeyHex, publicKeyHex, address) for a given chain

@@ -1,6 +1,6 @@
 package middleware
 
-import "github.com/zap-proto/zip"
+import "zap-proto.io/zip"
 
 func AccessControl(allowOrigin string) zip.Handler {
 	return func(c *zip.Ctx) error {

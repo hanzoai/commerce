@@ -3,7 +3,7 @@ package square
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // hostileProduction sets every production Square name to a value a sandbox

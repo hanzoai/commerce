@@ -1,5 +1,6 @@
 import { listProducts } from "@lib/data/products"
 import { getRegion } from "@lib/data/regions"
+import { useStoreData } from "@lib/hooks/use-store-data"
 import { availabilityOf } from "@lib/util/availability"
 import {
   CatalogState,
@@ -8,8 +9,10 @@ import {
   totalPages as pageCount,
 } from "@lib/util/catalog-url"
 import ProductPreview from "@modules/products/components/product-preview"
-import Link from "next/link"
+import SkeletonProductGrid from "@modules/skeletons/templates/skeleton-product-grid"
+import Link from "@lib/link"
 import { Pagination } from "@modules/store/components/pagination"
+import { HttpTypes } from "@hanzo/commerce-types"
 
 export const PRODUCT_LIMIT = 12
 
@@ -18,7 +21,7 @@ const STOCK_LABEL = {
   out_of_stock: "Out of stock",
 } as const
 
-export default async function PaginatedProducts({
+export default function PaginatedProducts({
   state,
   basePath,
   collectionId,
@@ -28,40 +31,56 @@ export default async function PaginatedProducts({
   countryCode,
 }: {
   state: CatalogState
-  /** Path of the listing, country code included; page links are built on it. */
   basePath: string
   collectionId?: string
   categoryId?: string
   productsIds?: string[]
-  /** A collection or category in the URL that the catalogue does not have. */
   unresolved?: boolean
   countryCode: string
 }) {
-  const queryParams: Record<string, unknown> = {
-    ...catalogListParams(state, {
-      collectionId,
-      categoryId,
-      limit: PRODUCT_LIMIT,
-    }),
-    ...(productsIds ? { id: productsIds } : {}),
-  }
+  const stateKey = JSON.stringify({ state, collectionId, categoryId, productsIds, unresolved, countryCode })
 
-  const region = await getRegion(countryCode)
-
-  if (!region) {
-    return null
-  }
-
-  const {
-    response: { products, count },
-  } = unresolved
-    ? { response: { products: [], count: 0 } }
-    : await listProducts({
+  const { data, loading } = useStoreData(
+    async () => {
+      const region = await getRegion(countryCode)
+      if (!region) {
+        return { region: null, products: [] as HttpTypes.StoreProduct[], count: 0 }
+      }
+      if (unresolved) {
+        return { region, products: [] as HttpTypes.StoreProduct[], count: 0 }
+      }
+      const queryParams: Record<string, unknown> = {
+        ...catalogListParams(state, {
+          collectionId,
+          categoryId,
+          limit: PRODUCT_LIMIT,
+        }),
+        ...(productsIds ? { id: productsIds } : {}),
+      }
+      const { response } = await listProducts({
         pageParam: state.page,
         queryParams,
         countryCode,
-      })
+      }).catch(() => ({ response: { products: [] as HttpTypes.StoreProduct[], count: 0 } }))
+      return { region, products: response.products, count: response.count }
+    },
+    [stateKey],
+    ["products", "regions"]
+  )
 
+  if (loading && !data) {
+    return <SkeletonProductGrid />
+  }
+
+  if (!data?.region) {
+    return (
+      <div className="py-12" data-testid="no-results">
+        <p className="text-ui-fg-subtle">Catalog is syncing — check back shortly.</p>
+      </div>
+    )
+  }
+
+  const { region, products, count } = data
   const totalPages = pageCount(count, PRODUCT_LIMIT)
 
   if (products.length === 0) {

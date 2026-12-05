@@ -8,19 +8,19 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/datastore/iface"
-	"github.com/hanzoai/commerce/datastore/key"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/lineitem"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/payment"
-	"github.com/hanzoai/commerce/models/types/fulfillment"
-	"github.com/hanzoai/commerce/models/user"
-	"github.com/hanzoai/commerce/util/hashid"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/datastore/iface"
+	"hanzo.ai/commerce/datastore/key"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/lineitem"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/payment"
+	"hanzo.ai/commerce/models/types/fulfillment"
+	"hanzo.ai/commerce/models/user"
+	"hanzo.ai/commerce/util/hashid"
 )
 
 // <?xml version="1.0" encoding="utf-8"?>

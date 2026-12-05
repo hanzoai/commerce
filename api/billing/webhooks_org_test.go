@@ -14,16 +14,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/checkout"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/billingevent"
-	"github.com/hanzoai/commerce/models/paymentorg"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/payment/processor"
-	squareprovider "github.com/hanzoai/commerce/payment/providers/square"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/checkout"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billingevent"
+	"hanzo.ai/commerce/models/paymentorg"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/payment/processor"
+	squareprovider "hanzo.ai/commerce/payment/providers/square"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // post delivers body to path, signed for the registered verifier, with any extra

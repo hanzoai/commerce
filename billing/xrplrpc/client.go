@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/billing/depositwatch"
 )
 
 // ledgerValidated is the ONLY ledger this client ever reads at, and it is the

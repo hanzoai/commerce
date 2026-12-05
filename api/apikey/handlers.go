@@ -3,15 +3,15 @@ package apikey
 import (
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/apipermission"
-	"github.com/hanzoai/commerce/models/publishableapikey"
-	"github.com/hanzoai/commerce/models/role"
-	"github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/rest"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/apipermission"
+	"hanzo.ai/commerce/models/publishableapikey"
+	"hanzo.ai/commerce/models/role"
+	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/rest"
 )
 
 func Route(router *zip.Group, args ...zip.Handler) {

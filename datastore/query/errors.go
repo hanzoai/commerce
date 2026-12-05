@@ -3,7 +3,7 @@ package query
 import (
 	"errors"
 
-	"github.com/hanzoai/commerce/db"
+	"hanzo.ai/commerce/db"
 )
 
 var (

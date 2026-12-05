@@ -3,7 +3,7 @@ package fulfillment
 import (
 	"time"
 
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 type Status string

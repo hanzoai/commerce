@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/mintauth"
+	"hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/mintauth"
 )
 
 // Swap writes val under keyOrKind only while the stored entity is still the one

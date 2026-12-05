@@ -4,11 +4,11 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/coupon"
-	"github.com/hanzoai/commerce/models/lineitem"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/models/types/productcachedvalues"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/coupon"
+	"hanzo.ai/commerce/models/lineitem"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/productcachedvalues"
 )
 
 // testOrder builds an Order with just enough datastore for the log context these

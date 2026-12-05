@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/config"
+	"hanzo.ai/commerce/config"
 )
 
 // driveErrorRenderer runs the production JSON error middleware (ErrorHandlerJSON)

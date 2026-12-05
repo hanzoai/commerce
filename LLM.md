@@ -2478,11 +2478,11 @@ generic CRUD cannot validate or keep lineage), wired in `api/api.go` with the SA
   boundary against namespaced contexts), `api/fitment` (HTTP flow, authz, tenant
   boundary).
 
-### Storefront build studio (CFE-06, `app/store` `/[cc]/garage/build`)
+### Storefront build studio (CFE-06, `app/store` SPA route `/[cc]/garage/build`, `BuildPage` in `spa/pages.tsx`)
 
 A build is one vehicle, its chosen variants and a budget, and **the URL is the
 build** (`?v=<vehicle>&p=<variant>,<variant>&b=<budget>`, `modules/studio/build.ts`,
-`parseBuild`/`buildQuery`), so it renders on the server and is shared by its link,
+`parseBuild`/`buildQuery`), so it is read from the address bar and shared by its link,
 which holds catalogue ids and a number, nothing about the person. With no `v` the
 garage cookie's active vehicle is used. Only rows `GET /v1/fitment/eligible` calls
 verified or conditional, joined to a catalogue product (`listProductsByIds`), can be
@@ -2496,12 +2496,13 @@ part sits under "Elsewhere" until the merchant sets it on each product. Totals r
 currencies, round to the currency's minor unit and never count an unpriced part as
 free. A variant's own fitment row beats its product's row (as `fitment.Eligible`).
 A catalogue read that fails shows "could not be reached" and leaves the URL alone,
-never "no longer offered" (`lib/data/catalog.ts` `complete`). Saved builds live in this
+never "no longer offered" (`lib/data/catalog.ts` `complete`; the parts page uses the same lookup). Saved builds live in this
 browser's localStorage only (`modules/studio/saved.ts`, re-canonicalised on read).
 Add to cart reuses `addToCart` per variant (`add-each.ts`: stops at the first
 failure, a retry adds only what is missing). No server build record exists: a
 signed-in, cross-device build list needs one (same gap as the per-user garage).
-Browser check: `e2e/build-flow.mjs` against `e2e/stub.mjs`.
+**Gap:** the Go `/store` group serves catalogue reads only; nothing serves `POST /store/carts` or `/store/carts/:id/line-items`, so add to cart reports a failure against the real API until a cart route exists (the studio says so, never success).
+Browser check: `e2e/build-flow.mjs` against `e2e/stub.mjs` (see its header for the build and serve setup).
 
 ## Un-fork: THIS repo is canonical; cloud imports it (v1.47.0)
 Cloud's inlined fork (`hanzoai/cloud clients/commerce/`, no go.mod) is being

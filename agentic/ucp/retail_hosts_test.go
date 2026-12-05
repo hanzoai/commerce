@@ -11,9 +11,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/hanzoai/commerce/agentic/internal/shoptest"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/agentic/internal/shoptest"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // With no Sellers the retail backend refuses everything, 404: there is no default store.

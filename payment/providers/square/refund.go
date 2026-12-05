@@ -3,7 +3,7 @@ package square
 import (
 	"context"
 
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // Refund processes a refund against a settled Square payment. Partial

@@ -14,7 +14,7 @@ import (
 
 	"github.com/luxfi/zap"
 
-	"github.com/hanzoai/commerce/util/zapwire"
+	"hanzo.ai/commerce/util/zapwire"
 )
 
 // ZAP opcodes for vector operations.

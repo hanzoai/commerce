@@ -3,9 +3,9 @@ package billing
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/currency"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 // A webhook body arrives as map[string]interface{}, so every JSON number is a

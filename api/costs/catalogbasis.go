@@ -8,8 +8,8 @@ import (
 
 	"golang.org/x/sync/singleflight"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/catalogentry"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/catalogentry"
 )
 
 // The synced catalog is the one source of provider cost: it is written by a sync

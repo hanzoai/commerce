@@ -4,13 +4,13 @@ import (
 	"os"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/util/fs"
-	"github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/util/fs"
+	"hanzo.ai/commerce/util/json/http"
 )
 
 var jsTemplate string

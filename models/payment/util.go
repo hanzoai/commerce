@@ -1,6 +1,6 @@
 package payment
 
-import "github.com/hanzoai/commerce/models/types/accounts"
+import "hanzo.ai/commerce/models/types/accounts"
 
 // Is the payment processor type handle fiat
 func IsFiatProcessorType(typ accounts.Type) bool {

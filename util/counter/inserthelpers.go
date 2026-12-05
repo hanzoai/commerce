@@ -5,14 +5,14 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/payment"
-	"github.com/hanzoai/commerce/models/referral"
-	"github.com/hanzoai/commerce/models/types/accounts"
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/payment"
+	"hanzo.ai/commerce/models/referral"
+	"hanzo.ai/commerce/models/types/accounts"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 var (

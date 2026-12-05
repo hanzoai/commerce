@@ -8,10 +8,10 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hanzoai/commerce/api/billing"
-	"github.com/hanzoai/commerce/models/checkoutsession"
-	orgpkg "github.com/hanzoai/commerce/pkg/org"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/api/billing"
+	"hanzo.ai/commerce/models/checkoutsession"
+	orgpkg "hanzo.ai/commerce/pkg/org"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // The merchant over the real checkout surface of commerce: a checkout is opened at the

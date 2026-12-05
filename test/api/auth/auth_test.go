@@ -4,21 +4,21 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/fixtures"
-	"github.com/hanzoai/commerce/models/oauthtoken"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/user"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/jwt"
-	"github.com/hanzoai/commerce/util/test/ae"
-	"github.com/hanzoai/commerce/util/test/zipclient"
-	"github.com/hanzoai/commerce/util/zipctx"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/fixtures"
+	"hanzo.ai/commerce/models/oauthtoken"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/user"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/jwt"
+	"hanzo.ai/commerce/util/test/ae"
+	"hanzo.ai/commerce/util/test/zipclient"
+	"hanzo.ai/commerce/util/zipctx"
 
-	. "github.com/hanzoai/commerce/util/test/ginkgo"
+	. "hanzo.ai/commerce/util/test/ginkgo"
 
-	authApi "github.com/hanzoai/commerce/api/auth"
+	authApi "hanzo.ai/commerce/api/auth"
 )
 
 func Test(t *testing.T) {

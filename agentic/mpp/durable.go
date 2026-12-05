@@ -9,9 +9,9 @@ import (
 	"errors"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/idempotencykey"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/idempotencykey"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 // Durable is a Store on commerce's datastore (models/idempotencykey, system namespace):

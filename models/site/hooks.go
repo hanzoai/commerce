@@ -1,9 +1,9 @@
 package site
 
 import (
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/thirdparty/netlify"
-	"github.com/hanzoai/commerce/util/webhook"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/thirdparty/netlify"
+	"hanzo.ai/commerce/util/webhook"
 )
 
 // Create

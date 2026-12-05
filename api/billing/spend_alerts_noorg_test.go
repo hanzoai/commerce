@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // TestSpendAlerts_NoOrgInContext_NoPanic reproduces #146 (the console Budgets 502).

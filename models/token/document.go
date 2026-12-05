@@ -3,8 +3,8 @@ package token
 import (
 	"strings"
 
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/util/searchpartial"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/util/searchpartial"
 )
 
 type Document struct {

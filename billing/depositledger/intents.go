@@ -9,19 +9,19 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/billing/creditledger"
-	"github.com/hanzoai/commerce/billing/depositwatch"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/mintauth"
-	"github.com/hanzoai/commerce/models/cryptopaymentintent"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/transaction"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/models/unattributeddeposit"
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/types"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/billing/creditledger"
+	"hanzo.ai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/mintauth"
+	"hanzo.ai/commerce/models/cryptopaymentintent"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/transaction"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/unattributeddeposit"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/types"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 // depositTag is the ledger tag every credited crypto deposit carries. It must
@@ -48,6 +48,97 @@ type intentStore struct{}
 
 var _ depositwatch.Store = intentStore{}
 
+// ExpireStalePending sweeps every organization namespace and transitions all
+// unfunded pending crypto deposit intents whose ExpiresAt <= now (or
+// CreatedAt + 24h <= now when ExpiresAt is zero) to Expired, persisting
+// Status, CancelledAt, and UpdatedAt cleanly in the datastore.
+//
+// Intents that are already confirming, succeeded/credited, refunded, failed,
+// or have any sighted TxHash / confirmations / settlement amount are NEVER
+// touched. On-chain deposits arriving later at an expired address are still
+// credited because Watched enumerates by asset regardless of status.
+func ExpireStalePending(ctx context.Context, now time.Time) (int, error) {
+	return intentStore{}.ExpireStalePending(ctx, now)
+}
+
+func (intentStore) ExpireStalePending(ctx context.Context, now time.Time) (int, error) {
+	if now.IsZero() {
+		now = time.Now().UTC()
+	} else {
+		now = now.UTC()
+	}
+	orgs := make([]*organization.Organization, 0)
+	if _, err := organization.Query(datastore.New(context.Background())).GetAll(&orgs); err != nil {
+		return 0, fmt.Errorf("depositledger: list organizations for expiry sweep: %w", err)
+	}
+
+	seen := make(map[string]bool, len(orgs))
+	expired := 0
+	var errs []error
+	for _, o := range orgs {
+		if ctx != nil && ctx.Err() != nil {
+			errs = append(errs, ctx.Err())
+			break
+		}
+		if o == nil {
+			continue
+		}
+		name := strings.TrimSpace(o.Name)
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+
+		db := orgDB(name)
+		intents := make([]*cryptopaymentintent.CryptoPaymentIntent, 0)
+		keys, err := cryptopaymentintent.Query(db).
+			Filter("Status=", string(cryptopaymentintent.Pending)).
+			GetAll(&intents)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("depositledger: list pending intents for org %s: %w", name, err))
+			continue
+		}
+		for i, in := range intents {
+			if in == nil || i >= len(keys) || keys[i] == nil {
+				continue
+			}
+			if in.Status != cryptopaymentintent.Pending ||
+				strings.TrimSpace(in.TxHash) != "" ||
+				in.Confirmations > 0 ||
+				in.SettlementAmount > 0 ||
+				!in.IsExpiredAt(now) {
+				continue
+			}
+			id := db.EncodeKey(keys[i])
+			loaded := cryptopaymentintent.New(db)
+			if err := loaded.GetById(id); err != nil {
+				log.Warn("depositledger: load stale pending intent %s in org %s: %v", id, name, err)
+				continue
+			}
+			if loaded.Status != cryptopaymentintent.Pending ||
+				strings.TrimSpace(loaded.TxHash) != "" ||
+				loaded.Confirmations > 0 ||
+				loaded.SettlementAmount > 0 ||
+				!loaded.IsExpiredAt(now) {
+				continue
+			}
+			if err := loaded.MarkExpiredAt(now); err != nil {
+				continue
+			}
+			if err := loaded.Update(); err != nil {
+				log.Warn("depositledger: persist expired intent %s in org %s: %v", loaded.Id(), name, err)
+				errs = append(errs, fmt.Errorf("depositledger: update expired intent %s in org %s: %w", loaded.Id(), name, err))
+				continue
+			}
+			expired++
+		}
+	}
+	if expired > 0 {
+		log.Info("depositledger: auto-expired %d stale pending crypto deposit intent(s)", expired)
+	}
+	return expired, errors.Join(errs...)
+}
+
 // orgDB scopes the CENTRAL store to an org by namespace — the same store and
 // scoping the card top-up, the HUSD projection and every balance read use. NOT
 // NewNamespaced, which would split these credits into per-org SQLite files the
@@ -69,7 +160,7 @@ func orgDB(org string) *datastore.Datastore {
 //
 // Organizations are global (DefaultNamespace), so ONE enumeration reaches every
 // tenant.
-func (intentStore) Watched(_ context.Context, chain, token string) ([]depositwatch.Watched, error) {
+func (intentStore) Watched(ctx context.Context, chain, token string) ([]depositwatch.Watched, error) {
 	orgs := make([]*organization.Organization, 0)
 	if _, err := organization.Query(datastore.New(context.Background())).GetAll(&orgs); err != nil {
 		return nil, fmt.Errorf("depositledger: list organizations: %w", err)
@@ -77,6 +168,9 @@ func (intentStore) Watched(_ context.Context, chain, token string) ([]depositwat
 
 	var out []depositwatch.Watched
 	for _, o := range orgs {
+		if ctx != nil && ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		name := strings.TrimSpace(o.Name)
 		if name == "" {
 			continue
@@ -107,6 +201,58 @@ func (intentStore) Watched(_ context.Context, chain, token string) ([]depositwat
 				// Empty on every chain that mints one address per payer; the
 				// destination tag on XRPL, where the address is shared and this
 				// is the only thing that says whose deposit it is.
+				Tag:       in.AddressTag,
+				Status:    in.Status,
+				TxHash:    in.TxHash,
+				Block:     uint64(in.BlockNumber),
+				CreatedAt: in.CreatedAt,
+			})
+		}
+	}
+	return out, nil
+}
+
+// WatchedAll enumerates every minted deposit address across all orgs in ONE pass
+// (keyed by lower(chain)+":"+lower(token)), avoiding O(assets * orgs) DB scans
+// when a DepositPoolProcessor watches dozens of pairs.
+func (intentStore) WatchedAll(ctx context.Context) (map[string][]depositwatch.Watched, error) {
+	orgs := make([]*organization.Organization, 0)
+	if _, err := organization.Query(datastore.New(context.Background())).GetAll(&orgs); err != nil {
+		return nil, fmt.Errorf("depositledger: list organizations: %w", err)
+	}
+
+	seen := make(map[string]bool, len(orgs))
+	out := make(map[string][]depositwatch.Watched)
+	for _, o := range orgs {
+		if ctx != nil && ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if o == nil {
+			continue
+		}
+		name := strings.TrimSpace(o.Name)
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		db := orgDB(name)
+		intents := make([]*cryptopaymentintent.CryptoPaymentIntent, 0)
+		keys, err := cryptopaymentintent.Query(db).GetAll(&intents)
+		if err != nil {
+			return nil, fmt.Errorf("depositledger: list deposit intents for org %s: %w", name, err)
+		}
+		for i, in := range intents {
+			if in == nil || in.DepositAddress == "" || in.CustomerRef == "" || i >= len(keys) || keys[i] == nil {
+				continue
+			}
+			k := strings.ToLower(strings.TrimSpace(string(in.Chain))) + ":" + strings.ToLower(strings.TrimSpace(in.Token))
+			out[k] = append(out[k], depositwatch.Watched{
+				Org:       name,
+				Test:      o.TestMode(),
+				IntentID:  db.EncodeKey(keys[i]),
+				Subject:   in.CustomerRef,
+				Address:   in.DepositAddress,
+				Wallet:    in.WalletID,
 				Tag:       in.AddressTag,
 				Status:    in.Status,
 				TxHash:    in.TxHash,
@@ -275,29 +421,57 @@ func (intentStore) Credit(ctx context.Context, c depositwatch.Credit) (bool, err
 
 	subID := alreadySubID
 	consumed := alreadyConsumed
-	if subID == "" && planActivator != nil && intent != nil && intent.Metadata != nil {
-		if existingSub, _ := intent.Metadata["subscriptionId"].(string); existingSub != "" {
-			subID = existingSub
-			switch v := intent.Metadata["chargeCents"].(type) {
+	testModeIntent := false
+	maxTestCredit := int64(100)
+	if intent != nil && intent.Metadata != nil {
+		if tm, _ := intent.Metadata["testMode"].(bool); tm {
+			testModeIntent = true
+			switch v := intent.Metadata["maxCreditCents"].(type) {
 			case float64:
-				consumed = int64(v)
+				if int64(v) > 0 && int64(v) < maxTestCredit {
+					maxTestCredit = int64(v)
+				}
 			case int64:
-				consumed = v
+				if v > 0 && v < maxTestCredit {
+					maxTestCredit = v
+				}
 			}
-		} else if pid, _ := intent.Metadata["planId"].(string); strings.TrimSpace(pid) != "" {
-			openedSub, used, perr := planActivator(ctx, c.Org, c.Subject, intent, amount, c.TxHash)
-			if perr != nil {
-				return false, fmt.Errorf("depositledger: activate plan %s for %s: %w", pid, c.DedupKey, perr)
-			}
-			if openedSub != "" {
-				subID, consumed = openedSub, used
-				intent.Metadata["subscriptionId"] = openedSub
-				_ = intent.Update()
+		}
+		if !testModeIntent && subID == "" && planActivator != nil {
+			if existingSub, _ := intent.Metadata["subscriptionId"].(string); existingSub != "" {
+				subID = existingSub
+				switch v := intent.Metadata["chargeCents"].(type) {
+				case float64:
+					consumed = int64(v)
+				case int64:
+					consumed = v
+				}
+			} else if pid, _ := intent.Metadata["planId"].(string); strings.TrimSpace(pid) != "" {
+				openedSub, used, perr := planActivator(ctx, c.Org, c.Subject, intent, amount, c.TxHash)
+				if perr != nil {
+					return false, fmt.Errorf("depositledger: activate plan %s for %s: %w", pid, c.DedupKey, perr)
+				}
+				if openedSub != "" {
+					subID, consumed = openedSub, used
+					intent.Metadata["subscriptionId"] = openedSub
+					_ = intent.Update()
+				}
 			}
 		}
 	}
 
 	walletCredit := amount - consumed
+	creditTag := depositTag
+	creditTest := c.Test
+	creditCash := true
+	if testModeIntent {
+		if walletCredit > maxTestCredit {
+			walletCredit = maxTestCredit
+		}
+		creditTag = "qa-test-mode"
+		creditTest = true
+		creditCash = false
+	}
 	if walletCredit > 0 {
 		if led := creditledger.Get(); led != nil {
 			if _, _, err := led.Credit(ctx, creditledger.CreditInput{
@@ -305,11 +479,11 @@ func (intentStore) Credit(ctx context.Context, c depositwatch.Credit) (bool, err
 				Subject:        c.Subject,
 				Currency:       "usd",
 				Reason:         fmt.Sprintf("crypto deposit %s %s on %s (%s)", c.Units, strings.ToUpper(c.Token), c.Chain, c.TxHash),
-				Tag:            depositTag,
-				IdempotencyKey: depositTag + ":" + c.DedupKey,
+				Tag:            creditTag,
+				IdempotencyKey: creditTag + ":" + c.DedupKey,
 				AmountCents:    walletCredit,
-				Test:           c.Test,
-				Cash:           true, // the customer's own confirmed on-chain transfer
+				Test:           creditTest,
+				Cash:           creditCash,
 			}); err != nil {
 				return false, fmt.Errorf("depositledger: fund %s: %w", c.DedupKey, err)
 			}

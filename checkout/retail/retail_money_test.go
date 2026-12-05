@@ -13,17 +13,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/models/applicationmethod"
-	"github.com/hanzoai/commerce/models/fulfillmentmodel"
-	"github.com/hanzoai/commerce/models/inventory"
-	"github.com/hanzoai/commerce/models/inventorylevel"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/promotion"
-	"github.com/hanzoai/commerce/models/refund"
-	"github.com/hanzoai/commerce/models/variant"
-	"github.com/hanzoai/commerce/models/variantinventorylink"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/models/applicationmethod"
+	"hanzo.ai/commerce/models/fulfillmentmodel"
+	"hanzo.ai/commerce/models/inventory"
+	"hanzo.ai/commerce/models/inventorylevel"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/promotion"
+	"hanzo.ai/commerce/models/refund"
+	"hanzo.ai/commerce/models/variant"
+	"hanzo.ai/commerce/models/variantinventorylink"
 )
 
 // A decline arrives from a real processor as (result, *processor.Answer), not as

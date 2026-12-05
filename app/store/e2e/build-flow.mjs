@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 /**
- * The build studio against a RUNNING store (BASE=http://127.0.0.1:8055, backed
- * by e2e/stub.mjs, HANZO_COMMERCE_STOREFRONT_TOKEN=stub-token): only fits can
+ * The build studio against a RUNNING store (BASE=http://127.0.0.1:8055: the built
+ * SPA served with fallback to index.html, built with HANZO_COMMERCE_API_URL
+ * pointing at e2e/stub.mjs and HANZO_COMMERCE_STOREFRONT_TOKEN=stub-token): only fits can
  * be chosen, each lands in its view, the total and budget are the arithmetic of
  * the prices shown, a shared link drops a part that no longer fits, a build is
  * saved on the device and survives a reload, the keyboard reaches and works
- * every control, and the whole build goes to the cart. With SHOTS=<dir> it
- * also writes the page at 375, 768 and 1280 wide. Exits 1 on any failure.
+ * every control, the whole build goes to the cart, and a cart that fails says so
+ * (never success). With SHOTS=<dir> it also writes the key states at 1280 and
+ * 375 wide. Exits 1 on any failure.
  */
 import { chromium } from "@playwright/test"
 
@@ -107,21 +109,41 @@ await go(shared)
 ok("a shared link drops a part that no longer fits", /1 part in this build is no longer offered/.test(await text("build-dropped")))
 ok("and keeps the one that does", new URL(p.url()).searchParams.get("p") === "var_1" || (await toggle("var_1").getAttribute("data-in-build")) === "true")
 
-if (process.env.SHOTS) {
-  await go(`?v=${V}&p=var_1,var_2,var_4b&b=8000`)
-  for (const width of [375, 768, 1280]) {
+// A named state at the two widths the layout steps between.
+const shot = async (name) => {
+  if (!process.env.SHOTS) return
+  for (const width of [1280, 375]) {
     await p.setViewportSize({ width, height: 900 })
-    await p.screenshot({ path: `${process.env.SHOTS}/build-${width}.png`, fullPage: true })
+    await p.screenshot({ path: `${process.env.SHOTS}/${name}-${width}.png`, fullPage: true })
   }
   await p.setViewportSize({ width: 1280, height: 900 })
 }
 
+await go(`?v=${V}&p=var_1,var_2,var_4b&b=8000`)
+await shot("build")
+await p.getByTestId("build-save").click()
+await go()
+await p.getByTestId("saved-build").first().getByRole("link").click()
+await p.getByTestId("build-view-front").waitFor()
+ok("a saved build reopens with its parts", /Brake Pad Set 1/.test(await text("build-view-front")))
+await shot("saved-build-reopened")
+
 await go(`?v=${V}&p=var_1,var_4b`)
+// The cart route is absent, as it is in the Go API today: the build says so.
+await fetch(`${STUB}/__stub/cart-route?on=0`)
+await p.getByTestId("build-add-to-cart").click()
+await p.getByTestId("build-status").getByText(/could not be added to the cart/).waitFor({ timeout: 15000 })
+ok("a failing cart is shown as an error", (await p.getByTestId("build-status").getAttribute("role")) === "alert")
+ok("and the shopper stays on the build", !/\/cart/.test(p.url()))
+await shot("add-to-cart-failed")
+await fetch(`${STUB}/__stub/cart-route?on=1`)
 await p.getByTestId("build-add-to-cart").click()
 await p.waitForURL(/\/us\/cart/, { timeout: 15000 }).catch(() => {})
 ok("adding the build goes to the cart", /\/us\/cart/.test(p.url()))
 const lines = await (await fetch(`${STUB}/__stub/line-items`)).json()
 ok("every part of the build was added, in order", lines.slice(-2).join(",") === "var_1,var_4b")
+await p.getByTestId("cart-container").waitFor({ timeout: 15000 }).catch(() => {})
+await shot("add-to-cart-succeeded")
 
 console.log(out.join("\n"))
 await br.close()

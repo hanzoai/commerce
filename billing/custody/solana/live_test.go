@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/billing/custody"
-	"github.com/hanzoai/commerce/billing/solanarpc"
+	"hanzo.ai/commerce/billing/custody"
+	"hanzo.ai/commerce/billing/solanarpc"
 )
 
 // LIVE proofs against a real Solana cluster. Nothing here broadcasts.

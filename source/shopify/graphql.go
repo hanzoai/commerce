@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/outbound"
+	"hanzo.ai/outbound"
 
-	"github.com/hanzoai/commerce/source/hub"
+	"hanzo.ai/commerce/source/hub"
 )
 
 var safeClient = outbound.Client(outbound.Options{Timeout: 20 * time.Second, Limit: 2 << 20})

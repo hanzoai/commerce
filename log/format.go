@@ -17,7 +17,7 @@ import (
 
 	"github.com/op/go-logging"
 
-	"github.com/hanzoai/commerce/log/color"
+	"hanzo.ai/commerce/log/color"
 )
 
 type fmtVerb int

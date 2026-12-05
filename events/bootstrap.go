@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hanzoai/commerce/infra"
+	"hanzo.ai/commerce/infra"
 )
 
 // Bootstrap creates the COMMERCE JetStream stream if it doesn't exist.

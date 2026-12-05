@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/agentic/internal/shoptest"
-	"github.com/hanzoai/commerce/checkout/retail"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/retailsession"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/agentic/internal/shoptest"
+	"hanzo.ai/commerce/checkout/retail"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/retailsession"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 func spt(t *testing.T, s *shoptest.Shop, d *Desk) Payment {

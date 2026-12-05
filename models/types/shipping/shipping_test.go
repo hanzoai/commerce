@@ -4,8 +4,8 @@ import (
 	"math"
 	"testing"
 
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/models/types/weight"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/weight"
 )
 
 // TestVariableShippingRoundsUpTheAmountNotTheFloat pins the direction AND the exactness of

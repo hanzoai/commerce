@@ -5,11 +5,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/billing/bucket"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/paymentmethod"
-	txutil "github.com/hanzoai/commerce/models/transaction/util"
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/billing/bucket"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/paymentmethod"
+	txutil "hanzo.ai/commerce/models/transaction/util"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 // bucketedSplit fetches the raw ledger for a subject+currency and derives the

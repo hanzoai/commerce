@@ -3,8 +3,8 @@ package payment
 import (
 	"strings"
 
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/payment/providers/paypal"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/payment/providers/paypal"
 )
 
 // PayPalPublic is the PUBLIC PayPal JS SDK configuration the browser needs to

@@ -3,8 +3,8 @@ package payment
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // hostileProduction sets the deployment's production Square account, which no

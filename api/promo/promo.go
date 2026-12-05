@@ -23,17 +23,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/middleware"
-	promotionModel "github.com/hanzoai/commerce/models/promotion"
-	"github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/nscontext"
-	"github.com/hanzoai/commerce/util/permission"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/middleware"
+	promotionModel "hanzo.ai/commerce/models/promotion"
+	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/nscontext"
+	"hanzo.ai/commerce/util/permission"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 // Route mounts the SuperAdmin plan-promo surface at /v1/platform/promo. Like the

@@ -3,13 +3,13 @@ package fee
 import (
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/blockchains"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/models/types/commission"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/models/types/schedule"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/blockchains"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/models/types/commission"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/schedule"
+	"hanzo.ai/orm"
 )
 
 func init() { orm.Register[Fee]("fee") }

@@ -13,11 +13,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/dispute"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/util/nscontext"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/dispute"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/util/nscontext"
+	"hanzo.ai/orm"
 )
 
 func init() {

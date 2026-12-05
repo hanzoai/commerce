@@ -3,7 +3,7 @@ package billing
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/billing/credit"
+	"hanzo.ai/commerce/billing/credit"
 )
 
 // Credit is good for a year, and the request may shorten that and not extend it.

@@ -5,7 +5,7 @@ package rate
 import (
 	"sync"
 
-	"github.com/hanzoai/commerce/datastore"
+	"hanzo.ai/commerce/datastore"
 )
 
 // seedMu serializes reconciles. Two boots racing would each read "absent" and

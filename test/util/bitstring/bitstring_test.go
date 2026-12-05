@@ -3,9 +3,9 @@ package test
 import (
 	"testing"
 
-	bs "github.com/hanzoai/commerce/util/bitstring"
+	bs "hanzo.ai/commerce/util/bitstring"
 
-	. "github.com/hanzoai/commerce/util/test/ginkgo"
+	. "hanzo.ai/commerce/util/test/ginkgo"
 )
 
 func Test(t *testing.T) {

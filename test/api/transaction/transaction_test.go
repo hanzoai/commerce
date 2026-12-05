@@ -1,15 +1,15 @@
 package test
 
 import (
-	"github.com/hanzoai/commerce/models/transaction"
-	"github.com/hanzoai/commerce/models/transaction/util"
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/transaction"
+	"hanzo.ai/commerce/models/transaction/util"
+	"hanzo.ai/commerce/models/types/currency"
 
-	// "github.com/hanzoai/commerce/util/json"
-	// "github.com/hanzoai/commerce/log"
+	// "hanzo.ai/commerce/util/json"
+	// "hanzo.ai/commerce/log"
 
-	. "github.com/hanzoai/commerce/util/test/ginkgo"
-	. "github.com/hanzoai/commerce/util/test/zipclient"
+	. "hanzo.ai/commerce/util/test/ginkgo"
+	. "hanzo.ai/commerce/util/test/zipclient"
 )
 
 var _ = Describe("transaction", func() {

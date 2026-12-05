@@ -18,7 +18,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/commerce/store"
+	"hanzo.ai/commerce/store"
 	kv "github.com/hanzokv/go/v9"
 )
 

@@ -1,8 +1,8 @@
 package test
 
 import (
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/models/types/georate"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/georate"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"

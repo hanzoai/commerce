@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/hanzoai/commerce/models/blockchains"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/models/wallet"
+	"hanzo.ai/commerce/models/blockchains"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/wallet"
 )
 
 // PaymentFn is the per-chain payment dispatcher. EVM payment support ships in

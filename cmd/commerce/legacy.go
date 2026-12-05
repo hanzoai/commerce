@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"time"
 
-	commerce "github.com/hanzoai/commerce"
+	commerce "hanzo.ai/commerce"
 )
 
 // bootLegacy is the historical direct-Gin boot path — the shape the

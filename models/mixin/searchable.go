@@ -3,7 +3,7 @@ package mixin
 import (
 	"context"
 
-	"github.com/hanzoai/commerce/log"
+	"hanzo.ai/commerce/log"
 )
 
 var DefaultIndex = "everything"

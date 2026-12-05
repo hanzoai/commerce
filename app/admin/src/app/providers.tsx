@@ -5,7 +5,7 @@
  * the `@hanzo/ui/product` host seam.
  */
 import { useEffect, useState, type ReactNode } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter } from '@/lib/router'
 import { GuiProvider } from '@hanzo/gui'
 import { IamProvider } from '@hanzo/iam/react'
 import { HostProvider } from '@hanzo/ui/product'

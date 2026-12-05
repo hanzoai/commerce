@@ -10,17 +10,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/api/promo"
-	"github.com/hanzoai/commerce/billing/engine"
-	"github.com/hanzoai/commerce/checkout"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/models/types/currency"
-	types "github.com/hanzoai/commerce/types"
-	"github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/api/promo"
+	"hanzo.ai/commerce/billing/engine"
+	"hanzo.ai/commerce/checkout"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/models/types/currency"
+	types "hanzo.ai/commerce/types"
+	"hanzo.ai/commerce/util/json/http"
 )
 
 //go:embed plans/subscription.json
@@ -225,6 +225,7 @@ type PlanView struct {
 	CouponFirstCents int64  `json:"couponFirstCents,omitempty"`
 	CouponEnds       string `json:"couponEnds,omitempty"`
 	CouponError      string `json:"couponError,omitempty"`
+	CouponTestMode   bool   `json:"couponTestMode,omitempty"`
 }
 
 // Capacity is what a plan's limits say in public: how many of a thing the plan
@@ -609,11 +610,38 @@ func ReadPlans(ctx context.Context, host, category string, pr *promo.Promo) ([]P
 // It annotates a COPY. ReadPlans hands back a fresh list, and this keeps the
 // rows it was given as they were.
 func QuoteCoupon(ctx context.Context, plans []PlanView, code string) []PlanView {
+	return QuoteCouponForCaller(ctx, plans, code)
+}
+
+// QuoteCouponForCaller prices the plan catalog for code and caller identities.
+// The internal QA test-mode code (ILOVEHANZO) is quoted at $1.00 strictly for
+// allowlisted Hanzo QA identities and answers unknown to everyone else.
+func QuoteCouponForCaller(ctx context.Context, plans []PlanView, code string, identities ...string) []PlanView {
 	if strings.TrimSpace(code) == "" {
 		return plans
 	}
 	out := make([]PlanView, len(plans))
 	copy(out, plans)
+	if promo.IsTestModeCoupon(code) {
+		allowed := promo.TestModeAllowed(identities...)
+		for i := range out {
+			r := &out[i]
+			if !allowed {
+				r.CouponError = promo.CouponUnknown
+				continue
+			}
+			if r.Price <= 0 || r.ContactSales {
+				r.CouponError = promo.CouponNotApplicable
+				continue
+			}
+			r.CouponCode = promo.TestModeCoupon
+			r.CouponPercent = 99
+			r.CouponMonths = 1
+			r.CouponFirstCents = promo.TestModePriceCents
+			r.CouponTestMode = true
+		}
+		return out
+	}
 	offer, reason := promo.FindCoupon(ctx, code, time.Now())
 	ends := ""
 	if offer != nil && offer.End != nil {
@@ -655,7 +683,7 @@ func ListPlans(c *zip.Ctx) error {
 	if strings.TrimSpace(code) != "" {
 		noStore(c)
 	}
-	return c.JSON(200, QuoteCoupon(c.Context(), plans, code))
+	return c.JSON(200, QuoteCouponForCaller(c.Context(), plans, code, userBillingKey(c), c.Header("X-User-Id"), c.Header("X-User-Email")))
 }
 
 // noStore marks an answer no cache may keep. A coupon quote is the code's

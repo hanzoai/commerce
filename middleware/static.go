@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/config"
+	"hanzo.ai/commerce/config"
 )
 
 func Static(urlRoot string) zip.Handler {

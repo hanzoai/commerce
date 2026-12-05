@@ -10,12 +10,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/webhook"
-	"github.com/hanzoai/commerce/models/webhook/census"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/webhook"
+	"hanzo.ai/commerce/models/webhook/census"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 // production stands up commerce's datastore the way Bootstrap does: a shared

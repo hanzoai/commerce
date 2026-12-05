@@ -39,7 +39,7 @@ import React, {
   type CSSProperties,
   type ReactNode,
 } from "react"
-import NextLink from "next/link"
+import RouterLink from "@/lib/link"
 import { Text, View, XStack, YStack } from "@hanzo/gui"
 import { Button as UiButton } from "@hanzo/ui"
 
@@ -101,7 +101,7 @@ export type LinkProps = {
 }
 
 /**
- * One link. `next/link` for anything in-site (it keeps the client router and the
+ * One link. Client router `Link` for anything in-site (it keeps the client router and the
  * export's trailing-slash contract), a plain anchor for anything that leaves.
  */
 export const Link = ({ href, to, children, target, rel }: LinkProps) => {
@@ -114,7 +114,7 @@ export const Link = ({ href, to, children, target, rel }: LinkProps) => {
       </a>
     )
   }
-  return <NextLink href={dest}>{children}</NextLink>
+  return <RouterLink href={dest}>{children}</RouterLink>
 }
 
 /** The docs only ever want the shared button; it is re-exported so MDX has one. */

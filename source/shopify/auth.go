@@ -25,7 +25,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/secrets"
+	"hanzo.ai/commerce/secrets"
 )
 
 const APIVersion = "2026-10"

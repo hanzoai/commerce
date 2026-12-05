@@ -21,11 +21,11 @@ import (
 	"path"
 
 	"github.com/google/uuid"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/infra"
-	"github.com/hanzoai/commerce/middleware"
-	httpjson "github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/infra"
+	"hanzo.ai/commerce/middleware"
+	httpjson "hanzo.ai/commerce/util/json/http"
 )
 
 // MaxUploadBytes caps a single upload at 10 MiB — large enough for a

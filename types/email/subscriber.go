@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"io"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 type Subscriber struct {

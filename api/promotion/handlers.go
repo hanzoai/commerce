@@ -4,18 +4,18 @@ import (
 	"context"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/applicationmethod"
-	"github.com/hanzoai/commerce/models/campaignbudget"
-	promotionModel "github.com/hanzoai/commerce/models/promotion"
-	"github.com/hanzoai/commerce/models/promotionrule"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/json"
-	jsonhttp "github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/rest"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/applicationmethod"
+	"hanzo.ai/commerce/models/campaignbudget"
+	promotionModel "hanzo.ai/commerce/models/promotion"
+	"hanzo.ai/commerce/models/promotionrule"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/json"
+	jsonhttp "hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/rest"
 )
 
 func Route(router *zip.Group, args ...zip.Handler) {

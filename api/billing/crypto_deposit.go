@@ -10,20 +10,20 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/api/promo"
-	"github.com/hanzoai/commerce/billing/depositledger"
-	"github.com/hanzoai/commerce/billing/depositwatch"
-	"github.com/hanzoai/commerce/billing/gateway"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/cryptopaymentintent"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/pendingintent"
-	"github.com/hanzoai/commerce/payment/processor"
-	types "github.com/hanzoai/commerce/types"
-	jsonhttp "github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/api/promo"
+	"hanzo.ai/commerce/billing/depositledger"
+	"hanzo.ai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/billing/gateway"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/cryptopaymentintent"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/pendingintent"
+	"hanzo.ai/commerce/payment/processor"
+	types "hanzo.ai/commerce/types"
+	jsonhttp "hanzo.ai/commerce/util/json/http"
 )
 
 func init() {
@@ -40,6 +40,7 @@ type CryptoPlanIn struct {
 	Level    int            `json:"level,omitempty"`
 	Interval types.Interval `json:"interval,omitempty"`
 	Coupon   string         `json:"coupon,omitempty"`
+	Email    string         `json:"-"`
 	Promo    *promo.Promo   `json:"-"`
 }
 
@@ -779,6 +780,7 @@ func CreateBillingCryptoDeposit(c *zip.Ctx) error {
 		Level:    req.Level,
 		Interval: req.Interval,
 		Coupon:   req.Coupon,
+		Email:    strings.TrimSpace(c.Header("X-User-Email")),
 		Promo:    promo.Active(c),
 	})
 	switch {
@@ -816,12 +818,12 @@ func CreateBillingCryptoDeposit(c *zip.Ctx) error {
 // later: on a pooled chain the address is real and ours, so a payment to it
 // arrives whether or not we recorded who it belongs to.
 func recordIntent(db *datastore.Datastore, payer, chain, token string, amountCents int64, wallet processor.Wallet, tag string) (*cryptopaymentintent.CryptoPaymentIntent, error) {
-	return recordIntentWithTTL(db, payer, chain, token, amountCents, wallet, tag, 24*time.Hour)
+	return recordIntentWithTTL(db, payer, chain, token, amountCents, wallet, tag, cryptopaymentintent.DefaultPendingTTL)
 }
 
 func recordIntentWithTTL(db *datastore.Datastore, payer, chain, token string, amountCents int64, wallet processor.Wallet, tag string, ttl time.Duration) (*cryptopaymentintent.CryptoPaymentIntent, error) {
-	if ttl <= 0 {
-		ttl = 24 * time.Hour
+	if ttl <= 0 || ttl > cryptopaymentintent.DefaultPendingTTL {
+		ttl = cryptopaymentintent.DefaultPendingTTL
 	}
 	intent := cryptopaymentintent.New(db)
 	intent.Amount = amountCents

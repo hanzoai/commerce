@@ -1,5 +1,3 @@
-import "server-only"
-
 import { HttpTypes } from "@hanzo/commerce-types"
 import { byIds } from "@lib/util/by-ids"
 import { listProducts } from "./products"
@@ -8,8 +6,7 @@ import { getRegion } from "./regions"
 /**
  * The catalogue's own products for these ids (`byIds`). With no region for the
  * country the catalogue cannot be asked (listProducts would answer an empty
- * list), so that is incomplete, never "none of these exist". Server only, not a
- * server action: nothing outside the server can ask it for ids.
+ * list), so that is incomplete, never "none of these exist".
  */
 export const listProductsByIds = async (
   ids: string[],

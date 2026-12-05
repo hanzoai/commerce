@@ -173,3 +173,52 @@ func TestRequiredConfirmationsForChain(t *testing.T) {
 		}
 	}
 }
+
+func TestIsExpiredAtAndMarkExpiredAt(t *testing.T) {
+	now := time.Date(2026, 12, 3, 18, 0, 0, 0, time.UTC)
+
+	// 1. Fresh intent (<24h) is not expired
+	fresh := &CryptoPaymentIntent{Status: Pending, ExpiresAt: now.Add(time.Hour)}
+	fresh.CreatedAt = now.Add(-23 * time.Hour)
+	if fresh.IsExpiredAt(now) {
+		t.Fatal("fresh pending intent should not be expired")
+	}
+
+	// 2. Intent with ExpiresAt == now is expired
+	exact := &CryptoPaymentIntent{Status: Pending, ExpiresAt: now}
+	if !exact.IsExpiredAt(now) {
+		t.Fatal("intent at exact ExpiresAt boundary must be expired")
+	}
+
+	// 3. Intent with zero ExpiresAt falls back to CreatedAt + 24h
+	zeroExpOld := &CryptoPaymentIntent{Status: Pending}
+	zeroExpOld.CreatedAt = now.Add(-24 * time.Hour)
+	if !zeroExpOld.IsExpiredAt(now) {
+		t.Fatal("intent with zero ExpiresAt and CreatedAt+24h <= now must be expired")
+	}
+	zeroExpFresh := &CryptoPaymentIntent{Status: Pending}
+	zeroExpFresh.CreatedAt = now.Add(-23*time.Hour - 59*time.Minute)
+	if zeroExpFresh.IsExpiredAt(now) {
+		t.Fatal("intent with zero ExpiresAt and <24h old must not be expired")
+	}
+
+	// 4. MarkExpiredAt transitions Pending -> Expired and stamps CancelledAt
+	if err := zeroExpOld.MarkExpiredAt(now); err != nil {
+		t.Fatalf("MarkExpiredAt failed: %v", err)
+	}
+	if zeroExpOld.Status != Expired {
+		t.Fatalf("status = %s, want expired", zeroExpOld.Status)
+	}
+	if !zeroExpOld.CancelledAt.Equal(now) {
+		t.Fatalf("cancelledAt = %v, want %v", zeroExpOld.CancelledAt, now)
+	}
+
+	// 5. Defaults() uses 24h TTL when ExpiresAt is zero
+	def := &CryptoPaymentIntent{Status: Pending, Chain: Base}
+	before := time.Now()
+	def.Defaults()
+	ttl := def.ExpiresAt.Sub(before)
+	if ttl < 23*time.Hour+59*time.Minute || ttl > 24*time.Hour+time.Minute {
+		t.Fatalf("Defaults() ExpiresAt TTL = %v, want ~24h", ttl)
+	}
+}

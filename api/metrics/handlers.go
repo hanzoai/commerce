@@ -4,10 +4,10 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/util/permission"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/util/permission"
 )
 
 // Route registers the SaaS-operations god-view. Like api/costs this is a PLATFORM

@@ -1,11 +1,11 @@
 package indiegogo
 
 import (
-	"github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/util/csv"
+	"hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/util/csv"
 
-	"github.com/hanzoai/commerce/models/user"
+	"hanzo.ai/commerce/models/user"
 )
 
 func Import(db *datastore.Datastore, filename string) {

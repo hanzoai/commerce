@@ -8,16 +8,16 @@ import (
 	"net/http/httptest"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	billingApi "github.com/hanzoai/commerce/api/billing"
-	"github.com/hanzoai/commerce/auth"
-	"github.com/hanzoai/commerce/models/paymentmethod"
-	"github.com/hanzoai/commerce/util/bit"
-	"github.com/hanzoai/commerce/util/permission"
-	"github.com/hanzoai/commerce/util/test/zipclient"
+	billingApi "hanzo.ai/commerce/api/billing"
+	"hanzo.ai/commerce/auth"
+	"hanzo.ai/commerce/models/paymentmethod"
+	"hanzo.ai/commerce/util/bit"
+	"hanzo.ai/commerce/util/permission"
+	"hanzo.ai/commerce/util/test/zipclient"
 
-	. "github.com/hanzoai/commerce/util/test/ginkgo"
+	. "hanzo.ai/commerce/util/test/ginkgo"
 )
 
 // Regression suite for the #43 billing IDOR fix.

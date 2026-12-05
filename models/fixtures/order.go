@@ -1,14 +1,14 @@
 package fixtures
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/types/country"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/models/types/productcachedvalues"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/types/country"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/productcachedvalues"
 
-	. "github.com/hanzoai/commerce/models/lineitem"
+	. "hanzo.ai/commerce/models/lineitem"
 )
 
 var Order = New("order", func(c *zip.Ctx) *order.Order {

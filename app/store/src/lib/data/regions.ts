@@ -1,66 +1,61 @@
-"use server"
-
 import { sdk } from "@lib/config"
-import commerceError from "@lib/util/commerce-error"
 import { HttpTypes } from "@hanzo/commerce-types"
-import { getCacheOptions } from "./cookies"
+import { subscribeCacheTag } from "./cookies"
 
-export const listRegions = async () => {
-  const next = {
-    ...(await getCacheOptions("regions")),
+let regionsPromise: Promise<HttpTypes.StoreRegion[]> | null = null
+const regionMap = new Map<string, HttpTypes.StoreRegion>()
+
+subscribeCacheTag(["regions"], () => {
+  regionsPromise = null
+  regionMap.clear()
+})
+
+export const listRegions = async (): Promise<HttpTypes.StoreRegion[]> => {
+  if (!regionsPromise) {
+    regionsPromise = sdk.client
+      .fetch<{ regions: HttpTypes.StoreRegion[] }>(`/store/regions`, {
+        method: "GET",
+      })
+      .then(({ regions }) => regions ?? [])
+      .catch(() => {
+        regionsPromise = null
+        return [] as HttpTypes.StoreRegion[]
+      })
   }
-
-  return sdk.client
-    .fetch<{ regions: HttpTypes.StoreRegion[] }>(`/store/regions`, {
-      method: "GET",
-      next,
-      cache: "force-cache",
-    })
-    .then(({ regions }) => regions)
-    .catch(commerceError)
+  return regionsPromise
 }
 
 export const retrieveRegion = async (id: string) => {
-  const next = {
-    ...(await getCacheOptions(["regions", id].join("-"))),
-  }
-
   return sdk.client
     .fetch<{ region: HttpTypes.StoreRegion }>(`/store/regions/${id}`, {
       method: "GET",
-      next,
-      cache: "force-cache",
     })
     .then(({ region }) => region)
-    .catch(commerceError)
+    .catch(() => null)
 }
-
-const regionMap = new Map<string, HttpTypes.StoreRegion>()
 
 export const getRegion = async (countryCode: string) => {
   try {
-    if (regionMap.has(countryCode)) {
-      return regionMap.get(countryCode)
+    const code = countryCode?.toLowerCase()
+    if (code && regionMap.has(code)) {
+      return regionMap.get(code)
     }
 
     const regions = await listRegions()
-
-    if (!regions) {
+    if (!regions?.length) {
       return null
     }
 
     regions.forEach((region) => {
       region.countries?.forEach((c) => {
-        regionMap.set(c?.iso_2 ?? "", region)
+        if (c?.iso_2) {
+          regionMap.set(c.iso_2.toLowerCase(), region)
+        }
       })
     })
 
-    const region = countryCode
-      ? regionMap.get(countryCode)
-      : regionMap.get("us")
-
-    return region
-  } catch (e: any) {
+    return code ? regionMap.get(code) ?? null : regionMap.get("us") ?? null
+  } catch {
     return null
   }
 }

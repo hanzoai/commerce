@@ -4,10 +4,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/models/coupon"
-	"github.com/hanzoai/commerce/models/product"
+	"hanzo.ai/commerce/models/coupon"
+	"hanzo.ai/commerce/models/product"
 )
 
 const Month = time.Hour * 24 * 30

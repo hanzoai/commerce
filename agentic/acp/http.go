@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/agentic/seller"
+	"hanzo.ai/commerce/agentic/seller"
 )
 
 // Signed is a request as the agent sent it. The spec says the client signs the canonical JSON

@@ -6,11 +6,11 @@ package middleware
 import (
 	"errors"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/middleware/iammiddleware"
-	"github.com/hanzoai/commerce/mintauth"
-	"github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/middleware/iammiddleware"
+	"hanzo.ai/commerce/mintauth"
+	"hanzo.ai/commerce/util/json/http"
 )
 
 // AuthorizeMint stamps this request's datastore context as authorized to mint

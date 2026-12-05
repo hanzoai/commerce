@@ -5,12 +5,12 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/delay"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/mixin"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/delay"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/mixin"
 )
 
 type ParallelFn struct {

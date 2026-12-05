@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/ui"
+	"hanzo.ai/commerce/ui"
 )
 
 // TestEmbedRequireIdentity verifies the gateway-trust middleware

@@ -55,18 +55,18 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/api/affiliate"
-	transactionApi "github.com/hanzoai/commerce/api/transaction"
-	"github.com/hanzoai/commerce/auth"
-	"github.com/hanzoai/commerce/demo/tokentransaction"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/wallet"
-	"github.com/hanzoai/commerce/util/bit"
-	"github.com/hanzoai/commerce/util/permission"
-	"github.com/hanzoai/commerce/util/rest"
+	"hanzo.ai/commerce/api/affiliate"
+	transactionApi "hanzo.ai/commerce/api/transaction"
+	"hanzo.ai/commerce/auth"
+	"hanzo.ai/commerce/demo/tokentransaction"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/wallet"
+	"hanzo.ai/commerce/util/bit"
+	"hanzo.ai/commerce/util/permission"
+	"hanzo.ai/commerce/util/rest"
 )
 
 // routeMintSurface registers on v1 the FULL /v1 ledger surface a mint could
@@ -95,7 +95,7 @@ func routeMintSurface(v1 *zip.Group) {
 // the ONE mapping between "a directory this test parses" and "the import path
 // other packages name it by", so the scan set and the call resolver cannot drift.
 const (
-	modulePath  = "github.com/hanzoai/commerce"
+	modulePath  = "hanzo.ai/commerce"
 	analysisPkg = "api/billing"
 )
 

@@ -9,13 +9,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/billing/reconciliation"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/nscontext"
-	"github.com/hanzoai/commerce/util/permission"
+	"hanzo.ai/commerce/billing/reconciliation"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/nscontext"
+	"hanzo.ai/commerce/util/permission"
 )
 
 // Route registers the SuperAdmin admin endpoints

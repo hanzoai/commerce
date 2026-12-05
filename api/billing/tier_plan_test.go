@@ -6,7 +6,7 @@ package billing
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/billing/tier"
+	"hanzo.ai/commerce/billing/tier"
 )
 
 // EVERY PLAN THE CATALOG SELLS MUST CONFER A PAID TIER.

@@ -18,7 +18,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/hanzoai/commerce/secrets"
+	"hanzo.ai/commerce/secrets"
 )
 
 // SourceCredentials holds per-store secret material sealed inside StoreSource.SealedCredential.

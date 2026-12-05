@@ -13,7 +13,7 @@ package billing
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/billing/tier"
+	"hanzo.ai/commerce/billing/tier"
 )
 
 // TestTheWireReportsTheCatalogsRoster: for every plan the catalog sells, what
