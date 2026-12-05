@@ -53,6 +53,16 @@ The other three spellings are gone: the Vite SPA at `frontend/` (deleted — its
   `X-Org-Id`. Failures THROW with their status, so `classifyBackend` renders the
   honest state (402 → add credits, 403 → not enabled, 404 → not mounted) instead of
   a fabricated empty table.
+- **Row actions are one table.** A resource's `act` (`adjust`, `fulfil`, `fitment`)
+  picks its cell in `components/row-actions.tsx`; the request is built by a pure
+  function in `src/lib` and sent by `attempt` (`lib/commerce.ts`), which shows the
+  server's answer or refusal and nothing optimistic. **Fitment review** (`vehicles`
+  row, `components/fitment-review.tsx`, `lib/fitment.ts`) opens one vehicle's verdicts
+  (`GET fitment?vehicleId=`), unsettled first, with each row's append-only evidence
+  and revision history, and records a new verdict (`/assess`) or evidence
+  (`/evidence`). The server's assessment rules are not repeated; the verdict and
+  evidence-kind lists are, and `fitment.test.ts` reads them out of
+  `models/fitment/rules.go` so they cannot drift. Fixture screens: `e2e/fitment.mjs`.
 - **Effects are injected.** `@hanzo/ui/product` never imports a router or an auth
   module; `src/app/providers.tsx` supplies `signIn`/`addCredits` once through
   `HostProvider`.
