@@ -60,6 +60,17 @@ const products = Array.from({ length: 30 }, (_, i) => {
   p.created_at = new Date(Date.UTC(2026, 0, 1) + n * 86400000).toISOString()
   return p
 })
+// One product with a second option, so a fit that excludes an option is drawn.
+{
+  const p7 = products[6]
+  p7.options[0].values.push({ id: "optv_7_lhd", value: "Left-hand drive" })
+  p7.variants.push({
+    ...p7.variants[0],
+    id: "var_7_lhd",
+    title: "Left-hand drive",
+    options: [{ option_id: "opt_7", value: "Left-hand drive" }],
+  })
+}
 const collection = { id: "col_1", handle: "featured", title: "Featured", products: products.filter((p) => p.collection_id === "col_1") }
 const collection2 = { id: "col_2", handle: "performance", title: "Performance", products: products.filter((p) => p.collection_id === "col_2") }
 
@@ -150,8 +161,22 @@ const eligibleRows = (vehicleId) =>
         },
         { id: `prod_3:*:${vehicleId}`, productId: "prod_3", verdict: "unknown", evidence: 0 },
         { id: `prod_999:*:${vehicleId}`, productId: "prod_999", verdict: "verified", evidence: 1 },
+        { id: `prod_4:var_4:${vehicleId}`, productId: "prod_4", variantId: "var_4", verdict: "verified", evidence: 1 },
+        {
+          id: `prod_7:*:${vehicleId}`, productId: "prod_7", verdict: "verified", evidence: 2,
+          exceptVariants: ["var_7_lhd"],
+        },
+        {
+          id: `prod_7:var_7:${vehicleId}`, productId: "prod_7", variantId: "var_7", verdict: "conditional", evidence: 1,
+          conditions: "Needs the extended clip kit.",
+        },
+        // The product row fits, but its one option's own row does not: no
+        // option fits, so the part is not offered.
+        { id: `prod_9:*:${vehicleId}`, productId: "prod_9", verdict: "verified", evidence: 1, exceptVariants: ["var_9"] },
       ]
-    : []
+    : vehicleId === vehicles[1].id
+      ? [{ id: `prod_5:*:${vehicleId}`, productId: "prod_5", verdict: "verified", evidence: 1 }]
+      : []
 const fitmentRoute = (path, query, auth) => {
   if (!path.startsWith("/v1/vehicle") && !path.startsWith("/v1/fitment")) return undefined
   if (auth !== `Bearer ${FITMENT_TOKEN}`) return [401, { error: { type: "api-error", message: "No access token provided." } }]
@@ -168,6 +193,13 @@ const fitmentRoute = (path, query, auth) => {
 // ---- END fitment fixtures
 
 createServer((req, res) => {
+  // The built SPA is served from its own origin and calls this one directly.
+  res.setHeader("access-control-allow-origin", "*")
+  res.setHeader("access-control-allow-headers", "*")
+  if (req.method === "OPTIONS") {
+    res.writeHead(204)
+    return res.end()
+  }
   const url = new URL(req.url, "http://x")
   const path = url.pathname
   const q = url.searchParams
@@ -187,13 +219,15 @@ createServer((req, res) => {
     return res.end(JSON.stringify({ product_categories: hit, count: hit.length }))
   }
   if (path === "/store/products") {
-    // honours q, collection_id, order, limit and offset like the real list
+    // honours q, id, collection_id, order, limit and offset like the real list
     const needle = (q.get("q") || "").toLowerCase()
+    const ids = [...q.entries()].filter(([k]) => /^id(\[\d*\])?$/.test(k)).map(([, v]) => v)
     const cols = [...q.entries()].filter(([k]) => k.startsWith("collection_id")).map(([, v]) => v)
     const handles = [...q.entries()].filter(([k]) => k.startsWith("handle")).map(([, v]) => v)
     let list = products.filter(
       (p) =>
         (!handles.length || handles.includes(p.handle)) &&
+        (!ids.length || ids.includes(p.id)) &&
         (!needle || p.title.toLowerCase().includes(needle)) &&
         (!cols.length || cols.includes(p.collection_id))
     )

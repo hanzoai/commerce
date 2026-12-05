@@ -22,7 +22,6 @@ import {
   CheckoutPage,
   CollectionPage,
   GaragePage,
-  GaragePartsPage,
   HomePage,
   NotFoundPage,
   OrderConfirmedPage,
@@ -116,8 +115,6 @@ function StoreRoutes() {
     page = <CartPage />
   } else if (sub.length === 1 && sub[0] === "garage") {
     page = <GaragePage />
-  } else if (sub.length === 2 && sub[0] === "garage" && sub[1] === "parts") {
-    page = <GaragePartsPage countryCode={countryCode} />
   } else if (sub[0] === "account") {
     let accountChild: React.ReactNode
     if (sub.length === 1) {

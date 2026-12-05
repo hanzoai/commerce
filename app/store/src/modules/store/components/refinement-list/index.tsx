@@ -9,11 +9,14 @@ import {
   MAX_QUERY_LENGTH,
   catalogHref,
 } from "@lib/util/catalog-url"
+import LocalizedClientLink from "@modules/common/components/localized-client-link"
 
 export type Facet = { handle: string; label: string }
 
 type RefinementListProps = {
   state: CatalogState
+  /** The garage's vehicles, as facets (handle = vehicle id). */
+  vehicles: Facet[]
   /** Collections offered as a filter; absent where the page is itself one. */
   collections?: Facet[]
   /** Categories offered as a filter; absent where the page is itself one. */
@@ -25,12 +28,14 @@ const FacetLinks = ({
   title,
   items,
   active,
+  allLabel = "All",
   hrefFor,
   testId,
 }: {
   title: string
   items: Facet[]
   active?: string
+  allLabel?: string
   hrefFor: (handle?: string) => string
   testId: string
 }) => (
@@ -45,7 +50,7 @@ const FacetLinks = ({
             !active ? "text-ui-fg-base" : "text-ui-fg-subtle"
           }`}
         >
-          All
+          {allLabel}
         </Link>
       </li>
       {items.map((i) => (
@@ -64,6 +69,41 @@ const FacetLinks = ({
     </ul>
   </nav>
 )
+
+/**
+ * Vehicle first: the cars in the visitor's garage (read from the request, so
+ * the first paint is already right), each a link to the parts that fit it.
+ */
+const VehicleFacet = ({
+  vehicles,
+  active,
+  hrefFor,
+}: {
+  vehicles: Facet[]
+  active?: string
+  hrefFor: (vehicle?: string) => string
+}) =>
+  vehicles.length ? (
+    <FacetLinks
+      title="Vehicle"
+      items={vehicles}
+      active={active}
+      allLabel="All vehicles"
+      hrefFor={hrefFor}
+      testId="facet-vehicle"
+    />
+  ) : (
+    <nav aria-label="Vehicle" data-testid="facet-vehicle">
+      <p className="txt-compact-small-plus text-ui-fg-muted mb-3">Vehicle</p>
+      <LocalizedClientLink
+        href="/garage"
+        className="txt-compact-small text-ui-fg-subtle hover:text-ui-fg-base underline"
+        data-testid="facet-vehicle-add"
+      >
+        Add your vehicle to see what fits
+      </LocalizedClientLink>
+    </nav>
+  )
 
 const SearchBox = ({
   q,
@@ -109,6 +149,7 @@ const SearchBox = ({
 
 const RefinementList = ({
   state,
+  vehicles,
   collections,
   categories,
   "data-testid": dataTestId,
@@ -122,14 +163,17 @@ const RefinementList = ({
   return (
     <div className="flex flex-col gap-y-8 py-4 mb-8 small:px-0 pl-6 small:min-w-[250px] small:ml-[1.675rem]">
       <SearchBox key={state.q} q={state.q} onSubmit={(q) => go({ q })} />
+      <VehicleFacet
+        vehicles={vehicles}
+        active={state.vehicle}
+        hrefFor={(v) => catalogHref(pathname, state, { vehicle: v })}
+      />
       {collections && collections.length > 0 && (
         <FacetLinks
           title="Collection"
           items={collections}
           active={state.collection}
-          hrefFor={(h) =>
-            catalogHref(pathname, state, { collection: h })
-          }
+          hrefFor={(h) => catalogHref(pathname, state, { collection: h })}
           testId="facet-collection"
         />
       )}
