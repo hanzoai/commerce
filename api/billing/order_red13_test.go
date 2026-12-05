@@ -27,7 +27,7 @@ import (
 	"hanzo.ai/commerce/util/test/ae"
 )
 
-//go:linkname idemNow github.com/hanzoai/commerce/models/idempotencykey.nowFn
+//go:linkname idemNow hanzo.ai/commerce/models/idempotencykey.nowFn
 var idemNow func() time.Time
 
 // restarted moves the guards' clock past StartedTTL for the rest of the test, as a
