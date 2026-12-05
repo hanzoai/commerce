@@ -1,8 +1,8 @@
 package store
 
 import (
-	"github.com/hanzoai/commerce/models/shippingrates"
-	"github.com/hanzoai/commerce/models/taxrates"
+	"hanzo.ai/commerce/models/shippingrates"
+	"hanzo.ai/commerce/models/taxrates"
 )
 
 // Hooks

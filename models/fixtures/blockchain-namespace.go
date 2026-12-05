@@ -1,13 +1,13 @@
 package fixtures
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/namespace"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/namespace"
 
-	"github.com/hanzoai/commerce/models/blockchains"
+	"hanzo.ai/commerce/models/blockchains"
 )
 
 var BlockchainNamespace = New("blockchain-namespace", func(c *zip.Ctx) *namespace.Namespace {

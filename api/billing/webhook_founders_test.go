@@ -8,14 +8,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/billingevent"
-	"github.com/hanzoai/commerce/models/entitlement"
-	ordermodel "github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billingevent"
+	"hanzo.ai/commerce/models/entitlement"
+	ordermodel "hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 func seedFoundersOrder(t *testing.T, ctx context.Context, org *organization.Organization, orderID, userSub, plan string) *ordermodel.Order {

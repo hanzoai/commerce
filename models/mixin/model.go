@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/util/cache"
-	"github.com/hanzoai/commerce/util/hashid"
-	"github.com/hanzoai/commerce/util/rand"
-	"github.com/hanzoai/commerce/util/reflect"
-	"github.com/hanzoai/commerce/util/timeutil"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/util/cache"
+	"hanzo.ai/commerce/util/hashid"
+	"hanzo.ai/commerce/util/rand"
+	"hanzo.ai/commerce/util/reflect"
+	"hanzo.ai/commerce/util/timeutil"
 )
 
 // A datastore kind that is compatible with the Model mixin

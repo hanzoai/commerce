@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/commerce/middleware"
+	"zap-proto.io/zip"
 )
 
 // TestMintRoutesMatchWhatIsServed is what makes a STATED mount address safe to

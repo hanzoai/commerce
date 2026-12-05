@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
+	"hanzo.ai/commerce/datastore"
 )
 
 // Refresh is a scheduled PULL of one upstream's catalog. UpsertModels is the

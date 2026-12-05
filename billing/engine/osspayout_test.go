@@ -3,11 +3,11 @@ package engine
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/ossaccrual"
-	"github.com/hanzoai/commerce/models/sbomrecord"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/ossaccrual"
+	"hanzo.ai/commerce/models/sbomrecord"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // TestAccrueOSSPayout_EndToEnd is the sandbox proof of the whole pipeline:

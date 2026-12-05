@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/hanzoai/commerce/payment/x402"
+	"hanzo.ai/commerce/payment/x402"
 )
 
 // Submission is a signed payment as the caller presents it: which network it

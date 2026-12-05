@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/namespace"
-	sqlitedrv "github.com/hanzoai/sqlite"
+	"hanzo.ai/namespace"
+	sqlitedrv "hanzo.ai/sqlite"
 
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 // A host that keeps its stores in one place hands commerce a handle for each tenant,

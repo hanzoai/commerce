@@ -6,9 +6,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // TestReadPlansSellsOnlyOnTheSellersHosts: GET /v1/billing/plans answers the

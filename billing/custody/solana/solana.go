@@ -22,8 +22,8 @@ import (
 	"fmt"
 	"math/big"
 
-	"github.com/hanzoai/commerce/billing/custody"
-	"github.com/hanzoai/commerce/billing/solanarpc"
+	"hanzo.ai/commerce/billing/custody"
+	"hanzo.ai/commerce/billing/solanarpc"
 )
 
 // systemProgram is the built-in program that moves the native coin. Its id is

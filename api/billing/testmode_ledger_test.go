@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/billing/tier"
-	"github.com/hanzoai/commerce/models/organization"
-	txutil "github.com/hanzoai/commerce/models/transaction/util"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/billing/tier"
+	"hanzo.ai/commerce/models/organization"
+	txutil "hanzo.ai/commerce/models/transaction/util"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // H1: the ledger's test bucket MUST follow the org's own transacting mode

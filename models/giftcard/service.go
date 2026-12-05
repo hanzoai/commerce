@@ -5,10 +5,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/giftcardredemption"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/giftcardredemption"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 // redeemLocks serializes the balance-check-then-debit critical section PER gift

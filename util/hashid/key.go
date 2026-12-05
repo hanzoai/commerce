@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/namespace/consts"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/namespace/consts"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 var (

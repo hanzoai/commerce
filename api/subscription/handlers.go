@@ -4,16 +4,16 @@ import (
 	"errors"
 	nethttp "net/http"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/payment"
-	"github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/permission"
+	"hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/payment"
+	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/permission"
 )
 
 var subscriptionEndpoint = config.UrlFor("api", "/subscription/")

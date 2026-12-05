@@ -3,15 +3,15 @@ package customergroup
 import (
 	"errors"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/middleware"
-	customergroupModel "github.com/hanzoai/commerce/models/customergroup"
-	"github.com/hanzoai/commerce/models/customergroupmembership"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/rest"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware"
+	customergroupModel "hanzo.ai/commerce/models/customergroup"
+	"hanzo.ai/commerce/models/customergroupmembership"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/rest"
 )
 
 func Route(router *zip.Group, args ...zip.Handler) {

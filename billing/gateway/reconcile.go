@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/hanzoai/commerce/models/remittance"
+	"hanzo.ai/commerce/models/remittance"
 )
 
 // The reconciler follows every open remittance to the end the chain gives it:

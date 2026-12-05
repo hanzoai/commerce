@@ -1,9 +1,9 @@
 package wallet
 
 import (
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/blockchains"
-	"github.com/hanzoai/commerce/util/rand"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/blockchains"
+	"hanzo.ai/commerce/util/rand"
 )
 
 func Fake(db *datastore.Datastore) (*Wallet, *Account, string) {

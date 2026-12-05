@@ -11,14 +11,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/payment"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/models/types/fulfillment"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/payment"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/fulfillment"
 
-	ct "github.com/hanzoai/commerce/types"
+	ct "hanzo.ai/commerce/types"
 )
 
 // An order is the existing models/order record, with the retail facts the model

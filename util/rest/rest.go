@@ -7,18 +7,18 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/nscontext"
-	"github.com/hanzoai/commerce/util/permission"
-	"github.com/hanzoai/commerce/util/reflect"
-	"github.com/hanzoai/commerce/util/search"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/nscontext"
+	"hanzo.ai/commerce/util/permission"
+	"hanzo.ai/commerce/util/reflect"
+	"hanzo.ai/commerce/util/search"
 )
 
 var restApis = make([]*Rest, 0)

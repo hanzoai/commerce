@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // configuredProvider points a real Provider at a test server by rewriting the

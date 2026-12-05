@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/billing/depositwatch"
-	"github.com/hanzoai/commerce/billing/xrplrpc"
+	"hanzo.ai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/billing/xrplrpc"
 )
 
 // A LIVE read-path probe for XRPL, and the sibling of TestLiveChainReadPath and

@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 // canonicalCategories is the ordered "Open AI Cloud" taxonomy, and it is the

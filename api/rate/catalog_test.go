@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/commerce/models/rate"
+	"hanzo.ai/commerce/models/rate"
 )
 
 // THE SEED MUST NOT REPRICE ANYTHING ON THE DAY IT LANDS. Every row here

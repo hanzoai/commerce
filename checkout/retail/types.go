@@ -6,7 +6,7 @@ package retail
 import (
 	"time"
 
-	ct "github.com/hanzoai/commerce/types"
+	ct "hanzo.ai/commerce/types"
 )
 
 // Address is a postal address: the one type the order model already uses.

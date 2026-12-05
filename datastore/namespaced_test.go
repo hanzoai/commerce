@@ -6,8 +6,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 // tprod is a minimal merchant-like entity used to prove per-org isolation of the

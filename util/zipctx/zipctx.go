@@ -4,10 +4,10 @@ import (
 	"context"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/organization"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/organization"
 )
 
 // app backs the synthetic request contexts handed to handler-unit tests.

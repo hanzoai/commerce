@@ -5,12 +5,12 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/treasury"
-	"github.com/hanzoai/commerce/util/blockchain"
-	"github.com/hanzoai/commerce/util/husd"
-	"github.com/hanzoai/commerce/util/nscontext"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/treasury"
+	"hanzo.ai/commerce/util/blockchain"
+	"hanzo.ai/commerce/util/husd"
+	"hanzo.ai/commerce/util/nscontext"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // This is a CGO/sqlite integration test (real datastore); it runs in CI where

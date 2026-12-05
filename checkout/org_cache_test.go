@@ -3,12 +3,12 @@ package checkout
 import (
 	"context"
 	"errors"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/processor"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/models/organization"
+	"hanzo.ai/commerce/models/organization"
 )
 
 func liveOrg(name string) *organization.Organization {

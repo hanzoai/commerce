@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/payment/processor"
-	thirdparty "github.com/hanzoai/commerce/thirdparty/square"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/payment/processor"
+	thirdparty "hanzo.ai/commerce/thirdparty/square"
 )
 
 // Config holds Square credentials and environment settings.

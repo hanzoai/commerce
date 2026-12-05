@@ -3,10 +3,10 @@ package user
 import (
 	"strings"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/models/types/country"
-	"github.com/hanzoai/commerce/util/searchpartial"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/models/types/country"
+	"hanzo.ai/commerce/util/searchpartial"
 )
 
 type Document struct {

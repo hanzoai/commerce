@@ -4,15 +4,15 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/orm"
+	"hanzo.ai/orm"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/val"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/val"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 // Status represents the payout lifecycle state.

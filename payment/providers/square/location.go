@@ -11,9 +11,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // What Square can charge is a fact about the MERCHANT's location, not about a list

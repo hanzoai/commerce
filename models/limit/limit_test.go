@@ -5,7 +5,7 @@ package limit
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // A row is found by the address Bind gives it and by its scope, restated in place,

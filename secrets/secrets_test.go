@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // store is a host secret plane that keeps cloud's tenancy rule (apps/kms admit): a

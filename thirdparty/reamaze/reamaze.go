@@ -6,13 +6,13 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/thirdparty/reamaze/custommodule"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/thirdparty/reamaze/custommodule"
 )
 
 // CheckMAC reports whether messageMAC is a valid HMAC tag for message.

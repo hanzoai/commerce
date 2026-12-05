@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/checkoutsession"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/checkoutsession"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // A sale that carries the price the buyer was quoted is made at that price or not at all:

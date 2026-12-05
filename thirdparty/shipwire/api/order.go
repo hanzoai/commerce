@@ -5,21 +5,21 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/models/types/fulfillment"
-	"github.com/hanzoai/commerce/models/user"
-	"github.com/hanzoai/commerce/thirdparty/shipwire"
-	"github.com/hanzoai/commerce/util/counter"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/fulfillment"
+	"hanzo.ai/commerce/models/user"
+	"hanzo.ai/commerce/thirdparty/shipwire"
+	"hanzo.ai/commerce/util/counter"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/json/http"
 
-	. "github.com/hanzoai/commerce/thirdparty/shipwire/types"
+	. "hanzo.ai/commerce/thirdparty/shipwire/types"
 )
 
 func updateFromTrackings(ord *order.Order, rsrc Resource) {

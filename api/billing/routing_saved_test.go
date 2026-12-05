@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/paymentmethod"
-	"github.com/hanzoai/commerce/models/routingpolicy"
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/payment/routing"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/paymentmethod"
+	"hanzo.ai/commerce/models/routingpolicy"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/routing"
 )
 
 // quotingRail is a Stripe that quotes its own rate, as one with FX Quotes does.

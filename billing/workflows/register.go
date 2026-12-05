@@ -3,8 +3,8 @@ package workflows
 import (
 	"context"
 
-	"github.com/hanzoai/commerce/billing/engine"
-	"github.com/hanzoai/tasks/pkg/sdk/worker"
+	"hanzo.ai/commerce/billing/engine"
+	"hanzo.ai/tasks/pkg/sdk/worker"
 )
 
 // RegisterWorkflows registers all billing workflows and activities

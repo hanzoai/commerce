@@ -3,7 +3,7 @@ package user
 import (
 	"context"
 
-	"github.com/hanzoai/commerce/db"
+	"hanzo.ai/commerce/db"
 )
 
 // Service provides high-level user operations.

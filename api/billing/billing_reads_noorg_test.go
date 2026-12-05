@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // TestBillingReads_NoOrgInContext_NoPanic closes the #146 sibling 502 class: the co-resident

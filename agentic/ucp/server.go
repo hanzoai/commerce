@@ -18,7 +18,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/commerce/agentic/seller"
+	"hanzo.ai/commerce/agentic/seller"
 )
 
 // Config is what a host states to serve the business side of UCP.

@@ -6,12 +6,12 @@ package middleware
 import (
 	"errors"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/middleware/iammiddleware"
-	"github.com/hanzoai/commerce/util/bit"
-	"github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/permission"
+	"hanzo.ai/commerce/middleware/iammiddleware"
+	"hanzo.ai/commerce/util/bit"
+	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/permission"
 )
 
 // RequireAdmin is the ONE admin gate the money-moving handlers use — IAM-aware

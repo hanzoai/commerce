@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"sync"
 
-	"github.com/hanzoai/commerce/datastore/iface"
-	. "github.com/hanzoai/commerce/datastore/utils"
+	"hanzo.ai/commerce/datastore/iface"
+	. "hanzo.ai/commerce/datastore/utils"
 )
 
 type Kind interface {

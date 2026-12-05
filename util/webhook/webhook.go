@@ -3,10 +3,10 @@ package webhook
 import (
 	"context"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/models/webhook/tasks"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/models/webhook/tasks"
 )
 
 func Emit(ctx interface{}, org string, event string, data interface{}) {

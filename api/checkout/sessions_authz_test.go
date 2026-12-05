@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // mountCheckout registers the real checkout route stack (including the

@@ -17,12 +17,12 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/customerprice"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/models/subscription"
-	types "github.com/hanzoai/commerce/types"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/customerprice"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/models/subscription"
+	types "hanzo.ai/commerce/types"
 )
 
 // PriceIn is one customer's price for one plan.

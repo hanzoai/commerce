@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/models/transaction"
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/transaction"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 const subject = "hanzo/alice"

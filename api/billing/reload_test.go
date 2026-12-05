@@ -8,14 +8,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/autorecharge"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/types"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/autorecharge"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/types"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // reloadPlan writes a plan authority row for slug, sold monthly at cents, whose

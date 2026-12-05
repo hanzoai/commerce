@@ -21,7 +21,7 @@ package commerce
 
 import (
 	"encoding/json"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/processor"
 	"io"
 	"net/http"
 	"net/http/httptest"

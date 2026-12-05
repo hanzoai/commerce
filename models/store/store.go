@@ -3,20 +3,20 @@ package store
 import (
 	"errors"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/models/shippingrates"
-	"github.com/hanzoai/commerce/models/taxrates"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/models/types/shipping"
-	"github.com/hanzoai/commerce/models/types/weight"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/reflect"
-	"github.com/hanzoai/commerce/util/val"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/models/shippingrates"
+	"hanzo.ai/commerce/models/taxrates"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/shipping"
+	"hanzo.ai/commerce/models/types/weight"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/reflect"
+	"hanzo.ai/commerce/util/val"
+	"hanzo.ai/orm"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 // Everything is a pointer, which allows fields to be nil. This way when we

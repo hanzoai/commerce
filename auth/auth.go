@@ -1,12 +1,12 @@
 package auth
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/user"
-	"github.com/hanzoai/commerce/util/session"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/user"
+	"hanzo.ai/commerce/util/session"
 )
 
 const loginKey = "loggedIn"

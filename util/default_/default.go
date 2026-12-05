@@ -3,26 +3,26 @@ package default_
 import (
 	nethttp "net/http"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/middleware"
+	"hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/middleware"
 
-	// "github.com/hanzoai/commerce/util/exec"
-	hashid "github.com/hanzoai/commerce/util/hashid/http"
-	"github.com/hanzoai/commerce/util/router"
-	"github.com/hanzoai/commerce/util/task"
-	"github.com/hanzoai/commerce/util/template"
+	// "hanzo.ai/commerce/util/exec"
+	hashid "hanzo.ai/commerce/util/hashid/http"
+	"hanzo.ai/commerce/util/router"
+	"hanzo.ai/commerce/util/task"
+	"hanzo.ai/commerce/util/template"
 
 	// Imported for side-effect, ensures tasks are registered
-	_ "github.com/hanzoai/commerce/api/checkout/tasks"
-	_ "github.com/hanzoai/commerce/email/tasks"
-	_ "github.com/hanzoai/commerce/models/fixtures"
-	_ "github.com/hanzoai/commerce/models/referrer/tasks"
-	_ "github.com/hanzoai/commerce/models/webhook/tasks"
-	_ "github.com/hanzoai/commerce/util/aggregate/tasks"
-	// _ "github.com/hanzoai/commerce/thirdparty/salesforce/tasks"
+	_ "hanzo.ai/commerce/api/checkout/tasks"
+	_ "hanzo.ai/commerce/email/tasks"
+	_ "hanzo.ai/commerce/models/fixtures"
+	_ "hanzo.ai/commerce/models/referrer/tasks"
+	_ "hanzo.ai/commerce/models/webhook/tasks"
+	_ "hanzo.ai/commerce/util/aggregate/tasks"
+	// _ "hanzo.ai/commerce/thirdparty/salesforce/tasks"
 )
 
 func Init(app *zip.App) {

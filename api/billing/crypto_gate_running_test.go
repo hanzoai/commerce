@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/commerce/billing/depositledger"
-	"github.com/hanzoai/commerce/billing/depositwatch"
-	"github.com/hanzoai/commerce/payment/routing"
+	"hanzo.ai/commerce/billing/depositledger"
+	"hanzo.ai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/payment/routing"
 )
 
 // installWatcher installs a process-wide watcher for the duration of one test

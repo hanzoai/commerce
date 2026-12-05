@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/commerce/secret"
+	"hanzo.ai/commerce/secret"
 )
 
 // openGuarded opens a fresh tenant store, which applies the schema and the

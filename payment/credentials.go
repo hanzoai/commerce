@@ -6,8 +6,8 @@ package payment
 import (
 	"context"
 
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/secrets"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/secrets"
 )
 
 // credential is one secret of a provider's credential set and the org field it

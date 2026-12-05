@@ -1,12 +1,12 @@
 package payment
 
 import (
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/types/accounts"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/fake"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/types/accounts"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/fake"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 func Fake(db *datastore.Datastore) *Payment {

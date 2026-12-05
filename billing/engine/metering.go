@@ -4,12 +4,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/billinginvoice"
-	"github.com/hanzoai/commerce/models/meter"
-	"github.com/hanzoai/commerce/models/pricingrule"
-	"github.com/hanzoai/commerce/models/subscriptionitem"
-	"github.com/hanzoai/commerce/models/usagewatermark"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billinginvoice"
+	"hanzo.ai/commerce/models/meter"
+	"hanzo.ai/commerce/models/pricingrule"
+	"hanzo.ai/commerce/models/subscriptionitem"
+	"hanzo.ai/commerce/models/usagewatermark"
 )
 
 // UsageSummary describes aggregated usage for a meter+user over a period.

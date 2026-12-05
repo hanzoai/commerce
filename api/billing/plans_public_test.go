@@ -8,11 +8,11 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // The public plan catalog states no AI usage figure. What a plan allows of AI is

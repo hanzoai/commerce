@@ -4,12 +4,12 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hanzoai/commerce/billing/bitcoinrpc"
-	"github.com/hanzoai/commerce/billing/depositwatch"
-	"github.com/hanzoai/commerce/billing/husdindex"
-	"github.com/hanzoai/commerce/billing/solanarpc"
-	"github.com/hanzoai/commerce/billing/tonrpc"
-	"github.com/hanzoai/commerce/billing/xrplrpc"
+	"hanzo.ai/commerce/billing/bitcoinrpc"
+	"hanzo.ai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/billing/husdindex"
+	"hanzo.ai/commerce/billing/solanarpc"
+	"hanzo.ai/commerce/billing/tonrpc"
+	"hanzo.ai/commerce/billing/xrplrpc"
 )
 
 // newReader builds the chain read client for one asset.

@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/models/organization"
+	"hanzo.ai/commerce/models/organization"
 )
 
 // TestInstructions_NoOrgFailsClosed proves the RED finding is fixed: an org-less

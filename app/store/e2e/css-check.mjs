@@ -1,28 +1,22 @@
 #!/usr/bin/env node
 /**
  * The storefront's class-coverage gate, end to end: stub backend up, store
- * BUILT against it, store served, `gui-css-check --render` over the pages a shopper actually sees.
- * A green `next build` cannot see a class with no rule — Gui drops unknown
- * style props silently and a browser renders unknown classes as nothing — so
- * the only honest gate is a rendered page. Needs Playwright's chromium
- * (`npx playwright install chromium`). One entry, owns its whole world.
+ * BUILT against it via esbuild, served by `hanzo serve`, `gui-css-check --render`
+ * over the pages a shopper actually sees.
  */
 import { spawn } from "node:child_process"
 
 const STUB = 9800
-const PORT = 8000
+const PORT = 3410
 const env = {
   ...process.env,
   HANZO_COMMERCE_API_URL: `http://127.0.0.1:${STUB}`,
   NEXT_PUBLIC_HANZO_COMMERCE_KEY: process.env.NEXT_PUBLIC_HANZO_COMMERCE_KEY || "pk_stub",
-  NEXT_PUBLIC_DEFAULT_REGION: "us",
+  STORE_DEFAULT_REGION: "us",
 }
 
 const ROUTES = ["/us", "/us/store", "/us/products/sample-1", "/us/cart"]
 
-// Each child leads its own process group so teardown can kill the whole
-// tree — `pnpm exec next start` re-spawns, and killing only pnpm leaves a
-// grandchild holding the port and this script's event loop open forever.
 const children = []
 const run = (cmd, args) => {
   const c = spawn(cmd, args, { env, stdio: ["ignore", "inherit", "inherit"], detached: true })
@@ -60,7 +54,7 @@ try {
     process.exit(built ?? 1)
   }
 
-  run("pnpm", ["exec", "next", "start", "-p", String(PORT)])
+  run("hanzo", ["serve", "out", "-p", String(PORT)])
   await up(`http://127.0.0.1:${PORT}/us`)
 
   const check = run("pnpm", [

@@ -7,10 +7,10 @@ import (
 
 	"github.com/icrowley/fake"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/coupon"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/coupon"
 
-	. "github.com/hanzoai/commerce/util/test/ginkgo"
+	. "hanzo.ai/commerce/util/test/ginkgo"
 )
 
 var _ = Describe("coupon", func() {

@@ -1,6 +1,6 @@
 package types
 
-import "github.com/hanzoai/commerce/models/types/currency"
+import "hanzo.ai/commerce/models/types/currency"
 
 type Adjustment struct {
 	// Possible values: flat.

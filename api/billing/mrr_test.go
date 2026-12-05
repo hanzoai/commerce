@@ -3,9 +3,9 @@ package billing
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/types"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/types"
 )
 
 // MonthlyNormalizedCents is the one definition of interval normalization in

@@ -8,13 +8,13 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/idempotencykey"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/refund"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/idempotencykey"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/refund"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // Refund returns part or all of what an order captured.

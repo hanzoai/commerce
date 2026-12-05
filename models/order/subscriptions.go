@@ -4,17 +4,17 @@ import (
 	"errors"
 	"time"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/lineitem"
-	"github.com/hanzoai/commerce/models/store"
-	"github.com/hanzoai/commerce/models/types/accounts"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/models/types/productcachedvalues"
-	"github.com/hanzoai/commerce/models/types/refs"
-	"github.com/hanzoai/commerce/util/timeutil"
-	"github.com/hanzoai/money"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/lineitem"
+	"hanzo.ai/commerce/models/store"
+	"hanzo.ai/commerce/models/types/accounts"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/productcachedvalues"
+	"hanzo.ai/commerce/models/types/refs"
+	"hanzo.ai/commerce/util/timeutil"
+	"hanzo.ai/money"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 type SubscriptionBillingType string

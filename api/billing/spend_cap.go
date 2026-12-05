@@ -25,18 +25,18 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/employee"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/spendalert"
-	"github.com/hanzoai/commerce/models/transaction"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/employee"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/spendalert"
+	"hanzo.ai/commerce/models/transaction"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 // PeriodSpendFunc reports a scope's cumulative spend (cents) in the CURRENT UTC

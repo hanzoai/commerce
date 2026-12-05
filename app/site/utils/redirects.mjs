@@ -1,5 +1,5 @@
 /**
- * @type {import("next").NextConfig["redirects"]}
+ * @returns {Promise<Array<{ source: string; destination: string; permanent: boolean }>>}
  */
 const redirects = async () => {
   return [

@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore/iface"
-	"github.com/hanzoai/commerce/models/discount/scope"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/datastore/iface"
+	"hanzo.ai/commerce/models/discount/scope"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 // The bug this file exists for. The org scope used to key on the bare constant

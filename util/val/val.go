@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/commerce/log"
+	"hanzo.ai/commerce/log"
 )
 
 type ValidatorFunction interface{}

@@ -3,11 +3,11 @@ package billing
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/billing/engine"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/subscription"
-	types "github.com/hanzoai/commerce/types"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/billing/engine"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/subscription"
+	types "hanzo.ai/commerce/types"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // indexBySlug builds a slug → plan map so tests never depend on the positional

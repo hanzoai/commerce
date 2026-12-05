@@ -1,13 +1,13 @@
 package fixtures
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/models/product"
-	"github.com/hanzoai/commerce/models/store"
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/product"
+	"hanzo.ai/commerce/models/store"
+	"hanzo.ai/commerce/models/types/currency"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 var Store = New("store", func(c *zip.Ctx) *store.Store {

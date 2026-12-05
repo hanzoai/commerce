@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/commerce/models/cryptopaymentintent"
+	"hanzo.ai/commerce/models/cryptopaymentintent"
 )
 
 // ── fakes ───────────────────────────────────────────────────────────────────
@@ -1025,5 +1025,48 @@ func TestSync_SolanaAddressesAreMatchedCaseSensitively(t *testing.T) {
 	}
 	if len(store.credits) != 0 {
 		t.Fatalf("a transfer to %s was credited to the intent holding %s — base58 case was folded away", other, solDeposit)
+	}
+}
+
+// When a cursor falls far behind head (e.g. after an RPC outage), each Sync
+// pass must scan at most defaultMaxBlocksPerPass blocks and commit monotonic
+// progress instead of hammering the RPC until rate-limited and advancing zero.
+func TestSync_BoundedCatchUpAdvancesCursorIncrementally(t *testing.T) {
+	const (
+		startBlock = uint64(50_000)
+		head       = uint64(105_000) // 55,000 blocks behind (> 2 passes)
+	)
+	tx := usdc(42, startBlock+defaultMaxBlocksPerPass+5_000, "0xcatchup", 0)
+	store := &fakeStore{watched: []Watched{pendingIntent()}}
+	reader := usdcReader(head, tx)
+	cursor := newCursor()
+	cursor.last["ethereum:usdc"] = startBlock
+	w := newWatcher(usdcAsset(), reader, store, cursor)
+
+	// Pass 1: advances exactly defaultMaxBlocksPerPass blocks, no deposit yet.
+	if n, err := w.Sync(context.Background()); err != nil || n != 0 {
+		t.Fatalf("pass 1: n=%d err=%v, want 0, nil", n, err)
+	}
+	if got, want := cursor.last["ethereum:usdc"], startBlock+defaultMaxBlocksPerPass; got != want {
+		t.Fatalf("pass 1 cursor = %d, want %d", got, want)
+	}
+
+	// Pass 2: scans next 20k window, finds and credits the $42 deposit, advances cursor.
+	if n, err := w.Sync(context.Background()); err != nil || n != 1 {
+		t.Fatalf("pass 2: n=%d err=%v, want 1, nil", n, err)
+	}
+	if got, want := cursor.last["ethereum:usdc"], startBlock+2*defaultMaxBlocksPerPass; got != want {
+		t.Fatalf("pass 2 cursor = %d, want %d", got, want)
+	}
+	if got := store.totalCents(); got != 4200 {
+		t.Fatalf("credited %d cents, want 4200", got)
+	}
+
+	// Pass 3: reaches head and commits head - required.
+	if n, err := w.Sync(context.Background()); err != nil || n != 0 {
+		t.Fatalf("pass 3: n=%d err=%v, want 0, nil", n, err)
+	}
+	if got, want := cursor.last["ethereum:usdc"], head-ethConfirmations; got != want {
+		t.Fatalf("pass 3 cursor = %d, want %d", got, want)
 	}
 }

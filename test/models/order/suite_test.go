@@ -3,22 +3,22 @@ package test
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/fixtures"
-	"github.com/hanzoai/commerce/models/lineitem"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/product"
-	"github.com/hanzoai/commerce/models/shippingrates"
-	"github.com/hanzoai/commerce/models/store"
-	"github.com/hanzoai/commerce/models/taxrates"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/models/types/georate"
-	"github.com/hanzoai/commerce/util/test/ae"
-	"github.com/hanzoai/commerce/util/zipctx"
-	"github.com/hanzoai/decimal"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/fixtures"
+	"hanzo.ai/commerce/models/lineitem"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/product"
+	"hanzo.ai/commerce/models/shippingrates"
+	"hanzo.ai/commerce/models/store"
+	"hanzo.ai/commerce/models/taxrates"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/georate"
+	"hanzo.ai/commerce/util/test/ae"
+	"hanzo.ai/commerce/util/zipctx"
+	"hanzo.ai/decimal"
 
-	. "github.com/hanzoai/commerce/types"
-	. "github.com/hanzoai/commerce/util/test/ginkgo"
+	. "hanzo.ai/commerce/types"
+	. "hanzo.ai/commerce/util/test/ginkgo"
 )
 
 // The rates the store fixture below is configured with, expressed exactly. The tests used

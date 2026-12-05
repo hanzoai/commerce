@@ -23,11 +23,11 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	dskey "github.com/hanzoai/commerce/datastore/key"
-	"github.com/hanzoai/commerce/datastore/query"
-	"github.com/hanzoai/commerce/util/hashid"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/commerce/datastore"
+	dskey "hanzo.ai/commerce/datastore/key"
+	"hanzo.ai/commerce/datastore/query"
+	"hanzo.ai/commerce/util/hashid"
+	"hanzo.ai/orm"
 )
 
 // Model[T] embeds orm.Model[T] and provides mixin.Entity compatibility.

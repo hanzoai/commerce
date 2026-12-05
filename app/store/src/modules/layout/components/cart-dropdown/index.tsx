@@ -8,7 +8,7 @@ import LineItemOptions from "@modules/common/components/line-item-options"
 import LineItemPrice from "@modules/common/components/line-item-price"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import Thumbnail from "@modules/products/components/thumbnail"
-import { usePathname } from "next/navigation"
+import { usePathname } from "@lib/router"
 import { useEffect, useRef, useState } from "react"
 
 const CartDropdown = ({
@@ -81,9 +81,9 @@ const CartDropdown = ({
           hover handlers on the wrapper above. What is left is that state and a
           transition — which is the whole component. */}
       <div className="relative h-full">
-        <div className="h-full">
+        <div className="h-full flex items-center">
           <LocalizedClientLink
-            className="hover:text-ui-fg-base"
+            className="whitespace-nowrap hover:opacity-75 transition-opacity"
             href="/cart"
             data-testid="nav-cart-link"
           >{`Cart (${totalItems})`}</LocalizedClientLink>

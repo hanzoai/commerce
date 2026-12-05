@@ -25,7 +25,7 @@ import (
 // the husdledger shape (a package-level Default() returning *Service).
 const resolverSvcSrc = `package svcpkg
 
-import "github.com/hanzoai/commerce/mintauth"
+import "hanzo.ai/commerce/mintauth"
 
 type Service struct{}
 
@@ -62,7 +62,7 @@ func parseResolverCase(t *testing.T, callerSrc string) map[string][]*ast.File {
 func TestResolver_CallShapes(t *testing.T) {
 	// The import path must be the module-relative one the resolver keys on.
 	const imports = `import (
-	svcpkg "github.com/hanzoai/commerce/billing/svcpkg"
+	svcpkg "hanzo.ai/commerce/billing/svcpkg"
 )`
 
 	cases := []struct {
@@ -162,7 +162,7 @@ func h() { svc := svcpkg.Default(); _ = svc.Readonly() }`,
 // resolver got stronger and the limit is no longer real.
 func TestResolver_KnownLimits(t *testing.T) {
 	const imports = `import (
-	svcpkg "github.com/hanzoai/commerce/billing/svcpkg"
+	svcpkg "hanzo.ai/commerce/billing/svcpkg"
 )`
 
 	cases := []struct{ name, why, src string }{{

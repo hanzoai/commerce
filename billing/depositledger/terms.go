@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/commerce/billing/depositwatch"
-	"github.com/hanzoai/commerce/models/organization"
+	"hanzo.ai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/models/organization"
 )
 
 // OrgTerms is the I/O half of depositwatch.TermsResolver: the policy lives

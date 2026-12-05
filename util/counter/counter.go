@@ -6,12 +6,12 @@ import (
 	"math/rand"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/datastore/key"
-	"github.com/hanzoai/commerce/delay"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/util/cache"
-	"github.com/hanzoai/commerce/util/json"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/datastore/key"
+	"hanzo.ai/commerce/delay"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/util/cache"
+	"hanzo.ai/commerce/util/json"
 )
 
 type counterConfig struct {

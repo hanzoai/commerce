@@ -9,14 +9,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/middleware/iammiddleware"
-	"github.com/hanzoai/commerce/util/bit"
-	"github.com/hanzoai/commerce/util/permission"
-	"github.com/hanzoai/commerce/util/test/ae"
-	"github.com/hanzoai/commerce/util/test/zipclient"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/middleware/iammiddleware"
+	"hanzo.ai/commerce/util/bit"
+	"hanzo.ai/commerce/util/permission"
+	"hanzo.ai/commerce/util/test/ae"
+	"hanzo.ai/commerce/util/test/zipclient"
 )
 
 // newStoreAPI wires the store CRUD exactly as the /v1 bundle does — the

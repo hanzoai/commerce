@@ -4,12 +4,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/util/hashid"
-	"github.com/hanzoai/commerce/util/timeutil"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/util/hashid"
+	"hanzo.ai/commerce/util/timeutil"
+	"hanzo.ai/orm"
 )
 
 func init() { orm.Register[Coupon]("coupon") }

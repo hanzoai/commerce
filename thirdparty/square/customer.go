@@ -11,7 +11,7 @@ import (
 	square "github.com/square/square-go-sdk/v3"
 	"github.com/square/square-go-sdk/v3/customers"
 
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // CreateCustomer creates a customer profile in Square.

@@ -16,11 +16,11 @@ import (
 
 	"github.com/luxfi/crypto"
 
-	"github.com/hanzoai/commerce/billing/custody"
-	"github.com/hanzoai/commerce/billing/custody/evm"
-	"github.com/hanzoai/commerce/billing/husdindex"
-	"github.com/hanzoai/commerce/models/remittance"
-	"github.com/hanzoai/commerce/payment/x402"
+	"hanzo.ai/commerce/billing/custody"
+	"hanzo.ai/commerce/billing/custody/evm"
+	"hanzo.ai/commerce/billing/husdindex"
+	"hanzo.ai/commerce/models/remittance"
+	"hanzo.ai/commerce/payment/x402"
 )
 
 // What the rail asks of FiatTokenV2 (USDC), as four-byte selectors and event

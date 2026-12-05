@@ -15,11 +15,11 @@ import (
 
 	"github.com/luxfi/crypto"
 
-	"github.com/hanzoai/commerce/billing/creditledger"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/remittance"
-	"github.com/hanzoai/commerce/payment/x402"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/billing/creditledger"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/remittance"
+	"hanzo.ai/commerce/payment/x402"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 // TestLiveBaseSepolia runs the whole rail against Base Sepolia: real USDC, a

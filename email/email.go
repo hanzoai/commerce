@@ -8,17 +8,17 @@ package email
 import (
 	"context"
 
-	"github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/email/tasks"
+	"hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/email/tasks"
 
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/types/email"
-	"github.com/hanzoai/commerce/util/template"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/types/email"
+	"hanzo.ai/commerce/util/template"
 
-	"github.com/hanzoai/commerce/log"
+	"hanzo.ai/commerce/log"
 )
 
-// Alias common types from "github.com/hanzoai/commerce/types/email"
+// Alias common types from "hanzo.ai/commerce/types/email"
 var NewMessage = email.NewMessage
 var NewPersonalization = email.NewPersonalization
 

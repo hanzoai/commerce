@@ -1,3 +1,5 @@
+import { getRuntimeEnv, type RuntimeEnv } from "./runtime-env.ts"
+
 /**
  * The ONE brand seam. A storefront is white-labelled by configuration, never by
  * a fork: every value here is read from the environment at runtime and falls
@@ -83,7 +85,7 @@ const DEFAULT_FOOTER: BrandLink[] = [
   { label: "Source code", href: "https://github.com/hanzoai/commerce" },
 ]
 
-export const getBrand = (env: NodeJS.ProcessEnv = process.env): Brand => {
+export const getBrand = (env: RuntimeEnv = getRuntimeEnv()): Brand => {
   const name = env.STORE_BRAND_NAME || "Hanzo Commerce"
   const hero = json(env.STORE_BRAND_HERO, isHero)
   return {

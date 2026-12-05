@@ -2,14 +2,14 @@ package square
 
 import (
 	"context"
-	"github.com/hanzoai/commerce/payment/providers/square/squaretest"
+	"hanzo.ai/commerce/payment/providers/square/squaretest"
 	"testing"
 	"time"
 
-	"github.com/hanzoai/money"
+	"hanzo.ai/money"
 
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // The retail core sells only through a processor that reads captures and honours the

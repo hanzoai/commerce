@@ -1,9 +1,9 @@
 package test
 
 import (
-	"github.com/hanzoai/commerce/models/wallet"
+	"hanzo.ai/commerce/models/wallet"
 
-	. "github.com/hanzoai/commerce/util/test/ginkgo"
+	. "hanzo.ai/commerce/util/test/ginkgo"
 )
 
 type WalletHolderer struct {

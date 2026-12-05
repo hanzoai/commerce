@@ -1,8 +1,8 @@
 package wallet
 
 import (
-	"github.com/hanzoai/commerce/models/blockchains"
-	"github.com/hanzoai/commerce/thirdparty/bitcoin"
+	"hanzo.ai/commerce/models/blockchains"
+	"hanzo.ai/commerce/thirdparty/bitcoin"
 )
 
 func init() {

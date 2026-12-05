@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/store"
+	"hanzo.ai/commerce/store"
 )
 
 // newTestKV constructs a KVClient backed by a throwaway base store. Cleanup

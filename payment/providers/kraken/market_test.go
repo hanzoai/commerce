@@ -10,6 +10,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"hanzo.ai/commerce/payment/processor"
 )
 
 func TestSpotPriceUSD_CanonicalSubDollarStableAndCache(t *testing.T) {
@@ -251,15 +253,19 @@ func TestAutoLiquidateUSD_MarketSellIdempotencyOrderMinAndPermissions(t *testing
 		t.Fatalf("permission denied = (%+v, %v), want non-fatal skipped", resPerm, err)
 	}
 
-	// 7. KRAKEN_AUTO_SELL_USD=false disables auto-sell cleanly.
-	t.Setenv("KRAKEN_AUTO_SELL_USD", "false")
+	// 7. Account setting autoSellUSD=false disables auto-sell cleanly.
+	restoreAutoSell := processor.SetAccounts(processor.Kraken, []processor.Account{{
+		ID:       "exchange",
+		Settings: map[string]string{"autoSellUSD": "false"},
+	}})
+	defer restoreAutoSell()
 	resOff, err := p.AutoLiquidateUSD(ctx, "sol", "2.0", "REF-SOL-OFF")
 	if err != nil || !resOff.Skipped || resOff.Reason != "auto-sell disabled" {
 		t.Fatalf("auto-sell disabled = (%+v, %v), want skipped", resOff, err)
 	}
 }
 
-func TestSpreadBps_DefaultsEnvAndStablecoins(t *testing.T) {
+func TestSpreadBps_DefaultsAccountSettingsAndStablecoins(t *testing.T) {
 	p := NewProcessor(Config{})
 	if got := p.SpreadBps("usdc"); got != 0 {
 		t.Fatalf("SpreadBps(usdc) = %d, want 0", got)
@@ -267,12 +273,26 @@ func TestSpreadBps_DefaultsEnvAndStablecoins(t *testing.T) {
 	if got := p.SpreadBps("btc"); got != 100 {
 		t.Fatalf("default SpreadBps(btc) = %d, want 100", got)
 	}
-	t.Setenv("KRAKEN_NONSTABLE_SPREAD_BPS", "150")
+	seeded, _, ok := p.SeedAccountFromEnv(map[string]string{
+		"KRAKEN_NONSTABLE_SPREAD_BPS": "150",
+		"KRAKEN_AUTO_SELL_USD":        "false",
+	}, nil)
+	if !ok || seeded.Settings["nonStableSpreadBps"] != "150" || seeded.Settings["autoSellUSD"] != "false" {
+		t.Fatalf("SeedAccountFromEnv = (%+v, %v), want nonStableSpreadBps=150 and autoSellUSD=false", seeded, ok)
+	}
+	restore := processor.SetAccounts(processor.Kraken, []processor.Account{{
+		ID:       seeded.ID,
+		Settings: seeded.Settings,
+	}})
+	defer restore()
 	if got := p.SpreadBps("eth"); got != 150 {
-		t.Fatalf("env SpreadBps(eth) = %d, want 150", got)
+		t.Fatalf("account setting SpreadBps(eth) = %d, want 150", got)
 	}
 	if got := p.SpreadBps("usdt"); got != 0 {
-		t.Fatalf("stablecoin SpreadBps(usdt) with env set = %d, want 0", got)
+		t.Fatalf("stablecoin SpreadBps(usdt) with setting = %d, want 0", got)
+	}
+	if p.AutoSellEnabled() {
+		t.Fatalf("AutoSellEnabled() = true, want false when account setting autoSellUSD=false")
 	}
 }
 

@@ -9,7 +9,7 @@ ARG PAY_IMAGE=ghcr.io/hanzoai/commerce:pay-0.1.13@sha256:b25c5b6525e7b2bd71062aa
 ARG BILLING_IMAGE=ghcr.io/hanzoai/billing:1.0.25
 
 # ── Stage 1: THE Commerce admin, built from source ───────────────────────────
-# app/admin (@hanzo/commerce-dashboard, Next.js `output: export`) on @hanzo/ui +
+# app/admin (@hanzo/commerce-dashboard, esbuild static SPA) on @hanzo/ui +
 # @hanzo/gui — the same component set the cloud console renders. This stage IS
 # the producer: it used to `COPY app/admin/out` out of the build context, which
 # stopped existing the moment that export became gitignored build output, and it
@@ -22,8 +22,8 @@ ARG BILLING_IMAGE=ghcr.io/hanzoai/billing:1.0.25
 # image rewrote the manifest to the registry range first, and so built something
 # no one had ever built locally — that is how a missing @hanzogui/next-theme
 # reached a release.
-FROM node:20-slim AS admin-build
-RUN npm install -g pnpm@9.15.9
+FROM node:24-alpine AS admin-build
+RUN corepack enable && corepack prepare pnpm@9.15.9 --activate
 WORKDIR /build
 # The FE pnpm workspace is the only input the admin build needs.
 COPY app/ ./app/
@@ -42,7 +42,7 @@ ENV NEXT_PUBLIC_COMMERCE_API_URL=https://api.hanzo.ai \
 
 # typecheck is a real gate: the admin renders @hanzo/ui/product from source, so a
 # drift in the shared component set fails HERE, not in a browser.
-RUN node_modules/.bin/turbo run typecheck build --filter=@hanzo/commerce-dashboard
+RUN pnpm turbo run typecheck build --filter=@hanzo/commerce-dashboard
 
 # ── Stage 2+3: the pay and billing UIs, TAKEN not REBUILT ────────────────────
 # Both stages used to `git clone` their repo and run `pnpm build` — commerce

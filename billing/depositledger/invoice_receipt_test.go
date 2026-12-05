@@ -5,12 +5,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/billing/depositwatch"
-	"github.com/hanzoai/commerce/models/billinginvoice"
-	"github.com/hanzoai/commerce/models/cryptopaymentintent"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/types"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/models/billinginvoice"
+	"hanzo.ai/commerce/models/cryptopaymentintent"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/types"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 func listAllInvoices(t *testing.T, org, userID string) []*billinginvoice.BillingInvoice {

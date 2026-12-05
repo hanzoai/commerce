@@ -3,11 +3,11 @@ package store
 import (
 	"errors"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/permission"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/permission"
 )
 
 // mintStorefrontToken mints (idempotently) the org's storefront read key — an

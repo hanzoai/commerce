@@ -1,12 +1,12 @@
 package fixtures
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/blockchains"
-	"github.com/hanzoai/commerce/models/wallet"
+	"hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/blockchains"
+	"hanzo.ai/commerce/models/wallet"
 )
 
 // This wallet stores special platform level Addresses

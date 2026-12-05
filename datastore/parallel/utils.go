@@ -3,8 +3,8 @@ package parallel
 import (
 	"reflect"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/mixin"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/mixin"
 )
 
 // Precompute a few common types

@@ -10,13 +10,13 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/fulfillmentmodel"
-	"github.com/hanzoai/commerce/models/idempotencykey"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/organization"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/fulfillmentmodel"
+	"hanzo.ai/commerce/models/idempotencykey"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/organization"
 
-	ct "github.com/hanzoai/commerce/types"
+	ct "hanzo.ai/commerce/types"
 )
 
 // Fulfil ships part or all of a paid order: some units of some lines.

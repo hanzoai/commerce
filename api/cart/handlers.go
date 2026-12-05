@@ -1,12 +1,12 @@
 package cart
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/cart"
-	"github.com/hanzoai/commerce/util/permission"
-	"github.com/hanzoai/commerce/util/rest"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/cart"
+	"hanzo.ai/commerce/util/permission"
+	"hanzo.ai/commerce/util/rest"
 )
 
 func Route(router *zip.Group, args ...zip.Handler) {

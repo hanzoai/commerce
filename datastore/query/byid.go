@@ -4,10 +4,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/commerce/datastore/iface"
-	"github.com/hanzoai/commerce/datastore/key"
-	"github.com/hanzoai/commerce/util/hashid"
-	"github.com/hanzoai/commerce/util/reflect"
+	"hanzo.ai/commerce/datastore/iface"
+	"hanzo.ai/commerce/datastore/key"
+	"hanzo.ai/commerce/util/hashid"
+	"hanzo.ai/commerce/util/reflect"
 )
 
 var newKeyFromInt = key.NewFromInt

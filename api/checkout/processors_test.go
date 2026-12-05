@@ -4,10 +4,10 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/payment/providers/square/squaretest"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/providers/square/squaretest"
 )
 
 // A hosted checkout picks its processor by the one rule, over the merchant's

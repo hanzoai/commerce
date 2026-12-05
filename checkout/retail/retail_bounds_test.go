@@ -8,14 +8,14 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hanzoai/commerce/models/applicationmethod"
-	"github.com/hanzoai/commerce/models/campaignbudget"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/price"
-	"github.com/hanzoai/commerce/models/pricerule"
-	"github.com/hanzoai/commerce/models/promotion"
-	"github.com/hanzoai/commerce/models/refund"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/models/applicationmethod"
+	"hanzo.ai/commerce/models/campaignbudget"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/price"
+	"hanzo.ai/commerce/models/pricerule"
+	"hanzo.ai/commerce/models/promotion"
+	"hanzo.ai/commerce/models/refund"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // asProcessor is the processor of a given type that offers only the capabilities

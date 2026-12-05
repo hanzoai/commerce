@@ -1,12 +1,12 @@
 package order
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/middleware"
-	return_ "github.com/hanzoai/commerce/models/return"
-	"github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware"
+	return_ "hanzo.ai/commerce/models/return"
+	"hanzo.ai/commerce/util/json/http"
 )
 
 func Returns(c *zip.Ctx) error {

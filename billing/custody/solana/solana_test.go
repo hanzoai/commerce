@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/commerce/billing/custody"
-	"github.com/hanzoai/commerce/billing/solanarpc"
+	"hanzo.ai/commerce/billing/custody"
+	"hanzo.ai/commerce/billing/solanarpc"
 )
 
 // --- The external vector --------------------------------------------------

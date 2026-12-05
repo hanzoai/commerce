@@ -16,11 +16,11 @@ import (
 	"os"
 	"testing"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/datastore/query"
-	"github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/models/product"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/datastore/query"
+	"hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/models/product"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 func withResolver(t *testing.T) (*db.Manager, func()) {

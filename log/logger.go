@@ -5,7 +5,7 @@ import (
 	"sync"
 
 	"github.com/op/go-logging"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Custom logger

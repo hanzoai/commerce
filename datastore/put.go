@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"reflect"
 
-	"github.com/hanzoai/commerce/datastore/key"
-	"github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/mintauth"
+	"hanzo.ai/commerce/datastore/key"
+	"hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/mintauth"
 )
 
 // Helper to create new incomplete key from string kind

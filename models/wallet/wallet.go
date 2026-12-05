@@ -3,14 +3,14 @@ package wallet
 import (
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
+	"hanzo.ai/commerce/datastore"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/blockchains"
-	"github.com/hanzoai/commerce/models/blockchains/blockaddress"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/util/nscontext"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/blockchains"
+	"hanzo.ai/commerce/models/blockchains/blockaddress"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/util/nscontext"
+	"hanzo.ai/orm"
 )
 
 func init() { orm.Register[Wallet]("wallet") }

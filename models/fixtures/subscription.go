@@ -3,8 +3,8 @@ package fixtures
 import (
 	"time"
 
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/commerce/models/subscription"
+	"zap-proto.io/zip"
 )
 
 // ProSubscription gives the fixture org a current paid subscription, so the

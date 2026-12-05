@@ -3,14 +3,14 @@ package middleware
 import (
 	"context"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/types/accesstoken"
-	"github.com/hanzoai/commerce/util/session"
+	"hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/types/accesstoken"
+	"hanzo.ai/commerce/util/session"
 )
 
 func AcquireOrganization(moduleName string) zip.Handler {

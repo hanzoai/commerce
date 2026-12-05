@@ -4,11 +4,11 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/payment/providers/square"
-	"github.com/hanzoai/commerce/payment/providers/square/squaretest"
-	"github.com/hanzoai/commerce/payment/providers/stripe"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/providers/square"
+	"hanzo.ai/commerce/payment/providers/square/squaretest"
+	"hanzo.ai/commerce/payment/providers/stripe"
 )
 
 // withDefaultDisabledPolicy lets every processor take a new charge for the test

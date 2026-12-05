@@ -3,9 +3,9 @@ package test
 import (
 	"math/big"
 
-	"github.com/hanzoai/money"
+	"hanzo.ai/money"
 
-	. "github.com/hanzoai/commerce/models/types/currency"
+	. "hanzo.ai/commerce/models/types/currency"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"

@@ -16,8 +16,8 @@ import (
 	"github.com/luxfi/crypto"
 	"github.com/luxfi/geth/core/types"
 
-	"github.com/hanzoai/commerce/billing/husdindex"
-	"github.com/hanzoai/commerce/payment/x402"
+	"hanzo.ai/commerce/billing/husdindex"
+	"hanzo.ai/commerce/payment/x402"
 )
 
 // node is an EVM chain carrying one FiatTokenV2 (USDC), over JSON-RPC, as far

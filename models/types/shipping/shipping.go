@@ -3,10 +3,10 @@ package shipping
 import (
 	"sort"
 
-	"github.com/hanzoai/commerce/models/product"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/models/types/weight"
-	"github.com/hanzoai/money"
+	"hanzo.ai/commerce/models/product"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/weight"
+	"hanzo.ai/money"
 )
 
 type RateType string

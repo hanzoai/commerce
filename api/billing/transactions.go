@@ -9,12 +9,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/transaction/util"
-	"github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/transaction/util"
+	"hanzo.ai/commerce/util/json/http"
 )
 
 // Transaction is one ledger entry as this surface reports it: cents, a currency

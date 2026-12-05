@@ -12,16 +12,16 @@ package payment
 import (
 	"strings"
 
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/payment/providers/adyen"
-	"github.com/hanzoai/commerce/payment/providers/braintree"
-	"github.com/hanzoai/commerce/payment/providers/lemonsqueezy"
-	"github.com/hanzoai/commerce/payment/providers/paypal"
-	"github.com/hanzoai/commerce/payment/providers/recurly"
-	"github.com/hanzoai/commerce/payment/providers/square"
-	"github.com/hanzoai/commerce/payment/providers/stripe"
-	sqenv "github.com/hanzoai/commerce/thirdparty/square"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/providers/adyen"
+	"hanzo.ai/commerce/payment/providers/braintree"
+	"hanzo.ai/commerce/payment/providers/lemonsqueezy"
+	"hanzo.ai/commerce/payment/providers/paypal"
+	"hanzo.ai/commerce/payment/providers/recurly"
+	"hanzo.ai/commerce/payment/providers/square"
+	"hanzo.ai/commerce/payment/providers/stripe"
+	sqenv "hanzo.ai/commerce/thirdparty/square"
 )
 
 // defaultSquareWebhookURL is the canonical commerce API ingress URL that

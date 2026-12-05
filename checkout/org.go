@@ -22,10 +22,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/payment"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 // ErrUnknownOrg is returned when the incoming Host header does not map

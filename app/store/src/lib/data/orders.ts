@@ -1,8 +1,6 @@
-"use server"
-
 import { sdk } from "@lib/config"
 import commerceError from "@lib/util/commerce-error"
-import { getAuthHeaders, getCacheOptions } from "./cookies"
+import { getAuthHeaders } from "./cookies"
 import { HttpTypes } from "@hanzo/commerce-types"
 
 export const retrieveOrder = async (id: string) => {
@@ -35,10 +33,6 @@ export const listOrders = async (
     ...(await getAuthHeaders()),
   }
 
-  const next = {
-    ...(await getCacheOptions("orders")),
-  }
-
   return sdk.client
     .fetch<HttpTypes.StoreOrderListResponse>(`/store/orders`, {
       method: "GET",
@@ -50,9 +44,7 @@ export const listOrders = async (
         ...filters,
       },
       headers,
-      next,
-      cache: "force-cache",
-    })
+          })
     .then(({ orders }) => orders)
     .catch((err) => commerceError(err))
 }

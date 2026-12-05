@@ -1,14 +1,14 @@
 package api
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/util/json"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/util/json"
 
 	. "encoding/json"
 
-	. "github.com/hanzoai/commerce/thirdparty/shipwire/types"
+	. "hanzo.ai/commerce/thirdparty/shipwire/types"
 )
 
 func getList(c *zip.Ctx, data []byte, dst interface{}) error {

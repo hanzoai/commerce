@@ -5,12 +5,12 @@ import (
 
 	"github.com/icrowley/fake"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/blockchains"
-	"github.com/hanzoai/commerce/models/user"
-	"github.com/hanzoai/commerce/models/wallet"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/blockchains"
+	"hanzo.ai/commerce/models/user"
+	"hanzo.ai/commerce/models/wallet"
 
-	. "github.com/hanzoai/commerce/util/test/ginkgo"
+	. "hanzo.ai/commerce/util/test/ginkgo"
 )
 
 type retrieveWalletRes struct {

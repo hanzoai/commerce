@@ -3,10 +3,10 @@ package task
 import (
 	nethttp "net/http"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/template"
+	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/template"
 )
 
 // Setup handlers for HTTP registered tasks

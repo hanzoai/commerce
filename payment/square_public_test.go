@@ -1,10 +1,10 @@
 package payment
 
 import (
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/processor"
 	"testing"
 
-	"github.com/hanzoai/commerce/models/organization"
+	"hanzo.ai/commerce/models/organization"
 )
 
 // The env credential fallback (cloud orgs with no per-org Square creds) must

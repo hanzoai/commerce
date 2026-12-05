@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 func (c *card) setShape(m string) { c.mu.Lock(); c.shape = m; c.mu.Unlock() }

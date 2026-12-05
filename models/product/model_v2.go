@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/models/types/currency"
+	"hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 // kindV2 is the entity kind for products in the database

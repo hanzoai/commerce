@@ -7,14 +7,14 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/datastore/iface"
-	"github.com/hanzoai/commerce/datastore/key"
-	"github.com/hanzoai/commerce/datastore/query"
-	"github.com/hanzoai/commerce/datastore/utils"
-	"github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/datastore/iface"
+	"hanzo.ai/commerce/datastore/key"
+	"hanzo.ai/commerce/datastore/query"
+	"hanzo.ai/commerce/datastore/utils"
+	"hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 var (

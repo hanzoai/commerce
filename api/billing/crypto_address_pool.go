@@ -7,11 +7,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/cryptopaymentintent"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/cryptopaymentintent"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/util/nscontext"
 )
 
 var poolMintMu sync.Mutex
@@ -223,7 +223,9 @@ func evictOldestIdlePoolIntent(localDB *datastore.Datastore, poolProc processor.
 	if err := in.GetById(oldest.Id()); err != nil || in.Status != cryptopaymentintent.Pending || in.TxHash != "" {
 		return false
 	}
-	in.Status = cryptopaymentintent.Expired
+	if err := in.MarkExpiredAt(now); err != nil {
+		return false
+	}
 	return in.Update() == nil
 }
 
@@ -268,8 +270,8 @@ func mintPerPaymentIntent(
 		}
 	}
 
-	ttl := 24 * time.Hour
-	if pendingTTL > 0 {
+	ttl := cryptopaymentintent.DefaultPendingTTL
+	if pendingTTL > 0 && pendingTTL < ttl {
 		ttl = pendingTTL
 	}
 	intent, err := recordIntentWithTTL(db, payer, chain, token, amountCents, wallet, wallet.Tag, ttl)

@@ -1,15 +1,15 @@
 package affiliate
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	payoutcron "github.com/hanzoai/commerce/cron/payout/contributor"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/models/contributor"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/json/http"
-	"github.com/hanzoai/commerce/util/rest"
+	payoutcron "hanzo.ai/commerce/cron/payout/contributor"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/contributor"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/rest"
 )
 
 // registerContributor allows a user to register as an OSS contributor.

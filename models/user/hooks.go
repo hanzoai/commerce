@@ -3,9 +3,9 @@ package user
 import (
 	"strings"
 
-	"github.com/hanzoai/commerce/util/crypto/sha256"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/webhook"
+	"hanzo.ai/commerce/util/crypto/sha256"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/webhook"
 )
 
 // Hooks

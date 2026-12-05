@@ -4,15 +4,19 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/orm"
 
-	. "github.com/hanzoai/commerce/types"
+	. "hanzo.ai/commerce/types"
 )
 
 // Status represents the lifecycle state of a crypto payment.
 type Status string
+
+// DefaultPendingTTL is the strict maximum lifetime for an unfunded pending
+// deposit intent before it is automatically expired/cancelled.
+const DefaultPendingTTL = 24 * time.Hour
 
 const (
 	Pending    Status = "pending"    // Awaiting deposit
@@ -119,8 +123,11 @@ type CryptoPaymentIntent struct {
 	// Block number where deposit was included
 	BlockNumber int64 `json:"blockNumber,omitempty"`
 
-	// Payment expiry (typically 30-60 minutes)
+	// Payment expiry (strict 24h maximum TTL for pending deposits)
 	ExpiresAt time.Time `json:"expiresAt"`
+
+	// CancelledAt records when an unfunded pending intent was auto-expired/cancelled.
+	CancelledAt time.Time `json:"cancelledAt,omitempty"`
 
 	// Fiat-equivalent amount after conversion
 	SettlementAmount int64 `json:"settlementAmount"`
@@ -146,7 +153,7 @@ type CryptoPaymentIntent struct {
 // Defaults sets runtime-computed defaults that cannot be expressed as struct tags.
 func (cpi *CryptoPaymentIntent) Defaults() {
 	if cpi.ExpiresAt.IsZero() {
-		cpi.ExpiresAt = time.Now().Add(30 * time.Minute)
+		cpi.ExpiresAt = time.Now().Add(DefaultPendingTTL)
 	}
 	if cpi.RequiredConfirmations == 0 && cpi.Chain != "" {
 		cpi.RequiredConfirmations = RequiredConfirmationsForChain(cpi.Chain)
@@ -210,10 +217,21 @@ func (cpi *CryptoPaymentIntent) MarkSucceeded(settlementAmount int64, exchangeRa
 
 // MarkExpired transitions to expired if no deposit received.
 func (cpi *CryptoPaymentIntent) MarkExpired() error {
+	return cpi.MarkExpiredAt(time.Now().UTC())
+}
+
+// MarkExpiredAt transitions a pending intent to expired and stamps CancelledAt.
+func (cpi *CryptoPaymentIntent) MarkExpiredAt(now time.Time) error {
 	if cpi.Status != Pending {
 		return fmt.Errorf("cannot expire: current status %s", cpi.Status)
 	}
+	if now.IsZero() {
+		now = time.Now().UTC()
+	}
 	cpi.Status = Expired
+	if cpi.CancelledAt.IsZero() {
+		cpi.CancelledAt = now.UTC()
+	}
 	return nil
 }
 
@@ -228,7 +246,22 @@ func (cpi *CryptoPaymentIntent) MarkFailed(reason string) error {
 
 // IsExpired returns true if the payment window has closed.
 func (cpi *CryptoPaymentIntent) IsExpired() bool {
-	return !cpi.ExpiresAt.IsZero() && time.Now().After(cpi.ExpiresAt)
+	return cpi.IsExpiredAt(time.Now())
+}
+
+// IsExpiredAt reports whether the pending deposit window has closed by now:
+// either ExpiresAt <= now, or (when ExpiresAt is zero) CreatedAt + DefaultPendingTTL <= now.
+func (cpi *CryptoPaymentIntent) IsExpiredAt(now time.Time) bool {
+	if cpi == nil {
+		return false
+	}
+	if !cpi.ExpiresAt.IsZero() {
+		return !now.Before(cpi.ExpiresAt)
+	}
+	if !cpi.CreatedAt.IsZero() {
+		return !now.Before(cpi.CreatedAt.Add(DefaultPendingTTL))
+	}
+	return false
 }
 
 // RequiredConfirmationsForChain returns how deep a deposit must be buried before

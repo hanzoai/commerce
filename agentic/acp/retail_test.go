@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/agentic/basket"
-	"github.com/hanzoai/commerce/agentic/internal/shoptest"
-	"github.com/hanzoai/commerce/checkout/retail"
-	"github.com/hanzoai/commerce/models/organization"
+	"hanzo.ai/commerce/agentic/basket"
+	"hanzo.ai/commerce/agentic/internal/shoptest"
+	"hanzo.ai/commerce/checkout/retail"
+	"hanzo.ai/commerce/models/organization"
 )
 
 // retailRig is a Service over the retail backend and two seeded sellers. The bearer

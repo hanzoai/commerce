@@ -1,10 +1,10 @@
 package promotionrule
 
 import (
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/orm"
 )
 
 func init() { orm.Register[PromotionRule]("promotionrule") }

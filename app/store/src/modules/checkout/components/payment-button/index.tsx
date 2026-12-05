@@ -5,7 +5,7 @@ import { placeOrder } from "@lib/data/cart"
 import { HttpTypes } from "@hanzo/commerce-types"
 import { Button } from "@hanzo/commerce-ui"
 import { useElements, useStripe } from "@stripe/react-stripe-js"
-import { unstable_rethrow, useParams } from "next/navigation"
+import { useParams } from "@lib/router"
 import React, { useRef, useState } from "react"
 import { outcomeOf, recoveryOf } from "../../lib/payment-outcome"
 import { singleFlight } from "../../lib/single-flight"
@@ -142,8 +142,6 @@ const StripePaymentButton = ({
     try {
       await (uncertain ? reconcile() : confirm())
     } catch (err: any) {
-      // Next's redirect() is not a failure.
-      unstable_rethrow(err)
       // Thrown after the card was submitted (a dropped connection): unknown,
       // so the next click asks the server what happened.
       setUncertain(true)
@@ -186,7 +184,6 @@ const ManualTestPaymentButton = ({ notReady }: { notReady: boolean }) => {
     try {
       setErrorMessage((await placeOrder(undefined, countryCode)) ?? null)
     } catch (err: any) {
-      unstable_rethrow(err)
       setErrorMessage(err.message)
     } finally {
       setSubmitting(false)

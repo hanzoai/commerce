@@ -10,11 +10,11 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/paymentmethod"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/paymentmethod"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 func TestSetDefaultMethod_MovesTheDefault(t *testing.T) {

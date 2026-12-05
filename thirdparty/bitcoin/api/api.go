@@ -3,7 +3,7 @@ package api
 import (
 	"net/http"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Wire up Bitcoin endpoint

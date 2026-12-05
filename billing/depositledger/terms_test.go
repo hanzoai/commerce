@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/types/pricing"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/types/pricing"
 )
 
 func loader(orgs map[string]*organization.Organization, err error) func(context.Context, string) (*organization.Organization, error) {

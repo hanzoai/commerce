@@ -4,11 +4,11 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/store"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/money"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/store"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/money"
 )
 
 // Calculates order totals

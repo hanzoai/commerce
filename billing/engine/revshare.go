@@ -1,15 +1,15 @@
 package engine
 
 import (
-	"github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/models/fee"
-	"github.com/hanzoai/commerce/models/referral"
-	"github.com/hanzoai/commerce/models/referrer"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/decimal"
-	"github.com/hanzoai/money"
+	"hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/fee"
+	"hanzo.ai/commerce/models/referral"
+	"hanzo.ai/commerce/models/referrer"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/decimal"
+	"hanzo.ai/money"
 )
 
 // tierForReferralCount returns the tier matching the given referral count.

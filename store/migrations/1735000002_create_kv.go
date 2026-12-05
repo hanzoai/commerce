@@ -3,7 +3,7 @@ package migrations
 import (
 	"fmt"
 
-	"github.com/hanzoai/base/core"
+	"hanzo.ai/base/core"
 )
 
 // 1735000002 — the commerce_kv collection. This replaces the former

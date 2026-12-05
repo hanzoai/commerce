@@ -9,15 +9,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/collection"
-	"github.com/hanzoai/commerce/models/coupon"
-	"github.com/hanzoai/commerce/models/inventory"
-	"github.com/hanzoai/commerce/models/inventorylevel"
-	"github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/product"
-	"github.com/hanzoai/commerce/models/user"
-	"github.com/hanzoai/commerce/models/variant"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/collection"
+	"hanzo.ai/commerce/models/coupon"
+	"hanzo.ai/commerce/models/inventory"
+	"hanzo.ai/commerce/models/inventorylevel"
+	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/product"
+	"hanzo.ai/commerce/models/user"
+	"hanzo.ai/commerce/models/variant"
 )
 
 // CanonicalCampaignActivity represents an external marketing campaign activity.

@@ -1,10 +1,10 @@
 package http
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/util/json"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/util/json"
 )
 
 // Render writes src as JSON with the given status. Handlers return it:

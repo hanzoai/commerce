@@ -3,8 +3,8 @@ package processor
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/money"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/money"
 )
 
 // A capture amount must name its own currency. When Capture took a bare

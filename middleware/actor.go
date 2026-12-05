@@ -6,9 +6,9 @@ package middleware
 import (
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/middleware/iammiddleware"
+	"hanzo.ai/commerce/middleware/iammiddleware"
 )
 
 // Actor names the principal behind a privileged act — a mint, a comp, a balance

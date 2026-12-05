@@ -10,13 +10,13 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/hanzoai/commerce/api/billing"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/checkoutsession"
-	"github.com/hanzoai/commerce/models/idempotencykey"
-	orgpkg "github.com/hanzoai/commerce/pkg/org"
-	"github.com/hanzoai/commerce/util/nscontext"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/api/billing"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/checkoutsession"
+	"hanzo.ai/commerce/models/idempotencykey"
+	orgpkg "hanzo.ai/commerce/pkg/org"
+	"hanzo.ai/commerce/util/nscontext"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 func TestCommerceIsABackend(t *testing.T) {

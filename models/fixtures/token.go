@@ -1,9 +1,9 @@
 package fixtures
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/models/token"
+	"hanzo.ai/commerce/models/token"
 )
 
 var Token = New("token", func(c *zip.Ctx) *token.Token {

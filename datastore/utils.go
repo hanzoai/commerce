@@ -3,7 +3,7 @@ package datastore
 import (
 	"context"
 
-	"github.com/hanzoai/commerce/log"
+	"hanzo.ai/commerce/log"
 )
 
 // registeredNamespaces allows external code to register available namespaces

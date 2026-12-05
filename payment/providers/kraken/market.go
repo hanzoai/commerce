@@ -8,13 +8,12 @@ import (
 	"fmt"
 	"math/big"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/payment/processor"
 )
 
 const (
@@ -96,7 +95,8 @@ func (p *Processor) IsStablecoin(token string) bool {
 
 // SpreadBps returns the conversion spread in basis points for token:
 // 0 for USD stablecoins; default 100 bps (1.0%) for non-stablecoins, overridable
-// via Config, account setting "nonStableSpreadBps", or KRAKEN_NONSTABLE_SPREAD_BPS.
+// via Config or the kraken "exchange" account setting "nonStableSpreadBps"
+// (seeded from KRAKEN_NONSTABLE_SPREAD_BPS on initial boot).
 func (p *Processor) SpreadBps(token string) int {
 	if isUSDStableToken(token) {
 		return 0
@@ -106,11 +106,6 @@ func (p *Processor) SpreadBps(token string) int {
 	}
 	if acct := processor.AccountOf(processor.Kraken, "exchange"); acct.Setting("nonStableSpreadBps") != "" {
 		if v, err := strconv.Atoi(strings.TrimSpace(acct.Setting("nonStableSpreadBps"))); err == nil {
-			return clampSpreadBps(v)
-		}
-	}
-	if raw := strings.TrimSpace(os.Getenv("KRAKEN_NONSTABLE_SPREAD_BPS")); raw != "" {
-		if v, err := strconv.Atoi(raw); err == nil {
 			return clampSpreadBps(v)
 		}
 	}
@@ -129,18 +124,14 @@ func clampSpreadBps(v int) int {
 
 // AutoSellEnabled reports whether settled non-stablecoin deposits should be
 // automatically market-sold to USD on Kraken. Defaults to true; overridable via
-// Config, account setting "autoSellUSD", or KRAKEN_AUTO_SELL_USD.
+// Config or the kraken "exchange" account setting "autoSellUSD"
+// (seeded from KRAKEN_AUTO_SELL_USD on initial boot).
 func (p *Processor) AutoSellEnabled() bool {
 	if p != nil && p.autoSellOverride != nil {
 		return *p.autoSellOverride
 	}
 	if acct := processor.AccountOf(processor.Kraken, "exchange"); acct.Setting("autoSellUSD") != "" {
 		if b, err := strconv.ParseBool(strings.TrimSpace(acct.Setting("autoSellUSD"))); err == nil {
-			return b
-		}
-	}
-	if raw := strings.TrimSpace(os.Getenv("KRAKEN_AUTO_SELL_USD")); raw != "" {
-		if b, err := strconv.ParseBool(raw); err == nil {
 			return b
 		}
 	}
@@ -318,7 +309,7 @@ func (p *Processor) lookupUSDPair(ctx context.Context, token string) (assetPairI
 //
 // Guarantees:
 //   - Stablecoins are never liquidated (returns Skipped=true, err=nil).
-//   - Controlled by AutoSellEnabled() (default true; KRAKEN_AUTO_SELL_USD=false disables).
+//   - Controlled by AutoSellEnabled() (default true; account setting autoSellUSD=false or Config.AutoSellUSD disables).
 //   - Checks /0/public/AssetPairs ordermin; returns ErrBelowOrderMin if volume < ordermin.
 //   - Uses deterministic cl_ord_id derived from refID plus in-process dedup so retries
 //     never double-sell the same deposit.

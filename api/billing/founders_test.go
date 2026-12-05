@@ -9,17 +9,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/billing/engine"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/billinginvoice"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/models/types/currency"
-	pkgauth "github.com/hanzoai/commerce/pkg/auth"
-	types "github.com/hanzoai/commerce/types"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/commerce/billing/engine"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billinginvoice"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/models/types/currency"
+	pkgauth "hanzo.ai/commerce/pkg/auth"
+	types "hanzo.ai/commerce/types"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
 func invokeFoundersCard(org *organization.Organization, ctx ae.Context, body string, headers map[string]string) *http.Response {

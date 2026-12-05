@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/util/val"
+	"hanzo.ai/commerce/util/val"
 )
 
 // This file is the fitment's PURE rules: what a verdict means, what evidence

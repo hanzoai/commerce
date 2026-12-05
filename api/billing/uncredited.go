@@ -3,8 +3,8 @@ package billing
 import (
 	"context"
 
-	"github.com/hanzoai/commerce/events"
-	"github.com/hanzoai/commerce/log"
+	"hanzo.ai/commerce/events"
+	"hanzo.ai/commerce/log"
 )
 
 // The money alarm: a charge SETTLED at the processor and the ledger did not move.

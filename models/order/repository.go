@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/commerce/db"
-	"github.com/hanzoai/commerce/models/payment"
+	"hanzo.ai/commerce/db"
+	"hanzo.ai/commerce/models/payment"
 )
 
 // OrderRepository provides methods for querying and managing orders.

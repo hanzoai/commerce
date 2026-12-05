@@ -1,10 +1,9 @@
-import { Suspense } from "react"
-
 import { getBrand } from "@lib/brand"
-import { listMenuCollections } from "@lib/data/menu-collections"
+import { listMenuCollections, type MenuCollection } from "@lib/data/menu-collections"
 import { listRegions } from "@lib/data/regions"
-import { listLocales } from "@lib/data/locales"
+import { listLocales, type Locale } from "@lib/data/locales"
 import { getLocale } from "@lib/data/locale-actions"
+import { useStoreData } from "@lib/hooks/use-store-data"
 import { StoreRegion } from "@hanzo/commerce-types"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import BrandLinkView from "@modules/layout/components/brand-link"
@@ -15,18 +14,38 @@ import MegaMenu from "@modules/layout/components/mega-menu"
 import RegionControls from "@modules/layout/components/region-controls"
 import SideMenu from "@modules/layout/components/side-menu"
 
-export default async function Nav() {
+type NavData = {
+  regions: StoreRegion[]
+  locales: Locale[] | null
+  currentLocale: string | null
+  collections: MenuCollection[] | null
+}
+
+export default function Nav() {
   const brand = getBrand()
-  const [regions, locales, currentLocale, collections] = await Promise.all([
-    listRegions().then((regions: StoreRegion[]) => regions),
-    listLocales(),
-    getLocale(),
-    listMenuCollections(),
-  ])
+  const { data } = useStoreData<NavData>(
+    async () => {
+      const [regions, locales, currentLocale, collections] = await Promise.all([
+        listRegions().catch(() => [] as StoreRegion[]),
+        listLocales().catch(() => null),
+        getLocale().catch(() => null),
+        listMenuCollections().catch(() => null),
+      ])
+      return { regions, locales, currentLocale, collections }
+    },
+    [],
+    ["regions", "collections"]
+  )
+
+  const regions = data?.regions ?? []
+  const locales = data?.locales ?? null
+  const currentLocale = data?.currentLocale ?? null
+  const collections = data?.collections ?? []
 
   return (
     <div className="sticky top-0 inset-x-0 z-50 group">
       <header
+        data-brand-surface="true"
         className="relative h-16 mx-auto border-b duration-200 border-ui-border-base"
         style={{ background: "var(--brand-bg)", color: "var(--brand-fg)" }}
       >
@@ -51,7 +70,7 @@ export default async function Nav() {
                 <BrandLinkView
                   key={link.href + link.label}
                   link={link}
-                  className="hover:text-[var(--brand-accent)]"
+                  className="hover:opacity-75 transition-opacity"
                 />
               ))}
             </div>
@@ -61,7 +80,7 @@ export default async function Nav() {
             <LocalizedClientLink
               href="/"
               aria-label={`${brand.name} home`}
-              className="hover:text-[var(--brand-accent)]"
+              className="hover:opacity-75 transition-opacity"
               data-testid="nav-store-link"
             >
               <BrandMark />
@@ -79,7 +98,7 @@ export default async function Nav() {
             <GarageNav />
             {brand.searchPath && (
               <LocalizedClientLink
-                className="hidden small:inline hover:text-[var(--brand-accent)]"
+                className="hidden small:inline hover:opacity-75 transition-opacity"
                 href={brand.searchPath}
                 data-testid="nav-search-link"
               >
@@ -87,25 +106,13 @@ export default async function Nav() {
               </LocalizedClientLink>
             )}
             <LocalizedClientLink
-              className="hidden small:inline hover:text-[var(--brand-accent)]"
+              className="hidden small:inline hover:opacity-75 transition-opacity"
               href="/account"
               data-testid="nav-account-link"
             >
               Account
             </LocalizedClientLink>
-            <Suspense
-              fallback={
-                <LocalizedClientLink
-                  className="hover:text-[var(--brand-accent)] flex gap-2"
-                  href="/cart"
-                  data-testid="nav-cart-link"
-                >
-                  Cart (0)
-                </LocalizedClientLink>
-              }
-            >
-              <CartButton />
-            </Suspense>
+            <CartButton />
           </div>
         </nav>
       </header>

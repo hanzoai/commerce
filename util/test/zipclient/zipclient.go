@@ -9,14 +9,14 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/zap-proto/fiber/v3/middleware/adaptor"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/fiber/v3/middleware/adaptor"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/util/json"
-	"github.com/hanzoai/commerce/util/test/ae"
-	"github.com/hanzoai/commerce/util/zipctx"
+	"hanzo.ai/commerce/util/json"
+	"hanzo.ai/commerce/util/test/ae"
+	"hanzo.ai/commerce/util/zipctx"
 
-	. "github.com/hanzoai/commerce/util/test/ginkgo"
+	. "hanzo.ai/commerce/util/test/ginkgo"
 )
 
 type ApiError struct {

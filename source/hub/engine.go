@@ -11,12 +11,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/commerce/models/collection"
-	"github.com/hanzoai/commerce/models/product"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/models/user"
-	"github.com/hanzoai/commerce/models/variant"
-	"github.com/hanzoai/commerce/types"
+	"hanzo.ai/commerce/models/collection"
+	"hanzo.ai/commerce/models/product"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/user"
+	"hanzo.ai/commerce/models/variant"
+	"hanzo.ai/commerce/types"
 )
 
 // OutboundResult reports the outcome of an OutboundDriver push.

@@ -3,10 +3,10 @@ package catalog
 import (
 	"os"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/models/catalogentry"
-	"github.com/hanzoai/commerce/util/json/http"
+	"hanzo.ai/commerce/models/catalogentry"
+	"hanzo.ai/commerce/util/json/http"
 )
 
 // RefreshModels PULLS the upstream catalog and lands it. POST /catalog/models is

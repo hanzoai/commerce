@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/db"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/db"
 )
 
 // closedStore is a default datastore every query against fails: a store that

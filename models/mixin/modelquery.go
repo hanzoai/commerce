@@ -1,7 +1,7 @@
 package mixin
 
 import (
-	"github.com/hanzoai/commerce/datastore"
+	"hanzo.ai/commerce/datastore"
 )
 
 // This is a simple Query helper for individual models. Allows you to query for

@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/hanzoai/commerce/config"
-	"github.com/hanzoai/commerce/log"
-	"github.com/hanzoai/commerce/util/json"
+	"hanzo.ai/commerce/config"
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/util/json"
 )
 
 // This is really a token response, but for our purposes acts as a copy of

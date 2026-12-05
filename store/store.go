@@ -25,8 +25,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/hanzoai/base/core"
-	"github.com/hanzoai/base/tools/filesystem"
+	"hanzo.ai/base/core"
+	"hanzo.ai/base/tools/filesystem"
 
 	// Register base's system migrations (collection tables, superusers,
 	// etc.). These run during Bootstrap() — if they are not imported the
@@ -34,12 +34,12 @@ import (
 	// query fails. The main base package imports this transitively via
 	// its own `base.go`, but we invoke core.NewBaseApp directly so we
 	// must import explicitly.
-	_ "github.com/hanzoai/base/migrations"
+	_ "hanzo.ai/base/migrations"
 
 	// Register commerce-owned base migrations. The init() in each file under
 	// commerce/store/migrations appends to core.AppMigrations. Importing here
 	// ensures they run before the store is handed to the handlers.
-	_ "github.com/hanzoai/commerce/store/migrations"
+	_ "hanzo.ai/commerce/store/migrations"
 )
 
 // Host is what a host that keeps no state on its own disk hands the Base in place

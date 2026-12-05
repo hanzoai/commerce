@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/commerce/auth/password"
-	"github.com/hanzoai/commerce/db"
+	"hanzo.ai/commerce/auth/password"
+	"hanzo.ai/commerce/db"
 )
 
 // Entity kind for User

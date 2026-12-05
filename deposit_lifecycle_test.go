@@ -1,10 +1,10 @@
 package commerce
 
 import (
-	"github.com/hanzoai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/processor"
 	"testing"
 
-	"github.com/hanzoai/commerce/billing/depositledger"
+	"hanzo.ai/commerce/billing/depositledger"
 )
 
 // TestBootstrapDoesNotStartTheDepositWatcher pins the separation this change

@@ -8,12 +8,12 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/inventorylevel"
-	"github.com/hanzoai/commerce/models/mixin"
-	"github.com/hanzoai/commerce/models/reservation"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/inventorylevel"
+	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/models/reservation"
 
-	ct "github.com/hanzoai/commerce/types"
+	ct "hanzo.ai/commerce/types"
 )
 
 // Stock is the existing inventory model: an InventoryLevel per (inventory item,
