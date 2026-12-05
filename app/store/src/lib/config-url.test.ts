@@ -2,9 +2,12 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import {
   DEFAULT_COMMERCE_API_URL,
+  DEFAULT_IAM_URL,
   resolveCommerceApiUrl,
   resolveConfiguredBaseUrl,
   resolveDefaultRegion,
+  resolveIamAccountUrl,
+  resolveIamUrl,
   resolvePublishableKey,
 } from "./config-url.ts"
 
@@ -42,5 +45,22 @@ test("runtime STORE_* keys override NEXT_PUBLIC_* fallbacks for container deploy
   assert.equal(
     resolveConfiguredBaseUrl({ STORE_BASE_URL: "https://carbondistrict.ie///" } as NodeJS.ProcessEnv),
     "https://carbondistrict.ie"
+  )
+})
+
+test("resolves canonical Hanzo IAM account URL with runtime overrides", () => {
+  assert.equal(DEFAULT_IAM_URL, "https://hanzo.id")
+  assert.equal(resolveIamUrl({} as NodeJS.ProcessEnv), "https://hanzo.id")
+  assert.equal(resolveIamAccountUrl({} as NodeJS.ProcessEnv), "https://hanzo.id/account")
+  assert.equal(
+    resolveIamAccountUrl({ NEXT_PUBLIC_IAM_SERVER_URL: "https://id.example.org///" } as NodeJS.ProcessEnv),
+    "https://id.example.org/account"
+  )
+  assert.equal(
+    resolveIamAccountUrl({
+      STORE_IAM_URL: "  https://custom.hanzo.id/  ",
+      NEXT_PUBLIC_IAM_URL: "https://ignored.hanzo.id",
+    } as NodeJS.ProcessEnv),
+    "https://custom.hanzo.id/account"
   )
 })

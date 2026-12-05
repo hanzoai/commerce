@@ -8,10 +8,13 @@ import { getRuntimeEnv, type RuntimeEnv } from "./runtime-env.ts"
  */
 export const DEFAULT_COMMERCE_API_URL = "https://api.hanzo.ai/v1/commerce"
 export const DEFAULT_STORE_REGION = "us"
+export const DEFAULT_IAM_URL = "https://hanzo.id"
 
 const NEXT_PUBLIC_REGION_KEY = "NEXT_PUBLIC_DEFAULT_REGION"
 const NEXT_PUBLIC_BASE_URL_KEY = "NEXT_PUBLIC_BASE_URL"
 const NEXT_PUBLIC_COMMERCE_KEY = "NEXT_PUBLIC_HANZO_COMMERCE_KEY"
+const NEXT_PUBLIC_IAM_URL_KEY = "NEXT_PUBLIC_IAM_URL"
+const NEXT_PUBLIC_IAM_SERVER_URL_KEY = "NEXT_PUBLIC_IAM_SERVER_URL"
 
 export const resolveCommerceApiUrl = (env: RuntimeEnv = getRuntimeEnv()): string => {
   const configured = env.HANZO_COMMERCE_API_URL?.trim().replace(/\/+$/, "")
@@ -45,3 +48,17 @@ export const resolveConfiguredBaseUrl = (env: RuntimeEnv = getRuntimeEnv()): str
   const configured = (env.STORE_BASE_URL || env[NEXT_PUBLIC_BASE_URL_KEY])?.trim().replace(/\/+$/, "")
   return configured || undefined
 }
+
+export const resolveIamUrl = (env: RuntimeEnv = getRuntimeEnv()): string => {
+  const configured = (
+    env.STORE_IAM_URL ||
+    env[NEXT_PUBLIC_IAM_URL_KEY] ||
+    env[NEXT_PUBLIC_IAM_SERVER_URL_KEY]
+  )
+    ?.trim()
+    .replace(/\/+$/, "")
+  return configured || DEFAULT_IAM_URL
+}
+
+export const resolveIamAccountUrl = (env: RuntimeEnv = getRuntimeEnv()): string =>
+  `${resolveIamUrl(env)}/account`

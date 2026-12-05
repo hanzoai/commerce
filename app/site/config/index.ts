@@ -1,4 +1,6 @@
-const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3002"
+const baseUrl = (
+  process.env.NEXT_PUBLIC_BASE_URL || "https://commerce.hanzo.ai"
+).replace(/\/+$/, "")
 
 export const config = {
   titleSuffix: "Hanzo Commerce Documentation",
