@@ -40,6 +40,22 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	// injected as HANZO_COMMERCE_STOREFRONT_TOKEN on the storefront.
 	api.POST("/token", adminRequired, namespaced, mintStorefrontToken)
 
+	// Public storefront catalog read projections (@hanzo/commerce-sdk).
+	// Strictly read-only, gated by Published/ReadStore/Admin and bound to the
+	// token/caller org's own namespaced datastore (never cross-tenant).
+	api.GET("/regions", listingRead, namespaced, listStoreRegions)
+	api.GET("/regions/:regionid", listingRead, namespaced, getStoreRegion)
+	api.GET("/products", listingRead, namespaced, listStoreProducts)
+	api.GET("/search-index", listingRead, namespaced, getStoreSearchIndex)
+	api.GET("/products/:productid", listingRead, namespaced, getStoreProduct)
+	api.GET("/collections", listingRead, namespaced, listStoreCollections)
+	api.GET("/collections/:collectionid", listingRead, namespaced, getStoreCollection)
+	api.GET("/product-categories", listingRead, namespaced, listStoreCategories)
+	api.GET("/product-variants/:variantid", listingRead, namespaced, getStoreVariant)
+	api.GET("/locales", listingRead, namespaced, listStoreLocales)
+	api.GET("/payment-providers", listingRead, namespaced, listStorePaymentProviders)
+	api.GET("/shipping-options", listingRead, namespaced, listStoreShippingOptions)
+
 	// API for getting a full product/variant/bundle for a specific store
 	api.POST("/:storeid/authorize", publishedRequired, namespaced, authorize)
 	api.POST("/:storeid/authorize/:orderid", publishedRequired, namespaced, authorize)
