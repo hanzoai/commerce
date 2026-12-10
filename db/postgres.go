@@ -327,6 +327,38 @@ func (db *PostgresDB) NextSequence(ctx context.Context, name string) (uint64, er
 	return uint64(value), nil
 }
 
+// TenantsWithKind returns the distinct non-empty tenant IDs that currently hold
+// at least one live (non-deleted) entity of kind. Used by cross-tenant background
+// sweeps (e.g. crypto deposit watcher) so they query only active tenants instead
+// of deserializing and scanning every organization on every tick.
+func (db *PostgresDB) TenantsWithKind(ctx context.Context, kind string) ([]string, error) {
+	if kind == "" {
+		return nil, fmt.Errorf("db: kind is empty")
+	}
+	rows, err := db.db.QueryContext(ctx, db.q(`
+		SELECT DISTINCT tenant_id FROM _entities
+		WHERE kind = $1 AND deleted = FALSE AND tenant_id <> ''
+		ORDER BY tenant_id
+	`), kind)
+	if err != nil {
+		return nil, fmt.Errorf("db: list tenants with kind %q: %w", kind, err)
+	}
+	defer rows.Close()
+
+	var tenants []string
+	for rows.Next() {
+		var tid string
+		if err := rows.Scan(&tid); err != nil {
+			return nil, fmt.Errorf("db: scan tenant_id for kind %q: %w", kind, err)
+		}
+		tenants = append(tenants, tid)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("db: iterate tenants with kind %q: %w", kind, err)
+	}
+	return tenants, nil
+}
+
 // Add atomically adds delta to the named total and returns the new total. See
 // db.Counter. One statement, as NextSequence is: on conflict Postgres row-locks
 // and re-evaluates DO UPDATE against the newest committed value, so concurrent

@@ -22,10 +22,77 @@ import (
 	"encoding/json"
 	"reflect"
 	"strings"
+	"sync"
 	"unicode"
 )
 
-var jsonMarshalerType = reflect.TypeOf((*json.Marshaler)(nil)).Elem()
+var (
+	jsonMarshalerType = reflect.TypeOf((*json.Marshaler)(nil)).Elem()
+	structCodecCache  sync.Map // map[reflect.Type]*structCodec
+)
+
+type fieldCodec struct {
+	index            int
+	camelName        string
+	jsonTag          string
+	datastoreSkip    bool
+	anonymous        bool
+	ft               reflect.Type
+	isPtr            bool
+	baseType         reflect.Type
+	isRecursive      bool
+	isSliceRecursive bool
+	sliceElemType    reflect.Type
+	sliceElemIsPtr   bool
+}
+
+type structCodec struct {
+	fields []fieldCodec
+}
+
+func getStructCodec(t reflect.Type) *structCodec {
+	if cached, ok := structCodecCache.Load(t); ok {
+		return cached.(*structCodec)
+	}
+	n := t.NumField()
+	fields := make([]fieldCodec, 0, n)
+	for i := 0; i < n; i++ {
+		f := t.Field(i)
+		if !f.IsExported() {
+			continue
+		}
+		ft := f.Type
+		isPtr := ft.Kind() == reflect.Ptr
+		baseType := ft
+		if isPtr {
+			baseType = ft.Elem()
+		}
+		fc := fieldCodec{
+			index:         i,
+			camelName:     dbLcFirst(f.Name),
+			jsonTag:       jsonName(f),
+			datastoreSkip: f.Tag.Get("datastore") == "-",
+			anonymous:     f.Anonymous,
+			ft:            ft,
+			isPtr:         isPtr,
+			baseType:      baseType,
+			isRecursive:   dbIsRecursiveElem(baseType),
+		}
+		if baseType.Kind() == reflect.Slice && dbIsRecursiveElem(baseType.Elem()) {
+			fc.isSliceRecursive = true
+			elemType := baseType.Elem()
+			if elemType.Kind() == reflect.Ptr {
+				fc.sliceElemIsPtr = true
+				elemType = elemType.Elem()
+			}
+			fc.sliceElemType = elemType
+		}
+		fields = append(fields, fc)
+	}
+	sc := &structCodec{fields: fields}
+	actual, _ := structCodecCache.LoadOrStore(t, sc)
+	return actual.(*structCodec)
+}
 
 // marshalForDB serializes a struct using camelCase Go field names as JSON keys.
 func marshalForDB(src any) ([]byte, error) {
@@ -55,33 +122,23 @@ func dbStructToMap(v reflect.Value) map[string]any {
 		return nil
 	}
 
-	result := make(map[string]any)
-	t := v.Type()
+	sc := getStructCodec(v.Type())
+	result := make(map[string]any, len(sc.fields))
 
-	for i := 0; i < t.NumField(); i++ {
-		field := t.Field(i)
-		fv := v.Field(i)
-
-		if !field.IsExported() {
+	for i := range sc.fields {
+		fc := &sc.fields[i]
+		if fc.datastoreSkip {
 			continue
 		}
-
-		// Skip datastore:"-" (runtime-only fields)
-		if field.Tag.Get("datastore") == "-" {
-			continue
-		}
-
-		// Flatten embedded structs into parent
-		if field.Anonymous {
+		fv := v.Field(fc.index)
+		if fc.anonymous {
 			sub := dbStructToMap(fv)
 			for k, val := range sub {
 				result[k] = val
 			}
 			continue
 		}
-
-		name := dbLcFirst(field.Name)
-		result[name] = dbToVal(fv)
+		result[fc.camelName] = dbToVal(fv)
 	}
 
 	return result
@@ -149,31 +206,30 @@ func dbMapToStruct(m map[string]json.RawMessage, v reflect.Value) error {
 		return nil
 	}
 
-	t := v.Type()
+	sc := getStructCodec(v.Type())
 
-	for i := 0; i < t.NumField(); i++ {
-		field := t.Field(i)
-		fv := v.Field(i)
-
-		if !field.IsExported() || !fv.CanSet() {
+	for i := range sc.fields {
+		fc := &sc.fields[i]
+		fv := v.Field(fc.index)
+		if !fv.CanSet() {
 			continue
 		}
 
-		if field.Tag.Get("datastore") == "-" {
+		if fc.datastoreSkip {
 			// A runtime field is never stored by this codec. A row stored by its json
 			// tags (encodeRow's legacy keys, or a Postgres row written before it) holds
 			// it there, and it is read from there; the field's own Load still runs
 			// after, from the raw storage field, where there is one.
-			if tag := jsonName(field); tag != "" {
-				if raw, ok := m[tag]; ok && len(raw) > 0 && string(raw) != "null" {
-					dbFromRaw(raw, field.Type, fv)
+			if fc.jsonTag != "" {
+				if raw, ok := m[fc.jsonTag]; ok && len(raw) > 0 && !isJSONNull(raw) {
+					dbFromRawCodec(raw, fc, fv)
 				}
 			}
 			continue
 		}
 
 		// Embedded structs — process from same level
-		if field.Anonymous {
+		if fc.anonymous {
 			target := fv
 			if target.Kind() == reflect.Ptr {
 				if target.IsNil() {
@@ -187,23 +243,76 @@ func dbMapToStruct(m map[string]json.RawMessage, v reflect.Value) error {
 			continue
 		}
 
-		name := dbLcFirst(field.Name)
-		raw, ok := m[name]
-		if !ok {
+		raw, ok := m[fc.camelName]
+		if !ok && fc.jsonTag != "" && fc.jsonTag != fc.camelName {
 			// A row stored by json tags (a Postgres row written before this codec)
 			// holds the field under its tag.
-			if tag := jsonName(field); tag != "" && tag != name {
-				raw, ok = m[tag]
-			}
+			raw, ok = m[fc.jsonTag]
 		}
-		if !ok || len(raw) == 0 || string(raw) == "null" {
+		if !ok || len(raw) == 0 || isJSONNull(raw) {
 			continue
 		}
 
-		dbFromRaw(raw, field.Type, fv)
+		dbFromRawCodec(raw, fc, fv)
 	}
 
 	return nil
+}
+
+func isJSONNull(raw json.RawMessage) bool {
+	return len(raw) == 4 && raw[0] == 'n' && raw[1] == 'u' && raw[2] == 'l' && raw[3] == 'l'
+}
+
+// dbFromRawCodec unmarshals a json.RawMessage into a struct field using cached type metadata.
+func dbFromRawCodec(raw json.RawMessage, fc *fieldCodec, fv reflect.Value) {
+	if fc.isRecursive {
+		var nested map[string]json.RawMessage
+		if json.Unmarshal(raw, &nested) == nil {
+			if fc.isPtr {
+				if fv.IsNil() {
+					fv.Set(reflect.New(fc.baseType))
+				}
+				dbMapToStruct(nested, fv.Elem())
+			} else {
+				dbMapToStruct(nested, fv)
+			}
+			return
+		}
+	}
+
+	if fc.isSliceRecursive {
+		var arr []json.RawMessage
+		if json.Unmarshal(raw, &arr) == nil {
+			slice := reflect.MakeSlice(fc.baseType, len(arr), len(arr))
+			for j, item := range arr {
+				var nested map[string]json.RawMessage
+				if json.Unmarshal(item, &nested) == nil {
+					elem := reflect.New(fc.sliceElemType).Elem()
+					dbMapToStruct(nested, elem)
+					if fc.sliceElemIsPtr {
+						ptr := reflect.New(fc.sliceElemType)
+						ptr.Elem().Set(elem)
+						slice.Index(j).Set(ptr)
+					} else {
+						slice.Index(j).Set(elem)
+					}
+				}
+			}
+			if fc.isPtr {
+				if fv.IsNil() {
+					fv.Set(reflect.New(fc.baseType))
+				}
+				fv.Elem().Set(slice)
+			} else {
+				fv.Set(slice)
+			}
+			return
+		}
+	}
+
+	if fv.CanAddr() {
+		json.Unmarshal(raw, fv.Addr().Interface())
+	}
 }
 
 // jsonName is the key encoding/json names a field by: its json tag's name, the
@@ -419,6 +528,14 @@ func dbIsRecursiveElem(t reflect.Type) bool {
 // dbLcFirst lowercases the first rune of a string.
 func dbLcFirst(s string) string {
 	if s == "" {
+		return s
+	}
+	if b := s[0]; b < 0x80 {
+		if b >= 'A' && b <= 'Z' {
+			buf := []byte(s)
+			buf[0] = b + ('a' - 'A')
+			return string(buf)
+		}
 		return s
 	}
 	r := []rune(s)

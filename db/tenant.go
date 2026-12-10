@@ -150,6 +150,22 @@ func (d tenantDB) Add(ctx context.Context, name string, delta int64) (int64, err
 	return out, err
 }
 
+// TenantsWithKind forwards to the underlying store when it implements
+// KindTenantLister, returning ErrKindTenantListUnsupported otherwise.
+func (d tenantDB) TenantsWithKind(ctx context.Context, kind string) ([]string, error) {
+	var out []string
+	err := d.do(ctx, func(db DB) error {
+		l, ok := db.(KindTenantLister)
+		if !ok {
+			return ErrKindTenantListUnsupported
+		}
+		var err error
+		out, err = l.TenantsWithKind(ctx, kind)
+		return err
+	})
+	return out, err
+}
+
 // Swap forwards to the tenant's own store, so a tenantDB satisfies Swapper exactly
 // when the store behind it does, and refuses otherwise.
 func (d tenantDB) Swap(ctx context.Context, key Key, prev string, src any) (bool, error) {
