@@ -43,3 +43,39 @@ export function unmatched(
 ): number {
   return filtered ? 0 : Math.max(0, ids.size - count)
 }
+
+/**
+ * The parts a comparison may ask the catalogue for: those that fit, never the
+ * part being compared, and only as many as one request's id filter can name.
+ */
+export function compareIds(fitting: Iterable<string>, self: string): string[] {
+  const ids: string[] = []
+  for (const id of fitting) {
+    if (id === self) continue
+    if (!idsFitQuery([...ids, id])) break
+    ids.push(id)
+  }
+  return ids
+}
+
+/**
+ * Of what the catalogue answered, only parts that were asked for (and in the
+ * collection asked for, if any) and that `fits` accepts, at most n: a
+ * catalogue that ignores a filter must not set a part beside this one as
+ * fitting when it was never named.
+ */
+export function compareKeep<
+  P extends { id?: string | null; collection_id?: string | null },
+>(
+  products: P[],
+  ids: string[],
+  collectionId: string | undefined,
+  n: number,
+  fits: (p: P & { id: string }) => boolean = () => true
+): P[] {
+  return products
+    .filter((p): p is P & { id: string } => !!p.id && ids.includes(p.id))
+    .filter((p) => !collectionId || p.collection_id === collectionId)
+    .filter(fits)
+    .slice(0, n)
+}

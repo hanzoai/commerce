@@ -2505,6 +2505,20 @@ generic CRUD cannot validate or keep lineage), wired in `api/api.go` with the SA
   insensitive) and OFFERS the vehicles, never applies one; version words
   (trim, body) only rank and stay in the search. No merchant synonyms: no API
   field holds them.
+- **Product page fitment (CFE-04).** `GET /v1/fitment?productId=` (SDK
+  `store.fitment.forProduct`, `lib/data/fitment.ts listProductFitment`) is
+  mapped at the boundary to id/variant/vehicle/verdict/conditions/evidence
+  KIND only: sources, notes and recordedBy never reach the page (e2e
+  `pdp-fitment.mjs` asserts it). `modules/products/lib/fitment.ts` is the pure
+  rule set: `verdictFor` mirrors Go `fitment.Resolve`; `yourFit` answers for
+  the chosen option (`?v_id=`) or, with none chosen, says one verdict only when
+  every option agrees (evidence = what holds for all), else each option's own;
+  `vehicleFits` lists cars fitted (once per terms) and excluded, never
+  unknown; `evidenceLabels` shows verifying kinds only. An option is named by
+  its title, else its option values, never a placeholder. `FitmentCompare`
+  sets up to 3 other parts that fit (`eligibleFits`, same collection;
+  `scope.ts compareIds/compareKeep`) beside this one, and is not drawn when
+  this part's own records could not be read.
 
 ### Storefront build studio (CFE-06, `app/store` SPA route `/[cc]/garage/build`, `BuildPage` in `spa/pages.tsx`)
 

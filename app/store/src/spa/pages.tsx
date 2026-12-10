@@ -287,6 +287,7 @@ export function ProductPage({
         region={data.region}
         countryCode={countryCode}
         images={images}
+        variantId={selectedVariantId}
       />
     </>
   )
