@@ -40,8 +40,18 @@ type PostgresDBConfig struct {
 	TenantType string
 
 	// Schema for tenant isolation (optional)
-	// If set, uses PostgreSQL schemas for multi-tenancy
+	// If set, uses PostgreSQL schemas for multi-tenancy via explicit schema
+	// qualification ("<schema>"."<table>") rather than mutating connection-level
+	// search_path. Validated fail-closed against SQL injection.
 	Schema string
+
+	// SharedPool indicates that the *sql.DB handed to NewPostgresDBOn is owned
+	// by the host and shared across multiple tenant schemas. When true:
+	//   - Schema is required and strictly validated fail-closed.
+	//   - All runtime statements explicitly qualify tables with "<schema>"."<table>".
+	//   - Migration scopes DDL via transaction-local SET LOCAL search_path.
+	//   - Close() never closes the underlying shared *sql.DB.
+	SharedPool bool
 
 	// TenantColumn names the column of _entities that holds a row's tenant. The
 	// zero value is "tenant_id", the shared store's. A store a host keeps for one
@@ -57,6 +67,47 @@ type PostgresDBConfig struct {
 	VectorDimensions int
 }
 
+const maxPGIdentLen = 63
+
+// validatePGSchema strictly validates a PostgreSQL schema identifier fail-closed:
+// non-empty, <= 63 ASCII bytes matching ^[A-Za-z_][A-Za-z0-9_]*$, and never a
+// reserved PostgreSQL system schema (pg_* or information_schema).
+func validatePGSchema(schema string) error {
+	if schema == "" {
+		return fmt.Errorf("%w: empty schema name", ErrInvalidSchema)
+	}
+	if len(schema) > maxPGIdentLen {
+		return fmt.Errorf("%w: length %d exceeds PostgreSQL max %d", ErrInvalidSchema, len(schema), maxPGIdentLen)
+	}
+	for i := 0; i < len(schema); i++ {
+		c := schema[i]
+		isLetter := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
+		isDigit := c >= '0' && c <= '9'
+		if i == 0 {
+			if !isLetter {
+				return fmt.Errorf("%w: schema must start with ASCII letter or underscore", ErrInvalidSchema)
+			}
+			continue
+		}
+		if !isLetter && !isDigit {
+			return fmt.Errorf("%w: schema contains disallowed byte 0x%02x", ErrInvalidSchema, c)
+		}
+	}
+	lower := strings.ToLower(schema)
+	if strings.HasPrefix(lower, "pg_") || lower == "information_schema" {
+		return fmt.Errorf("%w: reserved system schema %q", ErrInvalidSchema, schema)
+	}
+	return nil
+}
+
+// quotePGSchema validates schema fail-closed and returns it double-quoted.
+func quotePGSchema(schema string) (string, error) {
+	if err := validatePGSchema(schema); err != nil {
+		return "", err
+	}
+	return `"` + schema + `"`, nil
+}
+
 // PostgresDB implements the DB interface using PostgreSQL
 type PostgresDB struct {
 	config *PostgresDBConfig
@@ -67,14 +118,64 @@ type PostgresDB struct {
 	// tenantCol is the column of _entities that holds a row's tenant.
 	tenantCol string
 
-	// Prepared statements for hot-path operations. Every one is tenant-scoped:
-	// the shared Postgres store is multi-tenant, so a row is addressed by its
-	// COMPOSITE key (id, kind, tenant_id) and every read/write filters by the
-	// caller's tenant. There is deliberately NO tenant-less variant — an
-	// unscoped get/delete would cross tenants (Red CRIT-2).
+	// schema and quotedSchema are populated when explicit schema qualification is active.
+	schema       string
+	quotedSchema string
+	// sharedPool is true when db is a host-owned shared pool (Close must NOT close db).
+	sharedPool bool
+
+	// Pre-rendered SQL for hot-path operations (schema-qualified when quotedSchema != "").
+	sqlGet string
+	sqlPut string
+	sqlDel string
+
+	// Prepared statements for hot-path operations (dedicated-pool mode only).
+	// Every one is tenant-scoped on the composite key (id, kind, tenant_id).
 	stmtGet *sql.Stmt // Get: (id, kind, tenant_id)
 	stmtPut *sql.Stmt // Upsert: ON CONFLICT (id, kind, tenant_id)
 	stmtDel *sql.Stmt // Soft-delete: (id, kind, tenant_id)
+}
+
+func (db *PostgresDB) isClosed() bool {
+	db.mu.RLock()
+	c := db.closed
+	db.mu.RUnlock()
+	return c
+}
+
+func (db *PostgresDB) entitiesTable() string {
+	if db.quotedSchema != "" {
+		return db.quotedSchema + `."_entities"`
+	}
+	return `_entities`
+}
+
+func (db *PostgresDB) sequencesTable() string {
+	if db.quotedSchema != "" {
+		return db.quotedSchema + `."_sequences"`
+	}
+	return `_sequences`
+}
+
+func (db *PostgresDB) vectorsTable() string {
+	if db.quotedSchema != "" {
+		return db.quotedSchema + `."_vectors"`
+	}
+	return `_vectors`
+}
+
+func (db *PostgresDB) initQuerySQL() {
+	ent := db.entitiesTable()
+	db.sqlGet = db.q(`SELECT data FROM ` + ent + ` WHERE id = $1 AND kind = $2 AND tenant_id = $3 AND deleted = FALSE`)
+	db.sqlPut = db.q(`
+		INSERT INTO ` + ent + ` (id, kind, tenant_id, parent_id, data, updated_at)
+		VALUES ($1, $2, $3, $4, $5, NOW())
+		ON CONFLICT (id, kind, tenant_id) DO UPDATE SET
+			parent_id = EXCLUDED.parent_id,
+			data = EXCLUDED.data,
+			updated_at = NOW()
+	`)
+	db.sqlDel = db.q(`UPDATE ` + ent + ` SET deleted = TRUE, updated_at = NOW() WHERE id = $1 AND kind = $2 AND tenant_id = $3`)
 }
 
 // tenantFor resolves the tenant scope for a Postgres operation: the request's
@@ -118,6 +219,15 @@ func NewPostgresDB(cfg *PostgresDBConfig) (*PostgresDB, error) {
 		return nil, errors.New("db: PostgresDBConfig with DSN is required")
 	}
 
+	var quotedSchema string
+	if cfg.Schema != "" {
+		var err error
+		quotedSchema, err = quotePGSchema(cfg.Schema)
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	db, err := sql.Open("postgres", cfg.DSN)
 	if err != nil {
 		return nil, fmt.Errorf("db: failed to open postgres connection: %w", err)
@@ -155,10 +265,13 @@ func NewPostgresDB(cfg *PostgresDBConfig) (*PostgresDB, error) {
 	}
 
 	pdb := &PostgresDB{
-		config:    cfg,
-		db:        db,
-		tenantCol: cfg.column(),
+		config:       cfg,
+		db:           db,
+		tenantCol:    cfg.column(),
+		schema:       cfg.Schema,
+		quotedSchema: quotedSchema,
 	}
+	pdb.initQuerySQL()
 
 	// Initialize schema
 	if err := pdb.initSchema(); err != nil {
@@ -188,26 +301,17 @@ func NewPostgresDB(cfg *PostgresDBConfig) (*PostgresDB, error) {
 func (db *PostgresDB) prepareStatements() error {
 	var err error
 
-	db.stmtGet, err = db.db.Prepare(db.q(
-		`SELECT data FROM _entities WHERE id = $1 AND kind = $2 AND tenant_id = $3 AND deleted = FALSE`))
+	db.stmtGet, err = db.db.Prepare(db.sqlGet)
 	if err != nil {
 		return fmt.Errorf("prepare stmtGet: %w", err)
 	}
 
-	db.stmtPut, err = db.db.Prepare(db.q(`
-		INSERT INTO _entities (id, kind, tenant_id, parent_id, data, updated_at)
-		VALUES ($1, $2, $3, $4, $5, NOW())
-		ON CONFLICT (id, kind, tenant_id) DO UPDATE SET
-			parent_id = EXCLUDED.parent_id,
-			data = EXCLUDED.data,
-			updated_at = NOW()
-	`))
+	db.stmtPut, err = db.db.Prepare(db.sqlPut)
 	if err != nil {
 		return fmt.Errorf("prepare stmtPut: %w", err)
 	}
 
-	db.stmtDel, err = db.db.Prepare(db.q(
-		`UPDATE _entities SET deleted = TRUE, updated_at = NOW() WHERE id = $1 AND kind = $2 AND tenant_id = $3`))
+	db.stmtDel, err = db.db.Prepare(db.sqlDel)
 	if err != nil {
 		return fmt.Errorf("prepare stmtDel: %w", err)
 	}
@@ -215,34 +319,42 @@ func (db *PostgresDB) prepareStatements() error {
 	return nil
 }
 
-// initSchema creates the base tables
+// initSchema creates the base tables. When Schema is set, it is validated and
+// double-quoted, and DDL runs inside a transaction with transaction-local
+// SET LOCAL search_path so connection-level session state is never mutated.
 func (db *PostgresDB) initSchema() error {
-	// Set search path if schema specified
-	if db.config.Schema != "" {
-		_, err := db.db.Exec(fmt.Sprintf(`CREATE SCHEMA IF NOT EXISTS %s`, db.config.Schema))
-		if err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+
+	tx, err := db.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if db.quotedSchema != "" {
+		if _, err := tx.ExecContext(ctx, `CREATE SCHEMA IF NOT EXISTS `+db.quotedSchema); err != nil {
 			return err
 		}
-		_, err = db.db.Exec(fmt.Sprintf(`SET search_path TO %s`, db.config.Schema))
-		if err != nil {
+		if _, err := tx.ExecContext(ctx, `SET LOCAL search_path = `+db.quotedSchema); err != nil {
 			return err
 		}
 	}
 
 	for _, stmt := range db.schemaDDL() {
-		if _, err := db.db.Exec(stmt); err != nil {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
 			return err
 		}
 	}
 
 	// The credential guard travels with the table it protects — see guard.go.
 	for _, stmt := range postgresGuardDDL(db.tenantCol) {
-		if _, err := db.db.Exec(stmt); err != nil {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
 			return fmt.Errorf("credential guard: %w", err)
 		}
 	}
 
-	return nil
+	return tx.Commit()
 }
 
 // schemaDDL is the statements that make the store's tables and indexes, in order.
@@ -308,13 +420,16 @@ func (db *PostgresDB) schemaDDL() []string {
 // depend on an isolation level nobody sets, and it holds across replicas
 // because they share the row.
 func (db *PostgresDB) NextSequence(ctx context.Context, name string) (uint64, error) {
+	if db.isClosed() {
+		return 0, ErrDatabaseClosed
+	}
 	if name == "" {
 		return 0, fmt.Errorf("db: sequence name is empty")
 	}
 
 	var value int64
 	err := db.db.QueryRowContext(ctx, `
-		INSERT INTO _sequences (name, value) VALUES ($1, 0)
+		INSERT INTO `+db.sequencesTable()+` AS _sequences (name, value) VALUES ($1, 0)
 		ON CONFLICT (name) DO UPDATE SET value = _sequences.value + 1
 		RETURNING value
 	`, name).Scan(&value)
@@ -332,11 +447,14 @@ func (db *PostgresDB) NextSequence(ctx context.Context, name string) (uint64, er
 // sweeps (e.g. crypto deposit watcher) so they query only active tenants instead
 // of deserializing and scanning every organization on every tick.
 func (db *PostgresDB) TenantsWithKind(ctx context.Context, kind string) ([]string, error) {
+	if db.isClosed() {
+		return nil, ErrDatabaseClosed
+	}
 	if kind == "" {
 		return nil, fmt.Errorf("db: kind is empty")
 	}
 	rows, err := db.db.QueryContext(ctx, db.q(`
-		SELECT DISTINCT tenant_id FROM _entities
+		SELECT DISTINCT tenant_id FROM `+db.entitiesTable()+`
 		WHERE kind = $1 AND deleted = FALSE AND tenant_id <> ''
 		ORDER BY tenant_id
 	`), kind)
@@ -365,13 +483,16 @@ func (db *PostgresDB) TenantsWithKind(ctx context.Context, kind string) ([]strin
 // additions queue on the row and each returns its own total, at READ COMMITTED
 // and across replicas.
 func (db *PostgresDB) Add(ctx context.Context, name string, delta int64) (int64, error) {
+	if db.isClosed() {
+		return 0, ErrDatabaseClosed
+	}
 	if name == "" {
 		return 0, fmt.Errorf("db: counter name is empty")
 	}
 
 	var value int64
 	err := db.db.QueryRowContext(ctx, `
-		INSERT INTO _sequences (name, value) VALUES ($1, $2)
+		INSERT INTO `+db.sequencesTable()+` AS _sequences (name, value) VALUES ($1, $2)
 		ON CONFLICT (name) DO UPDATE SET value = _sequences.value + EXCLUDED.value
 		RETURNING value
 	`, name, delta).Scan(&value)
@@ -394,9 +515,10 @@ func (db *PostgresDB) initVectorSearch() error {
 		dims = 1536 // Default to OpenAI ada-002
 	}
 
+	vecTbl := db.vectorsTable()
 	// Create vectors table
 	_, err = db.db.Exec(fmt.Sprintf(`
-		CREATE TABLE IF NOT EXISTS _vectors (
+		CREATE TABLE IF NOT EXISTS %s (
 			id TEXT PRIMARY KEY,
 			kind TEXT NOT NULL,
 			tenant_id TEXT,
@@ -404,22 +526,22 @@ func (db *PostgresDB) initVectorSearch() error {
 			metadata JSONB,
 			created_at TIMESTAMPTZ DEFAULT NOW()
 		)
-	`, dims))
+	`, vecTbl, dims))
 	if err != nil {
 		return fmt.Errorf("failed to create vectors table: %w", err)
 	}
 
 	// Create index for approximate nearest neighbor search
-	_, err = db.db.Exec(`
-		CREATE INDEX IF NOT EXISTS idx_vectors_embedding ON _vectors
+	_, err = db.db.Exec(fmt.Sprintf(`
+		CREATE INDEX IF NOT EXISTS idx_vectors_embedding ON %s
 		USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100)
-	`)
+	`, vecTbl))
 	if err != nil {
 		// IVFFlat requires data, try HNSW instead
-		_, err = db.db.Exec(`
-			CREATE INDEX IF NOT EXISTS idx_vectors_embedding ON _vectors
+		_, err = db.db.Exec(fmt.Sprintf(`
+			CREATE INDEX IF NOT EXISTS idx_vectors_embedding ON %s
 			USING hnsw (embedding vector_cosine_ops)
-		`)
+		`, vecTbl))
 		if err != nil {
 			// Non-fatal, just slower searches
 			fmt.Printf("Warning: could not create vector index: %v\n", err)
@@ -439,7 +561,9 @@ func (db *PostgresDB) TenantType() string {
 	return db.config.TenantType
 }
 
-// Close closes the database connection and prepared statements
+// Close closes prepared statements and — when this PostgresDB owns its pool
+// (SharedPool == false) — closes the underlying *sql.DB. In SharedPool mode
+// the shared *sql.DB belongs to the host and is left open for other tenants.
 func (db *PostgresDB) Close() error {
 	db.mu.Lock()
 	defer db.mu.Unlock()
@@ -460,17 +584,28 @@ func (db *PostgresDB) Close() error {
 		}
 	}
 
+	if db.sharedPool {
+		return nil
+	}
 	return db.db.Close()
 }
 
 // Get retrieves an entity by key, scoped to the ctx tenant. A row written by
 // another tenant with the SAME id+kind is invisible here (Red CRIT-2).
 func (db *PostgresDB) Get(ctx context.Context, key Key, dst interface{}) error {
+	if db.isClosed() {
+		return ErrDatabaseClosed
+	}
 	if key == nil {
 		return ErrInvalidKey
 	}
 
-	row := db.stmtGet.QueryRowContext(ctx, key.Encode(), key.Kind(), db.tenantFor(ctx))
+	var row *sql.Row
+	if db.stmtGet != nil {
+		row = db.stmtGet.QueryRowContext(ctx, key.Encode(), key.Kind(), db.tenantFor(ctx))
+	} else {
+		row = db.db.QueryRowContext(ctx, db.sqlGet, key.Encode(), key.Kind(), db.tenantFor(ctx))
+	}
 
 	var data []byte
 	if err := row.Scan(&data); err != nil {
@@ -489,6 +624,9 @@ func (db *PostgresDB) Get(ctx context.Context, key Key, dst interface{}) error {
 
 // Put stores an entity
 func (db *PostgresDB) Put(ctx context.Context, key Key, src interface{}) (Key, error) {
+	if db.isClosed() {
+		return nil, ErrDatabaseClosed
+	}
 	if key == nil {
 		return nil, ErrInvalidKey
 	}
@@ -507,7 +645,11 @@ func (db *PostgresDB) Put(ctx context.Context, key Key, src interface{}) (Key, e
 	// tenant_id is NOT NULL and part of the composite PK — store the resolved
 	// tenant string directly (never NULL). ON CONFLICT (id, kind, tenant_id)
 	// then upserts only WITHIN this tenant.
-	_, err = db.stmtPut.ExecContext(ctx, key.Encode(), key.Kind(), db.tenantFor(ctx), parentID, data)
+	if db.stmtPut != nil {
+		_, err = db.stmtPut.ExecContext(ctx, key.Encode(), key.Kind(), db.tenantFor(ctx), parentID, data)
+	} else {
+		_, err = db.db.ExecContext(ctx, db.sqlPut, key.Encode(), key.Kind(), db.tenantFor(ctx), parentID, data)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -520,6 +662,9 @@ func (db *PostgresDB) Put(ctx context.Context, key Key, src interface{}) (Key, e
 // a deleted entity is nothing stored, so a swap writes it anew.
 // One statement, so READ COMMITTED is enough: the row's update is the check.
 func (db *PostgresDB) Swap(ctx context.Context, key Key, prev string, src interface{}) (bool, error) {
+	if db.isClosed() {
+		return false, ErrDatabaseClosed
+	}
 	if key == nil {
 		return false, ErrInvalidKey
 	}
@@ -532,10 +677,11 @@ func (db *PostgresDB) Swap(ctx context.Context, key Key, prev string, src interf
 		id := p.Encode()
 		parentID = &id
 	}
+	ent := db.entitiesTable()
 	var res sql.Result
 	if prev == "" {
 		res, err = db.db.ExecContext(ctx, db.q(`
-			INSERT INTO _entities (id, kind, tenant_id, parent_id, data, updated_at)
+			INSERT INTO `+ent+` AS _entities (id, kind, tenant_id, parent_id, data, updated_at)
 			VALUES ($1, $2, $3, $4, $5, NOW())
 			ON CONFLICT (id, kind, tenant_id) DO UPDATE SET
 				parent_id = EXCLUDED.parent_id, data = EXCLUDED.data,
@@ -544,7 +690,7 @@ func (db *PostgresDB) Swap(ctx context.Context, key Key, prev string, src interf
 		`), key.Encode(), key.Kind(), db.tenantFor(ctx), parentID, data)
 	} else {
 		res, err = db.db.ExecContext(ctx, db.q(`
-			UPDATE _entities SET parent_id = $4, data = $5, updated_at = NOW()
+			UPDATE `+ent+` SET parent_id = $4, data = $5, updated_at = NOW()
 			WHERE id = $1 AND kind = $2 AND tenant_id = $3 AND NOT deleted
 				AND data->>'updatedAt' = $6
 		`), key.Encode(), key.Kind(), db.tenantFor(ctx), parentID, data, prev)
@@ -558,16 +704,27 @@ func (db *PostgresDB) Swap(ctx context.Context, key Key, prev string, src interf
 
 // Delete removes an entity (soft delete), scoped to the ctx tenant.
 func (db *PostgresDB) Delete(ctx context.Context, key Key) error {
+	if db.isClosed() {
+		return ErrDatabaseClosed
+	}
 	if key == nil {
 		return ErrInvalidKey
 	}
 
-	_, err := db.stmtDel.ExecContext(ctx, key.Encode(), key.Kind(), db.tenantFor(ctx))
+	var err error
+	if db.stmtDel != nil {
+		_, err = db.stmtDel.ExecContext(ctx, key.Encode(), key.Kind(), db.tenantFor(ctx))
+	} else {
+		_, err = db.db.ExecContext(ctx, db.sqlDel, key.Encode(), key.Kind(), db.tenantFor(ctx))
+	}
 	return err
 }
 
 // GetMulti retrieves multiple entities
 func (db *PostgresDB) GetMulti(ctx context.Context, keys []Key, dst interface{}) error {
+	if db.isClosed() {
+		return ErrDatabaseClosed
+	}
 	if len(keys) == 0 {
 		return nil
 	}
@@ -579,7 +736,7 @@ func (db *PostgresDB) GetMulti(ctx context.Context, keys []Key, dst interface{})
 	}
 
 	// Always tenant-scoped — a multi-get must not reach across tenants.
-	query := db.q(`SELECT id, data FROM _entities WHERE id = ANY($1) AND tenant_id = $2 AND deleted = FALSE`)
+	query := db.q(`SELECT id, data FROM ` + db.entitiesTable() + ` WHERE id = ANY($1) AND tenant_id = $2 AND deleted = FALSE`)
 	args := []interface{}{ids, db.tenantFor(ctx)}
 
 	rows, err := db.db.QueryContext(ctx, query, args...)
@@ -649,6 +806,9 @@ func (db *PostgresDB) GetMulti(ctx context.Context, keys []Key, dst interface{})
 
 // PutMulti stores multiple entities
 func (db *PostgresDB) PutMulti(ctx context.Context, keys []Key, src interface{}) ([]Key, error) {
+	if db.isClosed() {
+		return nil, ErrDatabaseClosed
+	}
 	if len(keys) == 0 {
 		return keys, nil
 	}
@@ -668,14 +828,7 @@ func (db *PostgresDB) PutMulti(ctx context.Context, keys []Key, src interface{})
 	}
 	defer tx.Rollback()
 
-	stmt, err := tx.PrepareContext(ctx, db.q(`
-		INSERT INTO _entities (id, kind, tenant_id, parent_id, data, updated_at)
-		VALUES ($1, $2, $3, $4, $5, NOW())
-		ON CONFLICT (id, kind, tenant_id) DO UPDATE SET
-			parent_id = EXCLUDED.parent_id,
-			data = EXCLUDED.data,
-			updated_at = NOW()
-	`))
+	stmt, err := tx.PrepareContext(ctx, db.sqlPut)
 	if err != nil {
 		return nil, err
 	}
@@ -710,6 +863,9 @@ func (db *PostgresDB) PutMulti(ctx context.Context, keys []Key, src interface{})
 
 // DeleteMulti removes multiple entities
 func (db *PostgresDB) DeleteMulti(ctx context.Context, keys []Key) error {
+	if db.isClosed() {
+		return ErrDatabaseClosed
+	}
 	if len(keys) == 0 {
 		return nil
 	}
@@ -720,7 +876,7 @@ func (db *PostgresDB) DeleteMulti(ctx context.Context, keys []Key) error {
 	}
 
 	// Always tenant-scoped — a multi-delete must not reach across tenants.
-	query := db.q(`UPDATE _entities SET deleted = TRUE, updated_at = NOW() WHERE id = ANY($1) AND tenant_id = $2`)
+	query := db.q(`UPDATE ` + db.entitiesTable() + ` SET deleted = TRUE, updated_at = NOW() WHERE id = ANY($1) AND tenant_id = $2`)
 	args := []interface{}{ids, db.tenantFor(ctx)}
 
 	_, err := db.db.ExecContext(ctx, query, args...)
@@ -738,6 +894,9 @@ func (db *PostgresDB) Query(kind string) Query {
 
 // VectorSearch performs similarity search using pgvector
 func (db *PostgresDB) VectorSearch(ctx context.Context, opts *VectorSearchOptions) ([]VectorResult, error) {
+	if db.isClosed() {
+		return nil, ErrDatabaseClosed
+	}
 	if opts == nil || len(opts.Vector) == 0 {
 		return nil, errors.New("db: VectorSearchOptions with Vector is required")
 	}
@@ -753,7 +912,7 @@ func (db *PostgresDB) VectorSearch(ctx context.Context, opts *VectorSearchOption
 	// Build query using cosine distance
 	query := `
 		SELECT id, 1 - (embedding <=> $1::vector) as score, metadata
-		FROM _vectors
+		FROM ` + db.vectorsTable() + `
 		WHERE 1=1
 	`
 	args := []interface{}{vectorStr}
@@ -810,6 +969,9 @@ func (db *PostgresDB) VectorSearch(ctx context.Context, opts *VectorSearchOption
 
 // PutVector stores a vector embedding
 func (db *PostgresDB) PutVector(ctx context.Context, kind string, id string, vector []float32, metadata map[string]interface{}) error {
+	if db.isClosed() {
+		return ErrDatabaseClosed
+	}
 	vectorStr := fmt.Sprintf("[%s]", floatsToString(vector))
 
 	var metadataJSON []byte
@@ -830,7 +992,7 @@ func (db *PostgresDB) PutVector(ctx context.Context, kind string, id string, vec
 	}
 
 	_, err = db.db.ExecContext(ctx, `
-		INSERT INTO _vectors (id, kind, tenant_id, embedding, metadata, created_at)
+		INSERT INTO `+db.vectorsTable()+` (id, kind, tenant_id, embedding, metadata, created_at)
 		VALUES ($1, $2, $3, $4::vector, $5, NOW())
 		ON CONFLICT (id) DO UPDATE SET
 			embedding = EXCLUDED.embedding,
@@ -875,9 +1037,30 @@ func (db *PostgresDB) AllocateIDs(kind string, parent Key, n int) ([]Key, error)
 	return keys, nil
 }
 
-// RunInTransaction executes a function within a transaction
+// RunInTransaction executes a function within a transaction.
+// Because every statement in postgresTransaction explicitly qualifies the tenant
+// schema when Schema is set, aborted transactions, errors, cancellations, and
+// timeouts leave zero session-level search_path state on the pooled connection.
 func (db *PostgresDB) RunInTransaction(ctx context.Context, fn func(tx Transaction) error, opts *TransactionOptions) error {
-	sqlTx, err := db.db.BeginTx(ctx, nil)
+	if db.isClosed() {
+		return ErrDatabaseClosed
+	}
+	var sqlOpts *sql.TxOptions
+	if opts != nil {
+		sqlOpts = &sql.TxOptions{ReadOnly: opts.ReadOnly}
+		switch opts.Isolation {
+		case IsolationReadUncommitted:
+			sqlOpts.Isolation = sql.LevelReadUncommitted
+		case IsolationReadCommitted:
+			sqlOpts.Isolation = sql.LevelReadCommitted
+		case IsolationRepeatableRead:
+			sqlOpts.Isolation = sql.LevelRepeatableRead
+		case IsolationSerializable:
+			sqlOpts.Isolation = sql.LevelSerializable
+		}
+	}
+
+	sqlTx, err := db.db.BeginTx(ctx, sqlOpts)
 	if err != nil {
 		return err
 	}
@@ -958,10 +1141,7 @@ type postgresTransaction struct {
 }
 
 func (t *postgresTransaction) Get(key Key, dst interface{}) error {
-	query := t.db.q(`SELECT data FROM _entities WHERE id = $1 AND kind = $2 AND tenant_id = $3 AND deleted = FALSE`)
-	args := []interface{}{key.Encode(), key.Kind(), t.tenant}
-
-	row := t.tx.QueryRow(query, args...)
+	row := t.tx.QueryRow(t.db.sqlGet, key.Encode(), key.Kind(), t.tenant)
 
 	var data []byte
 	if err := row.Scan(&data); err != nil {
@@ -990,23 +1170,13 @@ func (t *postgresTransaction) Put(key Key, src interface{}) (Key, error) {
 		parentID = &id
 	}
 
-	_, err = t.tx.Exec(t.db.q(`
-		INSERT INTO _entities (id, kind, tenant_id, parent_id, data, updated_at)
-		VALUES ($1, $2, $3, $4, $5, NOW())
-		ON CONFLICT (id, kind, tenant_id) DO UPDATE SET
-			parent_id = EXCLUDED.parent_id,
-			data = EXCLUDED.data,
-			updated_at = NOW()
-	`), key.Encode(), key.Kind(), t.tenant, parentID, data)
+	_, err = t.tx.Exec(t.db.sqlPut, key.Encode(), key.Kind(), t.tenant, parentID, data)
 
 	return key, err
 }
 
 func (t *postgresTransaction) Delete(key Key) error {
-	query := t.db.q(`UPDATE _entities SET deleted = TRUE, updated_at = NOW() WHERE id = $1 AND kind = $2 AND tenant_id = $3`)
-	args := []interface{}{key.Encode(), key.Kind(), t.tenant}
-
-	_, err := t.tx.Exec(query, args...)
+	_, err := t.tx.Exec(t.db.sqlDel, key.Encode(), key.Kind(), t.tenant)
 	return err
 }
 
@@ -1202,10 +1372,17 @@ func (q *postgresQuery) First(ctx context.Context, dst interface{}) (Key, error)
 	return rowKey(q.kind, id, q.tenantID), nil
 }
 
+func (q *postgresQuery) entitiesTable() string {
+	if q.db == nil {
+		return "_entities"
+	}
+	return q.db.entitiesTable()
+}
+
 func (q *postgresQuery) Count(ctx context.Context) (int, error) {
 	where, args := q.buildWhere(q.db.tenantFor(ctx))
 
-	query := fmt.Sprintf(`SELECT COUNT(*) FROM _entities WHERE kind = $1 AND deleted = FALSE%s`, where)
+	query := fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE kind = $1 AND deleted = FALSE%s`, q.entitiesTable(), where)
 	args = append([]interface{}{q.kind}, args...)
 
 	var row *sql.Row
@@ -1223,7 +1400,7 @@ func (q *postgresQuery) Count(ctx context.Context) (int, error) {
 func (q *postgresQuery) Keys(ctx context.Context) ([]Key, error) {
 	where, args := q.buildWhere(q.db.tenantFor(ctx))
 
-	query := fmt.Sprintf(`SELECT id FROM _entities WHERE kind = $1 AND deleted = FALSE%s`, where)
+	query := fmt.Sprintf(`SELECT id FROM %s WHERE kind = $1 AND deleted = FALSE%s`, q.entitiesTable(), where)
 	args = append([]interface{}{q.kind}, args...)
 
 	query += q.buildOrderBy()
@@ -1283,7 +1460,7 @@ func (q *postgresQuery) buildSQL(tenant string) (string, []interface{}) {
 		selectClause = "DISTINCT " + selectClause
 	}
 
-	query := fmt.Sprintf(`SELECT %s FROM _entities WHERE kind = $1 AND deleted = FALSE%s`, selectClause, where)
+	query := fmt.Sprintf(`SELECT %s FROM %s WHERE kind = $1 AND deleted = FALSE%s`, selectClause, q.entitiesTable(), where)
 	args = append([]interface{}{q.kind}, args...)
 
 	query += q.buildOrderBy()
