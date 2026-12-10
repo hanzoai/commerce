@@ -1,19 +1,25 @@
+import React from "react"
 import { HttpTypes } from "@hanzo/commerce-types"
-import { cache } from "react"
 
+import { readBrowserCookie } from "@lib/data/cookies"
 import {
   eligibleFits,
   listEligible,
   listProductFitment,
   listVehicles,
 } from "@lib/data/fitment"
-import { getGarage } from "@lib/data/garage"
 import { listProducts } from "@lib/data/products"
+import { useStoreData } from "@lib/hooks/use-store-data"
 import { availabilityOf } from "@lib/util/availability"
 import { vehiclePartsHref } from "@lib/util/catalog-url"
 import { getProductPrice } from "@lib/util/get-product-price"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
-import { activeEntry, type GarageEntry } from "@modules/garage/garage"
+import {
+  GARAGE_COOKIE,
+  activeEntry,
+  parseGarage,
+  type GarageEntry,
+} from "@modules/garage/garage"
 import { compareIds, compareKeep } from "@modules/garage/scope"
 import { fitCard, fitsNoOption, type FitCard } from "@modules/garage/verdict"
 import {
@@ -32,17 +38,17 @@ import {
 const COMPARE = 3
 
 /**
- * One read per request of everything both sections need: the garage's active
- * car, the product's recorded fitment, and the vehicle list (for names).
+ * Read everything both sections need: the garage's active car, the product's
+ * recorded fitment, and the vehicle list (for names).
  */
-const load = cache(async (productId: string) => {
-  const [garage, fitment, vehicles] = await Promise.all([
-    getGarage(),
+async function load(productId: string) {
+  const garage = parseGarage(readBrowserCookie(GARAGE_COOKIE))
+  const [fitment, vehicles] = await Promise.all([
     listProductFitment(productId),
     listVehicles(),
   ])
   return { active: activeEntry(garage), fitment, vehicles }
-})
+}
 
 /** The option the page has chosen, or the only one there is. */
 const chosenVariant = (product: HttpTypes.StoreProduct, variantId?: string) => {
@@ -57,7 +63,7 @@ const chosenVariant = (product: HttpTypes.StoreProduct, variantId?: string) => {
  * and every car it fits and every car it is excluded from. Nothing is
  * inferred: a car with no record is "not confirmed", never a fit.
  */
-export default async function ProductFitment({
+export default function ProductFitment({
   product,
   variantId,
 }: {
@@ -65,7 +71,11 @@ export default async function ProductFitment({
   /** The option chosen on the page (`?v_id=`), if any. */
   variantId?: string
 }) {
-  const { active, fitment, vehicles } = await load(product.id!)
+  const productId = product.id!
+  const { data } = useStoreData(() => load(productId), [productId])
+  if (!data) return null
+
+  const { active, fitment, vehicles } = data
   const variants = product.variants ?? []
 
   if (!fitment.ok || !vehicles.ok) {
@@ -278,7 +288,7 @@ function VehicleList({
  * Other parts that fit the same car, beside this one: price, fit, material and
  * stock, each from the part's own data. Same collection when the part has one.
  */
-export async function FitmentCompare({
+export function FitmentCompare({
   product,
   variantId,
   countryCode,
@@ -287,41 +297,49 @@ export async function FitmentCompare({
   variantId?: string
   countryCode: string
 }) {
-  const { active, fitment } = await load(product.id!)
-  // This part's own column needs its records: without them, no comparison.
-  if (!active || !fitment.ok) return null
-  const own = yourFit(
-    fitment.fitment,
-    active.id,
-    product.variants ?? [],
-    chosenVariant(product, variantId)
-  )
-  const eligible = await listEligible(active.id)
-  if (!eligible.ok) return null
-  const fits = await eligibleFits(eligible.eligible.items, false, countryCode)
-  const ids = compareIds(fits.keys(), product.id!)
-  if (!ids.length) return null
+  const productId = product.id!
   const collection = product.collection_id ?? undefined
-  const others = await listProducts({
-    countryCode,
-    queryParams: {
-      id: ids,
-      limit: COMPARE,
-      ...(collection ? { collection_id: [collection] } : {}),
-    },
-  })
-    .then(({ response }) =>
-      compareKeep(
-        response.products,
-        ids,
-        collection,
-        COMPARE,
-        // A part whose rows cover none of the options on sale is not a fit.
-        (p) => !fitsNoOption(fits.get(p.id)!, p.variants ?? [])
-      )
+
+  const { data } = useStoreData(async () => {
+    const { active, fitment } = await load(productId)
+    // This part's own column needs its records: without them, no comparison.
+    if (!active || !fitment.ok) return null
+    const own = yourFit(
+      fitment.fitment,
+      active.id,
+      product.variants ?? [],
+      chosenVariant(product, variantId)
     )
-    .catch(() => [])
-  if (!others.length) return null
+    const eligible = await listEligible(active.id)
+    if (!eligible.ok) return null
+    const fits = await eligibleFits(eligible.eligible.items, false, countryCode)
+    const ids = compareIds(fits.keys(), productId)
+    if (!ids.length) return null
+    const others = await listProducts({
+      countryCode,
+      queryParams: {
+        id: ids,
+        limit: COMPARE,
+        ...(collection ? { collection_id: [collection] } : {}),
+      },
+    })
+      .then(({ response }) =>
+        compareKeep(
+          response.products,
+          ids,
+          collection,
+          COMPARE,
+          // A part whose rows cover none of the options on sale is not a fit.
+          (p) => !fitsNoOption(fits.get(p.id)!, p.variants ?? [])
+        )
+      )
+      .catch(() => [])
+    if (!others.length) return null
+    return { active, own, fits, others }
+  }, [productId, variantId, countryCode, collection])
+
+  if (!data) return null
+  const { active, own, fits, others } = data
 
   // A card's lines: its verdict, the conditions, then any option it differs on.
   const lines = (card: FitCard) => [
