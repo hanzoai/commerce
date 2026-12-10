@@ -4,10 +4,12 @@ import { Heading, Text } from "@hanzo/commerce-ui"
 import { getBrand } from "@lib/brand"
 import { resolveConfiguredBaseUrl } from "@lib/config-url"
 import { retrieveCart } from "@lib/data/cart"
+import { listProductsByIds } from "@lib/data/catalog"
 import { getCategoryByHandle } from "@lib/data/categories"
 import { getCollectionByHandle } from "@lib/data/collections"
+import { readBrowserCookie } from "@lib/data/cookies"
 import { retrieveCustomer } from "@lib/data/customer"
-import { listVehicles } from "@lib/data/fitment"
+import { listEligible, listVehicles } from "@lib/data/fitment"
 import { listMenuCollections } from "@lib/data/menu-collections"
 import {
   acceptTransferRequest,
@@ -38,8 +40,21 @@ import CheckoutSummary from "@modules/checkout/templates/checkout-summary"
 import CollectionTemplate from "@modules/collections/templates"
 import Divider from "@modules/common/components/divider"
 import InteractiveLink from "@modules/common/components/interactive-link"
+import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import Spinner from "@modules/common/icons/spinner"
+import { GARAGE_COOKIE, activeEntry, parseGarage } from "@modules/garage/garage"
 import GaragePanel from "@modules/garage/garage-panel"
+import { vehicleLabel } from "@modules/garage/picker"
+import { offered } from "@modules/garage/verdict"
+import {
+  buildQuery,
+  chosenParts,
+  parseBuild,
+  partOptions,
+  totals,
+} from "@modules/studio/build"
+import BuildView from "@modules/studio/build-view"
+import SavedBuilds from "@modules/studio/saved-builds"
 import FeaturedProducts from "@modules/home/components/featured-products"
 import Hero from "@modules/home/components/hero"
 import TransferActions from "@modules/order/components/transfer-actions"
@@ -351,6 +366,99 @@ export function GaragePage() {
   )
 }
 
+/**
+ * The build studio. The build is the URL (`parseBuild`); with no vehicle in it,
+ * the garage's active vehicle is used. Parts come from the fitment API's
+ * eligibility for that vehicle, joined to the catalogue: nothing else can be
+ * chosen, and a part in a link that no longer fits is left out and counted.
+ */
+export function BuildPage({ countryCode }: { countryCode: string }) {
+  const title = `${getBrand().name} Studio`
+  useDocumentTitle(title)
+  const sp = useSearchParams()
+  const fromUrl = parseBuild(Object.fromEntries(sp))
+  const active = activeEntry(parseGarage(readBrowserCookie(GARAGE_COOKIE)))
+  const vehicle = fromUrl.vehicle ?? active?.id ?? null
+
+  const { data, loading } = useStoreData(async () => {
+    if (!vehicle) return null
+    const result = await listEligible(vehicle, false)
+    if (!result.ok) return { result, fits: [], catalogue: null }
+    const fits = offered(result.eligible.items, false)
+    const catalogue = await listProductsByIds(
+      [...new Set(fits.map((r) => r.productId))],
+      countryCode
+    )
+    return { result, fits, catalogue }
+    // A toggled part changes the URL, not the vehicle's fits: no refetch.
+  }, [vehicle, countryCode])
+
+  const shell = (children: React.ReactNode, current?: string) => (
+    <div className="content-container py-12" data-testid="build-page">
+      <h1 className="text-2xl-semi mb-2" data-testid="build-heading">
+        {title}
+      </h1>
+      {children}
+      <SavedBuilds current={current} />
+    </div>
+  )
+  const change = (
+    <LocalizedClientLink href="/garage" className="underline">
+      {vehicle ? "Change vehicle" : "Add your vehicle"}
+    </LocalizedClientLink>
+  )
+
+  if (!vehicle) {
+    return shell(
+      <p data-testid="build-no-vehicle">
+        Pick your vehicle first and the studio shows only the parts that fit it. {change}
+      </p>
+    )
+  }
+  if (loading || !data) return shell(<Spinner size={28} />)
+  if (!data.result.ok) {
+    return shell(
+      <p role="status" data-testid="build-unavailable">
+        {data.result.message} {change}
+      </p>
+    )
+  }
+  const { fits, catalogue } = data
+  // Without the whole catalogue a part could look gone when it is not: say so,
+  // and leave the build (the URL) as it is rather than redraw it without them.
+  if (!catalogue?.complete) {
+    return shell(
+      <p role="status" data-testid="build-unavailable">
+        The catalogue could not be reached, so this build cannot be shown. Try again shortly.{" "}
+        {change}
+      </p>
+    )
+  }
+
+  const name = vehicleLabel(data.result.eligible.vehicle)
+  const options = partOptions(fits, catalogue.products)
+  const { chosen, dropped } = chosenParts({ ...fromUrl, vehicle }, options)
+  const build = { vehicle, parts: chosen.map((c) => c.variant.id), budget: fromUrl.budget }
+
+  return shell(
+    <>
+      <p className="mb-8 text-ui-fg-subtle" data-testid="build-vehicle">
+        {name} · {change}
+      </p>
+      <BuildView
+        countryCode={countryCode}
+        vehicleName={name}
+        build={build}
+        options={options}
+        chosen={chosen}
+        totals={totals(chosen, build.budget)}
+        dropped={dropped}
+        unresolved={fits.filter((r) => !catalogue.products.has(r.productId)).length}
+      />
+    </>,
+    buildQuery(build)
+  )
+}
 export function AccountOverviewPage() {
   useDocumentTitle("Account")
   const { data } = useStoreData(

@@ -11,6 +11,7 @@ import { TriangleAlert } from '@hanzogui/lucide-icons-2'
 import { BackendStateCard, classifyBackend, useHost } from '@hanzo/ui/product'
 
 import type { Answer } from '@/lib/answer'
+import type { Outcome } from '@/lib/fulfil'
 
 const COPY: Record<Exclude<Answer['kind'], 'not_mounted' | 'error'>, { title: string; body: string }> = {
   signin: { title: 'Your session expired', body: 'Sign in again to continue where you left off.' },
@@ -101,3 +102,10 @@ export function AnswerCard({
     </Card>
   )
 }
+
+/** What one write's answer said, in one line: done in green, anything else in red. Announced to screen readers. */
+export const OutcomeLine = ({ o }: { o: Outcome }) => (
+  <Text fontSize="$3" color={o.state === 'done' ? '$green10' : '$red10'} role="status">
+    {o.message}
+  </Text>
+)

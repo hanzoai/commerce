@@ -25,8 +25,11 @@ export type ColumnSpec = {
   off?: string
 }
 
-/** A row action the list offers beside its columns: inventory adjust, or fulfilment ship/cancel. */
-export type RowAction = 'adjust' | 'fulfil'
+/** A row action the list offers beside its columns: inventory adjust, fulfilment ship/cancel, or a vehicle's fitment review. */
+export type RowAction = 'adjust' | 'fulfil' | 'fitment'
+
+/** What a row action needs from its list: the active org, and a way to have the list read again. */
+export type Ctx = { org: string | null; onChanged: () => void }
 
 export type Resource = {
   /** URL slug AND the sidebar key. */
@@ -173,6 +176,18 @@ export const RESOURCES: Resource[] = [
       { key: 'inventory', header: 'Inventory', as: 'num' },
       { key: 'createdAt', header: 'Created', as: 'date' },
     ],
+  },
+  {
+    slug: 'vehicles',
+    kind: 'vehicle',
+    label: 'Fitment',
+    subtitle: 'The vehicles your parts are checked against. Review a vehicle to see each verdict, the evidence behind it and its history.',
+    empty: 'No vehicles recorded yet. Fitment is reviewed per vehicle, so it starts once a vehicle is added.',
+    columns: [
+      { key: 'label', header: 'Vehicle', as: 'name' },
+      { key: 'market', header: 'Market', as: 'text' },
+    ],
+    act: 'fitment',
   },
   {
     slug: 'collections',

@@ -13,6 +13,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"zap-proto.io/zip"
 
@@ -62,6 +63,11 @@ func withResolver(t *testing.T) func() {
 	}
 }
 
+// patient is how long one in-process request may take. zip's default is one
+// second, and a first request provisions an org's database and store, which
+// took 1.4s on a loaded CI runner and failed the test as "i/o timeout".
+var patient = zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true}
+
 type storeResp struct {
 	Store struct {
 		ID       string        `json:"id"`
@@ -86,7 +92,7 @@ func serveCurrent(t *testing.T, org *organization.Organization) (int, []byte) {
 		},
 		getCurrent,
 	)
-	resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/v1/store/current", nil))
+	resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/v1/store/current", nil), patient)
 	if err != nil {
 		t.Fatalf("Test: %v", err)
 	}

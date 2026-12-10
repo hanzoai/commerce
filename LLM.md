@@ -53,6 +53,16 @@ The other three spellings are gone: the Vite SPA at `frontend/` (deleted — its
   `X-Org-Id`. Failures THROW with their status, so `classifyBackend` renders the
   honest state (402 → add credits, 403 → not enabled, 404 → not mounted) instead of
   a fabricated empty table.
+- **Row actions are one table.** A resource's `act` (`adjust`, `fulfil`, `fitment`)
+  picks its cell in `components/row-actions.tsx`; the request is built by a pure
+  function in `src/lib` and sent by `attempt` (`lib/commerce.ts`), which shows the
+  server's answer or refusal and nothing optimistic. **Fitment review** (`vehicles`
+  row, `components/fitment-review.tsx`, `lib/fitment.ts`) opens one vehicle's verdicts
+  (`GET fitment?vehicleId=`), unsettled first, with each row's append-only evidence
+  and revision history, and records a new verdict (`/assess`) or evidence
+  (`/evidence`). The server's assessment rules are not repeated; the verdict and
+  evidence-kind lists are, and `fitment.test.ts` reads them out of
+  `models/fitment/rules.go` so they cannot drift. Fixture screens: `e2e/fitment.mjs`.
 - **Effects are injected.** `@hanzo/ui/product` never imports a router or an auth
   module; `src/app/providers.tsx` supplies `signIn`/`addCredits` once through
   `HostProvider`.
@@ -2495,6 +2505,32 @@ generic CRUD cannot validate or keep lineage), wired in `api/api.go` with the SA
   insensitive) and OFFERS the vehicles, never applies one; version words
   (trim, body) only rank and stay in the search. No merchant synonyms: no API
   field holds them.
+
+### Storefront build studio (CFE-06, `app/store` SPA route `/[cc]/garage/build`, `BuildPage` in `spa/pages.tsx`)
+
+A build is one vehicle, its chosen variants and a budget, and **the URL is the
+build** (`?v=<vehicle>&p=<variant>,<variant>&b=<budget>`, `modules/studio/build.ts`,
+`parseBuild`/`buildQuery`), so it is read from the address bar and shared by its link,
+which holds catalogue ids and a number, nothing about the person. With no `v` the
+garage cookie's active vehicle is used. Only rows `GET /v1/fitment/eligible` calls
+verified or conditional, joined to a catalogue product (`listProductsByIds`), can be
+chosen; a product row covers its variants minus `exceptVariants`; a part in a link
+that no longer fits is dropped and counted. Views are Front/Side/Rear from the
+product's own `metadata.area` (`front|side|rear`; anything else is "Elsewhere");
+images are the shop's own (labelled "Shop image"; the catalogue does not say
+whether an image is a photograph, so the page does not claim it). **Gap:** nothing
+sets `metadata.area` yet (no admin field, no seed), so on a real catalogue every
+part sits under "Elsewhere" until the merchant sets it on each product. Totals refuse mixed
+currencies, round to the currency's minor unit and never count an unpriced part as
+free. A variant's own fitment row beats its product's row (as `fitment.Eligible`).
+A catalogue read that fails shows "could not be reached" and leaves the URL alone,
+never "no longer offered" (`lib/data/catalog.ts` `complete`; the parts page uses the same lookup). Saved builds live in this
+browser's localStorage only (`modules/studio/saved.ts`, re-canonicalised on read).
+Add to cart reuses `addToCart` per variant (`add-each.ts`: stops at the first
+failure, a retry adds only what is missing). No server build record exists: a
+signed-in, cross-device build list needs one (same gap as the per-user garage).
+**Gap:** the Go `/store` group serves catalogue reads only; nothing serves `POST /store/carts` or `/store/carts/:id/line-items`, so add to cart reports a failure against the real API until a cart route exists (the studio says so, never success).
+Browser check: `e2e/build-flow.mjs` against `e2e/stub.mjs` (see its header for the build and serve setup).
 
 ## Un-fork: THIS repo is canonical; cloud imports it (v1.47.0)
 Cloud's inlined fork (`hanzoai/cloud clients/commerce/`, no go.mod) is being
