@@ -71,33 +71,105 @@ func NewSQLiteDBOn(h *sql.DB, cfg *SQLiteDBConfig) (*SQLiteDB, error) {
 	return db, nil
 }
 
-// NewPostgresDBOn is NewPostgresDB over a pool the host opened, whose search_path is
-// the tenant's schema: the tables are made in it and nowhere else, under the shape the
-// SQLite store has, tenant column included. cfg.DSN is not read. It never touches a
-// table that is there — replicas open one tenant's store while the others write to it,
-// and a DROP TRIGGER or a CREATE INDEX on a live table waits for every writer.
+// NewPostgresDBOn is NewPostgresDB over a pool the host opened.
+//
+// In dedicated-pool mode (cfg.SharedPool == false, cfg.Schema == ""), the host's
+// pool pins search_path to the tenant's schema.
+//
+// In shared-pool mode (cfg.SharedPool == true), cfg.Schema is REQUIRED and
+// strictly validated fail-closed against SQL injection. All runtime statements
+// explicitly qualify tables as "<schema>"."<table>" rather than mutating
+// connection-level search_path, migration runs inside a transaction with
+// transaction-local SET LOCAL search_path, and Close() never closes the shared
+// *sql.DB pool.
+//
+// cfg.DSN is not read. It never touches a table that is already migrated —
+// replicas open one tenant's store while others write to it, and a DROP TRIGGER
+// or CREATE INDEX on a live table waits for every writer.
 func NewPostgresDBOn(h *sql.DB, cfg *PostgresDBConfig) (*PostgresDB, error) {
-	pdb := &PostgresDB{config: cfg, db: h, tenantCol: cfg.column()}
+	if h == nil {
+		return nil, fmt.Errorf("db: NewPostgresDBOn requires a non-nil *sql.DB")
+	}
+	if cfg == nil {
+		return nil, fmt.Errorf("db: NewPostgresDBOn requires a non-nil *PostgresDBConfig")
+	}
+	if cfg.SharedPool && cfg.Schema == "" {
+		return nil, fmt.Errorf("%w: SharedPool mode requires a non-empty Schema", ErrInvalidSchema)
+	}
+	var quotedSchema string
+	if cfg.Schema != "" {
+		var err error
+		quotedSchema, err = quotePGSchema(cfg.Schema)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	pdb := &PostgresDB{
+		config:       cfg,
+		db:           h,
+		tenantCol:    cfg.column(),
+		schema:       cfg.Schema,
+		quotedSchema: quotedSchema,
+		sharedPool:   cfg.SharedPool,
+	}
+	pdb.initQuerySQL()
+
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	if err := pdb.migrate(ctx); err != nil {
 		return nil, fmt.Errorf("db: failed to initialize schema: %w", err)
 	}
-	if err := pdb.prepareStatements(); err != nil {
-		return nil, fmt.Errorf("db: failed to prepare statements: %w", err)
+	// In shared-pool mode we execute parameterized schema-qualified queries
+	// directly on the shared *sql.DB rather than allocating 3 per-tenant
+	// *sql.Stmt handles across every tenant schema.
+	if !pdb.sharedPool {
+		if err := pdb.prepareStatements(); err != nil {
+			return nil, fmt.Errorf("db: failed to prepare statements: %w", err)
+		}
 	}
 	return pdb, nil
+}
+
+// OpenSharedPostgres constructs a tenant PostgresDB over a host-owned shared
+// *sql.DB pool, scoped exclusively to schema via explicit schema qualification
+// and transaction-local migration DDL. Closing the returned store releases only
+// per-tenant state and never closes h.
+func OpenSharedPostgres(h *sql.DB, ns namespace.Namespace, schema string) (io.Closer, error) {
+	if h == nil {
+		return nil, fmt.Errorf("db: OpenSharedPostgres requires a non-nil *sql.DB")
+	}
+	if ns.IsZero() || ns.ID() == "" {
+		return nil, fmt.Errorf("db: OpenSharedPostgres requires a non-empty namespace")
+	}
+	return NewPostgresDBOn(h, &PostgresDBConfig{
+		TenantID:     ns.ID(),
+		TenantType:   tenantOrg,
+		TenantColumn: seamTenantColumn,
+		Schema:       schema,
+		SharedPool:   true,
+	})
 }
 
 // migrate makes the tenant's schema once. It runs in one transaction under an advisory
 // lock named for the schema, so two replicas opening a new tenant together make it once,
 // and it does nothing when the tables and the guard are there.
+//
+// When db.quotedSchema is set (shared-pool mode), migration executes SET LOCAL
+// search_path = "<schema>" inside the transaction. PostgreSQL automatically
+// discards SET LOCAL on commit, rollback, error, cancellation, or timeout, so
+// pooled connections never retain session-level search_path state.
 func (db *PostgresDB) migrate(ctx context.Context) error {
 	tx, err := db.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if db.quotedSchema != "" {
+		if _, err := tx.ExecContext(ctx, `SET LOCAL search_path = `+db.quotedSchema); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':migrate', 0))`); err != nil {
 		return err
 	}

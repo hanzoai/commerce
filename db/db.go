@@ -66,6 +66,10 @@ var (
 
 	// ErrDatabaseClosed is returned when operating on a closed database
 	ErrDatabaseClosed = errors.New("db: database closed")
+
+	// ErrInvalidSchema is returned when a PostgreSQL schema identifier fails
+	// strict fail-closed validation or is missing in SharedPool mode.
+	ErrInvalidSchema = errors.New("db: invalid postgres schema")
 )
 
 // Layer represents which database layer to use
