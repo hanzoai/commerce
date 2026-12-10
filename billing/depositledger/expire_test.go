@@ -119,3 +119,65 @@ func TestSyncOnce_ExpiresStalePendingIntents(t *testing.T) {
 		t.Fatalf("expected 0 newly expired on second pass, got %d", n)
 	}
 }
+
+type countingExpiringStore struct {
+	depositwatch.Store
+	expireCalls int
+}
+
+func (s *countingExpiringStore) WatchedAll(ctx context.Context) (map[string][]depositwatch.Watched, error) {
+	if aw, ok := s.Store.(depositwatch.AllWatchedStore); ok {
+		return aw.WatchedAll(ctx)
+	}
+	return map[string][]depositwatch.Watched{}, nil
+}
+
+func (s *countingExpiringStore) ExpireStalePending(ctx context.Context, now time.Time) (int, error) {
+	s.expireCalls++
+	return 0, nil
+}
+
+func TestSyncOnce_ThrottlesExpireStalePending(t *testing.T) {
+	c := ae.NewContext()
+	defer c.Close()
+
+	now := time.Now().UTC().Truncate(time.Second)
+	st := &countingExpiringStore{Store: intentStore{}}
+	chain := &fakeChain{head: 1000}
+
+	svc, err := New(
+		accountsOf(testEnv()),
+		WithStore(st),
+		WithReader(func(depositwatch.Asset) (depositwatch.Reader, error) { return chain, nil }),
+		WithClock(func() time.Time { return now }),
+	)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	// First SyncOnce runs ExpireStalePending.
+	if _, err := svc.SyncOnce(context.Background()); err != nil {
+		t.Fatalf("SyncOnce #1: %v", err)
+	}
+	if st.expireCalls != 1 {
+		t.Fatalf("expireCalls after #1 = %d, want 1", st.expireCalls)
+	}
+
+	// Second SyncOnce 30s later must skip ExpireStalePending.
+	now = now.Add(30 * time.Second)
+	if _, err := svc.SyncOnce(context.Background()); err != nil {
+		t.Fatalf("SyncOnce #2: %v", err)
+	}
+	if st.expireCalls != 1 {
+		t.Fatalf("expireCalls after #2 = %d, want 1 (throttled)", st.expireCalls)
+	}
+
+	// Third SyncOnce >=5m later runs ExpireStalePending again.
+	now = now.Add(expireSyncInterval)
+	if _, err := svc.SyncOnce(context.Background()); err != nil {
+		t.Fatalf("SyncOnce #3: %v", err)
+	}
+	if st.expireCalls != 2 {
+		t.Fatalf("expireCalls after #3 = %d, want 2", st.expireCalls)
+	}
+}

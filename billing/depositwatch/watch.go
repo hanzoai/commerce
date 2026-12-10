@@ -230,6 +230,14 @@ type Store interface {
 	RecordUnattributed(ctx context.Context, u Unattributed) error
 }
 
+// AllWatchedStore is an optional extension of Store allowing Sync to prefetch
+// every asset's watched intents in a single pass instead of scanning all
+// organizations once per asset. Keys are lower(chain)+":"+lower(token).
+type AllWatchedStore interface {
+	Store
+	WatchedAll(ctx context.Context) (map[string][]Watched, error)
+}
+
 // Cursor persists the last block fully committed per asset, so a restart
 // resumes instead of rescanning (or, worse, skipping).
 type Cursor interface {
@@ -365,16 +373,44 @@ func (w *Watcher) Sync(ctx context.Context) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
+	var allWatched map[string][]Watched
+	hasPrefetched := false
+	if allStore, ok := w.store.(AllWatchedStore); ok {
+		var err error
+		allWatched, err = allStore.WatchedAll(ctx)
+		if err != nil {
+			return 0, err
+		}
+		hasPrefetched = true
+	}
+
 	total := 0
 	var errs []error
 	for _, a := range w.assets {
-		n, err := w.syncAsset(ctx, a)
+		var (
+			prefetched []Watched
+		)
+		if hasPrefetched {
+			prefetched = lookupPrefetchedWatched(allWatched, a.Asset)
+		}
+		n, err := w.syncAsset(ctx, a, prefetched, hasPrefetched)
 		total += n
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", a.Key(), err))
 		}
 	}
 	return total, errors.Join(errs...)
+}
+
+func lookupPrefetchedWatched(all map[string][]Watched, a Asset) []Watched {
+	if len(all) == 0 {
+		return nil
+	}
+	norm := strings.ToLower(strings.TrimSpace(a.Chain)) + ":" + strings.ToLower(strings.TrimSpace(a.Token))
+	if items, ok := all[norm]; ok {
+		return items
+	}
+	return all[a.Key()]
 }
 
 // syncAsset scans and credits ONE asset.
@@ -390,7 +426,7 @@ func (w *Watcher) Sync(ctx context.Context) (int, error) {
 // transaction that appears, disappears, or moves inside the reorg window is
 // re-read from the canonical chain each time rather than trusted from the one
 // moment we happened to look.
-func (w *Watcher) syncAsset(ctx context.Context, a *asset) (int, error) {
+func (w *Watcher) syncAsset(ctx context.Context, a *asset, watched []Watched, hasPrefetched bool) (int, error) {
 	if err := a.verify(ctx); err != nil {
 		return 0, err
 	}
@@ -420,9 +456,11 @@ func (w *Watcher) syncAsset(ctx context.Context, a *asset) (int, error) {
 		}
 	}
 
-	watched, err := w.store.Watched(ctx, a.Chain, a.Token)
-	if err != nil {
-		return 0, err
+	if !hasPrefetched {
+		watched, err = w.store.Watched(ctx, a.Chain, a.Token)
+		if err != nil {
+			return 0, err
+		}
 	}
 	byID, addrs, ambiguous := indexWatched(watched, a)
 	if len(ambiguous) > 0 {

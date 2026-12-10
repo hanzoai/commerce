@@ -103,11 +103,20 @@ func (s *Service) syncPools(ctx context.Context, st *state) (int, error) {
 
 	warmDepositPools(ctx, st)
 
+	var allWatched map[string][]depositwatch.Watched
+	if aw, ok := s.store.(depositwatch.AllWatchedStore); ok {
+		var err error
+		allWatched, err = aw.WatchedAll(ctx)
+		if err != nil {
+			return 0, err
+		}
+	}
+
 	totalCredited := 0
 	var errs []error
 	for _, dp := range st.pools {
 		_ = dp.ReplenishPools(ctx)
-		n, err := s.syncPoolProcessor(ctx, st, dp)
+		n, err := s.syncPoolProcessor(ctx, st, dp, allWatched)
 		totalCredited += n
 		if err != nil {
 			errs = append(errs, err)
@@ -116,7 +125,7 @@ func (s *Service) syncPools(ctx context.Context, st *state) (int, error) {
 	return totalCredited, errors.Join(errs...)
 }
 
-func (s *Service) syncPoolProcessor(ctx context.Context, st *state, dp processor.DepositPoolProcessor) (int, error) {
+func (s *Service) syncPoolProcessor(ctx context.Context, st *state, dp processor.DepositPoolProcessor, allWatched map[string][]depositwatch.Watched) (int, error) {
 	type watchedPair struct {
 		chain string
 		token string
@@ -125,17 +134,6 @@ func (s *Service) syncPoolProcessor(ctx context.Context, st *state, dp processor
 	byToken := make(map[string][]watchedPair)
 	seenPair := make(map[string]bool)
 	contractPrefix := fmt.Sprintf("%s%s:", poolContractPrefix, dp.Type())
-
-	var allWatched map[string][]depositwatch.Watched
-	if aw, ok := s.store.(interface {
-		WatchedAll(context.Context) (map[string][]depositwatch.Watched, error)
-	}); ok {
-		var err error
-		allWatched, err = aw.WatchedAll(ctx)
-		if err != nil {
-			return 0, err
-		}
-	}
 
 	for _, a := range st.assets {
 		key := strings.ToLower(strings.TrimSpace(a.Chain)) + ":" + strings.ToLower(strings.TrimSpace(a.Token))

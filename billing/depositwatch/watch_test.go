@@ -1070,3 +1070,55 @@ func TestSync_BoundedCatchUpAdvancesCursorIncrementally(t *testing.T) {
 		t.Fatalf("pass 3 cursor = %d, want %d", got, want)
 	}
 }
+
+type fakeAllWatchedStore struct {
+	*fakeStore
+	all         map[string][]Watched
+	watchedAllN int
+	watchedN    int
+}
+
+func (s *fakeAllWatchedStore) Watched(ctx context.Context, chain, token string) ([]Watched, error) {
+	s.watchedN++
+	return s.fakeStore.Watched(ctx, chain, token)
+}
+
+func (s *fakeAllWatchedStore) WatchedAll(context.Context) (map[string][]Watched, error) {
+	s.watchedAllN++
+	return s.all, nil
+}
+
+func TestSyncPrefetchesWatchedAllOnceAcrossAssets(t *testing.T) {
+	eth := Asset{Chain: "ethereum", Token: "usdc", Contract: usdcContract, RPCURL: "http://rpc.test"}
+	base := Asset{Chain: "base", Token: "usdc", Contract: usdcContract, RPCURL: "http://rpc.test"}
+	baseIntent := pendingIntent()
+	baseIntent.IntentID = "org1/base1"
+	baseIntent.Address = "0x9999999999999999999999999999999999999999"
+
+	store := &fakeAllWatchedStore{
+		fakeStore: &fakeStore{},
+		all: map[string][]Watched{
+			"ethereum:usdc": {pendingIntent()},
+			"base:usdc":     {baseIntent},
+		},
+	}
+	rEth := &fakeReader{head: 100, decimals: 6, symbol: "USDC"}
+	rBase := &fakeReader{head: 200, decimals: 6, symbol: "USDC"}
+	cursor := newCursor()
+	cursor.last["ethereum:usdc"] = 98
+	cursor.last["base:usdc"] = 198
+
+	w := New([]Bound{{Asset: eth, Reader: rEth}, {Asset: base, Reader: rBase}}, store, cursor)
+	if _, err := w.Sync(context.Background()); err != nil {
+		t.Fatalf("Sync: %v", err)
+	}
+	if store.watchedAllN != 1 {
+		t.Fatalf("WatchedAll called %d times, want 1", store.watchedAllN)
+	}
+	if store.watchedN != 0 {
+		t.Fatalf("Watched fallback called %d times, want 0", store.watchedN)
+	}
+	if rEth.calls == 0 || rBase.calls == 0 {
+		t.Fatalf("expected scans on both assets (eth=%d base=%d)", rEth.calls, rBase.calls)
+	}
+}

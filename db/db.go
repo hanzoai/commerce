@@ -38,12 +38,12 @@ const (
 	// defaultMaxOpenTenants bounds how many tenant stores stay open. The bound
 	// is what makes this safe on a node serving many tenants: without one, an
 	// open-per-tenant cache is a file descriptor leak with extra steps.
-	defaultMaxOpenTenants = 256
+	defaultMaxOpenTenants = 48
 
 	// defaultTenantIdleTTL closes stores nobody has touched for this long, so a
 	// node that goes quiet hands its descriptors back instead of holding the
 	// high-water mark until restart.
-	defaultTenantIdleTTL = 5 * time.Minute
+	defaultTenantIdleTTL = 2 * time.Minute
 )
 
 var (

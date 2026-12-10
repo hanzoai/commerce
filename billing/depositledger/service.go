@@ -45,6 +45,7 @@ type Service struct {
 	cancel           context.CancelFunc
 	done             chan struct{}
 	lastPoolSyncNano atomic.Int64
+	lastExpireNano   atomic.Int64
 }
 
 type stalePendingExpirer interface {
@@ -290,6 +291,9 @@ const (
 	watcherSyncTimeout = 45 * time.Second
 	poolSyncTimeout    = 25 * time.Second
 	expireSyncTimeout  = 45 * time.Second
+	// expireSyncInterval bounds how often SyncOnce sweeps stale pending intents
+	// so every 30s tick does not scan active orgs when nothing can expire yet.
+	expireSyncInterval = 5 * time.Minute
 )
 
 // applyEnvRPCOverrides lets runtime CRYPTO_DEPOSIT_RPC_<CHAIN> env overrides
@@ -348,17 +352,23 @@ func (s *Service) SyncOnce(ctx context.Context) (int, error) {
 		}()
 	}
 	if exp, ok := s.store.(stalePendingExpirer); ok {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			now := time.Now().UTC()
-			if s.nowFn != nil {
-				now = s.nowFn().UTC()
-			}
-			eCtx, cancel := context.WithTimeout(ctx, expireSyncTimeout)
-			defer cancel()
-			_, eErr = exp.ExpireStalePending(eCtx, now)
-		}()
+		now := time.Now().UTC()
+		if s.nowFn != nil {
+			now = s.nowFn().UTC()
+		}
+		last := s.lastExpireNano.Load()
+		if last == 0 || now.Sub(time.Unix(0, last)) >= expireSyncInterval {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				eCtx, cancel := context.WithTimeout(ctx, expireSyncTimeout)
+				defer cancel()
+				_, eErr = exp.ExpireStalePending(eCtx, now)
+				if eErr == nil {
+					s.lastExpireNano.Store(now.UnixNano())
+				}
+			}()
+		}
 	}
 	wg.Wait()
 	return watcherN + poolN, errors.Join(wErr, pErr, eErr)
