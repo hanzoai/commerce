@@ -73,7 +73,7 @@ func serviceOver(t *testing.T, chain *fakeChain) *Service {
 
 // seedOrg persists a LIVE organization (TestMode false → the live ledger
 // partition, which is where real money belongs).
-func seedOrg(t *testing.T, name string) {
+func seedOrg(t testing.TB, name string) {
 	t.Helper()
 	org := organization.New(datastore.New(context.Background()))
 	org.Name = name
@@ -85,7 +85,7 @@ func seedOrg(t *testing.T, name string) {
 
 // seedIntent persists a minted deposit intent exactly as
 // api/billing.CreateCryptoDeposit would.
-func seedIntent(t *testing.T, org, subject, addr string) *cryptopaymentintent.CryptoPaymentIntent {
+func seedIntent(t testing.TB, org, subject, addr string) *cryptopaymentintent.CryptoPaymentIntent {
 	t.Helper()
 	db := orgDB(org)
 	in := cryptopaymentintent.New(db)

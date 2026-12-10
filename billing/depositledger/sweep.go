@@ -81,7 +81,7 @@ func Sweep(ctx context.Context, c custody.Chain, s custody.Signer, a depositwatc
 		// per intent — building N conflicting spends of one balance.
 		return nil, fmt.Errorf("depositledger: %s is pooled into %s; sweep that account directly, not per payer", a.Key(), a.PooledAddress)
 	}
-	minted, err := intentStore{}.Watched(ctx, a.Chain, a.Token)
+	minted, err := intentStore{}.allMintedForSweep(ctx, a.Chain, a.Token)
 	if err != nil {
 		return nil, err
 	}
