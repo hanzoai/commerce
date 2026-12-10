@@ -6,7 +6,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"strings"
+	"sync"
 	"time"
 
 	"hanzo.ai/commerce/billing/creditledger"
@@ -46,17 +48,41 @@ func SetPlanActivator(fn PlanActivator) { planActivator = fn }
 // one side, the commerce transaction ledger on the other.
 type intentStore struct{}
 
-var _ depositwatch.Store = intentStore{}
+var (
+	_ depositwatch.Store           = intentStore{}
+	_ depositwatch.AllWatchedStore = intentStore{}
+	_ UnresolvedStore              = intentStore{}
+)
 
-// ExpireStalePending sweeps every organization namespace and transitions all
-// unfunded pending crypto deposit intents whose ExpiresAt <= now (or
-// CreatedAt + 24h <= now when ExpiresAt is zero) to Expired, persisting
-// Status, CancelledAt, and UpdatedAt cleanly in the datastore.
+// UnresolvedStore is an optional extension of depositwatch.Store that queries
+// ONLY unresolved (pending / confirming) deposit intents using indexed status
+// filters and incremental pagination, never scanning or deserializing settled,
+// expired, failed, or refunded historical records.
+type UnresolvedStore interface {
+	depositwatch.Store
+	WatchedUnresolved(ctx context.Context) (map[string][]depositwatch.Watched, int64, error)
+	WatchedUnresolvedFor(ctx context.Context, org, chain, token, intentID string) ([]depositwatch.Watched, int64, error)
+}
+
+const intentPageSize = 256
+
+// unresolvedStatuses lists the ONLY intent statuses eligible for deposit
+// reconciliation. Terminal records (succeeded, expired, failed, refunded) are
+// excluded at the query layer so historical rows are never deserialized.
+var unresolvedStatuses = []cryptopaymentintent.Status{
+	cryptopaymentintent.Pending,
+	cryptopaymentintent.Confirming,
+}
+
+// ExpireStalePending sweeps every organization namespace holding pending
+// intents and transitions all unfunded pending crypto deposit intents whose
+// ExpiresAt <= now (or CreatedAt + 24h <= now when ExpiresAt is zero) to
+// Expired, persisting Status, CancelledAt, and UpdatedAt cleanly in the
+// datastore.
 //
 // Intents that are already confirming, succeeded/credited, refunded, failed,
 // or have any sighted TxHash / confirmations / settlement amount are NEVER
-// touched. On-chain deposits arriving later at an expired address are still
-// credited because Watched enumerates by asset regardless of status.
+// touched.
 func ExpireStalePending(ctx context.Context, now time.Time) (int, error) {
 	return intentStore{}.ExpireStalePending(ctx, now)
 }
@@ -65,6 +91,31 @@ func ExpireStalePending(ctx context.Context, now time.Time) (int, error) {
 type intentOrgRef struct {
 	Name     string
 	TestMode bool
+}
+
+func resolveOrgTestMode(ctx context.Context, name string) bool {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if rec := orgCacheFromContext(ctx); rec != nil {
+		if tm, ok := rec.lookupOrgTestMode(name, time.Now().UTC()); ok {
+			return tm
+		}
+		ds := datastore.New(ctx)
+		o := organization.New(ds)
+		tm := false
+		if _, ok, qerr := organization.Query(ds).Filter("Name=", name).First(o); qerr == nil && ok {
+			tm = o.TestMode()
+			rec.cacheOrgTestMode(name, tm, time.Now().UTC())
+		}
+		return tm
+	}
+	ds := datastore.New(ctx)
+	o := organization.New(ds)
+	if _, ok, qerr := organization.Query(ds).Filter("Name=", name).First(o); qerr == nil && ok {
+		return o.TestMode()
+	}
+	return false
 }
 
 // listCryptoIntentOrgRefs returns only the orgs that currently hold at least
@@ -93,10 +144,7 @@ func listCryptoIntentOrgRefs(ctx context.Context, needTestMode bool) ([]intentOr
 			seen[name] = true
 			testMode := false
 			if needTestMode {
-				o := organization.New(ds)
-				if _, ok, qerr := organization.Query(ds).Filter("Name=", name).First(o); qerr == nil && ok {
-					testMode = o.TestMode()
-				}
+				testMode = resolveOrgTestMode(ctx, name)
 			}
 			refs = append(refs, intentOrgRef{Name: name, TestMode: testMode})
 		}
@@ -142,28 +190,58 @@ func (intentStore) ExpireStalePending(ctx context.Context, now time.Time) (int, 
 			break
 		}
 		name := o.Name
-
 		db := orgDB(name)
-		intents := make([]*cryptopaymentintent.CryptoPaymentIntent, 0)
-		keys, err := cryptopaymentintent.Query(db).
-			Filter("Status=", string(cryptopaymentintent.Pending)).
-			GetAll(&intents)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("depositledger: list pending intents for org %s: %w", name, err))
-			continue
+
+		// Collect candidate expired intent IDs across read-only paginated slices
+		// before mutating status, so offset pagination never skips rows as
+		// transitioned records leave the Status=pending result set.
+		var candidateIDs []string
+		seenIDs := make(map[string]bool)
+		for offset := 0; ; {
+			if ctx != nil && ctx.Err() != nil {
+				errs = append(errs, ctx.Err())
+				break
+			}
+			page := make([]*cryptopaymentintent.CryptoPaymentIntent, 0, intentPageSize)
+			keys, qerr := cryptopaymentintent.Query(db).
+				Filter("Status=", string(cryptopaymentintent.Pending)).
+				Order("CreatedAt").
+				Limit(intentPageSize).
+				Offset(offset).
+				GetAll(&page)
+			if qerr != nil {
+				errs = append(errs, fmt.Errorf("depositledger: list pending intents for org %s: %w", name, qerr))
+				candidateIDs = nil
+				break
+			}
+			for i, in := range page {
+				if in == nil || i >= len(keys) || keys[i] == nil {
+					continue
+				}
+				if in.Status != cryptopaymentintent.Pending ||
+					strings.TrimSpace(in.TxHash) != "" ||
+					in.Confirmations > 0 ||
+					in.SettlementAmount > 0 ||
+					!in.IsExpiredAt(now) {
+					continue
+				}
+				id := db.EncodeKey(keys[i])
+				if !seenIDs[id] {
+					seenIDs[id] = true
+					candidateIDs = append(candidateIDs, id)
+				}
+			}
+			if len(page) < intentPageSize {
+				break
+			}
+			offset += len(page)
 		}
-		for i, in := range intents {
-			if in == nil || i >= len(keys) || keys[i] == nil {
-				continue
+
+		for _, id := range candidateIDs {
+			if ctx != nil && ctx.Err() != nil {
+				errs = append(errs, ctx.Err())
+				break
 			}
-			if in.Status != cryptopaymentintent.Pending ||
-				strings.TrimSpace(in.TxHash) != "" ||
-				in.Confirmations > 0 ||
-				in.SettlementAmount > 0 ||
-				!in.IsExpiredAt(now) {
-				continue
-			}
-			id := db.EncodeKey(keys[i])
 			loaded := cryptopaymentintent.New(db)
 			if err := loaded.GetById(id); err != nil {
 				log.Warn("depositledger: load stale pending intent %s in org %s: %v", id, name, err)
@@ -201,20 +279,215 @@ func orgDB(org string) *datastore.Datastore {
 	return datastore.New(nscontext.WithNamespace(context.Background(), org))
 }
 
-// Watched enumerates every minted deposit address for (chain, token), across
-// every org.
-//
-// It filters on the ASSET and deliberately not on the intent's status. An
-// address is a real custody destination from the moment it is minted: money sent
-// to an expired, failed or already-settled intent is still the customer's money,
-// and refusing to look at it would recreate — in a narrower form — the exact
-// hole this package closes. Expiry governs whether we hand the address out
-// again (api/billing.CreateCryptoDeposit), never whether we honour what arrives
-// at it.
-//
-// Organizations are global (DefaultNamespace), so ONE enumeration reaches every
-// tenant.
-func (intentStore) Watched(ctx context.Context, chain, token string) ([]depositwatch.Watched, error) {
+func watchedFromIntent(org string, testMode bool, id string, in *cryptopaymentintent.CryptoPaymentIntent) depositwatch.Watched {
+	return depositwatch.Watched{
+		Org:       org,
+		Test:      testMode,
+		IntentID:  id,
+		Subject:   in.CustomerRef,
+		Address:   in.DepositAddress,
+		Wallet:    in.WalletID,
+		Tag:       in.AddressTag,
+		Status:    in.Status,
+		TxHash:    in.TxHash,
+		Block:     uint64(in.BlockNumber),
+		CreatedAt: in.CreatedAt,
+	}
+}
+
+// queryOrgUnresolved fetches ONLY unresolved (pending / confirming) intents for
+// a single org using status-filtered, incrementally paginated queries. Settled,
+// expired, failed, and refunded historical objects are never loaded or decoded.
+func queryOrgUnresolved(ctx context.Context, org string, testMode bool, chain, token string) ([]depositwatch.Watched, int64, error) {
+	db := orgDB(org)
+	var out []depositwatch.Watched
+	var deserialized int64
+	seen := make(map[string]bool)
+
+	for _, status := range unresolvedStatuses {
+		for offset := 0; ; {
+			if ctx != nil && ctx.Err() != nil {
+				return nil, deserialized, ctx.Err()
+			}
+			q := cryptopaymentintent.Query(db).Filter("Status=", string(status))
+			if chain != "" {
+				q = q.Filter("Chain=", chain)
+			}
+			if token != "" {
+				q = q.Filter("Token=", token)
+			}
+			page := make([]*cryptopaymentintent.CryptoPaymentIntent, 0, intentPageSize)
+			keys, err := q.Order("CreatedAt").Limit(intentPageSize).Offset(offset).GetAll(&page)
+			if err != nil {
+				return nil, deserialized, err
+			}
+			deserialized += int64(len(page))
+			for i, in := range page {
+				if in == nil || in.DepositAddress == "" || in.CustomerRef == "" || i >= len(keys) || keys[i] == nil {
+					continue
+				}
+				if !isUnresolvedStatus(in.Status) {
+					continue
+				}
+				id := db.EncodeKey(keys[i])
+				if seen[id] {
+					continue
+				}
+				seen[id] = true
+				out = append(out, watchedFromIntent(org, testMode, id, in))
+			}
+			if len(page) < intentPageSize {
+				break
+			}
+			offset += len(page)
+		}
+	}
+	return out, deserialized, nil
+}
+
+// querySingleUnresolved loads a single intent by primary key inside org's
+// namespace. Used for event-driven wakeups naming an explicit (org, intentID)
+// so idle/unrelated rows and unrelated tenants are never touched.
+func querySingleUnresolved(ctx context.Context, org string, testMode bool, chain, token, intentID string) ([]depositwatch.Watched, int64, error) {
+	if ctx != nil && ctx.Err() != nil {
+		return nil, 0, ctx.Err()
+	}
+	db := orgDB(org)
+	in := cryptopaymentintent.New(db)
+	if err := in.GetById(intentID); err != nil {
+		if errors.Is(err, datastore.ErrNoSuchEntity) {
+			return nil, 0, nil
+		}
+		return nil, 0, err
+	}
+	if !isUnresolvedStatus(in.Status) || in.DepositAddress == "" || in.CustomerRef == "" {
+		return nil, 1, nil
+	}
+	if chain != "" && !strings.EqualFold(string(in.Chain), chain) {
+		return nil, 1, nil
+	}
+	if token != "" && !strings.EqualFold(in.Token, token) {
+		return nil, 1, nil
+	}
+	return []depositwatch.Watched{watchedFromIntent(org, testMode, intentID, in)}, 1, nil
+}
+
+// WatchedUnresolved enumerates ONLY unresolved (pending / confirming) deposit
+// intents across active orgs in a single status-filtered pass, keyed by
+// lower(chain)+":"+lower(token). Historical settled/expired records are never
+// scanned or deserialized.
+func (intentStore) WatchedUnresolved(ctx context.Context) (map[string][]depositwatch.Watched, int64, error) {
+	orgs, err := listCryptoIntentOrgRefs(ctx, true)
+	if err != nil {
+		return nil, 0, fmt.Errorf("depositledger: list organizations: %w", err)
+	}
+
+	out := make(map[string][]depositwatch.Watched)
+	var totalDeserialized int64
+	for _, o := range orgs {
+		if ctx != nil && ctx.Err() != nil {
+			return nil, totalDeserialized, ctx.Err()
+		}
+		db := orgDB(o.Name)
+		seen := make(map[string]bool)
+		for _, status := range unresolvedStatuses {
+			for offset := 0; ; {
+				if ctx != nil && ctx.Err() != nil {
+					return nil, totalDeserialized, ctx.Err()
+				}
+				page := make([]*cryptopaymentintent.CryptoPaymentIntent, 0, intentPageSize)
+				keys, qerr := cryptopaymentintent.Query(db).
+					Filter("Status=", string(status)).
+					Order("CreatedAt").
+					Limit(intentPageSize).
+					Offset(offset).
+					GetAll(&page)
+				if qerr != nil {
+					return nil, totalDeserialized, fmt.Errorf("depositledger: list %s deposit intents for org %s: %w", status, o.Name, qerr)
+				}
+				totalDeserialized += int64(len(page))
+				for i, in := range page {
+					if in == nil || in.DepositAddress == "" || in.CustomerRef == "" || i >= len(keys) || keys[i] == nil {
+						continue
+					}
+					if !isUnresolvedStatus(in.Status) {
+						continue
+					}
+					id := db.EncodeKey(keys[i])
+					if seen[id] {
+						continue
+					}
+					seen[id] = true
+					k := strings.ToLower(strings.TrimSpace(string(in.Chain))) + ":" + strings.ToLower(strings.TrimSpace(in.Token))
+					out[k] = append(out[k], watchedFromIntent(o.Name, o.TestMode, id, in))
+				}
+				if len(page) < intentPageSize {
+					break
+				}
+				offset += len(page)
+			}
+		}
+	}
+	return out, totalDeserialized, nil
+}
+
+// WatchedUnresolvedFor fetches ONLY unresolved intents matching the optional
+// (org, chain, token, intentID) filter. When org and intentID are both given,
+// it performs a single primary-key lookup inside org's namespace.
+func (intentStore) WatchedUnresolvedFor(ctx context.Context, org, chain, token, intentID string) ([]depositwatch.Watched, int64, error) {
+	org = strings.TrimSpace(org)
+	chain = strings.ToLower(strings.TrimSpace(chain))
+	token = strings.ToLower(strings.TrimSpace(token))
+	intentID = strings.TrimSpace(intentID)
+
+	if org != "" {
+		testMode := resolveOrgTestMode(ctx, org)
+		if intentID != "" {
+			return querySingleUnresolved(ctx, org, testMode, chain, token, intentID)
+		}
+		return queryOrgUnresolved(ctx, org, testMode, chain, token)
+	}
+
+	orgs, err := listCryptoIntentOrgRefs(ctx, true)
+	if err != nil {
+		return nil, 0, fmt.Errorf("depositledger: list organizations: %w", err)
+	}
+	var out []depositwatch.Watched
+	var totalDeserialized int64
+	for _, o := range orgs {
+		if ctx != nil && ctx.Err() != nil {
+			return nil, totalDeserialized, ctx.Err()
+		}
+		items, n, qerr := queryOrgUnresolved(ctx, o.Name, o.TestMode, chain, token)
+		totalDeserialized += n
+		if qerr != nil {
+			return nil, totalDeserialized, fmt.Errorf("depositledger: list %s/%s deposit intents for org %s: %w", chain, token, o.Name, qerr)
+		}
+		out = append(out, items...)
+	}
+	return out, totalDeserialized, nil
+}
+
+// Watched enumerates unresolved (pending / confirming) deposit addresses for
+// (chain, token) across active orgs without deserializing historical terminal
+// records. Operator custody sweeps use allMintedForSweep instead.
+func (s intentStore) Watched(ctx context.Context, chain, token string) ([]depositwatch.Watched, error) {
+	out, _, err := s.WatchedUnresolvedFor(ctx, "", chain, token, "")
+	return out, err
+}
+
+// WatchedAll enumerates unresolved (pending / confirming) deposit addresses
+// across active orgs in ONE status-filtered pass (keyed by lower(chain)+":"+lower(token)).
+func (s intentStore) WatchedAll(ctx context.Context) (map[string][]depositwatch.Watched, error) {
+	out, _, err := s.WatchedUnresolved(ctx)
+	return out, err
+}
+
+// allMintedForSweep enumerates every minted custody deposit address for
+// (chain, token) regardless of status. Used ONLY by the operator-invoked
+// `commerce sweep` command (never by the background reconciler) so already-
+// settled custody addresses whose coins remain on-chain can be swept to treasury.
+func (intentStore) allMintedForSweep(ctx context.Context, chain, token string) ([]depositwatch.Watched, error) {
 	orgs, err := listCryptoIntentOrgRefs(ctx, true)
 	if err != nil {
 		return nil, fmt.Errorf("depositledger: list organizations: %w", err)
@@ -233,78 +506,104 @@ func (intentStore) Watched(ctx context.Context, chain, token string) ([]depositw
 			Filter("Token=", token).
 			GetAll(&intents)
 		if err != nil {
-			// One org's unreadable intents must fail the pass, not be skipped:
-			// skipping is indistinguishable from "that org has no deposits", and
-			// the difference is somebody's money.
 			return nil, fmt.Errorf("depositledger: list %s/%s deposit intents for org %s: %w", chain, token, name, err)
-		}
-		for i, in := range intents {
-			if in.DepositAddress == "" || in.CustomerRef == "" {
-				continue // never minted an address, or names no payer to credit
-			}
-			out = append(out, depositwatch.Watched{
-				Org:      name,
-				Test:     o.TestMode,
-				IntentID: db.EncodeKey(keys[i]),
-				Subject:  in.CustomerRef,
-				Address:  in.DepositAddress,
-				Wallet:   in.WalletID,
-				// Empty on every chain that mints one address per payer; the
-				// destination tag on XRPL, where the address is shared and this
-				// is the only thing that says whose deposit it is.
-				Tag:       in.AddressTag,
-				Status:    in.Status,
-				TxHash:    in.TxHash,
-				Block:     uint64(in.BlockNumber),
-				CreatedAt: in.CreatedAt,
-			})
-		}
-	}
-	return out, nil
-}
-
-// WatchedAll enumerates every minted deposit address across all orgs in ONE pass
-// (keyed by lower(chain)+":"+lower(token)), avoiding O(assets * orgs) DB scans
-// when a DepositPoolProcessor watches dozens of pairs.
-func (intentStore) WatchedAll(ctx context.Context) (map[string][]depositwatch.Watched, error) {
-	orgs, err := listCryptoIntentOrgRefs(ctx, true)
-	if err != nil {
-		return nil, fmt.Errorf("depositledger: list organizations: %w", err)
-	}
-
-	out := make(map[string][]depositwatch.Watched)
-	for _, o := range orgs {
-		if ctx != nil && ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		name := o.Name
-		db := orgDB(name)
-		intents := make([]*cryptopaymentintent.CryptoPaymentIntent, 0)
-		keys, err := cryptopaymentintent.Query(db).GetAll(&intents)
-		if err != nil {
-			return nil, fmt.Errorf("depositledger: list deposit intents for org %s: %w", name, err)
 		}
 		for i, in := range intents {
 			if in == nil || in.DepositAddress == "" || in.CustomerRef == "" || i >= len(keys) || keys[i] == nil {
 				continue
 			}
-			k := strings.ToLower(strings.TrimSpace(string(in.Chain))) + ":" + strings.ToLower(strings.TrimSpace(in.Token))
-			out[k] = append(out[k], depositwatch.Watched{
-				Org:       name,
-				Test:      o.TestMode,
-				IntentID:  db.EncodeKey(keys[i]),
-				Subject:   in.CustomerRef,
-				Address:   in.DepositAddress,
-				Wallet:    in.WalletID,
-				Tag:       in.AddressTag,
-				Status:    in.Status,
-				TxHash:    in.TxHash,
-				Block:     uint64(in.BlockNumber),
-				CreatedAt: in.CreatedAt,
-			})
+			out = append(out, watchedFromIntent(name, o.TestMode, db.EncodeKey(keys[i]), in))
 		}
 	}
 	return out, nil
+}
+
+// scopedWatchedStore wraps a base depositwatch.Store for a single coalesced
+// reconciliation pass: Watched/WatchedAll serve the already-loaded unresolved
+// intents from memory (zero redundant DB queries), while Sight/Unsight/Credit
+// delegate to base and record state transitions so the reconciler updates its
+// active intent index without re-querying the datastore.
+type scopedWatchedStore struct {
+	base    depositwatch.Store
+	watched map[string][]depositwatch.Watched
+
+	mu        sync.Mutex
+	credited  map[intentRef]bool
+	sighted   map[intentRef]bool
+	unsighted map[intentRef]bool
+}
+
+func newScopedWatchedStore(base depositwatch.Store, assetKey string, items []depositwatch.Watched) *scopedWatchedStore {
+	m := make(map[string][]depositwatch.Watched, 1)
+	if len(items) > 0 {
+		m[assetKey] = items
+	}
+	return &scopedWatchedStore{
+		base:      base,
+		watched:   m,
+		credited:  make(map[intentRef]bool),
+		sighted:   make(map[intentRef]bool),
+		unsighted: make(map[intentRef]bool),
+	}
+}
+
+func newScopedWatchedStoreAll(base depositwatch.Store, all map[string][]depositwatch.Watched) *scopedWatchedStore {
+	return &scopedWatchedStore{
+		base:      base,
+		watched:   all,
+		credited:  make(map[intentRef]bool),
+		sighted:   make(map[intentRef]bool),
+		unsighted: make(map[intentRef]bool),
+	}
+}
+
+func (s *scopedWatchedStore) Watched(_ context.Context, chain, token string) ([]depositwatch.Watched, error) {
+	k := strings.ToLower(strings.TrimSpace(chain)) + ":" + strings.ToLower(strings.TrimSpace(token))
+	return s.watched[k], nil
+}
+
+func (s *scopedWatchedStore) WatchedAll(_ context.Context) (map[string][]depositwatch.Watched, error) {
+	return s.watched, nil
+}
+
+func (s *scopedWatchedStore) Sight(ctx context.Context, sg depositwatch.Sighting) error {
+	err := s.base.Sight(ctx, sg)
+	if err == nil && sg.Org != "" && sg.IntentID != "" {
+		s.mu.Lock()
+		s.sighted[intentRef{Org: sg.Org, IntentID: sg.IntentID}] = true
+		s.mu.Unlock()
+	}
+	return err
+}
+
+func (s *scopedWatchedStore) Unsight(ctx context.Context, sg depositwatch.Sighting) error {
+	err := s.base.Unsight(ctx, sg)
+	if err == nil && sg.Org != "" && sg.IntentID != "" {
+		s.mu.Lock()
+		s.unsighted[intentRef{Org: sg.Org, IntentID: sg.IntentID}] = true
+		s.mu.Unlock()
+	}
+	return err
+}
+
+func (s *scopedWatchedStore) Credit(ctx context.Context, c depositwatch.Credit) (bool, error) {
+	written, err := s.base.Credit(ctx, c)
+	if err == nil && c.Org != "" && c.IntentID != "" {
+		s.mu.Lock()
+		s.credited[intentRef{Org: c.Org, IntentID: c.IntentID}] = true
+		s.mu.Unlock()
+	}
+	return written, err
+}
+
+func (s *scopedWatchedStore) RecordUnattributed(ctx context.Context, u depositwatch.Unattributed) error {
+	return s.base.RecordUnattributed(ctx, u)
+}
+
+func (s *scopedWatchedStore) snapshot() (credited, sighted, unsighted map[intentRef]bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.credited, s.sighted, s.unsighted
 }
 
 // Sight records a deposit that has been seen but is not yet deep enough to
@@ -416,6 +715,28 @@ func unattributedID(dedup string) string { return "unattributed:" + dedup }
 // later pass could read a succeeded intent and conclude the work was done. In
 // this order the worst case is a pass that re-writes what it already wrote,
 // which the deterministic keys make a no-op.
+// creditLockStripes serializes concurrent in-process Credit attempts for the
+// same (org, chain, txHash) across both the on-chain watcher and pool provider
+// rails, closing the TOCTOU window in alreadyCreditedCrossRail and preventing
+// duplicate written=true reports while preserving full cross-tenant parallelism.
+var creditLockStripes [256]sync.Mutex
+
+func lockCredit(c depositwatch.Credit) func() {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(strings.ToLower(strings.TrimSpace(c.Org))))
+	_, _ = h.Write([]byte{0})
+	if tx := normTxHash(c.TxHash); tx != "" {
+		_, _ = h.Write([]byte(strings.ToLower(strings.TrimSpace(c.Chain))))
+		_, _ = h.Write([]byte{0})
+		_, _ = h.Write([]byte(tx))
+	} else {
+		_, _ = h.Write([]byte(c.DedupKey))
+	}
+	idx := h.Sum32() % uint32(len(creditLockStripes))
+	creditLockStripes[idx].Lock()
+	return creditLockStripes[idx].Unlock
+}
+
 func (intentStore) Credit(ctx context.Context, c depositwatch.Credit) (bool, error) {
 	if c.Org == "" || c.Subject == "" {
 		return false, fmt.Errorf("depositledger: credit %s names no org/payer", c.DedupKey)
@@ -423,6 +744,9 @@ func (intentStore) Credit(ctx context.Context, c depositwatch.Credit) (bool, err
 	if c.AmountCents <= 0 {
 		return false, fmt.Errorf("depositledger: credit %s is %d cents", c.DedupKey, c.AmountCents)
 	}
+	unlock := lockCredit(c)
+	defer unlock()
+
 	db := orgDB(c.Org)
 	key := creditKey(db, c.DedupKey)
 	existing := transaction.New(db)

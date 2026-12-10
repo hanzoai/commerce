@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/url"
 	"os"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -16,17 +17,13 @@ import (
 	"hanzo.ai/commerce/payment/routing"
 )
 
-// defaultInterval is how often the watcher looks at the chains.
-//
-// It is a constant, not config. The scan window is bounded by the cursor rather
-// than by the clock, so the interval only trades RPC calls against how quickly a
-// customer sees "confirming" — and 30s is comfortably inside every supported
-// chain's confirmation time (Ethereum's 12 blocks alone are ~2.5 minutes). There
-// is nothing here an operator needs to tune, and a knob on a money path is a
-// knob someone eventually sets to zero.
+// defaultInterval is the active confirmation-check cadence when unresolved
+// intents exist. Idle periods with zero unresolved intents do NOT poll on this
+// interval; they wait on event-driven wakeups and a low-frequency jittered
+// safety-net sweep.
 const defaultInterval = 30 * time.Second
 
-// Service is the scheduled crypto deposit watcher, wired to production stores.
+// Service is the event-driven crypto deposit reconciler, wired to production stores.
 //
 // It is DISABLED, silently and safely, when no asset is configured — a deploy
 // with no CRYPTO_DEPOSIT_* environment watches nothing and behaves exactly as
@@ -39,37 +36,112 @@ type Service struct {
 	cursor   depositwatch.Cursor
 	interval time.Duration
 	reader   func(depositwatch.Asset) (depositwatch.Reader, error)
+	eventSrc <-chan DepositEvent
 
-	nowFn            func() time.Time
-	mu               sync.Mutex
-	cancel           context.CancelFunc
-	done             chan struct{}
-	lastPoolSyncNano atomic.Int64
-	lastExpireNano   atomic.Int64
+	reconOnce sync.Once
+	recon     *reconciler
+	reconCfg  reconcilerConfig
+
+	nowFn             func() time.Time
+	mu                sync.Mutex
+	cancel            context.CancelFunc
+	done              chan struct{}
+	lastPoolSyncNano  atomic.Int64
+	lastExpireNano    atomic.Int64
+	lastReplenishNano atomic.Int64
 }
 
 type stalePendingExpirer interface {
 	ExpireStalePending(ctx context.Context, now time.Time) (int, error)
 }
 
-// state is one reading of the policy's deposit accounts: the assets, the chain watcher
-// over them, and any address-pool deposit processors enabled in the policy.
-type state struct {
-	assets      []depositwatch.Asset
-	watcher     *depositwatch.Watcher
-	pools       []processor.DepositPoolProcessor
-	poolsWarmed atomic.Bool
+// swappableStore allows a persistent per-asset *depositwatch.Watcher (which
+// caches verified on-chain decimals across passes) to read a pass-specific
+// in-memory scopedWatchedStore without re-querying the datastore.
+type swappableStore struct {
+	base   depositwatch.Store
+	active atomic.Pointer[scopedWatchedStore]
 }
 
-// Option configures a Service (seams for tests: a fake chain, a fake store).
+var _ depositwatch.AllWatchedStore = (*swappableStore)(nil)
+
+func (s *swappableStore) set(sc *scopedWatchedStore) {
+	s.active.Store(sc)
+}
+
+func (s *swappableStore) target() depositwatch.Store {
+	if sc := s.active.Load(); sc != nil {
+		return sc
+	}
+	return s.base
+}
+
+func (s *swappableStore) Watched(ctx context.Context, chain, token string) ([]depositwatch.Watched, error) {
+	return s.target().Watched(ctx, chain, token)
+}
+
+func (s *swappableStore) WatchedAll(ctx context.Context) (map[string][]depositwatch.Watched, error) {
+	if sc := s.active.Load(); sc != nil {
+		return sc.WatchedAll(ctx)
+	}
+	if aw, ok := s.base.(depositwatch.AllWatchedStore); ok {
+		return aw.WatchedAll(ctx)
+	}
+	return map[string][]depositwatch.Watched{}, nil
+}
+
+func (s *swappableStore) Sight(ctx context.Context, sg depositwatch.Sighting) error {
+	return s.target().Sight(ctx, sg)
+}
+
+func (s *swappableStore) Unsight(ctx context.Context, sg depositwatch.Sighting) error {
+	return s.target().Unsight(ctx, sg)
+}
+
+func (s *swappableStore) Credit(ctx context.Context, c depositwatch.Credit) (bool, error) {
+	return s.target().Credit(ctx, c)
+}
+
+func (s *swappableStore) RecordUnattributed(ctx context.Context, u depositwatch.Unattributed) error {
+	return s.target().RecordUnattributed(ctx, u)
+}
+
+type assetWatcher struct {
+	mu      sync.Mutex
+	asset   depositwatch.Asset
+	reader  depositwatch.Reader
+	proxy   *swappableStore
+	watcher *depositwatch.Watcher
+}
+
+// state is one reading of the policy's deposit accounts: the assets, the per-asset
+// chain watchers over them, and any address-pool deposit processors enabled in the policy.
+type state struct {
+	assets        []depositwatch.Asset
+	watcher       *depositwatch.Watcher // optional fallback for tests constructing &state directly
+	assetWatchers map[string]*assetWatcher
+	pools         []processor.DepositPoolProcessor
+	poolByType    map[string]processor.DepositPoolProcessor
+	poolsWarmed   atomic.Bool
+}
+
+// Option configures a Service (seams for tests: a fake chain, a fake store, worker/backoff bounds).
 type Option func(*builder)
 
 type builder struct {
-	store    depositwatch.Store
-	cursor   depositwatch.Cursor
-	reader   func(depositwatch.Asset) (depositwatch.Reader, error)
-	interval time.Duration
-	nowFn    func() time.Time
+	store             depositwatch.Store
+	cursor            depositwatch.Cursor
+	reader            func(depositwatch.Asset) (depositwatch.Reader, error)
+	interval          time.Duration
+	nowFn             func() time.Time
+	maxWorkers        int
+	safetyNetInterval time.Duration
+	backoffBase       time.Duration
+	backoffMax        time.Duration
+	jitterFraction    float64
+	jitterSet         bool
+	randFloat64       func() float64
+	eventSrc          <-chan DepositEvent
 }
 
 // WithStore overrides the intent/ledger store.
@@ -84,11 +156,42 @@ func WithReader(fn func(depositwatch.Asset) (depositwatch.Reader, error)) Option
 	return func(b *builder) { b.reader = fn }
 }
 
-// WithInterval overrides the schedule period.
+// WithInterval overrides the active check cadence for unresolved intents.
 func WithInterval(d time.Duration) Option { return func(b *builder) { b.interval = d } }
 
-// WithClock overrides the clock used by SyncOnce (for deterministic tests).
+// WithClock overrides the clock used by reconciliation (for deterministic tests).
 func WithClock(fn func() time.Time) Option { return func(b *builder) { b.nowFn = fn } }
+
+// WithMaxWorkers bounds concurrent reconciliation workers across distinct (chain, asset, provider) keys.
+func WithMaxWorkers(n int) Option { return func(b *builder) { b.maxWorkers = n } }
+
+// WithSafetyNetInterval overrides the low-frequency incremental safety-net sweep interval.
+func WithSafetyNetInterval(d time.Duration) Option {
+	return func(b *builder) { b.safetyNetInterval = d }
+}
+
+// WithBackoff configures exponential backoff bounds for transient RPC/provider errors.
+func WithBackoff(base, max time.Duration) Option {
+	return func(b *builder) {
+		b.backoffBase = base
+		b.backoffMax = max
+	}
+}
+
+// WithJitter sets the symmetric jitter fraction in [0, 0.5] applied to backoff
+// and safety-net timers (0 disables jitter for deterministic tests).
+func WithJitter(fraction float64) Option {
+	return func(b *builder) {
+		b.jitterFraction = fraction
+		b.jitterSet = true
+	}
+}
+
+// WithRand injects a deterministic RNG in [0, 1) for jitter testing.
+func WithRand(fn func() float64) Option { return func(b *builder) { b.randFloat64 = fn } }
+
+// WithEventSource attaches an external outbox/webhook event stream consumed by Start().
+func WithEventSource(ch <-chan DepositEvent) Option { return func(b *builder) { b.eventSrc = ch } }
 
 // New builds the watcher from the policy's accounts.
 //
@@ -99,22 +202,70 @@ func WithClock(fn func() time.Time) Option { return func(b *builder) { b.nowFn =
 // because the failure mode is money arriving at an address nobody reads.
 func New(accounts []routing.Account, opts ...Option) (*Service, error) {
 	b := &builder{
-		store:    intentStore{},
-		cursor:   cursorStore{},
-		interval: defaultInterval,
-		reader:   newReader,
+		store:             intentStore{},
+		cursor:            cursorStore{},
+		interval:          defaultInterval,
+		reader:            newReader,
+		maxWorkers:        defaultMaxWorkers,
+		safetyNetInterval: defaultSafetyNetInterval,
+		backoffBase:       defaultBackoffBase,
+		backoffMax:        defaultBackoffMax,
+		jitterFraction:    defaultJitterFraction,
 	}
 	for _, o := range opts {
 		o(b)
 	}
+	jitter := defaultJitterFraction
+	if b.jitterSet {
+		jitter = b.jitterFraction
+	}
+	cfg := reconcilerConfig{
+		maxWorkers:        b.maxWorkers,
+		baseCheckInterval: b.interval,
+		safetyNetInterval: b.safetyNetInterval,
+		backoffBase:       b.backoffBase,
+		backoffMax:        b.backoffMax,
+		jitterFraction:    jitter,
+		randFloat64:       b.randFloat64,
+	}
 
-	s := &Service{store: b.store, cursor: b.cursor, interval: b.interval, reader: b.reader, nowFn: b.nowFn}
+	s := &Service{
+		store:    b.store,
+		cursor:   b.cursor,
+		interval: b.interval,
+		reader:   b.reader,
+		eventSrc: b.eventSrc,
+		nowFn:    b.nowFn,
+		reconCfg: cfg,
+	}
+	s.reconciler()
+
 	st, err := s.build(context.Background(), accounts)
 	if err != nil {
 		return nil, err
 	}
 	s.st.Store(st)
 	return s, nil
+}
+
+func (s *Service) reconciler() *reconciler {
+	s.reconOnce.Do(func() {
+		if s.recon == nil {
+			cfg := s.reconCfg
+			if cfg.baseCheckInterval <= 0 && s.interval > 0 {
+				cfg.baseCheckInterval = s.interval
+			}
+			s.recon = newReconciler(cfg)
+		}
+	})
+	return s.recon
+}
+
+func (s *Service) now() time.Time {
+	if s != nil && s.nowFn != nil {
+		return s.nowFn().UTC()
+	}
+	return time.Now().UTC()
 }
 
 // build reads the accounts into a watch set. It fails closed on an incoherent table and
@@ -125,7 +276,15 @@ func (s *Service) build(ctx context.Context, accounts []routing.Account) (*state
 		return nil, err
 	}
 	pools, poolAssets := poolProcessorsFromAccounts(ctx, accounts)
-	st := &state{assets: assets, pools: pools}
+	st := &state{
+		assets:        assets,
+		assetWatchers: make(map[string]*assetWatcher, len(assets)),
+		pools:         pools,
+		poolByType:    make(map[string]processor.DepositPoolProcessor, len(pools)),
+	}
+	for _, dp := range pools {
+		st.poolByType[strings.ToLower(strings.TrimSpace(string(dp.Type())))] = dp
+	}
 	if len(assets) > 0 {
 		bound := make([]depositwatch.Bound, 0, len(assets))
 		for _, a := range assets {
@@ -133,7 +292,17 @@ func (s *Service) build(ctx context.Context, accounts []routing.Account) (*state
 			if err != nil {
 				return nil, err
 			}
-			bound = append(bound, depositwatch.Bound{Asset: a, Reader: r})
+			b := depositwatch.Bound{Asset: a, Reader: r}
+			bound = append(bound, b)
+
+			proxy := &swappableStore{base: s.store}
+			key := strings.ToLower(strings.TrimSpace(a.Chain)) + ":" + strings.ToLower(strings.TrimSpace(a.Token))
+			st.assetWatchers[key] = &assetWatcher{
+				asset:   a,
+				reader:  r,
+				proxy:   proxy,
+				watcher: depositwatch.New([]depositwatch.Bound{b}, proxy, s.cursor),
+			}
 		}
 		st.watcher = depositwatch.New(bound, s.store, s.cursor)
 	}
@@ -164,6 +333,7 @@ func (s *Service) Apply(ctx context.Context, accounts []routing.Account) error {
 		return err
 	}
 	s.st.Store(st)
+	s.reconciler().signal()
 	return nil
 }
 
@@ -180,7 +350,7 @@ func (s *Service) state() *state {
 // Enabled reports whether any asset is being watched.
 func (s *Service) Enabled() bool {
 	st := s.state()
-	return s != nil && (st.watcher != nil || len(st.pools) > 0)
+	return s != nil && (st.watcher != nil || len(st.assetWatchers) > 0 || len(st.pools) > 0)
 }
 
 // Assets reports the watched assets (boot log / diagnostics).
@@ -201,7 +371,7 @@ func (s *Service) Assets() []depositwatch.Asset {
 // would follow the money to a balance. So this, not Enabled, is what the mint
 // gate consults (api/billing.watchedAssets).
 func (s *Service) Running() bool {
-	if st := s.state(); s == nil || (st.watcher == nil && len(st.pools) == 0) {
+	if !s.Enabled() {
 		return false
 	}
 	s.mu.Lock()
@@ -209,15 +379,16 @@ func (s *Service) Running() bool {
 	return s.cancel != nil
 }
 
+// Stats returns a snapshot of demand-driven reconciler metrics and queue depths.
+func (s *Service) Stats() ReconcileStats {
+	if s == nil {
+		return ReconcileStats{}
+	}
+	return s.reconciler().stats()
+}
+
 // AssetStatus is one watched asset as an OPERATOR needs to see it: what is
 // being watched, and how far the scan has got.
-//
-// LastBlock is the whole point. "Is the watcher on?" is answered by Running;
-// the question immediately after it is "is it still moving?", and a cursor that
-// is parked while the chain advances is the signature of every wedged pass —
-// an RPC that errors every 30s, an ambiguous identity that fails the asset
-// closed, a token whose symbol stopped matching. None of those are visible from
-// "enabled: true".
 type AssetStatus struct {
 	Chain     string `json:"chain"`
 	Token     string `json:"token"`
@@ -228,13 +399,6 @@ type AssetStatus struct {
 }
 
 // Status is the watcher's runtime state, as a value.
-//
-// It replaces a pair of fmt.Fprintf(os.Stderr, …) lines at boot. Those were
-// unobservable in the only place it mattered — a running pod, where the line has
-// long scrolled away and is not in the log at all — so the one fact an operator
-// needed ("is this rail armed, and for what?") could not be established from the
-// process that holds the answer. A boot log states a fact once; this states it
-// whenever asked.
 type Status struct {
 	Running  bool          `json:"running"`
 	Interval string        `json:"interval"`
@@ -270,13 +434,6 @@ func (s *Service) Status(ctx context.Context) Status {
 }
 
 // rpcHost reduces a configured endpoint to scheme://host.
-//
-// The path and query are DROPPED, and that is a security requirement rather
-// than tidiness: a managed node URL carries its API key in the path
-// (…/v2/<key>) or the query, so echoing RPCURL verbatim onto an admin endpoint
-// would publish a credential to every reader of this status. The host alone
-// answers the operational question — which provider is this asset pointed at —
-// and carries no secret.
 func rpcHost(raw string) string {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || u.Host == "" {
@@ -292,7 +449,7 @@ const (
 	poolSyncTimeout    = 25 * time.Second
 	expireSyncTimeout  = 45 * time.Second
 	// expireSyncInterval bounds how often SyncOnce sweeps stale pending intents
-	// so every 30s tick does not scan active orgs when nothing can expire yet.
+	// so repeated passes do not scan active orgs when nothing can expire yet.
 	expireSyncInterval = 5 * time.Minute
 )
 
@@ -317,61 +474,675 @@ func applyEnvRPCOverrides(accounts []routing.Account) []routing.Account {
 	return out
 }
 
-// SyncOnce runs one pass. Idempotent, and safe to run concurrently with the
-// schedule or with another replica. The on-chain RPC watcher and any configured
-// DepositPoolProcessor status/replenishment passes run concurrently under
-// independent timeouts so a slow or rate-limited chain RPC never delays or
-// starves provider crediting, pool warming, or rotation.
+// Enqueue signals that a deposit intent or chain/provider webhook event needs
+// reconciliation. Concurrent or repeated triggers for the same (chain, asset,
+// provider) are coalesced into a single queued unit of work, waking the
+// background reconciler immediately without polling idle tenants.
+func (s *Service) Enqueue(ev DepositEvent) {
+	if s == nil {
+		return
+	}
+	rec := s.reconciler()
+	rec.eventsReceived.Add(1)
+
+	now := ev.At
+	if now.IsZero() {
+		now = s.now()
+	} else {
+		now = now.UTC()
+	}
+
+	org := strings.TrimSpace(ev.OrgID)
+	chain := strings.ToLower(strings.TrimSpace(ev.Chain))
+	asset := strings.ToLower(strings.TrimSpace(ev.Asset))
+	provider := strings.ToLower(strings.TrimSpace(ev.Provider))
+	intentID := strings.TrimSpace(ev.IntentID)
+
+	st := s.state()
+	keys := s.workKeysForEvent(st, chain, asset, provider)
+	if len(keys) == 0 && asset != "" && (chain != "" || provider != "") {
+		keys = []WorkKey{(WorkKey{Chain: chain, Asset: asset, Provider: provider}).normalized()}
+	}
+
+	for _, key := range keys {
+		item := &workItem{
+			Key:         key,
+			RequestedAt: now,
+		}
+		if org != "" && intentID != "" {
+			item.targeted = map[intentRef]struct{}{{Org: org, IntentID: intentID}: {}}
+			rec.trackIntent(org, intentID, key.Chain, key.Asset, key.Provider, "", time.Time{}, now, true)
+		} else {
+			item.fullKey = true
+		}
+		rec.enqueueWork(item)
+	}
+	if len(keys) > 0 {
+		rec.signal()
+	}
+}
+
+// NotifyIntent signals that a deposit intent was created or updated.
+func (s *Service) NotifyIntent(orgID, chain, asset, intentID string) {
+	s.Enqueue(DepositEvent{
+		Kind:     EventIntentCreated,
+		OrgID:    orgID,
+		Chain:    chain,
+		Asset:    asset,
+		IntentID: intentID,
+	})
+}
+
+// NotifyWebhook signals that a chain or provider webhook event arrived.
+func (s *Service) NotifyWebhook(orgID, chain, asset, provider, intentID, txHash string) {
+	kind := EventChainWebhook
+	if strings.TrimSpace(provider) != "" {
+		kind = EventProviderEvent
+	}
+	s.Enqueue(DepositEvent{
+		Kind:     kind,
+		OrgID:    orgID,
+		Chain:    chain,
+		Asset:    asset,
+		Provider: provider,
+		IntentID: intentID,
+		TxHash:   txHash,
+	})
+}
+
+func (s *Service) workKeysForEvent(st *state, chain, asset, provider string) []WorkKey {
+	if st == nil || asset == "" {
+		return nil
+	}
+	if provider != "" {
+		return []WorkKey{(WorkKey{Chain: "", Asset: asset, Provider: provider}).normalized()}
+	}
+	var out []WorkKey
+	if chain != "" {
+		assetKey := chain + ":" + asset
+		if _, ok := st.assetWatchers[assetKey]; ok {
+			out = append(out, (WorkKey{Chain: chain, Asset: asset}).normalized())
+		}
+	}
+	for _, dp := range st.pools {
+		pType := strings.ToLower(strings.TrimSpace(string(dp.Type())))
+		if pType == "" {
+			continue
+		}
+		for _, a := range st.assets {
+			if strings.EqualFold(a.Token, asset) && (chain == "" || strings.EqualFold(a.Chain, chain)) {
+				out = append(out, (WorkKey{Chain: "", Asset: asset, Provider: pType}).normalized())
+				break
+			}
+		}
+	}
+	return out
+}
+
+// prefetchUnresolved loads ONLY unresolved (pending / confirming) intents across
+// configured assets in a single pass, recording deserialization metrics.
+func (s *Service) prefetchUnresolved(ctx context.Context, st *state) (map[string][]depositwatch.Watched, error) {
+	if s.store == nil {
+		return map[string][]depositwatch.Watched{}, nil
+	}
+	rec := s.reconciler()
+	ctx = withOrgCache(ctx, rec)
+	if us, ok := s.store.(UnresolvedStore); ok {
+		all, deserialized, err := us.WatchedUnresolved(ctx)
+		rec.rowsDeserialized.Add(deserialized)
+		return all, err
+	}
+	if aw, ok := s.store.(depositwatch.AllWatchedStore); ok {
+		raw, err := aw.WatchedAll(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return filterUnresolvedMap(raw), nil
+	}
+	out := make(map[string][]depositwatch.Watched)
+	seen := make(map[string]bool)
+	for _, a := range st.assets {
+		k := strings.ToLower(strings.TrimSpace(a.Chain)) + ":" + strings.ToLower(strings.TrimSpace(a.Token))
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		items, err := s.store.Watched(ctx, a.Chain, a.Token)
+		if err != nil {
+			return nil, err
+		}
+		filtered := filterUnresolvedSlice(items)
+		if len(filtered) > 0 {
+			out[k] = filtered
+		}
+	}
+	return out, nil
+}
+
+func filterUnresolvedMap(in map[string][]depositwatch.Watched) map[string][]depositwatch.Watched {
+	out := make(map[string][]depositwatch.Watched, len(in))
+	for k, items := range in {
+		if filtered := filterUnresolvedSlice(items); len(filtered) > 0 {
+			out[k] = filtered
+		}
+	}
+	return out
+}
+
+func filterUnresolvedSlice(items []depositwatch.Watched) []depositwatch.Watched {
+	if len(items) == 0 {
+		return nil
+	}
+	var out []depositwatch.Watched
+	for _, w := range items {
+		if isUnresolvedStatus(w.Status) {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+func hasAnyWatched(m map[string][]depositwatch.Watched) bool {
+	for _, v := range m {
+		if len(v) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// SyncOnce runs one bounded, single-pass reconciliation over currently unresolved
+// intents. Idempotent, and safe to run concurrently with the background loop or
+// with another replica.
+//
+// Zero-work fast path: historical settled/expired intents are never deserialized,
+// and assets or providers with zero unresolved intents execute zero RPC or
+// provider API calls. Active (chain, asset, provider) units run concurrently
+// under bounded worker concurrency (maxWorkers) with independent timeouts so a
+// broken RPC never starves pool crediting or other chains.
 func (s *Service) SyncOnce(ctx context.Context) (int, error) {
 	if !s.Enabled() {
 		return 0, nil
 	}
-	var (
-		wg              sync.WaitGroup
-		watcherN, poolN int
-		wErr, pErr, eErr error
-	)
 	st := s.state()
-	if st.watcher != nil {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			wCtx, cancel := context.WithTimeout(ctx, watcherSyncTimeout)
-			defer cancel()
-			watcherN, wErr = st.watcher.Sync(wCtx)
-		}()
+	rec := s.reconciler()
+
+	allWatched, err := s.prefetchUnresolved(ctx, st)
+	if err != nil {
+		return 0, err
 	}
-	if len(st.pools) > 0 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			pCtx, cancel := context.WithTimeout(ctx, poolSyncTimeout)
-			defer cancel()
-			poolN, pErr = s.syncPools(pCtx, st)
-			s.lastPoolSyncNano.Store(time.Now().UnixNano())
-		}()
+
+	type syncTask struct {
+		key WorkKey
+		run func(context.Context) (int, error)
 	}
-	if exp, ok := s.store.(stalePendingExpirer); ok {
-		now := time.Now().UTC()
-		if s.nowFn != nil {
-			now = s.nowFn().UTC()
+	var tasks []syncTask
+
+	// On-chain RPC watchers: schedule ONLY assets that have unresolved intents.
+	if len(st.assetWatchers) > 0 {
+		assetKeys := make([]string, 0, len(st.assetWatchers))
+		for k := range st.assetWatchers {
+			assetKeys = append(assetKeys, k)
 		}
+		sort.Strings(assetKeys)
+		for _, k := range assetKeys {
+			aw := st.assetWatchers[k]
+			items := allWatched[k]
+			if len(items) == 0 {
+				rec.idleSkips.Add(1)
+				continue
+			}
+			key := WorkKey{Chain: aw.asset.Chain, Asset: aw.asset.Token}.normalized()
+			awCopy, keyCopy, itemsCopy := aw, key, items
+			tasks = append(tasks, syncTask{
+				key: keyCopy,
+				run: func(tctx context.Context) (int, error) {
+					wCtx, cancel := context.WithTimeout(tctx, watcherSyncTimeout)
+					defer cancel()
+					return s.runAssetWatcher(wCtx, awCopy, keyCopy, itemsCopy)
+				},
+			})
+		}
+	} else if st.watcher != nil {
+		// Fallback for unit tests that construct &state{watcher: w} directly.
+		if hasAnyWatched(allWatched) {
+			w := st.watcher
+			tasks = append(tasks, syncTask{
+				key: WorkKey{Chain: "*", Asset: "*"},
+				run: func(tctx context.Context) (int, error) {
+					wCtx, cancel := context.WithTimeout(tctx, watcherSyncTimeout)
+					defer cancel()
+					return w.Sync(wCtx)
+				},
+			})
+		} else {
+			rec.idleSkips.Add(1)
+		}
+	}
+
+	// Pool processors: warm once per state, and schedule ONLY tokens with unresolved intents.
+	if len(st.pools) > 0 {
+		warmDepositPools(ctx, st)
+		for _, dp := range st.pools {
+			byToken, cerr := s.collectPoolTokens(ctx, st, dp, allWatched)
+			if cerr != nil {
+				errCopy := cerr
+				tasks = append(tasks, syncTask{
+					key: WorkKey{Asset: "*", Provider: string(dp.Type())}.normalized(),
+					run: func(context.Context) (int, error) { return 0, errCopy },
+				})
+				continue
+			}
+			if len(byToken) == 0 {
+				rec.idleSkips.Add(1)
+				continue
+			}
+			s.replenishPoolIfDue(ctx, dp, false)
+			tokens := make([]string, 0, len(byToken))
+			for tok := range byToken {
+				tokens = append(tokens, tok)
+			}
+			sort.Strings(tokens)
+			for _, tok := range tokens {
+				dpCopy, tokCopy, pairsCopy := dp, tok, byToken[tok]
+				keyCopy := WorkKey{Asset: tokCopy, Provider: string(dpCopy.Type())}.normalized()
+				tasks = append(tasks, syncTask{
+					key: keyCopy,
+					run: func(tctx context.Context) (int, error) {
+						pCtx, cancel := context.WithTimeout(tctx, poolSyncTimeout)
+						defer cancel()
+						n, perr := s.runPoolWork(pCtx, dpCopy, keyCopy, pairsCopy)
+						s.lastPoolSyncNano.Store(s.now().UnixNano())
+						return n, perr
+					},
+				})
+			}
+		}
+	}
+
+	// Bounded concurrent execution across active work units + throttled expiry sweep.
+	var (
+		wg        sync.WaitGroup
+		mu        sync.Mutex
+		totalN    int
+		errs      []error
+		sem       = make(chan struct{}, rec.maxWorkers)
+		expireErr error
+	)
+
+	for _, task := range tasks {
+		t := task
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sem <- struct{}{}
+			rec.recordWorkerEnter()
+			defer func() {
+				rec.recordWorkerExit()
+				<-sem
+			}()
+			n, terr := t.run(ctx)
+			mu.Lock()
+			totalN += n
+			if terr != nil {
+				errs = append(errs, terr)
+			}
+			mu.Unlock()
+		}()
+	}
+
+	if exp, ok := s.store.(stalePendingExpirer); ok {
+		now := s.now()
 		last := s.lastExpireNano.Load()
 		if last == 0 || now.Sub(time.Unix(0, last)) >= expireSyncInterval {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				eCtx, cancel := context.WithTimeout(ctx, expireSyncTimeout)
-				defer cancel()
-				_, eErr = exp.ExpireStalePending(eCtx, now)
-				if eErr == nil {
-					s.lastExpireNano.Store(now.UnixNano())
-				}
-			}()
+			// Skip redundant DB query on production intentStore when our prefetch just
+			// proved zero unresolved intents exist (after initial pass).
+			_, isProdStore := s.store.(intentStore)
+			if !isProdStore || last == 0 || hasAnyWatched(allWatched) {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					eCtx, cancel := context.WithTimeout(ctx, expireSyncTimeout)
+					defer cancel()
+					_, eErr := exp.ExpireStalePending(eCtx, now)
+					if eErr == nil {
+						s.lastExpireNano.Store(now.UnixNano())
+					} else {
+						mu.Lock()
+						expireErr = eErr
+						mu.Unlock()
+					}
+				}()
+			} else {
+				s.lastExpireNano.Store(now.UnixNano())
+			}
 		}
 	}
+
 	wg.Wait()
-	return watcherN + poolN, errors.Join(wErr, pErr, eErr)
+	if expireErr != nil {
+		errs = append(errs, expireErr)
+	}
+	return totalN, errors.Join(errs...)
+}
+
+func (s *Service) runAssetWatcher(ctx context.Context, aw *assetWatcher, key WorkKey, items []depositwatch.Watched) (int, error) {
+	if aw == nil || len(items) == 0 {
+		return 0, nil
+	}
+	rec := s.reconciler()
+	rec.workExecuted.Add(1)
+
+	aw.mu.Lock()
+	defer aw.mu.Unlock()
+
+	scoped := newScopedWatchedStore(s.store, key.assetKey(), items)
+	aw.proxy.set(scoped)
+	defer aw.proxy.set(nil)
+
+	n, err := aw.watcher.Sync(ctx)
+	credited, sighted, unsighted := scoped.snapshot()
+	rec.recordWorkOutcome(key, items, credited, sighted, unsighted, err, s.now())
+	return n, err
+}
+
+func (s *Service) runPoolWork(ctx context.Context, dp processor.DepositPoolProcessor, key WorkKey, pairs []poolWatchedPair) (int, error) {
+	if dp == nil || len(pairs) == 0 {
+		return 0, nil
+	}
+	rec := s.reconciler()
+	unlock := rec.lockWorkKey(key)
+	defer unlock()
+	rec.workExecuted.Add(1)
+
+	var flat []depositwatch.Watched
+	for _, p := range pairs {
+		flat = append(flat, p.items...)
+	}
+	scoped := newScopedWatchedStore(s.store, key.assetKey(), flat)
+	n, err := s.syncPoolToken(ctx, dp, key.Asset, pairs, scoped)
+	credited, sighted, unsighted := scoped.snapshot()
+	rec.recordWorkOutcome(key, flat, credited, sighted, unsighted, err, s.now())
+	return n, err
+}
+
+// executeWorkItem executes a single coalesced WorkKey dispatched from the
+// event-driven queue. It queries ONLY unresolved intents for that key (or the
+// targeted (org, intentID) refs when available) and skips RPC/provider calls
+// completely when no unresolved intents remain.
+func (s *Service) executeWorkItem(ctx context.Context, item *workItem) {
+	if item == nil {
+		return
+	}
+	rec := s.reconciler()
+	defer func() {
+		rec.finishWork(item.Key)
+		rec.signal()
+	}()
+
+	st := s.state()
+	key := item.Key
+
+	if key.Provider != "" {
+		dp := st.poolByType[key.Provider]
+		if dp == nil {
+			rec.idleSkips.Add(1)
+			return
+		}
+		warmDepositPools(ctx, st)
+		pairs, flat, err := s.loadPoolWorkItems(ctx, st, dp, item)
+		if err != nil {
+			if ctx.Err() == nil {
+				log.Error("depositledger: load pool intents for %s:%s: %v", key.Provider, key.Asset, err)
+			}
+			rec.recordWorkOutcome(key, flat, nil, nil, nil, err, s.now())
+			return
+		}
+		if len(pairs) == 0 {
+			rec.idleSkips.Add(1)
+			rec.recordWorkOutcome(key, nil, nil, nil, nil, nil, s.now())
+			return
+		}
+		s.replenishPoolIfDue(ctx, dp, false)
+		pCtx, cancel := context.WithTimeout(ctx, poolSyncTimeout)
+		n, perr := s.runPoolWork(pCtx, dp, key, pairs)
+		cancel()
+		s.lastPoolSyncNano.Store(s.now().UnixNano())
+		if perr != nil && ctx.Err() == nil {
+			log.Error("depositledger: crypto pool sync (%s:%s): %v", key.Provider, key.Asset, perr)
+		} else if n > 0 {
+			log.Info("depositledger: credited %d crypto deposit(s) via %s:%s", n, key.Provider, key.Asset)
+		}
+		return
+	}
+
+	// On-chain RPC watcher work item.
+	aw := st.assetWatchers[key.assetKey()]
+	if aw == nil {
+		rec.idleSkips.Add(1)
+		return
+	}
+	items, err := s.loadAssetWorkItems(ctx, item)
+	if err != nil {
+		if ctx.Err() == nil {
+			log.Error("depositledger: load unresolved intents for %s: %v", key.assetKey(), err)
+		}
+		rec.recordWorkOutcome(key, nil, nil, nil, nil, err, s.now())
+		return
+	}
+	if len(items) == 0 {
+		rec.idleSkips.Add(1)
+		rec.recordWorkOutcome(key, nil, nil, nil, nil, nil, s.now())
+		return
+	}
+
+	wCtx, cancel := context.WithTimeout(ctx, watcherSyncTimeout)
+	n, werr := s.runAssetWatcher(wCtx, aw, key, items)
+	cancel()
+	if werr != nil && ctx.Err() == nil {
+		log.Error("depositledger: crypto deposit sync (%s): %v", key.assetKey(), werr)
+	} else if n > 0 {
+		log.Info("depositledger: credited %d crypto deposit(s) on %s", n, key.assetKey())
+	}
+}
+
+func (s *Service) loadAssetWorkItems(ctx context.Context, item *workItem) ([]depositwatch.Watched, error) {
+	rec := s.reconciler()
+	ctx = withOrgCache(ctx, rec)
+	key := item.Key
+	if us, ok := s.store.(UnresolvedStore); ok {
+		if !item.fullKey && len(item.targeted) > 0 {
+			var out []depositwatch.Watched
+			seen := make(map[intentRef]bool, len(item.targeted))
+			for ref := range item.targeted {
+				got, n, err := us.WatchedUnresolvedFor(ctx, ref.Org, key.Chain, key.Asset, ref.IntentID)
+				rec.rowsDeserialized.Add(n)
+				if err != nil {
+					return nil, err
+				}
+				if len(got) == 0 {
+					rec.evictIntent(ref.Org, ref.IntentID)
+					continue
+				}
+				for _, w := range got {
+					wref := intentRef{Org: w.Org, IntentID: w.IntentID}
+					if !seen[wref] {
+						seen[wref] = true
+						out = append(out, w)
+					}
+				}
+			}
+			return out, nil
+		}
+		got, n, err := us.WatchedUnresolvedFor(ctx, "", key.Chain, key.Asset, "")
+		rec.rowsDeserialized.Add(n)
+		return got, err
+	}
+	raw, err := s.store.Watched(ctx, key.Chain, key.Asset)
+	if err != nil {
+		return nil, err
+	}
+	return filterUnresolvedSlice(raw), nil
+}
+
+func (s *Service) loadPoolWorkItems(ctx context.Context, st *state, dp processor.DepositPoolProcessor, item *workItem) ([]poolWatchedPair, []depositwatch.Watched, error) {
+	rec := s.reconciler()
+	ctx = withOrgCache(ctx, rec)
+	key := item.Key
+	contractPrefix := fmtPoolPrefix(dp)
+
+	if us, ok := s.store.(UnresolvedStore); ok && !item.fullKey && len(item.targeted) > 0 {
+		byChain := make(map[string][]depositwatch.Watched)
+		var flat []depositwatch.Watched
+		for ref := range item.targeted {
+			got, n, err := us.WatchedUnresolvedFor(ctx, ref.Org, "", key.Asset, ref.IntentID)
+			rec.rowsDeserialized.Add(n)
+			if err != nil {
+				return nil, nil, err
+			}
+			if len(got) == 0 {
+				rec.evictIntent(ref.Org, ref.IntentID)
+				continue
+			}
+			for _, w := range got {
+				if !isUnresolvedStatus(w.Status) {
+					rec.evictIntent(w.Org, w.IntentID)
+					continue
+				}
+				chain := s.inferChainForIntent(st, dp, w, key.Asset, contractPrefix)
+				if chain == "" {
+					continue
+				}
+				byChain[chain] = append(byChain[chain], w)
+				flat = append(flat, w)
+			}
+		}
+		var pairs []poolWatchedPair
+		for chain, items := range byChain {
+			pairs = append(pairs, poolWatchedPair{chain: chain, token: key.Asset, items: items})
+		}
+		return pairs, flat, nil
+	}
+
+	allWatched, err := s.prefetchUnresolved(ctx, st)
+	if err != nil {
+		return nil, nil, err
+	}
+	byToken, err := s.collectPoolTokens(ctx, st, dp, allWatched)
+	if err != nil {
+		return nil, nil, err
+	}
+	pairs := byToken[key.Asset]
+	var flat []depositwatch.Watched
+	for _, p := range pairs {
+		flat = append(flat, p.items...)
+	}
+	return pairs, flat, nil
+}
+
+func fmtPoolPrefix(dp processor.DepositPoolProcessor) string {
+	return poolContractPrefix + string(dp.Type()) + ":"
+}
+
+func (s *Service) inferChainForIntent(st *state, dp processor.DepositPoolProcessor, w depositwatch.Watched, token, contractPrefix string) string {
+	// WalletID for pool providers encodes "<provider>:<chain>:<token>:<addr>".
+	parts := strings.Split(w.Wallet, ":")
+	if len(parts) >= 3 && strings.EqualFold(parts[0], string(dp.Type())) && parts[1] != "" {
+		return strings.ToLower(strings.TrimSpace(parts[1]))
+	}
+	for _, a := range st.assets {
+		if strings.EqualFold(a.Token, token) && (dp.OwnsWallet(w.Wallet) || strings.HasPrefix(a.Contract, contractPrefix)) {
+			return strings.ToLower(strings.TrimSpace(a.Chain))
+		}
+	}
+	return ""
+}
+
+// hydrate discovers unresolved intents from the store (for restart recovery on
+// Start and for low-frequency safety-net sweeps) without touching settled or
+// expired historical records. Zero-work fast path when no unresolved intents exist.
+func (s *Service) hydrate(ctx context.Context, st *state, startup bool) {
+	if !s.Enabled() {
+		return
+	}
+	rec := s.reconciler()
+	if startup {
+		rec.hydrationRuns.Add(1)
+	} else {
+		rec.safetyNetSweeps.Add(1)
+	}
+	if len(st.pools) > 0 && !st.poolsWarmed.Load() {
+		warmDepositPools(ctx, st)
+	}
+
+	allWatched, err := s.prefetchUnresolved(ctx, st)
+	if err != nil {
+		if ctx.Err() == nil {
+			log.Error("depositledger: hydrate unresolved intents: %v", err)
+		}
+		return
+	}
+	if !hasAnyWatched(allWatched) {
+		rec.idleSkips.Add(1)
+		return
+	}
+
+	now := s.now()
+	// Enqueue coalesced work keys for active on-chain assets.
+	for assetKey, items := range allWatched {
+		if len(items) == 0 {
+			continue
+		}
+		chain, token := splitAssetKey(assetKey)
+		if _, ok := st.assetWatchers[assetKey]; ok {
+			key := WorkKey{Chain: chain, Asset: token}.normalized()
+			wItem := &workItem{Key: key, RequestedAt: now, fullKey: true}
+			for _, w := range items {
+				rec.trackIntent(w.Org, w.IntentID, chain, token, "", w.Status, time.Time{}, now, startup)
+			}
+			rec.enqueueWork(wItem)
+		}
+	}
+	// Enqueue coalesced work keys for active pool tokens.
+	for _, dp := range st.pools {
+		byToken, cerr := s.collectPoolTokens(ctx, st, dp, allWatched)
+		if cerr != nil {
+			continue
+		}
+		pType := strings.ToLower(strings.TrimSpace(string(dp.Type())))
+		for token, pairs := range byToken {
+			key := WorkKey{Asset: token, Provider: pType}.normalized()
+			wItem := &workItem{Key: key, RequestedAt: now, fullKey: true}
+			for _, p := range pairs {
+				for _, w := range p.items {
+					rec.trackIntent(w.Org, w.IntentID, p.chain, token, pType, w.Status, time.Time{}, now, startup)
+				}
+			}
+			rec.enqueueWork(wItem)
+		}
+	}
+
+	if startup {
+		s.expireDue(ctx, now)
+	}
+}
+
+func (s *Service) expireDue(ctx context.Context, now time.Time) {
+	exp, ok := s.store.(stalePendingExpirer)
+	if !ok {
+		return
+	}
+	last := s.lastExpireNano.Load()
+	if last != 0 && now.Sub(time.Unix(0, last)) < expireSyncInterval {
+		return
+	}
+	eCtx, cancel := context.WithTimeout(ctx, expireSyncTimeout)
+	defer cancel()
+	if _, err := exp.ExpireStalePending(eCtx, now); err == nil {
+		s.lastExpireNano.Store(now.UnixNano())
+	} else if ctx.Err() == nil {
+		log.Warn("depositledger: expire stale pending intents: %v", err)
+	}
 }
 
 // ExpireStalePending sweeps all stale pending deposit intents using the
@@ -404,28 +1175,21 @@ func (s *Service) SyncPoolsIfStale(ctx context.Context, minAge time.Duration) (i
 		}
 	}
 	n, err := s.syncPools(ctx, st)
-	s.lastPoolSyncNano.Store(time.Now().UnixNano())
+	s.lastPoolSyncNano.Store(s.now().UnixNano())
 	return n, err
 }
 
-// Start begins the schedule.
+// Start begins the event-driven reconciliation coordinator and its bounded worker pool.
 //
-// It runs IN PROCESS rather than as an external CronJob hitting an admin route,
-// and that is the point: every other periodic job in this repo is an endpoint
-// waiting for a caller that lives in another repository, which is precisely why
-// the HUSD indexer has never once run. A rail that credits money must not depend
-// on a manifest somebody remembers to write.
-//
-// Running on every replica needs no leader election because a pass is idempotent
-// on the on-chain event (see creditKey): two replicas racing produce the same
-// ledger row, not two. The only cost of a second replica is a second read of the
-// same blocks.
+// On startup it hydrates any unresolved intents from the store (restart recovery)
+// and credits whatever confirmed while the process was down. When no unresolved
+// intents exist, the coordinator sleeps with zero DB queries and zero RPC calls
+// until woken by Enqueue/NotifyIntent/NotifyWebhook, an attached EventSource, or
+// the low-frequency jittered safety-net sweep.
 func (s *Service) Start() {
 	if s == nil {
 		return
 	}
-	// The schedule turns whether or not anything is watched yet: an account the admin
-	// adds later is picked up by the next pass, and a pass over nothing is a no-op.
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.cancel != nil {
@@ -435,12 +1199,10 @@ func (s *Service) Start() {
 	done := make(chan struct{})
 	s.cancel = cancel
 	s.done = done
-	// The channel is passed BY VALUE, never re-read from the field: Stop clears
-	// the field as it hands off, so a loop that closed `s.done` would close nil.
 	go s.loop(ctx, done)
 }
 
-// Stop ends the schedule and waits for the pass in flight to unwind.
+// Stop ends the schedule and waits for all in-flight workers to unwind cleanly.
 func (s *Service) Stop() {
 	if s == nil {
 		return
@@ -458,30 +1220,96 @@ func (s *Service) Stop() {
 
 func (s *Service) loop(ctx context.Context, done chan struct{}) {
 	defer close(done)
-	t := time.NewTicker(s.interval)
-	defer t.Stop()
+
+	rec := s.reconciler()
+	dispatchCh := make(chan *workItem, rec.maxWorkers)
+	var workerWG sync.WaitGroup
+	for i := 0; i < rec.maxWorkers; i++ {
+		workerWG.Add(1)
+		go func() {
+			defer workerWG.Done()
+			for item := range dispatchCh {
+				if ctx.Err() != nil {
+					rec.finishWork(item.Key)
+					continue
+				}
+				rec.recordWorkerEnter()
+				s.executeWorkItem(ctx, item)
+				rec.recordWorkerExit()
+			}
+		}()
+	}
+
+	defer func() {
+		close(dispatchCh)
+		workerWG.Wait()
+	}()
+
+	dispatchReady := func() {
+		now := s.now()
+		rec.mu.Lock()
+		free := rec.maxWorkers - len(rec.inFlight)
+		rec.mu.Unlock()
+		if free <= 0 {
+			return
+		}
+		for _, item := range rec.popReady(now, free) {
+			dispatchCh <- item
+		}
+	}
+
+	// Startup hydration: recover unresolved intents after restart immediately.
+	s.hydrate(ctx, s.state(), true)
+	dispatchReady()
+
+	nextSafetyNet := s.now().Add(rec.jitterDuration(rec.safetyNetInterval))
+	eventSrc := s.eventSrc
+
+	timer := time.NewTimer(rec.nextWakeDelay(s.now(), nextSafetyNet))
+	defer timer.Stop()
+
+	resetTimer := func() {
+		if !timer.Stop() {
+			select {
+			case <-timer.C:
+			default:
+			}
+		}
+		delay := rec.nextWakeDelay(s.now(), nextSafetyNet)
+		timer.Reset(delay)
+	}
+
 	for {
-		// Sweep immediately on start: a restart must credit whatever confirmed
-		// while the process was down, not wait out an interval first.
-		s.tick(ctx)
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
-		}
-	}
-}
 
-func (s *Service) tick(ctx context.Context) {
-	n, err := s.SyncOnce(ctx)
-	if err != nil {
-		if ctx.Err() != nil {
-			return // shutting down; not a failure
+		case <-rec.wakeCh:
+			dispatchReady()
+			resetTimer()
+
+		case ev, ok := <-eventSrc:
+			if !ok {
+				eventSrc = nil
+				continue
+			}
+			s.Enqueue(ev)
+			dispatchReady()
+			resetTimer()
+
+		case <-timer.C:
+			now := s.now()
+			_, hasExpired := rec.enqueueDueTracked(now)
+			if hasExpired {
+				s.expireDue(ctx, now)
+			}
+			if !now.Before(nextSafetyNet) {
+				s.hydrate(ctx, s.state(), false)
+				nextSafetyNet = s.now().Add(rec.jitterDuration(rec.safetyNetInterval))
+			}
+			dispatchReady()
+			resetTimer()
 		}
-		log.Error("depositledger: crypto deposit sync: %v", err)
-	}
-	if n > 0 {
-		log.Info("depositledger: credited %d crypto deposit(s)", n)
 	}
 }
 
@@ -499,6 +1327,9 @@ func Default() *Service { return defaultService }
 // rolling pool and triggers rotation of a fresh replacement address so future buyers
 // never reuse a previously deposited wallet.
 func (s *Service) NotifySettled(ctx context.Context, walletID, chain, token, address string) {
+	if s != nil {
+		s.lastReplenishNano.Store(0)
+	}
 	if strings.TrimSpace(address) == "" {
 		return
 	}

@@ -96,42 +96,66 @@ func warmDepositPools(ctx context.Context, st *state) {
 	}
 }
 
+type poolWatchedPair struct {
+	chain string
+	token string
+	items []depositwatch.Watched
+}
+
+func (s *Service) replenishPoolIfDue(ctx context.Context, dp processor.DepositPoolProcessor, force bool) {
+	now := s.now()
+	last := s.lastReplenishNano.Load()
+	if !force && last != 0 && now.Sub(time.Unix(0, last)) < defaultPoolReplenishGap {
+		return
+	}
+	if err := dp.ReplenishPools(ctx); err == nil {
+		s.lastReplenishNano.Store(now.UnixNano())
+	}
+}
+
 func (s *Service) syncPools(ctx context.Context, st *state) (int, error) {
+	if s == nil || st == nil || len(st.pools) == 0 || s.store == nil {
+		return 0, nil
+	}
+	allWatched, err := s.prefetchUnresolved(ctx, st)
+	if err != nil {
+		return 0, err
+	}
+	return s.syncPoolsWithWatched(ctx, st, allWatched)
+}
+
+func (s *Service) syncPoolsWithWatched(ctx context.Context, st *state, allWatched map[string][]depositwatch.Watched) (int, error) {
 	if s == nil || st == nil || len(st.pools) == 0 || s.store == nil {
 		return 0, nil
 	}
 
 	warmDepositPools(ctx, st)
 
-	var allWatched map[string][]depositwatch.Watched
-	if aw, ok := s.store.(depositwatch.AllWatchedStore); ok {
-		var err error
-		allWatched, err = aw.WatchedAll(ctx)
-		if err != nil {
-			return 0, err
-		}
-	}
-
 	totalCredited := 0
 	var errs []error
 	for _, dp := range st.pools {
-		_ = dp.ReplenishPools(ctx)
-		n, err := s.syncPoolProcessor(ctx, st, dp, allWatched)
-		totalCredited += n
+		byToken, err := s.collectPoolTokens(ctx, st, dp, allWatched)
 		if err != nil {
 			errs = append(errs, err)
+			continue
+		}
+		if len(byToken) == 0 {
+			continue
+		}
+		s.replenishPoolIfDue(ctx, dp, false)
+		for token, pairs := range byToken {
+			n, perr := s.syncPoolToken(ctx, dp, token, pairs, s.store)
+			totalCredited += n
+			if perr != nil {
+				errs = append(errs, perr)
+			}
 		}
 	}
 	return totalCredited, errors.Join(errs...)
 }
 
-func (s *Service) syncPoolProcessor(ctx context.Context, st *state, dp processor.DepositPoolProcessor, allWatched map[string][]depositwatch.Watched) (int, error) {
-	type watchedPair struct {
-		chain string
-		token string
-		items []depositwatch.Watched
-	}
-	byToken := make(map[string][]watchedPair)
+func (s *Service) collectPoolTokens(ctx context.Context, st *state, dp processor.DepositPoolProcessor, allWatched map[string][]depositwatch.Watched) (map[string][]poolWatchedPair, error) {
+	byToken := make(map[string][]poolWatchedPair)
 	seenPair := make(map[string]bool)
 	contractPrefix := fmt.Sprintf("%s%s:", poolContractPrefix, dp.Type())
 
@@ -148,22 +172,42 @@ func (s *Service) syncPoolProcessor(ctx context.Context, st *state, dp processor
 			var err error
 			watched, err = s.store.Watched(ctx, a.Chain, a.Token)
 			if err != nil {
-				return 0, err
+				return nil, err
 			}
 		}
 		var owned []depositwatch.Watched
 		for _, w := range watched {
+			if !isUnresolvedStatus(w.Status) {
+				continue
+			}
 			if dp.OwnsWallet(w.Wallet) || strings.HasPrefix(a.Contract, contractPrefix) {
 				owned = append(owned, w)
 			}
 		}
 		if len(owned) > 0 {
-			byToken[a.Token] = append(byToken[a.Token], watchedPair{
+			tok := strings.ToLower(strings.TrimSpace(a.Token))
+			byToken[tok] = append(byToken[tok], poolWatchedPair{
 				chain: a.Chain,
 				token: a.Token,
 				items: owned,
 			})
 		}
+	}
+	return byToken, nil
+}
+
+// syncPoolToken reconciles ONE (provider, token) coalesced work unit against
+// its unresolved intents only. Zero-work fast path when pairs is empty.
+func (s *Service) syncPoolToken(ctx context.Context, dp processor.DepositPoolProcessor, token string, pairs []poolWatchedPair, targetStore depositwatch.Store) (int, error) {
+	if dp == nil || len(pairs) == 0 || targetStore == nil {
+		return 0, nil
+	}
+	deposits, err := dp.ListInboundDeposits(ctx, "", token)
+	if err != nil {
+		return 0, fmt.Errorf("%s:%s: %w", dp.Type(), token, err)
+	}
+	if len(deposits) == 0 {
+		return 0, nil
 	}
 
 	sp, hasSpread := dp.(processor.ConversionSpreadProvider)
@@ -172,122 +216,115 @@ func (s *Service) syncPoolProcessor(ctx context.Context, st *state, dp processor
 
 	creditedCount := 0
 	var errs []error
-	for token, pairs := range byToken {
-		deposits, err := dp.ListInboundDeposits(ctx, "", token)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("%s:%s: %w", dp.Type(), token, err))
-			continue
+	for _, pair := range pairs {
+		reqConf := cryptopaymentintent.RequiredConfirmationsForChain(cryptopaymentintent.Chain(pair.chain))
+		isStable := isDefaultStableToken(pair.token)
+		spreadBps := 0
+		if hasSpread {
+			isStable = sp.IsStablecoin(pair.token)
+			spreadBps = sp.SpreadBps(pair.token)
+		} else if !isStable {
+			spreadBps = 100
 		}
-		if len(deposits) == 0 {
-			continue
-		}
-		for _, pair := range pairs {
-			reqConf := cryptopaymentintent.RequiredConfirmationsForChain(cryptopaymentintent.Chain(pair.chain))
-			isStable := isDefaultStableToken(pair.token)
-			spreadBps := 0
-			if hasSpread {
-				isStable = sp.IsStablecoin(pair.token)
-				spreadBps = sp.SpreadBps(pair.token)
-			} else if !isStable {
-				spreadBps = 100
+
+		for _, w := range pair.items {
+			if !isUnresolvedStatus(w.Status) {
+				continue
 			}
-
-			for _, w := range pair.items {
-				for _, d := range deposits {
-					if !strings.EqualFold(strings.TrimSpace(d.Address), strings.TrimSpace(w.Address)) {
-						continue
-					}
-					if w.Tag != "" && d.Tag != "" && !strings.EqualFold(strings.TrimSpace(d.Tag), strings.TrimSpace(w.Tag)) {
-						continue
-					}
-					if d.Timestamp > 0 && !w.CreatedAt.IsZero() && time.Unix(d.Timestamp, 0).Before(w.CreatedAt.Add(-10*time.Minute)) {
-						continue
-					}
-					if w.Status == cryptopaymentintent.Succeeded && sameTxHash(w.TxHash, d.TxHash) {
-						continue
-					}
-					if !d.Confirmed {
-						_ = s.store.Sight(ctx, depositwatch.Sighting{
-							Org:           w.Org,
-							IntentID:      w.IntentID,
-							TxHash:        d.TxHash,
-							Block:         uint64(d.Timestamp),
-							Confirmations: 1,
-						})
-						continue
-					}
-
-					amountStr := strings.TrimSpace(d.Amount)
-					var netCents int64
-					var pegRate string
-					if isStable {
-						cents, perr := currency.USD.Parse(amountStr)
-						if perr != nil || cents <= 0 {
-							continue
-						}
-						netCents = int64(cents)
-						pegRate = "1.00"
-					} else {
-						if !hasPricer {
-							log.Warn("deposit pool %s: cannot price non-stablecoin %s without SpotPricer (ref=%s)", dp.Type(), pair.token, d.RefID)
-							continue
-						}
-						spotMicroCents, serr := pricer.SpotPriceUSD(ctx, pair.token)
-						if serr != nil || spotMicroCents <= 0 {
-							log.Warn("deposit pool %s: spot price unavailable for %s (ref=%s): %v", dp.Type(), pair.token, d.RefID, serr)
-							continue
-						}
-						units, decimals, uerr := parseDecimalUnits(amountStr)
-						if uerr != nil {
-							continue
-						}
-						cents, cerr := depositwatch.AmountCents(units, decimals, spotMicroCents, depositwatch.Terms{
-							SlippageBps: int32(spreadBps),
-						})
-						if cerr != nil || cents <= 0 {
-							continue
-						}
-						netCents = cents
-						pegRate = depositwatch.RateString(spotMicroCents)
-					}
-
-					dedup := fmt.Sprintf("%s:%s:%s:%s", dp.Type(), pair.chain, d.RefID, d.TxHash)
-					wrote, err := s.store.Credit(ctx, depositwatch.Credit{
-						DedupKey:      dedup,
-						Provider:      string(dp.Type()),
+			for _, d := range deposits {
+				if !strings.EqualFold(strings.TrimSpace(d.Address), strings.TrimSpace(w.Address)) {
+					continue
+				}
+				if w.Tag != "" && d.Tag != "" && !strings.EqualFold(strings.TrimSpace(d.Tag), strings.TrimSpace(w.Tag)) {
+					continue
+				}
+				if d.Timestamp > 0 && !w.CreatedAt.IsZero() && time.Unix(d.Timestamp, 0).Before(w.CreatedAt.Add(-10*time.Minute)) {
+					continue
+				}
+				if w.Status == cryptopaymentintent.Succeeded && sameTxHash(w.TxHash, d.TxHash) {
+					continue
+				}
+				if !d.Confirmed {
+					_ = targetStore.Sight(ctx, depositwatch.Sighting{
 						Org:           w.Org,
-						Test:          w.Test,
 						IntentID:      w.IntentID,
-						Subject:       w.Subject,
-						Chain:         pair.chain,
-						Token:         pair.token,
 						TxHash:        d.TxHash,
 						Block:         uint64(d.Timestamp),
-						Confirmations: reqConf,
-						Units:         amountStr,
-						AmountCents:   netCents,
-						PegRate:       pegRate,
+						Confirmations: 1,
 					})
-					if err != nil {
-						errs = append(errs, err)
+					continue
+				}
+
+				amountStr := strings.TrimSpace(d.Amount)
+				var netCents int64
+				var pegRate string
+				if isStable {
+					cents, perr := currency.USD.Parse(amountStr)
+					if perr != nil || cents <= 0 {
 						continue
 					}
-					if wrote {
-						creditedCount++
-						// After the customer credit is durably committed, auto-liquidate
-						// settled non-stablecoins to USD on the exchange. Failures are
-						// logged cleanly and never rollback or fail the customer credit.
-						if !isStable && hasLiquidator {
-							liqCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-							res, lerr := liquidator.AutoLiquidateUSD(liqCtx, pair.token, amountStr, d.RefID)
-							cancel()
-							if lerr != nil {
-								log.Warn("deposit pool auto-liquidate (%s %s %s ref=%s): %v",
-									dp.Type(), pair.token, amountStr, d.RefID, lerr)
-							} else if !res.Skipped {
-								log.Info("deposit pool auto-liquidated (%s %s %s -> %s txid=%s ref=%s)",
-									dp.Type(), pair.token, res.Volume, res.Pair, res.OrderID, d.RefID)
-							}
+					netCents = int64(cents)
+					pegRate = "1.00"
+				} else {
+					if !hasPricer {
+						log.Warn("deposit pool %s: cannot price non-stablecoin %s without SpotPricer (ref=%s)", dp.Type(), pair.token, d.RefID)
+						continue
+					}
+					spotMicroCents, serr := pricer.SpotPriceUSD(ctx, pair.token)
+					if serr != nil || spotMicroCents <= 0 {
+						log.Warn("deposit pool %s: spot price unavailable for %s (ref=%s): %v", dp.Type(), pair.token, d.RefID, serr)
+						continue
+					}
+					units, decimals, uerr := parseDecimalUnits(amountStr)
+					if uerr != nil {
+						continue
+					}
+					cents, cerr := depositwatch.AmountCents(units, decimals, spotMicroCents, depositwatch.Terms{
+						SlippageBps: int32(spreadBps),
+					})
+					if cerr != nil || cents <= 0 {
+						continue
+					}
+					netCents = cents
+					pegRate = depositwatch.RateString(spotMicroCents)
+				}
+
+				dedup := fmt.Sprintf("%s:%s:%s:%s", dp.Type(), pair.chain, d.RefID, d.TxHash)
+				wrote, err := targetStore.Credit(ctx, depositwatch.Credit{
+					DedupKey:      dedup,
+					Provider:      string(dp.Type()),
+					Org:           w.Org,
+					Test:          w.Test,
+					IntentID:      w.IntentID,
+					Subject:       w.Subject,
+					Chain:         pair.chain,
+					Token:         pair.token,
+					TxHash:        d.TxHash,
+					Block:         uint64(d.Timestamp),
+					Confirmations: reqConf,
+					Units:         amountStr,
+					AmountCents:   netCents,
+					PegRate:       pegRate,
+				})
+				if err != nil {
+					errs = append(errs, err)
+					continue
+				}
+				if wrote {
+					creditedCount++
+					// After the customer credit is durably committed, auto-liquidate
+					// settled non-stablecoins to USD on the exchange. Failures are
+					// logged cleanly and never rollback or fail the customer credit.
+					if !isStable && hasLiquidator {
+						liqCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+						res, lerr := liquidator.AutoLiquidateUSD(liqCtx, pair.token, amountStr, d.RefID)
+						cancel()
+						if lerr != nil {
+							log.Warn("deposit pool auto-liquidate (%s %s %s ref=%s): %v",
+								dp.Type(), pair.token, amountStr, d.RefID, lerr)
+						} else if !res.Skipped {
+							log.Info("deposit pool auto-liquidated (%s %s %s -> %s txid=%s ref=%s)",
+								dp.Type(), pair.token, res.Volume, res.Pair, res.OrderID, d.RefID)
 						}
 					}
 				}
