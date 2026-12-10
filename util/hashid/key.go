@@ -3,6 +3,7 @@ package hashid
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	"hanzo.ai/commerce/db"
@@ -12,6 +13,7 @@ import (
 )
 
 var (
+	namespaceMu   sync.RWMutex
 	idToNamespace = make(map[int64]string)
 	namespaceToId = make(map[string]int64)
 )
@@ -27,8 +29,24 @@ func IgnoreFieldMismatch(err error) error {
 }
 
 func cache(namespace string, id int64) {
+	namespaceMu.Lock()
 	idToNamespace[id] = namespace
 	namespaceToId[namespace] = id
+	namespaceMu.Unlock()
+}
+
+func lookupNamespaceID(name string) (int64, bool) {
+	namespaceMu.RLock()
+	id, ok := namespaceToId[name]
+	namespaceMu.RUnlock()
+	return id, ok
+}
+
+func lookupNamespaceName(id int64) (string, bool) {
+	namespaceMu.RLock()
+	name, ok := idToNamespace[id]
+	namespaceMu.RUnlock()
+	return name, ok
 }
 
 type Model struct {
@@ -63,7 +81,7 @@ func queryNamespace(ctx context.Context, filter string, value interface{}) (*Nam
 	if filter == "Name=" {
 		name, ok := value.(string)
 		if ok {
-			if id, cached := namespaceToId[name]; cached {
+			if id, cached := lookupNamespaceID(name); cached {
 				ns.Name = name
 				ns.IntId = id
 				return ns, true, nil
@@ -79,7 +97,7 @@ func queryNamespace(ctx context.Context, filter string, value interface{}) (*Nam
 				id = int64(idInt)
 			}
 		}
-		if name, cached := idToNamespace[id]; cached {
+		if name, cached := lookupNamespaceName(id); cached {
 			ns.Name = name
 			ns.IntId = id
 			return ns, true, nil
@@ -102,7 +120,7 @@ func getId(ctx context.Context, name string) int64 {
 	}
 
 	// Check cache first
-	if id, ok := namespaceToId[name]; ok {
+	if id, ok := lookupNamespaceID(name); ok {
 		return id
 	}
 
@@ -132,7 +150,7 @@ func getName(ctx context.Context, id int64) (string, error) {
 	}
 
 	// Check cache first
-	if name, ok := idToNamespace[id]; ok {
+	if name, ok := lookupNamespaceName(id); ok {
 		return name, nil
 	}
 
@@ -175,7 +193,7 @@ func encodeNamespace(ctx context.Context, namespace string) int {
 		return 0
 	}
 
-	id, ok := namespaceToId[namespace]
+	id, ok := lookupNamespaceID(namespace)
 	if !ok {
 		id = getId(ctx, namespace)
 
@@ -193,7 +211,7 @@ func decodeNamespace(ctx context.Context, encoded int) (ns string, err error) {
 	}
 
 	id := int64(encoded)
-	ns, ok := idToNamespace[id]
+	ns, ok := lookupNamespaceName(id)
 	if !ok {
 		if ns, err = getName(ctx, id); err != nil {
 			return "", err
