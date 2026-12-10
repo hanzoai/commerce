@@ -64,7 +64,7 @@ const freshFulfilments = () => [
   { id: 'ful_4', orderId: 'ord_1004', locationId: 'loc_b' },
 ]
 
-const browser = await chromium.launch()
+const browser = await chromium.launch(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {})
 const seen = []
 
 /** One session: fresh fixture state, every API request recorded. `mounted: false` makes the commerce kinds 404. */

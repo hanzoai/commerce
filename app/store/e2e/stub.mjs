@@ -8,6 +8,7 @@
  * silently, so only a rendered page proves anything).
  */
 import { createServer } from "node:http"
+import { deflateSync } from "node:zlib"
 
 const PORT = Number(process.env.STUB_PORT || 9800)
 
@@ -60,6 +61,66 @@ const products = Array.from({ length: 30 }, (_, i) => {
   p.created_at = new Date(Date.UTC(2026, 0, 1) + n * 86400000).toISOString()
   return p
 })
+// One product with a second option, so a fit that excludes an option is drawn.
+{
+  const p7 = products[6]
+  p7.options[0].values.push({ id: "optv_7_lhd", value: "Left-hand drive" })
+  p7.variants.push({
+    ...p7.variants[0],
+    id: "var_7_lhd",
+    title: "Left-hand drive",
+    options: [{ option_id: "opt_7", value: "Left-hand drive" }],
+  })
+}
+// ---- BEGIN build fixtures (CFE-06): where each fitted part sits, one fixture
+// photograph (a flat grey PNG drawn here, not a picture of any real part; a
+// data URL), and a side part with two variants.
+// Test fixture data, not the live catalogue.
+products[0].metadata = { area: "front" }
+products[1].metadata = { area: "rear" }
+products[3].metadata = { area: "side" }
+products[3].options[0].values.push({ id: "optv_4b", value: "Gloss" })
+products[3].variants.push({
+  ...products[3].variants[0],
+  id: "var_4b",
+  title: "Gloss",
+  options: [{ option_id: "opt_4", value: "Gloss" }],
+  calculated_price: price(2600),
+})
+// A flat grey PNG, encoded here so the fixture needs no binary file.
+const fixturePng = (() => {
+  const w = 64, h = 64
+  const crcTable = Array.from({ length: 256 }, (_, n) => {
+    let c = n
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+    return c >>> 0
+  })
+  const crc = (buf) => {
+    let c = 0xffffffff
+    for (const b of buf) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8)
+    return (c ^ 0xffffffff) >>> 0
+  }
+  const chunk = (type, data) => {
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length)
+    const td = Buffer.concat([Buffer.from(type), data])
+    const c = Buffer.alloc(4); c.writeUInt32BE(crc(td))
+    return Buffer.concat([len, td, c])
+  }
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 0
+  const raw = Buffer.alloc((w + 1) * h, 0x9a)
+  for (let y = 0; y < h; y++) raw[y * (w + 1)] = 0
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", deflateSync(raw)),
+    chunk("IEND", Buffer.alloc(0)),
+  ])
+})()
+products[0].thumbnail = `data:image/png;base64,${fixturePng.toString("base64")}`
+// ---- END build fixtures
+products[0].material = "Carbon fibre"
+products[6].material = "Forged carbon"
 const collection = { id: "col_1", handle: "featured", title: "Featured", products: products.filter((p) => p.collection_id === "col_1") }
 const collection2 = { id: "col_2", handle: "performance", title: "Performance", products: products.filter((p) => p.collection_id === "col_2") }
 
@@ -149,13 +210,56 @@ const eligibleRows = (vehicleId) =>
           conditions: "Fits cars built after 03/2021 only; earlier cars need the longer bracket.",
         },
         { id: `prod_3:*:${vehicleId}`, productId: "prod_3", verdict: "unknown", evidence: 0 },
+        { id: `prod_4:*:${vehicleId}`, productId: "prod_4", verdict: "verified", evidence: 1 },
         { id: `prod_999:*:${vehicleId}`, productId: "prod_999", verdict: "verified", evidence: 1 },
+        { id: `prod_4:var_4:${vehicleId}`, productId: "prod_4", variantId: "var_4", verdict: "verified", evidence: 1 },
+        {
+          id: `prod_7:*:${vehicleId}`, productId: "prod_7", verdict: "verified", evidence: 2,
+          exceptVariants: ["var_7_lhd"],
+        },
+        {
+          id: `prod_7:var_7:${vehicleId}`, productId: "prod_7", variantId: "var_7", verdict: "conditional", evidence: 1,
+          conditions: "Needs the extended clip kit.",
+        },
+        // The product row fits, but its one option's own row does not: no
+        // option fits, so the part is not offered.
+        { id: `prod_9:*:${vehicleId}`, productId: "prod_9", verdict: "verified", evidence: 1, exceptVariants: ["var_9"] },
       ]
-    : []
+    : vehicleId === vehicles[1].id
+      ? [{ id: `prod_5:*:${vehicleId}`, productId: "prod_5", verdict: "verified", evidence: 1 }]
+      : []
+// Every recorded fitment, as GET /v1/fitment?productId= answers it: the full
+// row, evidence sources, notes and recorders included, so a check can prove the
+// storefront never shows them. Kept consistent with eligibleRows above.
+const ev = (seq, kind) => ({
+  seq, kind, source: `internal-source-${kind}`, note: "internal note text",
+  recordedBy: "staff@example.test", recordedAt: "2026-01-01T00:00:00Z",
+})
+const [SPORT, BASE] = [vehicles[0].id, vehicles[1].id]
+const fitments = [
+  { productId: "prod_1", vehicleId: SPORT, verdict: "verified", evidence: [ev(1, "test_fit_photo"), ev(2, "supplier_spec"), ev(3, "internal_note")] },
+  { productId: "prod_1", vehicleId: BASE, verdict: "incompatible", evidence: [ev(1, "internal_note")] },
+  { productId: "prod_2", vehicleId: SPORT, verdict: "conditional", evidence: [ev(1, "supplier_spec")],
+    conditions: "Fits cars built after 03/2021 only; earlier cars need the longer bracket." },
+  { productId: "prod_3", vehicleId: SPORT, verdict: "unknown", evidence: [] },
+  { productId: "prod_4", variantId: "var_4", vehicleId: SPORT, verdict: "verified", evidence: [ev(1, "oem_part_number_match")] },
+  { productId: "prod_5", vehicleId: BASE, verdict: "verified", evidence: [ev(1, "customer_confirmed_install")] },
+  { productId: "prod_7", vehicleId: SPORT, verdict: "verified", evidence: [ev(1, "test_fit_photo"), ev(2, "oem_part_number_match")] },
+  { productId: "prod_7", variantId: "var_7", vehicleId: SPORT, verdict: "conditional", evidence: [ev(1, "supplier_spec")],
+    conditions: "Needs the extended clip kit." },
+  { productId: "prod_7", variantId: "var_7_lhd", vehicleId: SPORT, verdict: "incompatible", evidence: [ev(1, "supplier_spec")] },
+].map((f) => ({
+  id: `${f.productId}:${f.variantId ?? "*"}:${f.vehicleId}`, recordedBy: "staff@example.test",
+  revisions: [{ verdict: f.verdict, recordedBy: "staff@example.test" }], ...f,
+}))
+
 const fitmentRoute = (path, query, auth) => {
   if (!path.startsWith("/v1/vehicle") && !path.startsWith("/v1/fitment")) return undefined
   if (auth !== `Bearer ${FITMENT_TOKEN}`) return [401, { error: { type: "api-error", message: "No access token provided." } }]
   if (path === "/v1/vehicle") return [200, vehicles]
+  if (path === "/v1/fitment" && query.get("productId")) {
+    return [200, fitments.filter((f) => f.productId === query.get("productId"))]
+  }
   if (path === "/v1/fitment/eligible") {
     const v = vehicles.find((x) => x.id === query.get("vehicle"))
     if (!v) return [404, { error: { type: "api-error", message: "Eligibility: not found" } }]
@@ -167,10 +271,47 @@ const fitmentRoute = (path, query, auth) => {
 }
 // ---- END fitment fixtures
 
+const added = []
+// `/__stub/cart-route?on=0` makes the cart answer 404, as the Go API does today
+// (no /store/carts route); `on=1` restores it.
+let cartRoute = true
+
 createServer((req, res) => {
+  // The built SPA is served from its own origin and calls this one directly.
+  res.setHeader("access-control-allow-origin", "*")
+  res.setHeader("access-control-allow-headers", "*")
+  if (req.method === "OPTIONS") {
+    res.writeHead(204)
+    return res.end()
+  }
   const url = new URL(req.url, "http://x")
   const path = url.pathname
   const q = url.searchParams
+  // Cart writes (CFE-06 add-to-cart): every create answers cart_1, and each
+  // line-item POST is recorded so a check can read back what was added.
+  if (path === "/__stub/cart-route") {
+    cartRoute = q.get("on") !== "0"
+    res.writeHead(204)
+    return res.end()
+  }
+  if (!cartRoute && req.method === "POST" && path.startsWith("/store/carts")) {
+    res.writeHead(404, { "content-type": "application/json" })
+    return res.end(JSON.stringify({ message: "stub: no route " + path }))
+  }
+  if (req.method === "POST" && (path === "/store/carts" || path === "/store/carts/cart_1/line-items")) {
+    let body = ""
+    req.on("data", (c) => (body += c))
+    req.on("end", () => {
+      if (path.endsWith("/line-items")) added.push(JSON.parse(body || "{}").variant_id)
+      res.writeHead(200, { "content-type": "application/json" })
+      res.end(JSON.stringify({ cart }))
+    })
+    return
+  }
+  if (path === "/__stub/line-items") {
+    res.writeHead(200, { "content-type": "application/json" })
+    return res.end(JSON.stringify(added))
+  }
   const fit = fitmentRoute(path, q, req.headers.authorization)
   if (fit) {
     res.writeHead(fit[0], { "content-type": "application/json" })
@@ -187,13 +328,15 @@ createServer((req, res) => {
     return res.end(JSON.stringify({ product_categories: hit, count: hit.length }))
   }
   if (path === "/store/products") {
-    // honours q, collection_id, order, limit and offset like the real list
+    // honours q, id, collection_id, order, limit and offset like the real list
     const needle = (q.get("q") || "").toLowerCase()
+    const ids = [...q.entries()].filter(([k]) => /^id(\[\d*\])?$/.test(k)).map(([, v]) => v)
     const cols = [...q.entries()].filter(([k]) => k.startsWith("collection_id")).map(([, v]) => v)
     const handles = [...q.entries()].filter(([k]) => k.startsWith("handle")).map(([, v]) => v)
     let list = products.filter(
       (p) =>
         (!handles.length || handles.includes(p.handle)) &&
+        (!ids.length || ids.includes(p.id)) &&
         (!needle || p.title.toLowerCase().includes(needle)) &&
         (!cols.length || cols.includes(p.collection_id))
     )

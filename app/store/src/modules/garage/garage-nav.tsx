@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react"
 
+import { vehiclePartsHref } from "@lib/util/catalog-url"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import { activeEntry } from "./garage"
 import { useGarage } from "./use-garage"
@@ -88,12 +89,20 @@ export default function GarageNav() {
             {active.label} · {active.year}
           </p>
           <LocalizedClientLink
-            href="/garage/parts"
+            href={vehiclePartsHref(active.id)}
             className={item}
             onClick={close}
             data-testid="nav-garage-parts"
           >
             Parts for my {active.label}
+          </LocalizedClientLink>
+          <LocalizedClientLink
+            href="/garage/build"
+            className={item}
+            onClick={close}
+            data-testid="nav-garage-build"
+          >
+            Plan a build
           </LocalizedClientLink>
           <LocalizedClientLink
             href="/garage"

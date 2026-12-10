@@ -1,10 +1,10 @@
 import React, { useEffect } from "react"
 import { ArrowUpRightMini } from "@hanzo/commerce-icons"
 import { Heading, Text } from "@hanzo/commerce-ui"
-import { HttpTypes } from "@hanzo/commerce-types"
 import { getBrand } from "@lib/brand"
 import { resolveConfiguredBaseUrl } from "@lib/config-url"
 import { retrieveCart } from "@lib/data/cart"
+import { listProductsByIds } from "@lib/data/catalog"
 import { getCategoryByHandle } from "@lib/data/categories"
 import { getCollectionByHandle } from "@lib/data/collections"
 import { readBrowserCookie } from "@lib/data/cookies"
@@ -44,9 +44,17 @@ import LocalizedClientLink from "@modules/common/components/localized-client-lin
 import Spinner from "@modules/common/icons/spinner"
 import { GARAGE_COOKIE, activeEntry, parseGarage } from "@modules/garage/garage"
 import GaragePanel from "@modules/garage/garage-panel"
-import PartsList from "@modules/garage/parts-list"
 import { vehicleLabel } from "@modules/garage/picker"
 import { offered } from "@modules/garage/verdict"
+import {
+  buildQuery,
+  chosenParts,
+  parseBuild,
+  partOptions,
+  totals,
+} from "@modules/studio/build"
+import BuildView from "@modules/studio/build-view"
+import SavedBuilds from "@modules/studio/saved-builds"
 import FeaturedProducts from "@modules/home/components/featured-products"
 import Hero from "@modules/home/components/hero"
 import TransferActions from "@modules/order/components/transfer-actions"
@@ -279,6 +287,7 @@ export function ProductPage({
         region={data.region}
         countryCode={countryCode}
         images={images}
+        variantId={selectedVariantId}
       />
     </>
   )
@@ -358,133 +367,99 @@ export function GaragePage() {
   )
 }
 
-const CHUNK = 50
-
-async function resolveFitmentProducts(ids: string[], countryCode: string) {
-  const found = new Map<string, HttpTypes.StoreProduct>()
-  for (let i = 0; i < ids.length; i += CHUNK) {
-    const chunk = ids.slice(i, i + CHUNK)
-    try {
-      const {
-        response: { products },
-      } = await listProducts({
-        countryCode,
-        queryParams: { id: chunk, limit: CHUNK },
-      })
-      for (const p of products) if (p.id && chunk.includes(p.id)) found.set(p.id, p)
-    } catch {}
-  }
-  return found
-}
-
-export function GaragePartsPage({ countryCode }: { countryCode: string }) {
-  useDocumentTitle("Parts for my vehicle")
+/**
+ * The build studio. The build is the URL (`parseBuild`); with no vehicle in it,
+ * the garage's active vehicle is used. Parts come from the fitment API's
+ * eligibility for that vehicle, joined to the catalogue: nothing else can be
+ * chosen, and a part in a link that no longer fits is left out and counted.
+ */
+export function BuildPage({ countryCode }: { countryCode: string }) {
+  const title = `${getBrand().name} Studio`
+  useDocumentTitle(title)
   const sp = useSearchParams()
-  const includeUnknown = sp.get("unknown") === "1"
-  const garage = parseGarage(readBrowserCookie(GARAGE_COOKIE))
-  const active = activeEntry(garage)
+  const fromUrl = parseBuild(Object.fromEntries(sp))
+  const active = activeEntry(parseGarage(readBrowserCookie(GARAGE_COOKIE)))
+  const vehicle = fromUrl.vehicle ?? active?.id ?? null
 
-  const { data, loading } = useStoreData(
-    async () => {
-      if (!active) return null
-      const result = await listEligible(active.id, includeUnknown)
-      if (!result.ok) return { result, products: new Map<string, HttpTypes.StoreProduct>() }
-      const eligibleRows = offered(result.eligible.items, includeUnknown)
-      const products = await resolveFitmentProducts(
-        [...new Set(eligibleRows.map((r) => r.productId))],
-        countryCode
-      )
-      return { result, products }
-    },
-    [active?.id, includeUnknown, countryCode]
-  )
+  const { data, loading } = useStoreData(async () => {
+    if (!vehicle) return null
+    const result = await listEligible(vehicle, false)
+    if (!result.ok) return { result, fits: [], catalogue: null }
+    const fits = offered(result.eligible.items, false)
+    const catalogue = await listProductsByIds(
+      [...new Set(fits.map((r) => r.productId))],
+      countryCode
+    )
+    return { result, fits, catalogue }
+    // A toggled part changes the URL, not the vehicle's fits: no refetch.
+  }, [vehicle, countryCode])
 
-  const shell = (children: React.ReactNode, title = "Parts for my vehicle") => (
-    <div className="content-container py-12">
-      <h1 className="text-2xl-semi mb-2" data-testid="parts-title">
+  const shell = (children: React.ReactNode, current?: string) => (
+    <div className="content-container py-12" data-testid="build-page">
+      <h1 className="text-2xl-semi mb-2" data-testid="build-heading">
         {title}
       </h1>
       {children}
+      <SavedBuilds current={current} />
     </div>
   )
-
-  if (!active) {
-    return shell(
-      <p>
-        You have not picked a vehicle yet.{" "}
-        <LocalizedClientLink href="/garage" className="underline">
-          Add your vehicle
-        </LocalizedClientLink>{" "}
-        and we will show the parts that fit it.
-      </p>
-    )
-  }
-
-  if (loading || !data) {
-    return shell(<Spinner size={28} />, `Parts for my ${active.label}`)
-  }
-
   const change = (
     <LocalizedClientLink href="/garage" className="underline">
-      Change vehicle
+      {vehicle ? "Change vehicle" : "Add your vehicle"}
     </LocalizedClientLink>
   )
 
+  if (!vehicle) {
+    return shell(
+      <p data-testid="build-no-vehicle">
+        Pick your vehicle first and the studio shows only the parts that fit it. {change}
+      </p>
+    )
+  }
+  if (loading || !data) return shell(<Spinner size={28} />)
   if (!data.result.ok) {
     return shell(
-      <p role="status" data-testid="parts-unavailable">
+      <p role="status" data-testid="build-unavailable">
         {data.result.message} {change}
-      </p>,
-      `Parts for my ${active.label}`
+      </p>
+    )
+  }
+  const { fits, catalogue } = data
+  // Without the whole catalogue a part could look gone when it is not: say so,
+  // and leave the build (the URL) as it is rather than redraw it without them.
+  if (!catalogue?.complete) {
+    return shell(
+      <p role="status" data-testid="build-unavailable">
+        The catalogue could not be reached, so this build cannot be shown. Try again shortly.{" "}
+        {change}
+      </p>
     )
   }
 
   const name = vehicleLabel(data.result.eligible.vehicle)
-  const eligibleRows = offered(data.result.eligible.items, includeUnknown)
-  const rows = eligibleRows.filter((r) => data.products.has(r.productId))
-  const unresolved = eligibleRows.length - rows.length
+  const options = partOptions(fits, catalogue.products)
+  const { chosen, dropped } = chosenParts({ ...fromUrl, vehicle }, options)
+  const build = { vehicle, parts: chosen.map((c) => c.variant.id), budget: fromUrl.budget }
 
   return shell(
     <>
-      <p className="mb-6 text-ui-fg-subtle">
-        {name} · {active.year} · {change}
+      <p className="mb-8 text-ui-fg-subtle" data-testid="build-vehicle">
+        {name} · {change}
       </p>
-      <p className="mb-6 txt-small">
-        {includeUnknown ? (
-          <>
-            Showing parts whose fit is not confirmed as well.{" "}
-            <LocalizedClientLink href="/garage/parts" className="underline">
-              Hide them
-            </LocalizedClientLink>
-          </>
-        ) : (
-          <>
-            Only parts confirmed to fit are shown.{" "}
-            <LocalizedClientLink href="/garage/parts?unknown=1" className="underline">
-              Also show parts whose fit is not confirmed
-            </LocalizedClientLink>
-          </>
-        )}
-      </p>
-      {rows.length === 0 ? (
-        <p data-testid="parts-empty">
-          No parts are confirmed to fit this vehicle yet.
-        </p>
-      ) : (
-        <PartsList rows={rows} products={data.products} />
-      )}
-      {unresolved > 0 && (
-        <p className="mt-6 txt-small text-ui-fg-subtle" data-testid="parts-unresolved-note">
-          {unresolved} {unresolved === 1 ? "part" : "parts"} with a fitment record
-          couldn&apos;t be shown because the catalogue could not match{" "}
-          {unresolved === 1 ? "it" : "them"} to a product.
-        </p>
-      )}
+      <BuildView
+        countryCode={countryCode}
+        vehicleName={name}
+        build={build}
+        options={options}
+        chosen={chosen}
+        totals={totals(chosen, build.budget)}
+        dropped={dropped}
+        unresolved={fits.filter((r) => !catalogue.products.has(r.productId)).length}
+      />
     </>,
-    `Parts for my ${name}`
+    buildQuery(build)
   )
 }
-
 export function AccountOverviewPage() {
   useDocumentTitle("Account")
   const { data } = useStoreData(

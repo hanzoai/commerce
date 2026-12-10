@@ -1,4 +1,5 @@
 import { listCollections } from "@lib/data/collections"
+import { getGarageFacets } from "@lib/data/garage"
 import { listCategories } from "@lib/data/categories"
 import { useStoreData } from "@lib/hooks/use-store-data"
 import { CatalogState } from "@lib/util/catalog-url"
@@ -42,6 +43,7 @@ const StoreTemplate = ({
     >
       <RefinementList
         state={state}
+        vehicles={getGarageFacets()}
         collections={collections.map((c) => ({ handle: c.handle, label: c.title }))}
         categories={categories.map((c) => ({ handle: c.handle, label: c.name }))}
       />

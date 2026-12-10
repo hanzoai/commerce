@@ -1,5 +1,7 @@
 import { Suspense } from "react"
 
+import { getGarageFacets } from "@lib/data/garage"
+
 import InteractiveLink from "@modules/common/components/interactive-link"
 import SkeletonProductGrid from "@modules/skeletons/templates/skeleton-product-grid"
 import RefinementList from "@modules/store/components/refinement-list"
@@ -35,7 +37,11 @@ export default function CategoryTemplate({
       className="flex flex-col small:flex-row small:items-start py-6 content-container"
       data-testid="category-container"
     >
-      <RefinementList state={state} data-testid="sort-by-container" />
+      <RefinementList
+        state={state}
+        vehicles={getGarageFacets()}
+        data-testid="sort-by-container"
+      />
       <div className="w-full">
         <div className="flex flex-row mb-8 text-2xl-semi gap-4">
           {parents &&
