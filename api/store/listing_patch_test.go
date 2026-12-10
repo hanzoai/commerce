@@ -41,7 +41,7 @@ func TestPatchListingAppliesTheBody(t *testing.T) {
 	})
 	req := httptest.NewRequest(http.MethodPatch, "/v1/store/"+stor.Id()+"/listing/k", strings.NewReader(`{"sku":"after"}`))
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := app.Test(req)
+	resp, err := app.Test(req, patient)
 	if err != nil {
 		t.Fatal(err)
 	}
