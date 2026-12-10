@@ -1,5 +1,7 @@
 import { Suspense } from "react"
 
+import { getGarageFacets } from "@lib/data/garage"
+
 import { CatalogState } from "@lib/util/catalog-url"
 import SkeletonProductGrid from "@modules/skeletons/templates/skeleton-product-grid"
 import RefinementList from "@modules/store/components/refinement-list"
@@ -17,7 +19,7 @@ export default function CollectionTemplate({
 }) {
   return (
     <div className="flex flex-col small:flex-row small:items-start py-6 content-container">
-      <RefinementList state={state} />
+      <RefinementList state={state} vehicles={getGarageFacets()} />
       <div className="w-full">
         <div className="mb-8 text-2xl-semi">
           <h1>{collection.title}</h1>
