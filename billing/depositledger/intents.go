@@ -61,25 +61,55 @@ func ExpireStalePending(ctx context.Context, now time.Time) (int, error) {
 	return intentStore{}.ExpireStalePending(ctx, now)
 }
 
-func (intentStore) ExpireStalePending(ctx context.Context, now time.Time) (int, error) {
-	if now.IsZero() {
-		now = time.Now().UTC()
-	} else {
-		now = now.UTC()
+// intentOrgRef pairs an org name with its TestMode flag for deposit watcher sweeps.
+type intentOrgRef struct {
+	Name     string
+	TestMode bool
+}
+
+// listCryptoIntentOrgRefs returns only the orgs that currently hold at least
+// one live crypto-payment-intent when the datastore supports single-query
+// tenant listing (PostgresDB), falling back to listing all organizations on
+// per-tenant backends (SQLite / in-memory).
+func listCryptoIntentOrgRefs(ctx context.Context, needTestMode bool) ([]intentOrgRef, error) {
+	if ctx == nil {
+		ctx = context.Background()
 	}
-	orgs := make([]*organization.Organization, 0)
-	if _, err := organization.Query(datastore.New(context.Background())).GetAll(&orgs); err != nil {
-		return 0, fmt.Errorf("depositledger: list organizations for expiry sweep: %w", err)
+	ds := datastore.New(ctx)
+	if tenants, supported, err := ds.TenantsWithKind(ctx, "crypto-payment-intent"); supported {
+		if err != nil {
+			return nil, err
+		}
+		if len(tenants) == 0 {
+			return nil, nil
+		}
+		refs := make([]intentOrgRef, 0, len(tenants))
+		seen := make(map[string]bool, len(tenants))
+		for _, raw := range tenants {
+			name := strings.TrimSpace(raw)
+			if name == "" || seen[name] {
+				continue
+			}
+			seen[name] = true
+			testMode := false
+			if needTestMode {
+				o := organization.New(ds)
+				if _, ok, qerr := organization.Query(ds).Filter("Name=", name).First(o); qerr == nil && ok {
+					testMode = o.TestMode()
+				}
+			}
+			refs = append(refs, intentOrgRef{Name: name, TestMode: testMode})
+		}
+		return refs, nil
 	}
 
+	orgs := make([]*organization.Organization, 0)
+	if _, err := organization.Query(datastore.New(context.Background())).GetAll(&orgs); err != nil {
+		return nil, err
+	}
+	refs := make([]intentOrgRef, 0, len(orgs))
 	seen := make(map[string]bool, len(orgs))
-	expired := 0
-	var errs []error
 	for _, o := range orgs {
-		if ctx != nil && ctx.Err() != nil {
-			errs = append(errs, ctx.Err())
-			break
-		}
 		if o == nil {
 			continue
 		}
@@ -88,6 +118,30 @@ func (intentStore) ExpireStalePending(ctx context.Context, now time.Time) (int, 
 			continue
 		}
 		seen[name] = true
+		refs = append(refs, intentOrgRef{Name: name, TestMode: o.TestMode()})
+	}
+	return refs, nil
+}
+
+func (intentStore) ExpireStalePending(ctx context.Context, now time.Time) (int, error) {
+	if now.IsZero() {
+		now = time.Now().UTC()
+	} else {
+		now = now.UTC()
+	}
+	orgs, err := listCryptoIntentOrgRefs(ctx, false)
+	if err != nil {
+		return 0, fmt.Errorf("depositledger: list organizations for expiry sweep: %w", err)
+	}
+
+	expired := 0
+	var errs []error
+	for _, o := range orgs {
+		if ctx != nil && ctx.Err() != nil {
+			errs = append(errs, ctx.Err())
+			break
+		}
+		name := o.Name
 
 		db := orgDB(name)
 		intents := make([]*cryptopaymentintent.CryptoPaymentIntent, 0)
@@ -161,8 +215,8 @@ func orgDB(org string) *datastore.Datastore {
 // Organizations are global (DefaultNamespace), so ONE enumeration reaches every
 // tenant.
 func (intentStore) Watched(ctx context.Context, chain, token string) ([]depositwatch.Watched, error) {
-	orgs := make([]*organization.Organization, 0)
-	if _, err := organization.Query(datastore.New(context.Background())).GetAll(&orgs); err != nil {
+	orgs, err := listCryptoIntentOrgRefs(ctx, true)
+	if err != nil {
 		return nil, fmt.Errorf("depositledger: list organizations: %w", err)
 	}
 
@@ -171,10 +225,7 @@ func (intentStore) Watched(ctx context.Context, chain, token string) ([]depositw
 		if ctx != nil && ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		name := strings.TrimSpace(o.Name)
-		if name == "" {
-			continue
-		}
+		name := o.Name
 		db := orgDB(name)
 		intents := make([]*cryptopaymentintent.CryptoPaymentIntent, 0)
 		keys, err := cryptopaymentintent.Query(db).
@@ -193,7 +244,7 @@ func (intentStore) Watched(ctx context.Context, chain, token string) ([]depositw
 			}
 			out = append(out, depositwatch.Watched{
 				Org:      name,
-				Test:     o.TestMode(),
+				Test:     o.TestMode,
 				IntentID: db.EncodeKey(keys[i]),
 				Subject:  in.CustomerRef,
 				Address:  in.DepositAddress,
@@ -216,25 +267,17 @@ func (intentStore) Watched(ctx context.Context, chain, token string) ([]depositw
 // (keyed by lower(chain)+":"+lower(token)), avoiding O(assets * orgs) DB scans
 // when a DepositPoolProcessor watches dozens of pairs.
 func (intentStore) WatchedAll(ctx context.Context) (map[string][]depositwatch.Watched, error) {
-	orgs := make([]*organization.Organization, 0)
-	if _, err := organization.Query(datastore.New(context.Background())).GetAll(&orgs); err != nil {
+	orgs, err := listCryptoIntentOrgRefs(ctx, true)
+	if err != nil {
 		return nil, fmt.Errorf("depositledger: list organizations: %w", err)
 	}
 
-	seen := make(map[string]bool, len(orgs))
 	out := make(map[string][]depositwatch.Watched)
 	for _, o := range orgs {
 		if ctx != nil && ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		if o == nil {
-			continue
-		}
-		name := strings.TrimSpace(o.Name)
-		if name == "" || seen[name] {
-			continue
-		}
-		seen[name] = true
+		name := o.Name
 		db := orgDB(name)
 		intents := make([]*cryptopaymentintent.CryptoPaymentIntent, 0)
 		keys, err := cryptopaymentintent.Query(db).GetAll(&intents)
@@ -248,7 +291,7 @@ func (intentStore) WatchedAll(ctx context.Context) (map[string][]depositwatch.Wa
 			k := strings.ToLower(strings.TrimSpace(string(in.Chain))) + ":" + strings.ToLower(strings.TrimSpace(in.Token))
 			out[k] = append(out[k], depositwatch.Watched{
 				Org:       name,
-				Test:      o.TestMode(),
+				Test:      o.TestMode,
 				IntentID:  db.EncodeKey(keys[i]),
 				Subject:   in.CustomerRef,
 				Address:   in.DepositAddress,

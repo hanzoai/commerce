@@ -198,6 +198,31 @@ func (d *Datastore) DB() db.DB {
 	return d.database
 }
 
+// TenantsWithKind returns the distinct non-empty tenant IDs holding at least
+// one live entity of kind when the underlying backend supports single-query
+// tenant listing (e.g. PostgresDB). When unsupported, supported is false and
+// err is nil so callers can fall back to enumerating organizations.
+func (d *Datastore) TenantsWithKind(ctx context.Context, kind string) (tenants []string, supported bool, err error) {
+	if d == nil || d.database == nil {
+		return nil, false, nil
+	}
+	lister, ok := d.database.(db.KindTenantLister)
+	if !ok {
+		return nil, false, nil
+	}
+	if ctx == nil {
+		ctx = d.Context
+	}
+	tenants, err = lister.TenantsWithKind(ctx, kind)
+	if errors.Is(err, db.ErrKindTenantListUnsupported) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, true, err
+	}
+	return tenants, true, nil
+}
+
 // Query returns a *datastore.Query bound to THIS datastore's own database, so a
 // per-org datastore (NewNamespaced) queries its own store rather than the global
 // default. For a datastore built via New() this is d.database == defaultDB, so

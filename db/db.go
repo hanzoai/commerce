@@ -522,6 +522,18 @@ type Sequencer interface {
 	NextSequence(ctx context.Context, name string) (uint64, error)
 }
 
+// ErrKindTenantListUnsupported is returned by a wrapper (such as tenantDB)
+// when its underlying backend does not implement KindTenantLister.
+var ErrKindTenantListUnsupported = errors.New("db: kind tenant listing not supported")
+
+// KindTenantLister is an optional DB capability that returns distinct non-empty
+// tenant IDs currently storing at least one live (non-deleted) entity of kind.
+// Backends that share one table across tenants (e.g. PostgresDB) implement this
+// with a single SQL query instead of enumerating every organization.
+type KindTenantLister interface {
+	TenantsWithKind(ctx context.Context, kind string) ([]string, error)
+}
+
 // Counter is a backend that can add to a durable named total ATOMICALLY and
 // return the total after the addition: the Sequencer guarantee for a delta of
 // any size. Two concurrent callers adding a and b each get back a different
