@@ -55,7 +55,7 @@ func (g *gate) get(path string, header map[string]string) (int, []byte) {
 	for k, v := range header {
 		req.Header.Set(k, v)
 	}
-	resp, err := g.app.Test(req)
+	resp, err := g.app.Test(req, patient)
 	if err != nil {
 		g.t.Fatalf("GET %s: %v", path, err)
 	}
