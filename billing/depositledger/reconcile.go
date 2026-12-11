@@ -114,8 +114,11 @@ type workItem struct {
 	// targeted holds specific (org, intentID) refs requested by events.
 	// fullKey is set when a safety-net sweep, manual sync, or intent-less
 	// webhook requires checking all unresolved intents for Key.
-	targeted map[intentRef]struct{}
-	fullKey  bool
+	// allowTerminal permits a targeted webhook wakeup to re-check an already
+	// settled or expired custody address (1 PK lookup, zero historical scan).
+	targeted      map[intentRef]struct{}
+	fullKey       bool
+	allowTerminal bool
 }
 
 func (w *workItem) merge(other *workItem) {
@@ -124,6 +127,9 @@ func (w *workItem) merge(other *workItem) {
 	}
 	if other.RequestedAt.Before(w.RequestedAt) || w.RequestedAt.IsZero() {
 		w.RequestedAt = other.RequestedAt
+	}
+	if other.allowTerminal {
+		w.allowTerminal = true
 	}
 	if other.fullKey {
 		w.fullKey = true
@@ -534,7 +540,7 @@ func (r *reconciler) recordWorkOutcome(key WorkKey, watched []depositwatch.Watch
 	for _, w := range watched {
 		ref := intentRef{Org: w.Org, IntentID: w.IntentID}
 		seenInPass[ref] = true
-		if credited[ref] {
+		if credited[ref] || !isUnresolvedStatus(w.Status) {
 			delete(r.tracked, ref)
 			continue
 		}
@@ -768,8 +774,59 @@ func orgCacheFromContext(ctx context.Context) *reconciler {
 	return r
 }
 
+type assetCursorsCtxKey struct{}
+
+// withAssetCursors attaches the per-asset last committed scan block (keyed by
+// lower(chain)+":"+lower(token)) so WatchedUnresolved/WatchedUnresolvedFor also
+// retain Succeeded intents whose settlement BlockNumber is still inside the
+// uncommitted scan window (BlockNumber > cursor).
+func withAssetCursors(ctx context.Context, cursors map[string]uint64) context.Context {
+	if len(cursors) == 0 {
+		return ctx
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, assetCursorsCtxKey{}, cursors)
+}
+
+func assetCursorsFromContext(ctx context.Context) map[string]uint64 {
+	if ctx == nil {
+		return nil
+	}
+	m, _ := ctx.Value(assetCursorsCtxKey{}).(map[string]uint64)
+	return m
+}
+
+type allowTerminalCtxKey struct{}
+
+// withAllowTerminal marks a targeted single-intent lookup (e.g. an explicit
+// webhook wakeup) as eligible to return an already-settled or expired custody
+// intent so late/repeat deposits to a minted custody address are still honored.
+func withAllowTerminal(ctx context.Context) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, allowTerminalCtxKey{}, true)
+}
+
+func allowTerminalFromContext(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
+	v, _ := ctx.Value(allowTerminalCtxKey{}).(bool)
+	return v
+}
+
 func isUnresolvedStatus(st cryptopaymentintent.Status) bool {
 	return st == cryptopaymentintent.Pending || st == cryptopaymentintent.Confirming
+}
+
+// isUncommittedSettled reports whether a settled intent's block has not yet
+// been committed past cursor (i.e. it still sits inside [cursor+1 .. head]
+// where sibling logs in the same transaction or block may still arrive).
+func isUncommittedSettled(st cryptopaymentintent.Status, block uint64, cursor uint64) bool {
+	return st == cryptopaymentintent.Succeeded && block > 0 && block > cursor
 }
 
 // backoffState reports the currently scheduled nextAllowedAt for a WorkKey (diagnostics/tests).
