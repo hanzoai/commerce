@@ -59,9 +59,6 @@ type Config struct {
 	// PubSub (NATS) configuration
 	PubSub PubSubConfig
 
-	// Tasks (Temporal) configuration
-	Tasks TasksConfig
-
 	// Global settings
 	ConnectTimeout time.Duration
 	RetryAttempts  int
@@ -96,11 +93,6 @@ func DefaultConfig() *Config {
 			Enabled: false,
 			URL:     "nats://localhost:4222",
 		},
-		Tasks: TasksConfig{
-			Enabled:   false,
-			Address:   "localhost:7233",
-			Namespace: "commerce",
-		},
 		ConnectTimeout: 10 * time.Second,
 		RetryAttempts:  3,
 		RetryDelay:     time.Second,
@@ -118,7 +110,6 @@ type Manager struct {
 	storage *StorageClient
 	search  *SearchClient
 	pubsub  *PubSubClient
-	tasks   *TasksClient
 
 	// State
 	closed bool
@@ -196,16 +187,6 @@ func (m *Manager) Connect(ctx context.Context) error {
 			errs = append(errs, fmt.Errorf("pubsub: %w", err))
 		} else {
 			m.pubsub = client
-		}
-	}
-
-	// Connect to Tasks (Temporal)
-	if m.config.Tasks.Enabled {
-		client, err := NewTasksClient(ctx, &m.config.Tasks)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("tasks: %w", err))
-		} else {
-			m.tasks = client
 		}
 	}
 
@@ -312,23 +293,6 @@ func (m *Manager) PubSub() (*PubSubClient, error) {
 	return m.pubsub, nil
 }
 
-// Tasks returns the Temporal tasks client
-func (m *Manager) Tasks() (*TasksClient, error) {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-
-	if m.closed {
-		return nil, ErrClosed
-	}
-	if !m.config.Tasks.Enabled {
-		return nil, ErrNotConfigured
-	}
-	if m.tasks == nil {
-		return nil, ErrNotConnected
-	}
-	return m.tasks, nil
-}
-
 // Health checks the health of all connected services
 func (m *Manager) Health(ctx context.Context) map[string]HealthStatus {
 	m.mu.RLock()
@@ -350,9 +314,6 @@ func (m *Manager) Health(ctx context.Context) map[string]HealthStatus {
 	}
 	if m.pubsub != nil {
 		status["pubsub"] = m.pubsub.Health(ctx)
-	}
-	if m.tasks != nil {
-		status["tasks"] = m.tasks.Health(ctx)
 	}
 
 	return status
@@ -390,9 +351,6 @@ func (m *Manager) Close() error {
 		if err := m.pubsub.Close(); err != nil {
 			errs = append(errs, fmt.Errorf("pubsub: %w", err))
 		}
-	}
-	if m.tasks != nil {
-		m.tasks.Close()
 	}
 
 	if len(errs) > 0 {
