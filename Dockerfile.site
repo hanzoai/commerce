@@ -4,7 +4,7 @@
 # embedded esbuild, zero npm esbuild, zero @mdx-js/mdx) and served from
 # `ghcr.io/hanzoai/spa` on :3000 (zero Node runtime).
 
-ARG SPA_IMAGE=ghcr.io/hanzoai/spa:sha-ba7e21c
+ARG SPA_IMAGE=ghcr.io/hanzoai/spa:sha-ba7e21c@sha256:c6c95dd0c19ccbfcb5d97e025a1f0b0047b519f836c5d7e580c9fc77d16f62b3
 
 FROM ${SPA_IMAGE} AS spa-bin
 
