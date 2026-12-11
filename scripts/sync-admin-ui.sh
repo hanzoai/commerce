@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # sync-admin-ui.sh — sync THE Commerce admin export into ui/dist.
 #
-# There is one Commerce admin: app/admin (@hanzo/commerce-dashboard, pure esbuild
-# static SPA, built on @hanzo/ui + @hanzo/gui). Build it first
-# (`cd app && pnpm turbo run typecheck build --filter=@hanzo/commerce-dashboard`)
-# and this copies app/admin/out into ui/dist/ where //go:embed picks it up at
+# There is one Commerce admin: app/admin (@hanzo/commerce-dashboard, native Go
+# `spa build -base-path /admin` static SPA, built on @hanzo/ui + @hanzo/gui).
+# Build it first (`cd app && pnpm turbo run typecheck build --filter=@hanzo/commerce-dashboard`)
+# and this copies app/admin/dist into ui/dist/ where //go:embed picks it up at
 # compile time of cmd/commerced. Reproducible, idempotent, CI-friendly.
 #
 # Usage:
-#   scripts/sync-admin-ui.sh                 # uses app/admin/out
-#   ADMIN_COMMERCE_DIR=/path scripts/sync-admin-ui.sh   # dir containing out/
+#   scripts/sync-admin-ui.sh                 # uses app/admin/dist
+#   ADMIN_COMMERCE_DIR=/path scripts/sync-admin-ui.sh   # dir containing dist/
 #
 # Exits non-zero if the export is missing or empty so CI fails loud instead
 # of shipping a binary with a stale or empty SPA.
@@ -19,20 +19,20 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC="${ADMIN_COMMERCE_DIR:-${REPO_ROOT}/app/admin}"
 DST="${REPO_ROOT}/ui/dist"
 
-if [[ ! -d "${SRC}/out" ]]; then
+if [[ ! -d "${SRC}/dist" ]]; then
   echo "error: admin export not found." >&2
-  echo "  expected: ${SRC}/out" >&2
+  echo "  expected: ${SRC}/dist" >&2
   echo "  build it first:  cd app && pnpm turbo run typecheck build --filter=@hanzo/commerce-dashboard" >&2
   exit 1
 fi
 
-if ! ls "${SRC}/out"/index.html >/dev/null 2>&1; then
-  echo "error: ${SRC}/out is missing index.html" >&2
+if ! ls "${SRC}/dist"/index.html >/dev/null 2>&1; then
+  echo "error: ${SRC}/dist is missing index.html" >&2
   exit 1
 fi
 
 mkdir -p "${DST}"
-rsync -a --delete --exclude=.gitkeep "${SRC}/out/" "${DST}/"
+rsync -a --delete --exclude=.gitkeep "${SRC}/dist/" "${DST}/"
 
 # Stamp the sync so binaries can be traced back to a build.
 {
@@ -49,5 +49,5 @@ rsync -a --delete --exclude=.gitkeep "${SRC}/out/" "${DST}/"
   fi
 } > "${DST}/.sync-stamp"
 
-echo "synced ${SRC}/out -> ${DST}"
+echo "synced ${SRC}/dist -> ${DST}"
 ls -lh "${DST}/index.html" 2>/dev/null

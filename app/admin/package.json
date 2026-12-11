@@ -4,10 +4,10 @@
   "private": true,
   "license": "MIT OR Apache-2.0",
   "scripts": {
-    "dev": "node scripts/dev.ts",
-    "build": "node scripts/build.ts",
-    "preview": "hanzo serve out -p 3411",
-    "start": "hanzo serve out -p 3411",
+    "dev": "spa dev -root . -base-path /admin -port 3411",
+    "build": "spa build -root . -out dist -base-path /admin -title \"Hanzo Commerce\"",
+    "preview": "spa serve -root dist -port 3411",
+    "start": "spa serve -root dist -port 3411",
     "test": "rm -rf .test-out && tsc -p tsconfig.test.json && node --test .test-out/*.test.js",
     "typecheck": "../node_modules/tsgo/bin/tsc --noEmit --incremental false"
   },
@@ -31,7 +31,6 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "esbuild": "catalog:",
     "react-native": "catalog:",
     "typescript": "catalog:"
   }

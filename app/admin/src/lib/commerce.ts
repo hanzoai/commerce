@@ -17,10 +17,9 @@
 import type { Organization } from '@hanzo/iam'
 import type { CommerceList } from '@hanzo/ui/product'
 
+import { commerceApiUrl } from './env'
 import { vehicleLabel, type Vehicle } from './fitment'
 import { available, fulfilState, refusal, serverMessage, trackingOf, type ActionRequest, type Built, type Outcome } from './fulfil'
-
-const API_BASE = process.env.NEXT_PUBLIC_COMMERCE_API_URL || 'https://api.hanzo.ai'
 
 /** Every merchant store resource hangs off the commerce plugin's one prefix. */
 const V1 = '/v1/commerce'
@@ -49,7 +48,7 @@ function headers(org?: string | null): HeadersInit {
 }
 
 async function call<T>(path: string, org: string | null, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, { ...init, headers: headers(org) })
+  const res = await fetch(`${commerceApiUrl()}${path}`, { ...init, headers: headers(org) })
   if (!res.ok) {
     const body = await res.text()
     throw new CommerceError(body.slice(0, 300) || `${init?.method ?? 'GET'} ${path} → ${res.status}`, res.status)

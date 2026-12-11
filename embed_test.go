@@ -118,17 +118,22 @@ func TestEmbedAdminServesItsOwnAssets(t *testing.T) {
 	}
 
 	// Collect the absolute asset URLs the shell names, WITHOUT assuming the prefix:
-	// asserting on /admin/_next/ would make an export built for "/" look like an
-	// absent one and skip past the very regression this guards.
-	refs := regexp.MustCompile(`(?:src|href)="(/[^"]*_next/[^"]+)"`).FindAllStringSubmatch(shell, -1)
+	// asserting on /admin/assets/ would make an export built for "/" look like an
+	// absent one and skip past the very regression this guards. Matches both
+	// <link href="/.../assets/..."> / <script src="/.../assets/..."> and dynamic
+	// `import("/.../assets/...")` emitted by native Go `spa build`.
+	refs := regexp.MustCompile(`(?:(?:src|href)=["'](/[^"']*assets/[^"']+)["']|import\(["'](/[^"']*assets/[^"']+)["']\))`).FindAllStringSubmatch(shell, -1)
 	if len(refs) == 0 {
-		t.Fatalf("the shell references no _next assets — this is not the Next export")
+		t.Fatalf("the shell references no assets/* entries — this is not the spa build export")
 	}
 
 	for _, m := range refs {
 		asset := m[1]
+		if asset == "" {
+			asset = m[2]
+		}
 		if !strings.HasPrefix(asset, adminMount+"/") {
-			t.Errorf("%s is root-absolute: the export was built for %q, not the %q mount — set basePath (app/admin/src/lib/basepath.ts)", asset, "/", adminMount)
+			t.Errorf("%s is root-absolute: the export was built for %q, not the %q mount — pass -base-path %s to spa build", asset, "/", adminMount, adminMount)
 			continue
 		}
 		r, _ := get(asset)

@@ -5,24 +5,19 @@
 # The two sibling UIs this binary embeds, named as the ARTIFACTS their own
 # repos publish. A `FROM` in the first stage needs the ARG in global scope, so
 # they live here; override either with --build-arg (or hanzo.yml `args:`).
+ARG SPA_IMAGE=ghcr.io/hanzoai/spa:sha-957ce25
 ARG PAY_IMAGE=ghcr.io/hanzoai/commerce:pay-0.1.13@sha256:b25c5b6525e7b2bd71062aa63b552357d6ad76e7b9015e8e345d30c93dd24020
 ARG BILLING_IMAGE=ghcr.io/hanzoai/billing:1.0.25
 
-# ── Stage 1: THE Commerce admin, built from source ───────────────────────────
-# app/admin (@hanzo/commerce-dashboard, esbuild static SPA) on @hanzo/ui +
-# @hanzo/gui — the same component set the cloud console renders. This stage IS
-# the producer: it used to `COPY app/admin/out` out of the build context, which
-# stopped existing the moment that export became gitignored build output, and it
-# landed the copy in `admin/dist` — a path no go:embed has ever named — so the
-# binary this Dockerfile ships carried no admin at all.
-#
-# @hanzo/ui comes from the registry at the same range the console pins, so this
-# build and a developer's build resolve the identical package. It was a workspace
-# link to a SIBLING checkout, which no single-repo build context can see: every
-# image rewrote the manifest to the registry range first, and so built something
-# no one had ever built locally — that is how a missing @hanzogui/next-theme
-# reached a release.
+FROM ${SPA_IMAGE} AS spa-bin
+
+# ── Stage 1: THE Commerce admin, built natively with Go `spa build` ──────────
+# app/admin (@hanzo/commerce-dashboard, native Go `spa build -base-path /admin`
+# static SPA) on @hanzo/ui + @hanzo/gui — zero Next.js, zero Webpack, zero npm
+# esbuild. @hanzo/ui comes from the registry at the same range the console pins,
+# so this build and a developer's build resolve the identical package.
 FROM node:24-alpine AS admin-build
+COPY --from=spa-bin /spa /usr/local/bin/spa
 RUN corepack enable && corepack prepare pnpm@9.15.9 --activate
 WORKDIR /build
 # The FE pnpm workspace is the only input the admin build needs.
@@ -30,15 +25,11 @@ COPY app/ ./app/
 WORKDIR /build/app
 RUN pnpm install --frozen-lockfile
 
-# Prod defaults baked into the client bundle (Next inlines NEXT_PUBLIC_*).
-# commerce.hanzo.ai is same-origin for the API (bare /v1/*); hanzo.ai is the OIDC
-# issuer; client_id hanzo-commerce is the PKCE client; the AI dock calls the
-# api.hanzo.ai chat-completions gateway.
-ENV NEXT_PUBLIC_COMMERCE_API_URL=https://api.hanzo.ai \
-    NEXT_PUBLIC_IAM_SERVER_URL=https://hanzo.ai \
-    NEXT_PUBLIC_IAM_CLIENT_ID=hanzo-commerce \
-    NEXT_PUBLIC_HANZO_AI_URL=https://api.hanzo.ai/v1/chat/completions \
-    NEXT_PUBLIC_HANZO_AI_MODEL=best
+# Prod defaults templated into /admin/config.json by `spa build` (and read from
+# window.__HANZO_SPA_CONFIG__ at boot).
+ENV SPA_COMMERCE_API_URL=https://api.hanzo.ai \
+    SPA_IAM_SERVER_URL=https://hanzo.ai \
+    SPA_IAM_CLIENT_ID=hanzo-commerce
 
 # typecheck is a real gate: the admin renders @hanzo/ui/product from source, so a
 # drift in the shared component set fails HERE, not in a browser.
@@ -131,9 +122,9 @@ COPY . .
 
 # Bake the admin export into ui/dist for //go:embed (ui/embed.go). Same contract
 # as the plans hydrate above: the directory is gitignored build output, so the ONE
-# producer (scripts/sync-admin-ui.sh, fed by app/admin/out) must run before
+# producer (scripts/sync-admin-ui.sh, fed by app/admin/dist) must run before
 # `go build`. bash + rsync are the script's only requirements.
-COPY --from=admin-build /build/app/admin/out ./app/admin/out
+COPY --from=admin-build /build/app/admin/dist ./app/admin/dist
 RUN apk add --no-cache bash rsync && bash scripts/sync-admin-ui.sh
 
 # Overlay the pay UI into checkout/ui/dist so go:embed in checkout/embed.go

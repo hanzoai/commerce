@@ -28,6 +28,7 @@ import {
 import { PageHeader } from '@hanzo/ui/product'
 
 import { list } from '@/lib/commerce'
+import { commerceApiUrl } from '@/lib/env'
 import { useActiveOrg } from '@/lib/org'
 
 type InvestorMetrics = {
@@ -111,7 +112,7 @@ export default function InvestorDashboardPage() {
     try {
       // Fetch from the SuperAdmin admin endpoint
       const response = await fetch(
-        `${process.env.NEXT_PUBLIC_COMMERCE_API_URL || 'https://api.hanzo.ai'}/v1/admin/payments`,
+        `${commerceApiUrl()}/v1/admin/payments`,
         {
           headers: {
             'Content-Type': 'application/json',

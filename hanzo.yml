@@ -25,8 +25,8 @@ images:
     repo: ghcr.io/hanzoai/commerce
   # The same export, served in the cluster. Production's commerce API is the
   # cloud unified binary, and a library consumer cannot serve a gitignored
-  # go:embed dir — so commerce.hanzo.ai/admin is the export behind hanzoai/static.
-  # One producer (app/admin), one URL contract (/admin, next.config.ts basePath),
+  # go:embed dir — so commerce.hanzo.ai/admin is the export behind hanzoai/spa.
+  # One producer (app/admin), one URL contract (/admin via `spa build -base-path /admin`),
   # two servers only because prod and standalone are different deployments.
   - name: commerce-admin
     context: .

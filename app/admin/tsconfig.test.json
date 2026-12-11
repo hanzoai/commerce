@@ -16,6 +16,8 @@
   },
   "include": [
     "src/lib/basepath.ts",
+    "src/lib/env.ts",
+    "src/lib/env.test.ts",
     "src/lib/router.ts",
     "src/lib/router.test.ts",
     "src/lib/fulfil.ts",
@@ -33,6 +35,7 @@
   ],
   "exclude": [
     "node_modules",
+    "dist",
     "out",
     ".test-out"
   ]
