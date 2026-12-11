@@ -283,17 +283,6 @@ func infraConfigFromEnv() *infra.Config {
 		cfg.PubSub.EnableJetStream = getEnv("PUBSUB_JETSTREAM", "true") == "true"
 	}
 
-	// Tasks
-	if tasksURL := getEnv("TASKS_URL", ""); tasksURL != "" {
-		if parsed, err := url.Parse(tasksURL); err == nil {
-			cfg.Tasks.Enabled = true
-			cfg.Tasks.Address = parsed.Host
-			if ns := strings.TrimPrefix(parsed.Path, "/"); ns != "" {
-				cfg.Tasks.Namespace = ns
-			}
-		}
-	}
-
 	return cfg
 }
 
