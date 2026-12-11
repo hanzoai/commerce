@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -295,9 +296,12 @@ func watchedFromIntent(org string, testMode bool, id string, in *cryptopaymentin
 	}
 }
 
-// queryOrgUnresolved fetches ONLY unresolved (pending / confirming) intents for
-// a single org using status-filtered, incrementally paginated queries. Settled,
-// expired, failed, and refunded historical objects are never loaded or decoded.
+// queryOrgUnresolved fetches ONLY unresolved (pending / confirming) intents — plus
+// any Succeeded intents whose settlement BlockNumber is still inside the asset's
+// uncommitted scan window (BlockNumber > cursor) — for a single org using
+// status-filtered, incrementally paginated queries. Settled historical intents
+// past the committed cursor and expired/failed/refunded records are never
+// loaded or decoded.
 func queryOrgUnresolved(ctx context.Context, org string, testMode bool, chain, token string) ([]depositwatch.Watched, int64, error) {
 	db := orgDB(org)
 	var out []depositwatch.Watched
@@ -342,7 +346,71 @@ func queryOrgUnresolved(ctx context.Context, org string, testMode bool, chain, t
 			offset += len(page)
 		}
 	}
+
+	// Retain Succeeded intents whose settlement block has not yet been committed
+	// past the asset's scan cursor (BlockNumber > cursor). At the exact block an
+	// intent reaches finality (depth == required), BlockNumber == cursor + 1;
+	// dropping it before cursor >= BlockNumber blinds the watcher to sibling
+	// Transfer events in the same transaction or block.
+	if chain != "" && token != "" {
+		assetKey := strings.ToLower(strings.TrimSpace(chain)) + ":" + strings.ToLower(strings.TrimSpace(token))
+		cursor, hasCursor := cursorForAsset(ctx, assetKey)
+		if hasCursor {
+			for offset := 0; ; {
+				if ctx != nil && ctx.Err() != nil {
+					return nil, deserialized, ctx.Err()
+				}
+				page := make([]*cryptopaymentintent.CryptoPaymentIntent, 0, intentPageSize)
+				keys, err := cryptopaymentintent.Query(db).
+					Filter("Status=", string(cryptopaymentintent.Succeeded)).
+					Filter("Chain=", chain).
+					Filter("Token=", token).
+					Filter("BlockNumber>", int64(cursor)).
+					Order("CreatedAt").
+					Limit(intentPageSize).
+					Offset(offset).
+					GetAll(&page)
+				if err != nil {
+					return nil, deserialized, err
+				}
+				deserialized += int64(len(page))
+				for i, in := range page {
+					if in == nil || in.DepositAddress == "" || in.CustomerRef == "" || i >= len(keys) || keys[i] == nil {
+						continue
+					}
+					if !isUncommittedSettled(in.Status, uint64(max(in.BlockNumber, 0)), cursor) {
+						continue
+					}
+					id := db.EncodeKey(keys[i])
+					if seen[id] {
+						continue
+					}
+					seen[id] = true
+					out = append(out, watchedFromIntent(org, testMode, id, in))
+				}
+				if len(page) < intentPageSize {
+					break
+				}
+				offset += len(page)
+			}
+		}
+	}
 	return out, deserialized, nil
+}
+
+func cursorForAsset(ctx context.Context, assetKey string) (uint64, bool) {
+	if cursors := assetCursorsFromContext(ctx); cursors != nil {
+		last, ok := cursors[assetKey]
+		return last, ok
+	}
+	if assetKey == "" {
+		return 0, false
+	}
+	last, err := (cursorStore{}).Last(ctx, assetKey)
+	if err != nil {
+		return 0, false
+	}
+	return last, true
 }
 
 // querySingleUnresolved loads a single intent by primary key inside org's
@@ -360,7 +428,7 @@ func querySingleUnresolved(ctx context.Context, org string, testMode bool, chain
 		}
 		return nil, 0, err
 	}
-	if !isUnresolvedStatus(in.Status) || in.DepositAddress == "" || in.CustomerRef == "" {
+	if in.DepositAddress == "" || in.CustomerRef == "" {
 		return nil, 1, nil
 	}
 	if chain != "" && !strings.EqualFold(string(in.Chain), chain) {
@@ -369,17 +437,36 @@ func querySingleUnresolved(ctx context.Context, org string, testMode bool, chain
 	if token != "" && !strings.EqualFold(in.Token, token) {
 		return nil, 1, nil
 	}
+	if !isUnresolvedStatus(in.Status) {
+		assetKey := strings.ToLower(strings.TrimSpace(string(in.Chain))) + ":" + strings.ToLower(strings.TrimSpace(in.Token))
+		cursor, hasCursor := cursorForAsset(ctx, assetKey)
+		uncommitted := hasCursor && isUncommittedSettled(in.Status, uint64(max(in.BlockNumber, 0)), cursor)
+		if !uncommitted && !allowTerminalFromContext(ctx) {
+			return nil, 1, nil
+		}
+	}
 	return []depositwatch.Watched{watchedFromIntent(org, testMode, intentID, in)}, 1, nil
 }
 
 // WatchedUnresolved enumerates ONLY unresolved (pending / confirming) deposit
-// intents across active orgs in a single status-filtered pass, keyed by
-// lower(chain)+":"+lower(token). Historical settled/expired records are never
-// scanned or deserialized.
+// intents — plus Succeeded intents still inside an asset's uncommitted scan
+// window (BlockNumber > cursor) — across active orgs in a single status-filtered
+// pass, keyed by lower(chain)+":"+lower(token). Historical settled/expired
+// records past the committed cursor are never scanned or deserialized.
 func (intentStore) WatchedUnresolved(ctx context.Context) (map[string][]depositwatch.Watched, int64, error) {
 	orgs, err := listCryptoIntentOrgRefs(ctx, true)
 	if err != nil {
 		return nil, 0, fmt.Errorf("depositledger: list organizations: %w", err)
+	}
+
+	cursors := assetCursorsFromContext(ctx)
+	var cursorAssets []string
+	if len(cursors) > 0 {
+		cursorAssets = make([]string, 0, len(cursors))
+		for k := range cursors {
+			cursorAssets = append(cursorAssets, k)
+		}
+		sort.Strings(cursorAssets)
 	}
 
 	out := make(map[string][]depositwatch.Watched)
@@ -420,6 +507,50 @@ func (intentStore) WatchedUnresolved(ctx context.Context) (map[string][]depositw
 					seen[id] = true
 					k := strings.ToLower(strings.TrimSpace(string(in.Chain))) + ":" + strings.ToLower(strings.TrimSpace(in.Token))
 					out[k] = append(out[k], watchedFromIntent(o.Name, o.TestMode, id, in))
+				}
+				if len(page) < intentPageSize {
+					break
+				}
+				offset += len(page)
+			}
+		}
+		for _, assetKey := range cursorAssets {
+			chain, token := splitAssetKey(assetKey)
+			if chain == "" || token == "" {
+				continue
+			}
+			cursor := cursors[assetKey]
+			for offset := 0; ; {
+				if ctx != nil && ctx.Err() != nil {
+					return nil, totalDeserialized, ctx.Err()
+				}
+				page := make([]*cryptopaymentintent.CryptoPaymentIntent, 0, intentPageSize)
+				keys, qerr := cryptopaymentintent.Query(db).
+					Filter("Status=", string(cryptopaymentintent.Succeeded)).
+					Filter("Chain=", chain).
+					Filter("Token=", token).
+					Filter("BlockNumber>", int64(cursor)).
+					Order("CreatedAt").
+					Limit(intentPageSize).
+					Offset(offset).
+					GetAll(&page)
+				if qerr != nil {
+					return nil, totalDeserialized, fmt.Errorf("depositledger: list uncommitted settled %s intents for org %s: %w", assetKey, o.Name, qerr)
+				}
+				totalDeserialized += int64(len(page))
+				for i, in := range page {
+					if in == nil || in.DepositAddress == "" || in.CustomerRef == "" || i >= len(keys) || keys[i] == nil {
+						continue
+					}
+					if !isUncommittedSettled(in.Status, uint64(max(in.BlockNumber, 0)), cursor) {
+						continue
+					}
+					id := db.EncodeKey(keys[i])
+					if seen[id] {
+						continue
+					}
+					seen[id] = true
+					out[assetKey] = append(out[assetKey], watchedFromIntent(o.Name, o.TestMode, id, in))
 				}
 				if len(page) < intentPageSize {
 					break

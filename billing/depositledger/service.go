@@ -504,14 +504,18 @@ func (s *Service) Enqueue(ev DepositEvent) {
 		keys = []WorkKey{(WorkKey{Chain: chain, Asset: asset, Provider: provider}).normalized()}
 	}
 
+	allowTerminal := ev.Kind == EventChainWebhook || ev.Kind == EventProviderEvent
 	for _, key := range keys {
 		item := &workItem{
-			Key:         key,
-			RequestedAt: now,
+			Key:           key,
+			RequestedAt:   now,
+			allowTerminal: allowTerminal,
 		}
 		if org != "" && intentID != "" {
 			item.targeted = map[intentRef]struct{}{{Org: org, IntentID: intentID}: {}}
-			rec.trackIntent(org, intentID, key.Chain, key.Asset, key.Provider, "", time.Time{}, now, true)
+			if !allowTerminal {
+				rec.trackIntent(org, intentID, key.Chain, key.Asset, key.Provider, "", time.Time{}, now, true)
+			}
 		} else {
 			item.fullKey = true
 		}
@@ -579,14 +583,54 @@ func (s *Service) workKeysForEvent(st *state, chain, asset, provider string) []W
 	return out
 }
 
-// prefetchUnresolved loads ONLY unresolved (pending / confirming) intents across
-// configured assets in a single pass, recording deserialization metrics.
+// assetCursors reads the last committed scan block for each configured on-chain
+// asset (O(#assets), typically 1-10 keys) so WatchedUnresolved retains Succeeded
+// intents whose settlement block is still inside [cursor+1 .. head].
+func (s *Service) assetCursors(ctx context.Context, st *state) map[string]uint64 {
+	if s == nil || st == nil {
+		return nil
+	}
+	out := make(map[string]uint64, len(st.assetWatchers))
+	if len(st.assetWatchers) > 0 {
+		for k, aw := range st.assetWatchers {
+			var last uint64
+			if s.cursor != nil && aw != nil {
+				if v, err := s.cursor.Last(ctx, aw.asset.Key()); err == nil {
+					last = v
+				}
+			}
+			out[k] = last
+		}
+		return out
+	}
+	for _, a := range st.assets {
+		k := strings.ToLower(strings.TrimSpace(a.Chain)) + ":" + strings.ToLower(strings.TrimSpace(a.Token))
+		if _, exists := out[k]; exists {
+			continue
+		}
+		var last uint64
+		if s.cursor != nil {
+			if v, err := s.cursor.Last(ctx, a.Key()); err == nil {
+				last = v
+			}
+		}
+		out[k] = last
+	}
+	return out
+}
+
+// prefetchUnresolved loads ONLY unresolved (pending / confirming) intents — plus
+// Succeeded intents still inside an asset's uncommitted scan window
+// (BlockNumber > cursor) — across configured assets in a single pass, recording
+// deserialization metrics.
 func (s *Service) prefetchUnresolved(ctx context.Context, st *state) (map[string][]depositwatch.Watched, error) {
 	if s.store == nil {
 		return map[string][]depositwatch.Watched{}, nil
 	}
 	rec := s.reconciler()
+	cursors := s.assetCursors(ctx, st)
 	ctx = withOrgCache(ctx, rec)
+	ctx = withAssetCursors(ctx, cursors)
 	if us, ok := s.store.(UnresolvedStore); ok {
 		all, deserialized, err := us.WatchedUnresolved(ctx)
 		rec.rowsDeserialized.Add(deserialized)
@@ -597,7 +641,7 @@ func (s *Service) prefetchUnresolved(ctx context.Context, st *state) (map[string
 		if err != nil {
 			return nil, err
 		}
-		return filterUnresolvedMap(raw), nil
+		return filterUnresolvedMap(raw, cursors), nil
 	}
 	out := make(map[string][]depositwatch.Watched)
 	seen := make(map[string]bool)
@@ -611,7 +655,7 @@ func (s *Service) prefetchUnresolved(ctx context.Context, st *state) (map[string
 		if err != nil {
 			return nil, err
 		}
-		filtered := filterUnresolvedSlice(items)
+		filtered := filterUnresolvedSlice(items, cursors[k])
 		if len(filtered) > 0 {
 			out[k] = filtered
 		}
@@ -619,23 +663,23 @@ func (s *Service) prefetchUnresolved(ctx context.Context, st *state) (map[string
 	return out, nil
 }
 
-func filterUnresolvedMap(in map[string][]depositwatch.Watched) map[string][]depositwatch.Watched {
+func filterUnresolvedMap(in map[string][]depositwatch.Watched, cursors map[string]uint64) map[string][]depositwatch.Watched {
 	out := make(map[string][]depositwatch.Watched, len(in))
 	for k, items := range in {
-		if filtered := filterUnresolvedSlice(items); len(filtered) > 0 {
+		if filtered := filterUnresolvedSlice(items, cursors[k]); len(filtered) > 0 {
 			out[k] = filtered
 		}
 	}
 	return out
 }
 
-func filterUnresolvedSlice(items []depositwatch.Watched) []depositwatch.Watched {
+func filterUnresolvedSlice(items []depositwatch.Watched, cursor uint64) []depositwatch.Watched {
 	if len(items) == 0 {
 		return nil
 	}
 	var out []depositwatch.Watched
 	for _, w := range items {
-		if isUnresolvedStatus(w.Status) {
+		if isUnresolvedStatus(w.Status) || isUncommittedSettled(w.Status, w.Block, cursor) {
 			out = append(out, w)
 		}
 	}
@@ -948,7 +992,12 @@ func (s *Service) executeWorkItem(ctx context.Context, item *workItem) {
 
 func (s *Service) loadAssetWorkItems(ctx context.Context, item *workItem) ([]depositwatch.Watched, error) {
 	rec := s.reconciler()
+	cursors := s.assetCursors(ctx, s.state())
 	ctx = withOrgCache(ctx, rec)
+	ctx = withAssetCursors(ctx, cursors)
+	if item.allowTerminal {
+		ctx = withAllowTerminal(ctx)
+	}
 	key := item.Key
 	if us, ok := s.store.(UnresolvedStore); ok {
 		if !item.fullKey && len(item.targeted) > 0 {
@@ -982,7 +1031,7 @@ func (s *Service) loadAssetWorkItems(ctx context.Context, item *workItem) ([]dep
 	if err != nil {
 		return nil, err
 	}
-	return filterUnresolvedSlice(raw), nil
+	return filterUnresolvedSlice(raw, cursors[key.assetKey()]), nil
 }
 
 func (s *Service) loadPoolWorkItems(ctx context.Context, st *state, dp processor.DepositPoolProcessor, item *workItem) ([]poolWatchedPair, []depositwatch.Watched, error) {

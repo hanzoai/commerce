@@ -179,7 +179,7 @@ func (b *Model[T]) updateId() {
 		return // guard: empty-kind key can't be hashid-encoded
 	}
 	encoded := hashid.EncodeKey(b.Context(), dsKey)
-	if encoded != "" {
+	if encoded != "" && b.Model.Id_ != encoded {
 		b.Model.Id_ = encoded
 	}
 }

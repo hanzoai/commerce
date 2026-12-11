@@ -281,7 +281,12 @@ func lodge(db *datastore.Datastore, subject string, cents int64, cur currency.Ty
 	}
 	id, ok, err := deposited(db, subject, via, ref)
 	if err == nil && !ok {
-		trans := transaction.New(db)
+		// The card was charged: a settled payment IS the mint authority, so
+		// authorize THIS write at the ledger sink (money-in == credit) on a
+		// per-write Datastore wrapper so concurrent callers sharing db never race
+		// on db.Context.
+		authDB := datastore.NewWithDB(mintauth.WithAuthorized(db.Context), db.DB())
+		trans := transaction.New(authDB)
 		trans.Type = transaction.Deposit
 		trans.DestinationId = subject
 		trans.DestinationKind = "iam-user"
@@ -295,9 +300,6 @@ func lodge(db *datastore.Datastore, subject string, cents int64, cur currency.Ty
 		trans.SourceKind = chargeSourceKind(via)
 		trans.SourceId = ref
 		trans.Test = test
-		// The card was charged: a settled payment IS the mint authority, so
-		// authorize THIS write at the ledger sink (money-in == credit).
-		trans.SetContext(mintauth.WithAuthorized(trans.Context()))
 		err, id = trans.Create(), trans.Id()
 	}
 	if err != nil {
