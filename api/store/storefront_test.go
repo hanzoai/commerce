@@ -178,3 +178,63 @@ func TestStorefrontReadAndTenantIsolation(t *testing.T) {
 	req.Header.Set("x-publishable-api-key", carbonPub)
 	expectStatus(t, "carbon pub", "POST /store", cl.Do(req), http.StatusForbidden)
 }
+
+func TestRouteCoreOmitsStorefrontAndCoreRefusesNilOrg(t *testing.T) {
+	ctx := ae.NewContext()
+	defer ctx.Close()
+
+	// Every exported value-taking storefront read fails closed on nil org.
+	if _, _, err := StorefrontRegions(ctx, nil, 10, 0); err == nil {
+		t.Fatal("StorefrontRegions(nil) succeeded; want error")
+	}
+	if _, _, err := StorefrontRegion(ctx, nil, "r1"); err == nil {
+		t.Fatal("StorefrontRegion(nil) succeeded; want error")
+	}
+	if _, err := StorefrontProducts(ctx, nil, StorefrontProductsQuery{}); err == nil {
+		t.Fatal("StorefrontProducts(nil) succeeded; want error")
+	}
+	if _, _, err := StorefrontProduct(ctx, nil, "p1"); err == nil {
+		t.Fatal("StorefrontProduct(nil) succeeded; want error")
+	}
+	if _, err := StorefrontSearchIndex(ctx, nil); err == nil {
+		t.Fatal("StorefrontSearchIndex(nil) succeeded; want error")
+	}
+	if _, _, err := StorefrontCollections(ctx, nil, "", 10, 0); err == nil {
+		t.Fatal("StorefrontCollections(nil) succeeded; want error")
+	}
+	if _, _, err := StorefrontCollection(ctx, nil, "c1"); err == nil {
+		t.Fatal("StorefrontCollection(nil) succeeded; want error")
+	}
+	if _, _, err := StorefrontCategories(ctx, nil, "", 10, 0); err == nil {
+		t.Fatal("StorefrontCategories(nil) succeeded; want error")
+	}
+	if _, _, err := StorefrontVariant(ctx, nil, "v1"); err == nil {
+		t.Fatal("StorefrontVariant(nil) succeeded; want error")
+	}
+	if _, err := StorefrontLocales(ctx, nil); err == nil {
+		t.Fatal("StorefrontLocales(nil) succeeded; want error")
+	}
+	if _, err := StorefrontPaymentProviders(ctx, nil); err == nil {
+		t.Fatal("StorefrontPaymentProviders(nil) succeeded; want error")
+	}
+	if _, err := StorefrontShippingOptions(ctx, nil); err == nil {
+		t.Fatal("StorefrontShippingOptions(nil) succeeded; want error")
+	}
+
+	// RouteCore omits the 12 storefront read routes while keeping core store routes.
+	cl := zipclient.New(ctx)
+	cl.Use(iammiddleware.IAMTokenRequired())
+	RouteCore(cl.Router, middleware.TokenRequired())
+
+	for _, r := range cl.App().Routes() {
+		switch r.Pattern {
+		case "/store/regions", "/store/regions/:regionid",
+			"/store/products", "/store/products/:productid",
+			"/store/search-index",
+			"/store/collections", "/store/collections/:collectionid",
+			"/store/product-categories", "/store/product-variants/:variantid",
+			"/store/locales", "/store/payment-providers", "/store/shipping-options":
+			t.Errorf("RouteCore unexpectedly registered storefront route %s %s", r.Method, r.Pattern)
+		}
+	}
+}

@@ -4,6 +4,7 @@
 package store
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -14,8 +15,10 @@ import (
 
 	"zap-proto.io/zip"
 
+	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/middleware"
 	"hanzo.ai/commerce/models/collection"
+	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/models/product"
 	"hanzo.ai/commerce/models/variant"
 	"hanzo.ai/commerce/util/json/http"
@@ -23,7 +26,8 @@ import (
 
 const storeCatalogCacheTTL = 30 * time.Second
 
-type storeSearchItemDTO struct {
+// StoreSearchItemDTO is one compact entry in the storefront catalog search index.
+type StoreSearchItemDTO struct {
 	ID       string   `json:"id"`
 	Title    string   `json:"t"`
 	Handle   string   `json:"h"`
@@ -41,18 +45,20 @@ type storeSearchItemDTO struct {
 	Tags     []string `json:"tg,omitempty"`
 }
 
+type storeSearchItemDTO = StoreSearchItemDTO
+
 type storeCatalogSnap struct {
 	expiresAt      time.Time
 	orgKey         string
 	catalogVersion string
-	regions        []storeRegionDTO
+	regions        []StoreRegionDTO
 	fallbackCur    string
 	prods          []*product.Product
 	varsByProd     map[string][]*variant.Variant
 	prodColls      map[string][]string
 	collSlugByID   map[string]string
 	collTitleByID  map[string]string
-	searchIndex    []storeSearchItemDTO
+	searchIndex    []StoreSearchItemDTO
 }
 
 var (
@@ -77,6 +83,36 @@ func InvalidateStoreCatalogCache(orgKey string) {
 //   so a shared CDN can never serve one tenant response to another tenant.
 // - Emits a strong ETag derived from org_id + catalog_version + host + query + currency + locale.
 // Returns true if the client already has the current ETag (304 Not Modified written).
+// StorefrontCatalogETag derives the strong ETag for a storefront catalog response
+// from tenant identity, catalog version, and request dimensions.
+func StorefrontCatalogETag(orgKey, catalogVersion, host, path, q, regionID, collectionID, categoryID, limit, offset, order, acceptLang string) string {
+	h := sha256.New()
+	_, _ = h.Write([]byte(orgKey))
+	_, _ = h.Write([]byte("|"))
+	_, _ = h.Write([]byte(catalogVersion))
+	_, _ = h.Write([]byte("|"))
+	_, _ = h.Write([]byte(host))
+	_, _ = h.Write([]byte("|"))
+	_, _ = h.Write([]byte(path))
+	_, _ = h.Write([]byte("|"))
+	_, _ = h.Write([]byte(q))
+	_, _ = h.Write([]byte("|"))
+	_, _ = h.Write([]byte(regionID))
+	_, _ = h.Write([]byte("|"))
+	_, _ = h.Write([]byte(collectionID))
+	_, _ = h.Write([]byte("|"))
+	_, _ = h.Write([]byte(categoryID))
+	_, _ = h.Write([]byte("|"))
+	_, _ = h.Write([]byte(limit))
+	_, _ = h.Write([]byte("|"))
+	_, _ = h.Write([]byte(offset))
+	_, _ = h.Write([]byte("|"))
+	_, _ = h.Write([]byte(order))
+	_, _ = h.Write([]byte("|"))
+	_, _ = h.Write([]byte(acceptLang))
+	return `"` + hex.EncodeToString(h.Sum(nil))[:24] + `"`
+}
+
 func setStorefrontCacheHeaders(c *zip.Ctx, snap *storeCatalogSnap, maxAgeSec int) bool {
 	c.SetHeader("Vary", "Host, x-publishable-api-key, Authorization, Accept-Encoding, Accept-Language")
 
@@ -91,31 +127,13 @@ func setStorefrontCacheHeaders(c *zip.Ctx, snap *storeCatalogSnap, maxAgeSec int
 	c.SetHeader("CDN-Cache-Control", "no-store")
 
 	if snap != nil {
-		h := sha256.New()
-		_, _ = h.Write([]byte(snap.orgKey))
-		_, _ = h.Write([]byte("|"))
-		_, _ = h.Write([]byte(snap.catalogVersion))
-		_, _ = h.Write([]byte("|"))
-		_, _ = h.Write([]byte(c.Header("Host")))
-		_, _ = h.Write([]byte("|"))
-		_, _ = h.Write([]byte(c.Path()))
-		_, _ = h.Write([]byte("|"))
-		_, _ = h.Write([]byte(c.Query("q")))
-		_, _ = h.Write([]byte("|"))
-		_, _ = h.Write([]byte(c.Query("region_id")))
-		_, _ = h.Write([]byte("|"))
-		_, _ = h.Write([]byte(c.Query("collection_id")))
-		_, _ = h.Write([]byte("|"))
-		_, _ = h.Write([]byte(c.Query("category_id")))
-		_, _ = h.Write([]byte("|"))
-		_, _ = h.Write([]byte(c.Query("limit")))
-		_, _ = h.Write([]byte("|"))
-		_, _ = h.Write([]byte(c.Query("offset")))
-		_, _ = h.Write([]byte("|"))
-		_, _ = h.Write([]byte(c.Query("order")))
-		_, _ = h.Write([]byte("|"))
-		_, _ = h.Write([]byte(c.Header("Accept-Language")))
-		etag := `"` + hex.EncodeToString(h.Sum(nil))[:24] + `"`
+		etag := StorefrontCatalogETag(
+			snap.orgKey, snap.catalogVersion,
+			c.Header("Host"), c.Path(),
+			c.Query("q"), c.Query("region_id"), c.Query("collection_id"), c.Query("category_id"),
+			c.Query("limit"), c.Query("offset"), c.Query("order"),
+			c.Header("Accept-Language"),
+		)
 		c.SetHeader("ETag", etag)
 		c.SetHeader("X-Catalog-Version", snap.catalogVersion)
 		if inm := strings.TrimSpace(c.Header("If-None-Match")); inm != "" && inm == etag {
@@ -127,9 +145,15 @@ func setStorefrontCacheHeaders(c *zip.Ctx, snap *storeCatalogSnap, maxAgeSec int
 }
 
 func getStoreCatalogSnap(c *zip.Ctx) (*storeCatalogSnap, error) {
-	org := middleware.GetOrganization(c)
+	return getStoreCatalogSnapForOrg(c.Context(), middleware.GetOrganization(c))
+}
+
+func getStoreCatalogSnapForOrg(ctx context.Context, org *organization.Organization) (*storeCatalogSnap, error) {
+	if org == nil {
+		return nil, fmt.Errorf("store: no organization")
+	}
 	cacheKey := ""
-	if org != nil && org.Id() != "" {
+	if org.Id() != "" {
 		cacheKey = org.Id() + "|" + org.Name
 	}
 
@@ -143,8 +167,8 @@ func getStoreCatalogSnap(c *zip.Ctx) (*storeCatalogSnap, error) {
 		}
 	}
 
-	db := orgNamespacedDB(c)
-	regions, fallbackCur, _ := loadStoreRegions(c)
+	db := datastore.NewNamespaced(org.Namespaced(ctx))
+	regions, fallbackCur, _ := loadStoreRegionsForOrg(ctx, org)
 
 	prods := make([]*product.Product, 0)
 	if _, err := product.Query(db).GetAll(&prods); err != nil {
