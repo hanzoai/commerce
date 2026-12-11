@@ -5,8 +5,8 @@ import { getBrand } from "@lib/brand"
 import { resolveConfiguredBaseUrl } from "@lib/config-url"
 import { retrieveCart } from "@lib/data/cart"
 import { listProductsByIds } from "@lib/data/catalog"
-import { getCategoryByHandle } from "@lib/data/categories"
-import { getCollectionByHandle } from "@lib/data/collections"
+import { fetchCategoryByHandle } from "@lib/data/categories"
+import { fetchCollectionByHandle } from "@lib/data/collections"
 import { readBrowserCookie } from "@lib/data/cookies"
 import { retrieveCustomer } from "@lib/data/customer"
 import { listEligible, listVehicles } from "@lib/data/fitment"
@@ -18,8 +18,9 @@ import {
   retrieveOrder,
 } from "@lib/data/orders"
 import { listProducts } from "@lib/data/products"
-import { getRegion, listRegions } from "@lib/data/regions"
+import { fetchRegion, getRegion, listRegions } from "@lib/data/regions"
 import { useStoreData } from "@lib/hooks/use-store-data"
+import { resolveAsyncViewState } from "@lib/util/async-view-state"
 import Link from "@lib/link"
 import { useSearchParams } from "@lib/router"
 import { parseCatalogState } from "@lib/util/catalog-url"
@@ -109,15 +110,55 @@ export function NotFoundPage({ message }: { message?: string }) {
   )
 }
 
+export function StoreUnavailableState({
+  title = "Storefront temporarily unavailable",
+  message = "We could not load live catalog data right now. Please try again shortly.",
+  onRetry,
+}: {
+  title?: string
+  message?: string
+  onRetry?: () => void
+}) {
+  return (
+    <div
+      className="flex flex-col gap-4 items-center justify-center min-h-[calc(60vh-64px)] content-container py-12 text-center"
+      role="alert"
+      data-testid="store-unavailable"
+    >
+      <h1 className="text-2xl-semi text-ui-fg-base">{title}</h1>
+      <p className="text-small-regular text-ui-fg-subtle max-w-md">{message}</p>
+      <div className="flex items-center gap-4">
+        {onRetry && (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="px-4 py-2 text-sm font-medium border border-ui-border-base rounded hover:bg-ui-bg-base-hover"
+            data-testid="store-retry"
+          >
+            Try again
+          </button>
+        )}
+        <Link className="flex gap-x-1 items-center group" href="/">
+          <Text className="text-ui-fg-interactive">Go to frontpage</Text>
+          <ArrowUpRightMini
+            className="group-hover:rotate-45 ease-in-out duration-150"
+            color="var(--fg-interactive)"
+          />
+        </Link>
+      </div>
+    </div>
+  )
+}
+
 export function HomePage({ countryCode }: { countryCode: string }) {
   const brand = getBrand()
   useDocumentTitle(brand.name)
 
-  const { data } = useStoreData(
+  const { data, loading, error, reload } = useStoreData(
     async () => {
       const [region, collections] = await Promise.all([
-        getRegion(countryCode).catch(() => null),
-        listMenuCollections().catch(() => null),
+        fetchRegion(countryCode),
+        listMenuCollections(),
       ])
       return { region, collections }
     },
@@ -129,21 +170,48 @@ export function HomePage({ countryCode }: { countryCode: string }) {
     <>
       <Hero />
       <div className="py-12">
-        <ul className="flex flex-col gap-x-6">
-          {data?.region && data.collections && data.collections.length > 0 ? (
-            <FeaturedProducts
-              collections={data.collections}
-              region={data.region}
-            />
-          ) : (
-            <li
-              className="content-container text-ui-fg-subtle"
-              data-testid="home-collections-unavailable"
+        {error ? (
+          <div
+            className="content-container py-6"
+            role="alert"
+            data-testid="home-catalog-error"
+          >
+            <p className="text-ui-fg-base font-medium mb-1">
+              Catalog data could not be loaded.
+            </p>
+            <p className="text-ui-fg-subtle text-sm mb-3">
+              Live pricing and collections are temporarily unavailable. Please try again.
+            </p>
+            <button
+              type="button"
+              onClick={reload}
+              className="underline text-sm"
+              data-testid="home-retry"
             >
-              Catalog is syncing — check back shortly.
-            </li>
-          )}
-        </ul>
+              Try again
+            </button>
+          </div>
+        ) : (
+          <ul className="flex flex-col gap-x-6">
+            {loading && data === undefined ? (
+              <li className="content-container">
+                <SkeletonProductGrid />
+              </li>
+            ) : data?.region && data.collections && data.collections.length > 0 ? (
+              <FeaturedProducts
+                collections={data.collections}
+                region={data.region}
+              />
+            ) : (
+              <li
+                className="content-container text-ui-fg-subtle"
+                data-testid="home-collections-unavailable"
+              >
+                Catalog is syncing — check back shortly.
+              </li>
+            )}
+          </ul>
+        )}
       </div>
     </>
   )
@@ -165,19 +233,29 @@ export function CollectionPage({
 }) {
   const sp = useSearchParams()
   const state = parseCatalogState(searchParamsToRecord(sp))
-  const { data: collection, loading } = useStoreData(
-    () => getCollectionByHandle(handle),
+  const { data: collection, loading, error, reload } = useStoreData(
+    () => fetchCollectionByHandle(handle),
     [handle],
     ["collections"]
   )
 
   useDocumentTitle(collection?.title ?? "Collection")
 
-  if (loading && collection === undefined) {
+  const view = resolveAsyncViewState({ data: collection, loading, error })
+  if (view === "loading") {
     return (
       <div className="content-container py-12">
         <SkeletonProductGrid />
       </div>
+    )
+  }
+  if (view === "error") {
+    return (
+      <StoreUnavailableState
+        title="Collection could not be loaded"
+        message="Live collection data is temporarily unavailable. Please try again."
+        onRetry={reload}
+      />
     )
   }
   if (!collection) {
@@ -202,19 +280,29 @@ export function CategoryPage({
   const sp = useSearchParams()
   const state = parseCatalogState(searchParamsToRecord(sp))
   const key = categorySegments.join("/")
-  const { data: productCategory, loading } = useStoreData(
-    () => getCategoryByHandle(categorySegments),
+  const { data: productCategory, loading, error, reload } = useStoreData(
+    () => fetchCategoryByHandle(categorySegments),
     [key],
     ["categories"]
   )
 
   useDocumentTitle(productCategory?.name ?? "Category")
 
-  if (loading && productCategory === undefined) {
+  const view = resolveAsyncViewState({ data: productCategory, loading, error })
+  if (view === "loading") {
     return (
       <div className="content-container py-12">
         <SkeletonProductGrid />
       </div>
+    )
+  }
+  if (view === "error") {
+    return (
+      <StoreUnavailableState
+        title="Category could not be loaded"
+        message="Live category data is temporarily unavailable. Please try again."
+        onRetry={reload}
+      />
     )
   }
   if (!productCategory) {
@@ -239,16 +327,14 @@ export function ProductPage({
   const sp = useSearchParams()
   const selectedVariantId = sp.get("v_id") ?? undefined
 
-  const { data, loading } = useStoreData(
+  const { data, loading, error, reload } = useStoreData(
     async () => {
-      const region = await getRegion(countryCode)
+      const region = await fetchRegion(countryCode)
       if (!region) return null
       const pricedProduct = await listProducts({
         countryCode,
         queryParams: { handle },
-      })
-        .then(({ response }) => response.products[0])
-        .catch(() => undefined)
+      }).then(({ response }) => response.products[0])
       return pricedProduct ? { region, product: pricedProduct } : null
     },
     [countryCode, handle],
@@ -257,11 +343,21 @@ export function ProductPage({
 
   useDocumentTitle(data?.product?.title ?? "Product")
 
-  if (loading && data === undefined) {
+  const view = resolveAsyncViewState({ data, loading, error })
+  if (view === "loading") {
     return (
       <div className="flex items-center justify-center py-24">
         <Spinner size={36} />
       </div>
+    )
+  }
+  if (view === "error") {
+    return (
+      <StoreUnavailableState
+        title="Product could not be loaded"
+        message="Live product pricing and availability could not be reached. Please try again."
+        onRetry={reload}
+      />
     )
   }
 
@@ -381,7 +477,7 @@ export function BuildPage({ countryCode }: { countryCode: string }) {
   const active = activeEntry(parseGarage(readBrowserCookie(GARAGE_COOKIE)))
   const vehicle = fromUrl.vehicle ?? active?.id ?? null
 
-  const { data, loading } = useStoreData(async () => {
+  const { data, loading, error, reload } = useStoreData(async () => {
     if (!vehicle) return null
     const result = await listEligible(vehicle, false)
     if (!result.ok) return { result, fits: [], catalogue: null }
@@ -416,7 +512,21 @@ export function BuildPage({ countryCode }: { countryCode: string }) {
       </p>
     )
   }
-  if (loading || !data) return shell(<Spinner size={28} />)
+  const buildView = resolveAsyncViewState({ data, loading, error })
+  if (buildView === "loading") return shell(<Spinner size={28} />)
+  if (buildView === "error" || !data) {
+    return shell(
+      <div role="alert" data-testid="build-unavailable" className="space-y-3">
+        <p>
+          The build studio could not reach the catalog or fitment service. Try again shortly.{" "}
+          {change}
+        </p>
+        <button type="button" onClick={reload} className="underline text-sm">
+          Try again
+        </button>
+      </div>
+    )
+  }
   if (!data.result.ok) {
     return shell(
       <p role="status" data-testid="build-unavailable">
@@ -642,18 +752,28 @@ export function OrderTransferActionPage({
   action: "accept" | "decline"
 }) {
   useDocumentTitle(action === "accept" ? "Order Transferred" : "Order Transfer Declined")
-  const { data } = useStoreData(
+  const { data, loading, error, reload } = useStoreData(
     () =>
       action === "accept"
         ? acceptTransferRequest(id, token)
         : declineTransferRequest(id, token),
     [id, token, action]
   )
-  if (!data) {
+  const transferView = resolveAsyncViewState({ data, loading, error })
+  if (transferView === "loading") {
     return (
       <div className="flex items-center justify-center py-24">
         <Spinner size={36} />
       </div>
+    )
+  }
+  if (transferView === "error" || !data) {
+    return (
+      <StoreUnavailableState
+        title="Order transfer request failed"
+        message={error?.message || "We could not complete your order transfer request. Please try again."}
+        onRetry={reload}
+      />
     )
   }
   return (

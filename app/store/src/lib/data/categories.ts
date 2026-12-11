@@ -20,7 +20,7 @@ export const listCategories = async (query?: Record<string, any>) => {
     .catch(() => [] as HttpTypes.StoreProductCategory[])
 }
 
-export const getCategoryByHandle = async (categoryHandle: string[]) => {
+export const fetchCategoryByHandle = async (categoryHandle: string[]) => {
   const handle = `${categoryHandle.join("/")}`
 
   return sdk.client
@@ -34,5 +34,8 @@ export const getCategoryByHandle = async (categoryHandle: string[]) => {
       }
     )
     .then(({ product_categories }) => product_categories?.[0])
-    .catch(() => undefined)
+}
+
+export const getCategoryByHandle = async (categoryHandle: string[]) => {
+  return fetchCategoryByHandle(categoryHandle).catch(() => undefined)
 }

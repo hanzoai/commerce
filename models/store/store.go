@@ -76,6 +76,11 @@ type Store struct {
 	Domain string `json:"domain"`
 	Prefix string `json:"prefix"`
 
+	// Unpublished marks a store private so unauthenticated public storefront
+	// visitors cannot read its catalog even on a verified host. Defaults to
+	// false so existing live stores remain published.
+	Unpublished bool `json:"unpublished,omitempty"`
+
 	// Currency for store
 	Currency currency.Type `json:"currency"`
 
@@ -121,6 +126,12 @@ func (s *Store) Defaults() {
 	if s.Listings == nil {
 		s.Listings = Listings{}
 	}
+}
+
+// IsPublic reports whether this store may serve published catalog projections
+// to unauthenticated public storefront visitors.
+func (s *Store) IsPublic() bool {
+	return s != nil && !s.Deleted && !s.Unpublished
 }
 
 func (s *Store) Load(ps []datastore.Property) (err error) {

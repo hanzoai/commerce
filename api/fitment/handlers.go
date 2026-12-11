@@ -34,6 +34,10 @@ import (
 
 // Route mounts /vehicle and /fitment on router. args are the token gate the
 // other product routes use. Static paths are registered before the :id ones.
+// Strictly read-only public storefront lookups (vehicles, eligibility, verdicts,
+// and sanitized product fitment lists) accept a valid token OR a verified
+// published storefront host; all writes and internal lineage audit reads stay
+// behind args (TokenRequired).
 func Route(router *zip.Group, args ...zip.Handler) {
 	chain := func(h zip.Handler) []zip.Handler {
 		hs := make([]zip.Handler, 0, len(args)+2)
@@ -41,18 +45,26 @@ func Route(router *zip.Group, args ...zip.Handler) {
 		hs = append(hs, middleware.Namespace(), h)
 		return hs
 	}
+	publicChain := func(h zip.Handler) []zip.Handler {
+		hs := make([]zip.Handler, 0, 3)
+		if len(args) > 0 {
+			hs = append(hs, middleware.PublicStorefrontOrToken())
+		}
+		hs = append(hs, middleware.Namespace(), h)
+		return hs
+	}
 
 	vehicles := router.Group("/vehicle")
 	vehicles.Raw(nethttp.MethodPost, "", chain(CreateVehicle)...)
-	vehicles.Raw(nethttp.MethodGet, "", chain(ListVehicles)...)
-	vehicles.Raw(nethttp.MethodGet, "/:vehicleid", chain(GetVehicle)...)
+	vehicles.Raw(nethttp.MethodGet, "", publicChain(ListVehicles)...)
+	vehicles.Raw(nethttp.MethodGet, "/:vehicleid", publicChain(GetVehicle)...)
 	vehicles.Raw(nethttp.MethodPatch, "/:vehicleid", chain(SetVehicleYears)...)
 
 	fits := router.Group("/fitment")
-	fits.Raw(nethttp.MethodGet, "/eligible", chain(Eligible)...)
-	fits.Raw(nethttp.MethodGet, "/verdict", chain(Verdict)...)
+	fits.Raw(nethttp.MethodGet, "/eligible", publicChain(Eligible)...)
+	fits.Raw(nethttp.MethodGet, "/verdict", publicChain(Verdict)...)
 	fits.Raw(nethttp.MethodPost, "", chain(RecordFitment)...)
-	fits.Raw(nethttp.MethodGet, "", chain(ListFitment)...)
+	fits.Raw(nethttp.MethodGet, "", publicChain(ListFitment)...)
 	fits.Raw(nethttp.MethodGet, "/:fitmentid", chain(GetFitment)...)
 	fits.Raw(nethttp.MethodPost, "/:fitmentid/evidence", chain(AddEvidence)...)
 	fits.Raw(nethttp.MethodPost, "/:fitmentid/assess", chain(Assess)...)
@@ -253,10 +265,53 @@ func RecordFitment(c *zip.Ctx) error {
 	return http.Render(c, 201, f)
 }
 
+// isPublicProduct reports whether productId resolves to a non-deleted,
+// non-hidden product in db. Used on unauthenticated public storefront reads so
+// draft/unpublished inventory never leaks through fitment lookups.
+func isPublicProduct(db *datastore.Datastore, productId string) bool {
+	if productId == "" {
+		return false
+	}
+	p := product.New(db)
+	if err := p.GetById(productId); err != nil {
+		return false
+	}
+	return !p.Deleted && !p.Hidden
+}
+
+func firstQuery(c *zip.Ctx, keys ...string) string {
+	for _, k := range keys {
+		if v := strings.TrimSpace(c.Query(k)); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// publicFitmentView returns a shopper-safe projection of f, stripping merchant
+// audit details (evidence sources, notes, recordedBy, revisions, and metadata).
+func publicFitmentView(f *fitment.Fitment) *fitment.Fitment {
+	ev := make([]fitment.Evidence, 0, len(f.Evidence))
+	for _, e := range f.Evidence {
+		ev = append(ev, fitment.Evidence{
+			Seq:  e.Seq,
+			Kind: e.Kind,
+		})
+	}
+	cp := *f
+	cp.RecordedBy = ""
+	cp.Evidence = ev
+	cp.Revisions = nil
+	cp.Metadata = nil
+	return &cp
+}
+
 // ListFitment: GET /v1/fitment?vehicleId=&productId=&verdict= — at least one of
 // vehicleId and productId. Ordered by id.
 func ListFitment(c *zip.Ctx) error {
-	vehicleId, productId, verdict := c.Query("vehicleId"), c.Query("productId"), c.Query("verdict")
+	vehicleId := firstQuery(c, "vehicleId", "vehicle_id")
+	productId := firstQuery(c, "productId", "product_id")
+	verdict := strings.TrimSpace(c.Query("verdict"))
 	if vehicleId == "" && productId == "" {
 		return http.Fail(c, 400, "vehicleId or productId is required", errors.New("unbounded list"))
 	}
@@ -267,6 +322,7 @@ func ListFitment(c *zip.Ctx) error {
 	if productId != "" {
 		productId = canonicalProduct(db, productId)
 	}
+	isPublic := middleware.IsPublicStorefront(c)
 	var rows []*fitment.Fitment
 	var err error
 	if vehicleId != "" {
@@ -277,9 +333,22 @@ func ListFitment(c *zip.Ctx) error {
 	if err != nil {
 		return http.Fail(c, 500, "Failed to list fitment", err)
 	}
+	visCache := map[string]bool{}
 	out := make([]*fitment.Fitment, 0, len(rows))
 	for _, f := range rows {
 		if (productId == "" || f.ProductId == productId) && (verdict == "" || f.Verdict == verdict) {
+			if isPublic {
+				vis, ok := visCache[f.ProductId]
+				if !ok {
+					vis = isPublicProduct(db, f.ProductId)
+					visCache[f.ProductId] = vis
+				}
+				if !vis {
+					continue
+				}
+				out = append(out, publicFitmentView(f))
+				continue
+			}
 			out = append(out, f)
 		}
 	}
@@ -349,12 +418,12 @@ type EligibleResponse struct {
 // asked for. It reads verdicts and nothing else — rank or search the result,
 // never the other way round. A vehicle that is not this org's is 404.
 func Eligible(c *zip.Ctx) error {
-	vehicleId := c.Query("vehicle")
+	vehicleId := firstQuery(c, "vehicle", "vehicle_id")
 	if vehicleId == "" {
 		return http.Fail(c, 400, "vehicle is required", errors.New("missing vehicle"))
 	}
 	include := false
-	if v := c.Query("includeUnknown"); v != "" {
+	if v := firstQuery(c, "includeUnknown", "include_unknown"); v != "" {
 		b, err := strconv.ParseBool(v)
 		if err != nil {
 			return http.Fail(c, 400, "includeUnknown must be true or false", err)
@@ -369,6 +438,21 @@ func Eligible(c *zip.Ctx) error {
 	items, err := fitment.EligibleFor(db, v.Id(), include)
 	if err != nil {
 		return http.Fail(c, 500, "Failed to read fitment", err)
+	}
+	if middleware.IsPublicStorefront(c) && len(items) > 0 {
+		visCache := map[string]bool{}
+		filtered := make([]fitment.Row, 0, len(items))
+		for _, it := range items {
+			vis, ok := visCache[it.ProductId]
+			if !ok {
+				vis = isPublicProduct(db, it.ProductId)
+				visCache[it.ProductId] = vis
+			}
+			if vis {
+				filtered = append(filtered, it)
+			}
+		}
+		items = filtered
 	}
 	return http.Render(c, 200, EligibleResponse{
 		VehicleId: v.Id(), IncludeUnknown: include, Count: len(items), Items: items, Vehicle: v,
@@ -392,13 +476,22 @@ type VerdictResponse struct {
 // fit this car. The variant's own row answers if it has one, else the product's,
 // else the verdict is unknown.
 func Verdict(c *zip.Ctx) error {
-	vehicleId, productId, variantId := c.Query("vehicle"), c.Query("product"), c.Query("variant")
+	vehicleId := firstQuery(c, "vehicle", "vehicle_id")
+	productId := firstQuery(c, "product", "product_id")
+	variantId := firstQuery(c, "variant", "variant_id")
 	if vehicleId == "" || productId == "" {
 		return http.Fail(c, 400, "vehicle and product are required", errors.New("missing parameter"))
 	}
 	db := store(c)
 	if _, err := vehicle.Get(db, vehicleId); err != nil {
 		return refuse(c, "Verdict", err)
+	}
+	// Ask under the canonical ids. The product resolves on its own, so a variant
+	// that does not resolve still falls back to the product's row; an id nothing
+	// resolves has no rows and answers unknown.
+	productId = canonicalProduct(db, productId)
+	if middleware.IsPublicStorefront(c) && !isPublicProduct(db, productId) {
+		return http.Fail(c, 404, "Product not found", errors.New("unpublished product"))
 	}
 	fits, err := fitment.ForVehicle(db, vehicleId, "")
 	if err != nil {
@@ -408,10 +501,6 @@ func Verdict(c *zip.Ctx) error {
 	for i, f := range fits {
 		rows[i] = f.Row()
 	}
-	// Ask under the canonical ids. The product resolves on its own, so a variant
-	// that does not resolve still falls back to the product's row; an id nothing
-	// resolves has no rows and answers unknown.
-	productId = canonicalProduct(db, productId)
 	if pid, vid, err := resolve(db, productId, variantId); err == nil {
 		productId, variantId = pid, vid
 	}

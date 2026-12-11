@@ -83,10 +83,17 @@ func (at *AccessTokens) GetToken(accessToken string) (*accesstoken.AccessToken, 
 		return tok, err
 	}
 
+	matchedName := false
 	for _, _tok := range at.Tokens {
 		if tok.Name == _tok.Name {
-			return tok, at.CompareToken(tok, &_tok)
+			matchedName = true
+			if at.CompareToken(tok, &_tok) == nil {
+				return tok, nil
+			}
 		}
+	}
+	if matchedName {
+		return tok, ErrorExpiredToken
 	}
 
 	log.Warn("Token not found: %v", tok)

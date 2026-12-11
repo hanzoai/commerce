@@ -33,7 +33,7 @@ export const listCollections = async (
     .catch(() => ({ collections: [] as HttpTypes.StoreCollection[], count: 0 }))
 }
 
-export const getCollectionByHandle = async (
+export const fetchCollectionByHandle = async (
   handle: string
 ): Promise<HttpTypes.StoreCollection | undefined> => {
   return sdk.client
@@ -41,5 +41,10 @@ export const getCollectionByHandle = async (
       query: { handle, fields: "*products" },
     })
     .then(({ collections }) => collections?.[0])
-    .catch(() => undefined)
+}
+
+export const getCollectionByHandle = async (
+  handle: string
+): Promise<HttpTypes.StoreCollection | undefined> => {
+  return fetchCollectionByHandle(handle).catch(() => undefined)
 }
