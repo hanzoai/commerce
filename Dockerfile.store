@@ -1,11 +1,23 @@
-FROM node:24-alpine AS builder
-RUN corepack enable && corepack prepare pnpm@10.8.0 --activate
-WORKDIR /app
-COPY app/ ./
-RUN pnpm install --frozen-lockfile
-RUN pnpm turbo run build --filter=hanzo-commerce-storefront
+# syntax=docker/dockerfile:1
+# commerce-store — Hanzo Commerce Storefront (app/store, hanzo-commerce-storefront),
+# built via native Go `spa build` (zero Tailwind, zero PostCSS, zero npm esbuild)
+# and served from `ghcr.io/hanzoai/spa` on :3000 (zero Node runtime).
 
-FROM ghcr.io/hanzoai/static:v0.5.1
-COPY --from=builder /app/store/out /srv
+ARG SPA_IMAGE=ghcr.io/hanzoai/spa:sha-957ce25@sha256:ab55798661b204872b84f679ffe6ef85d2840b4bf04151fa121b87f33de0aec9
+
+FROM ${SPA_IMAGE} AS spa-bin
+
+# ── Stage 1: typecheck + native Go `spa build` ────────────────────────────────
+FROM node:24-alpine AS builder
+COPY --from=spa-bin /spa /usr/local/bin/spa
+RUN corepack enable && corepack prepare pnpm@9.15.9 --activate
+WORKDIR /build
+COPY app/ ./app/
+WORKDIR /build/app
+RUN pnpm install --frozen-lockfile
+RUN pnpm turbo run typecheck build --filter=hanzo-commerce-storefront
+
+# ── Stage 2: native Go hanzoai/spa runtime (zero Node runtime) ────────────────
+FROM ${SPA_IMAGE}
+COPY --from=builder /build/app/store/dist /public
 EXPOSE 3000
-ENTRYPOINT ["/static", "--root=/srv", "--spa", "--port=3000"]

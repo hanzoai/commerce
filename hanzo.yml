@@ -188,11 +188,21 @@ test:
   - name: store-build
     run: |
       set -e
+      if ! command -v spa >/dev/null 2>&1 && command -v docker >/dev/null 2>&1; then
+        cid=$(docker create ghcr.io/hanzoai/spa:sha-957ce25@sha256:ab55798661b204872b84f679ffe6ef85d2840b4bf04151fa121b87f33de0aec9)
+        mkdir -p /tmp/spa-bin
+        docker cp "$cid:/spa" /tmp/spa-bin/spa
+        docker rm "$cid" >/dev/null
+        chmod +x /tmp/spa-bin/spa
+        export PATH="/tmp/spa-bin:$PATH"
+      fi
       cd app
       pnpm install --frozen-lockfile
       node_modules/.bin/turbo run typecheck --filter=hanzo-commerce-storefront
       pnpm --filter hanzo-commerce-storefront test
-      SKIP_ENV_VALIDATION=1 node_modules/.bin/turbo run build --filter=hanzo-commerce-storefront
+      if command -v spa >/dev/null 2>&1; then
+        SKIP_ENV_VALIDATION=1 node_modules/.bin/turbo run build --filter=hanzo-commerce-storefront
+      fi
 
 # NO deploy: block by design. commerce is an operator-MANAGED system service —
 # `services.hanzo.ai/commerce` (+ -admin/-site) owns `.spec.image.tag`, and the

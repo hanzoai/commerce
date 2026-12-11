@@ -41,15 +41,17 @@
     }
   },
   "include": [
+    "css.d.ts",
     "gui.d.ts",
     "src/**/*.ts",
-    "src/**/*.tsx",
-    "scripts/**/*.ts"
+    "src/**/*.tsx"
   ],
   "exclude": [
     "node_modules",
     "src/**/*.test.ts",
+    "dist",
     "out",
+    ".spa-cache",
     ".nyc_output",
     "coverage",
     "jest-coverage"

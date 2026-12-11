@@ -38,6 +38,10 @@ func route(router *zip.Group, withStorefront bool, args ...zip.Handler) {
 	// a platform-verified storefront host (fail-closed for unknown hosts,
 	// disabled orgs, and unpublished stores).
 	publicStorefrontRead := middleware.PublicStorefrontOrToken(permission.Admin, permission.Published, permission.ReadStore)
+	// Narrowly scoped storefront cart lifecycle gate: allows GET/POST/DELETE on
+	// /store/carts/* for verified published storefront hosts with Published-only
+	// permissions (never WriteStore or Admin).
+	publicStorefrontCart := middleware.PublicStorefrontCartOrToken(permission.Admin, permission.Published, permission.ReadStore)
 	namespaced := middleware.Namespace()
 
 	api := rest.New(store.Store{})
@@ -58,6 +62,21 @@ func route(router *zip.Group, withStorefront bool, args ...zip.Handler) {
 	// path b). Admin-gated + org-bound; the returned token is stored in KMS and
 	// injected as HANZO_COMMERCE_STOREFRONT_TOKEN on the storefront.
 	api.POST("/token", adminRequired, namespaced, mintStorefrontToken)
+
+	// Storefront cart lifecycle routes (@hanzo/commerce-sdk / Medusa v2 cart
+	// protocol). Mounted unconditionally in both Route and RouteCore so both
+	// standalone Commerce and embedded Hanzo Cloud serve /store/carts ahead of
+	// generic store CRUD (POST /store/:storeid). Strictly gated by
+	// PublicStorefrontCartOrToken (GET/POST/DELETE only, Published scope only,
+	// never WriteStore/Admin) and org-namespaced datastore isolation.
+	api.POST("/carts", publicStorefrontCart, namespaced, createStoreCart)
+	api.GET("/carts/:cartid", publicStorefrontCart, namespaced, getStoreCart)
+	api.POST("/carts/:cartid", publicStorefrontCart, namespaced, updateStoreCart)
+	api.POST("/carts/:cartid/line-items", publicStorefrontCart, namespaced, addStoreCartLineItem)
+	api.POST("/carts/:cartid/line-items/:lineid", publicStorefrontCart, namespaced, updateStoreCartLineItem)
+	api.DELETE("/carts/:cartid/line-items/:lineid", publicStorefrontCart, namespaced, deleteStoreCartLineItem)
+	api.POST("/carts/:cartid/shipping-methods", publicStorefrontCart, namespaced, addStoreCartShippingMethod)
+	api.POST("/carts/:cartid/complete", publicStorefrontCart, namespaced, completeStoreCart)
 
 	if withStorefront {
 		// Public storefront catalog read projections (@hanzo/commerce-sdk).

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * The storefront's class-coverage gate, end to end: stub backend up, store
- * BUILT against it via esbuild, served by `hanzo serve`, `gui-css-check --render`
- * over the pages a shopper actually sees.
+ * BUILT against it via native Go `spa build`, served by `spa serve`,
+ * `gui-css-check --render` over the pages a shopper actually sees.
  */
 import { spawn } from "node:child_process"
 
@@ -54,7 +54,7 @@ try {
     process.exit(built ?? 1)
   }
 
-  run("hanzo", ["serve", "out", "-p", String(PORT)])
+  run("spa", ["serve", "-root", "dist", "-port", String(PORT)])
   await up(`http://127.0.0.1:${PORT}/us`)
 
   const check = run("pnpm", [
