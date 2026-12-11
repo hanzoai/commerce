@@ -542,15 +542,9 @@ importers:
       '@hanzo/commerce-types':
         specifier: workspace:*
         version: link:../packages/types
-      '@hanzo/commerce-ui-preset':
-        specifier: workspace:*
-        version: link:../packages/ui-preset
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.62.1
-      '@tailwindcss/postcss':
-        specifier: 'catalog:'
-        version: 4.3.5
       '@types/lodash':
         specifier: 'catalog:'
         version: 4.17.25
@@ -566,18 +560,9 @@ importers:
       '@types/react-instantsearch-dom':
         specifier: 'catalog:'
         version: 6.12.9
-      esbuild:
-        specifier: 'catalog:'
-        version: 0.28.2
-      postcss:
-        specifier: 'catalog:'
-        version: 8.5.28
       prettier:
         specifier: 'catalog:'
         version: 3.9.7
-      tailwindcss:
-        specifier: 'catalog:'
-        version: 4.3.3
       typescript:
         specifier: 'catalog:'
         version: 6.0.3

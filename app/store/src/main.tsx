@@ -2,10 +2,15 @@ import React from "react"
 import { createRoot } from "react-dom/client"
 import { setRuntimeConfig, type RuntimeEnv } from "@lib/runtime-env"
 import App from "./spa/App"
+import "./styles/globals.css"
 
 async function boot() {
-  // Optional runtime override via /config.json when deployed as a generic white-label build.
-  if (typeof window !== "undefined" && !window.__STORE_CONFIG__) {
+  // Fallback runtime config fetch if not already bootstrapped by the `spa` HTML shell.
+  if (
+    typeof window !== "undefined" &&
+    !window.__STORE_CONFIG__ &&
+    !window.__HANZO_SPA_CONFIG__
+  ) {
     try {
       const res = await fetch("/config.json", { cache: "no-store" })
       if (res.ok) {

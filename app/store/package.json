@@ -9,10 +9,10 @@
     "hanzo-storefront"
   ],
   "scripts": {
-    "dev": "node scripts/dev.ts",
-    "build": "node scripts/build.ts",
-    "preview": "hanzo serve out -p 3410",
-    "start": "hanzo serve out -p 3410",
+    "dev": "spa dev -root . -entry src/main.tsx -port 3410",
+    "build": "spa build -root . -entry src/main.tsx -out dist -title \"Hanzo Commerce\"",
+    "preview": "spa serve -root dist -port 3410",
+    "start": "spa serve -root dist -port 3410",
     "e2e:css": "node e2e/css-check.mjs",
     "test": "node --test \"src/**/*.test.ts\"",
     "typecheck": "../node_modules/tsgo/bin/tsc --noEmit --incremental false"
@@ -44,18 +44,13 @@
   },
   "devDependencies": {
     "@hanzo/commerce-types": "workspace:*",
-    "@hanzo/commerce-ui-preset": "workspace:*",
     "@playwright/test": "catalog:",
-    "@tailwindcss/postcss": "catalog:",
     "@types/lodash": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@types/react-instantsearch-dom": "catalog:",
-    "esbuild": "catalog:",
-    "postcss": "catalog:",
     "prettier": "catalog:",
-    "tailwindcss": "catalog:",
     "typescript": "catalog:"
   }
 }

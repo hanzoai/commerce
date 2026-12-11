@@ -15,37 +15,24 @@ const HANZO_IAM_DEFAULT_CLIENT_ID = "app-hanzo"
  * Generate a cryptographically random string for PKCE code_verifier.
  */
 const generateCodeVerifier = (): string => {
-  if (typeof window !== "undefined" && window.crypto) {
-    const array = new Uint8Array(32)
-    window.crypto.getRandomValues(array)
-    return Array.from(array, (byte) => byte.toString(16).padStart(2, "0")).join(
-      ""
-    )
-  }
-  // Node.js environment
-  const crypto = require("crypto")
-  return crypto.randomBytes(32).toString("hex")
+  const array = new Uint8Array(32)
+  globalThis.crypto.getRandomValues(array)
+  return Array.from(array, (byte) => byte.toString(16).padStart(2, "0")).join(
+    ""
+  )
 }
 
 /**
  * Generate a SHA-256 code_challenge from a code_verifier for PKCE.
  */
 const generateCodeChallenge = async (verifier: string): Promise<string> => {
-  if (typeof window !== "undefined" && window.crypto?.subtle) {
-    const encoder = new TextEncoder()
-    const data = encoder.encode(verifier)
-    const digest = await window.crypto.subtle.digest("SHA-256", data)
-    return btoa(String.fromCharCode(...new Uint8Array(digest)))
-      .replace(/\+/g, "-")
-      .replace(/\//g, "_")
-      .replace(/=+$/, "")
-  }
-  // Node.js environment
-  const crypto = require("crypto")
-  return crypto
-    .createHash("sha256")
-    .update(verifier)
-    .digest("base64url")
+  const encoder = new TextEncoder()
+  const data = encoder.encode(verifier)
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", data)
+  return btoa(String.fromCharCode(...new Uint8Array(digest)))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "")
 }
 
 export class Auth {
