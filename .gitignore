@@ -59,10 +59,8 @@ billing/ui/dist/*
 !billing/ui/dist/.gitkeep
 
 # Commerce admin build artifact. The source of truth is app/admin; the ONLY
-# producer is scripts/sync-admin-ui.sh copying app/admin/out here, run by
-# Dockerfile's admin-build stage before the Go build. It was tracked
-# content until now, which is exactly why it went stale: the committed bundle
-# was a retired Vite SPA while app/admin had moved on. Only .gitkeep is tracked
+# producer is scripts/sync-admin-ui.sh copying app/admin/dist here, run by
+# Dockerfile's admin-build stage before the Go build. Only .gitkeep is tracked
 # so go:embed resolves on a fresh clone. The admin mount is standalone-only
 # (commerce.go registers it under `if !embedded`), so the library consumer —
 # hanzoai/cloud's unified binary — never serves it and loses nothing.
@@ -79,6 +77,7 @@ api/billing/plans/*
 !api/billing/plans/dns.json
 !api/billing/plans/subscription.json
 /backfill-events
+app/admin/dist/
 app/admin/out/
 
 # turbo writes its build cache at the repo root; app/.gitignore only covers app/.turbo.

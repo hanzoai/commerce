@@ -11,9 +11,10 @@
  * authorize request.
  */
 import { BASE_PATH } from './basepath'
+import { iamClientId, iamServerUrl } from './env'
 
 export const iamConfig = () => ({
-  serverUrl: process.env.NEXT_PUBLIC_IAM_SERVER_URL || 'https://hanzo.ai',
-  clientId: process.env.NEXT_PUBLIC_IAM_CLIENT_ID || 'hanzo-commerce',
+  serverUrl: iamServerUrl(),
+  clientId: iamClientId(),
   redirectUri: typeof window === 'undefined' ? '' : `${window.location.origin}${BASE_PATH}/callback`,
 })
