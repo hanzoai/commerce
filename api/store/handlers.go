@@ -9,7 +9,21 @@ import (
 	"hanzo.ai/commerce/util/rest"
 )
 
+// Route mounts the full store API (core store CRUD, checkout, listings, and the
+// 12 storefront catalog read routes).
 func Route(router *zip.Group, args ...zip.Handler) {
+	route(router, true, args...)
+}
+
+// RouteCore mounts the store CRUD, current/access/token, checkout, item overlay
+// and listing routes WITHOUT the 12 storefront catalog read routes, allowing a
+// host (such as hanzoai/cloud) to register those 12 routes as first-class typed
+// operations backed by the exported value-taking functions in storefront_core.go.
+func RouteCore(router *zip.Group, args ...zip.Handler) {
+	route(router, false, args...)
+}
+
+func route(router *zip.Group, withStorefront bool, args ...zip.Handler) {
 	adminRequired := middleware.TokenRequired(permission.Admin)
 	publishedRequired := middleware.TokenRequired(permission.Admin, permission.Published)
 	// A store's listings are the org's own merchandising: its admin reads and
@@ -40,21 +54,23 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	// injected as HANZO_COMMERCE_STOREFRONT_TOKEN on the storefront.
 	api.POST("/token", adminRequired, namespaced, mintStorefrontToken)
 
-	// Public storefront catalog read projections (@hanzo/commerce-sdk).
-	// Strictly read-only, gated by Published/ReadStore/Admin and bound to the
-	// token/caller org's own namespaced datastore (never cross-tenant).
-	api.GET("/regions", listingRead, namespaced, listStoreRegions)
-	api.GET("/regions/:regionid", listingRead, namespaced, getStoreRegion)
-	api.GET("/products", listingRead, namespaced, listStoreProducts)
-	api.GET("/search-index", listingRead, namespaced, getStoreSearchIndex)
-	api.GET("/products/:productid", listingRead, namespaced, getStoreProduct)
-	api.GET("/collections", listingRead, namespaced, listStoreCollections)
-	api.GET("/collections/:collectionid", listingRead, namespaced, getStoreCollection)
-	api.GET("/product-categories", listingRead, namespaced, listStoreCategories)
-	api.GET("/product-variants/:variantid", listingRead, namespaced, getStoreVariant)
-	api.GET("/locales", listingRead, namespaced, listStoreLocales)
-	api.GET("/payment-providers", listingRead, namespaced, listStorePaymentProviders)
-	api.GET("/shipping-options", listingRead, namespaced, listStoreShippingOptions)
+	if withStorefront {
+		// Public storefront catalog read projections (@hanzo/commerce-sdk).
+		// Strictly read-only, gated by Published/ReadStore/Admin and bound to the
+		// token/caller org's own namespaced datastore (never cross-tenant).
+		api.GET("/regions", listingRead, namespaced, listStoreRegions)
+		api.GET("/regions/:regionid", listingRead, namespaced, getStoreRegion)
+		api.GET("/products", listingRead, namespaced, listStoreProducts)
+		api.GET("/search-index", listingRead, namespaced, getStoreSearchIndex)
+		api.GET("/products/:productid", listingRead, namespaced, getStoreProduct)
+		api.GET("/collections", listingRead, namespaced, listStoreCollections)
+		api.GET("/collections/:collectionid", listingRead, namespaced, getStoreCollection)
+		api.GET("/product-categories", listingRead, namespaced, listStoreCategories)
+		api.GET("/product-variants/:variantid", listingRead, namespaced, getStoreVariant)
+		api.GET("/locales", listingRead, namespaced, listStoreLocales)
+		api.GET("/payment-providers", listingRead, namespaced, listStorePaymentProviders)
+		api.GET("/shipping-options", listingRead, namespaced, listStoreShippingOptions)
+	}
 
 	// API for getting a full product/variant/bundle for a specific store
 	api.POST("/:storeid/authorize", publishedRequired, namespaced, authorize)

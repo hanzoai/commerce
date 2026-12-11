@@ -4,20 +4,20 @@
 package store
 
 import (
+	"context"
 	"fmt"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"zap-proto.io/zip"
 
+	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/middleware"
 	"hanzo.ai/commerce/models/collection"
+	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/models/product"
-	"hanzo.ai/commerce/models/productcategory"
 	"hanzo.ai/commerce/models/region"
-	"hanzo.ai/commerce/models/shippingoption"
 	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/models/variant"
 	"hanzo.ai/commerce/util/json/http"
@@ -27,7 +27,8 @@ import (
 // @hanzo/commerce-sdk storefronts. Every handler is strictly read-only and
 // reads ONLY the authenticated org's own namespaced datastore (orgNamespacedDB).
 
-type storeCountryDTO struct {
+// StoreCountryDTO is a country belonging to a storefront region.
+type StoreCountryDTO struct {
 	ID          string `json:"id"`
 	ISO2        string `json:"iso_2"`
 	ISO3        string `json:"iso_3,omitempty"`
@@ -37,56 +38,64 @@ type storeCountryDTO struct {
 	RegionID    string `json:"region_id"`
 }
 
-type storeRegionDTO struct {
+// StoreRegionDTO is a storefront sales region and its currency/countries.
+type StoreRegionDTO struct {
 	ID             string            `json:"id"`
 	Name           string            `json:"name"`
 	CurrencyCode   string            `json:"currency_code"`
 	AutomaticTaxes bool              `json:"automatic_taxes"`
-	Countries      []storeCountryDTO `json:"countries"`
+	Countries      []StoreCountryDTO `json:"countries"`
 	Metadata       map[string]any    `json:"metadata,omitempty"`
 }
 
-type storeImageDTO struct {
+// StoreImageDTO is a storefront media image URL.
+type StoreImageDTO struct {
 	ID  string `json:"id"`
 	URL string `json:"url"`
 }
 
-type storeOptionValueDTO struct {
+// StoreOptionValueDTO is a single option value on a product or variant.
+type StoreOptionValueDTO struct {
 	ID       string `json:"id"`
 	Value    string `json:"value"`
 	OptionID string `json:"option_id"`
 }
 
-type storeProductOptionDTO struct {
+// StoreProductOptionDTO is a configurable product option (e.g. Size, Color).
+type StoreProductOptionDTO struct {
 	ID     string                `json:"id"`
 	Title  string                `json:"title"`
-	Values []storeOptionValueDTO `json:"values"`
+	Values []StoreOptionValueDTO `json:"values"`
 }
 
-type storeCalculatedPriceDetail struct {
+// StoreCalculatedPriceDetail describes the price list applied to a calculated price.
+type StoreCalculatedPriceDetail struct {
 	PriceListType string `json:"price_list_type"`
 }
 
-type storeCalculatedPrice struct {
+// StoreCalculatedPrice is the calculated storefront price in major currency units.
+type StoreCalculatedPrice struct {
 	CalculatedAmount float64                    `json:"calculated_amount"`
 	OriginalAmount   float64                    `json:"original_amount"`
 	CurrencyCode     string                     `json:"currency_code"`
-	CalculatedPrice  storeCalculatedPriceDetail `json:"calculated_price"`
+	CalculatedPrice  StoreCalculatedPriceDetail `json:"calculated_price"`
 }
 
-type storeVariantDTO struct {
+// StoreVariantDTO is a sellable product variant on the storefront.
+type StoreVariantDTO struct {
 	ID                string                `json:"id"`
 	Title             string                `json:"title"`
 	SKU               string                `json:"sku,omitempty"`
 	InventoryQuantity int                   `json:"inventory_quantity"`
 	ManageInventory   bool                  `json:"manage_inventory"`
 	AllowBackorder    bool                  `json:"allow_backorder"`
-	Options           []storeOptionValueDTO `json:"options"`
-	Images            []storeImageDTO       `json:"images,omitempty"`
-	CalculatedPrice   *storeCalculatedPrice `json:"calculated_price,omitempty"`
+	Options           []StoreOptionValueDTO `json:"options"`
+	Images            []StoreImageDTO       `json:"images,omitempty"`
+	CalculatedPrice   *StoreCalculatedPrice `json:"calculated_price,omitempty"`
 }
 
-type storeProductDTO struct {
+// StoreProductDTO is a published catalog product projected for the storefront.
+type StoreProductDTO struct {
 	ID           string                  `json:"id"`
 	Title        string                  `json:"title"`
 	Subtitle     string                  `json:"subtitle,omitempty"`
@@ -95,16 +104,17 @@ type storeProductDTO struct {
 	Thumbnail    string                  `json:"thumbnail,omitempty"`
 	Status       string                  `json:"status"`
 	CollectionID string                  `json:"collection_id,omitempty"`
-	Images       []storeImageDTO         `json:"images"`
-	Options      []storeProductOptionDTO `json:"options"`
-	Variants     []storeVariantDTO       `json:"variants"`
+	Images       []StoreImageDTO         `json:"images"`
+	Options      []StoreProductOptionDTO `json:"options"`
+	Variants     []StoreVariantDTO       `json:"variants"`
 	Tags         []map[string]string     `json:"tags"`
 	Metadata     map[string]any          `json:"metadata,omitempty"`
 	CreatedAt    string                  `json:"created_at,omitempty"`
 	UpdatedAt    string                  `json:"updated_at,omitempty"`
 }
 
-type storeCollectionDTO struct {
+// StoreCollectionDTO is a storefront product collection.
+type StoreCollectionDTO struct {
 	ID           string         `json:"id"`
 	Title        string         `json:"title"`
 	Handle       string         `json:"handle"`
@@ -116,33 +126,69 @@ type storeCollectionDTO struct {
 	UpdatedAt    string         `json:"updated_at,omitempty"`
 }
 
-type storeCategoryDTO struct {
+// StoreCategoryDTO is an active storefront product category.
+type StoreCategoryDTO struct {
 	ID               string             `json:"id"`
 	Name             string             `json:"name"`
 	Handle           string             `json:"handle"`
 	Description      string             `json:"description,omitempty"`
 	ParentCategoryID string             `json:"parent_category_id,omitempty"`
 	Rank             int                `json:"rank"`
-	CategoryChildren []storeCategoryDTO `json:"category_children"`
+	CategoryChildren []StoreCategoryDTO `json:"category_children"`
 	Metadata         map[string]any     `json:"metadata,omitempty"`
 }
 
-type storeLocaleDTO struct {
+// StoreLocaleDTO is a locale available on the storefront.
+type StoreLocaleDTO struct {
 	Code string `json:"code"`
 	Name string `json:"name"`
 }
 
-type storePaymentProviderDTO struct {
+// StorePaymentProviderDTO is a payment provider advertised to the storefront.
+type StorePaymentProviderDTO struct {
 	ID        string `json:"id"`
 	IsEnabled bool   `json:"is_enabled"`
 }
 
-type storeShippingOptionDTO struct {
+// StoreShippingOptionDTO is a storefront shipping option.
+type StoreShippingOptionDTO struct {
 	ID         string  `json:"id"`
 	Name       string  `json:"name"`
 	PriceType  string  `json:"price_type"`
 	Amount     float64 `json:"amount"`
 	ProviderID string  `json:"provider_id,omitempty"`
+}
+
+// Unexported aliases preserve internal references and tests within package store.
+type (
+	storeCountryDTO            = StoreCountryDTO
+	storeRegionDTO             = StoreRegionDTO
+	storeImageDTO              = StoreImageDTO
+	storeOptionValueDTO        = StoreOptionValueDTO
+	storeProductOptionDTO      = StoreProductOptionDTO
+	storeCalculatedPriceDetail = StoreCalculatedPriceDetail
+	storeCalculatedPrice       = StoreCalculatedPrice
+	storeVariantDTO            = StoreVariantDTO
+	storeProductDTO            = StoreProductDTO
+	storeCollectionDTO         = StoreCollectionDTO
+	storeCategoryDTO           = StoreCategoryDTO
+	storeLocaleDTO             = StoreLocaleDTO
+	storePaymentProviderDTO    = StorePaymentProviderDTO
+	storeShippingOptionDTO     = StoreShippingOptionDTO
+)
+
+// NormalizePage clamps limit to [1, 100] (default 20) and offset to >= 0.
+func NormalizePage(limit, offset int) (int, int) {
+	if limit <= 0 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	return limit, offset
 }
 
 func parsePageParams(c *zip.Ctx) (limit, offset int) {
@@ -152,15 +198,12 @@ func parsePageParams(c *zip.Ctx) (limit, offset int) {
 			limit = n
 		}
 	}
-	if limit > 100 {
-		limit = 100
-	}
 	if raw := strings.TrimSpace(c.Query("offset")); raw != "" {
 		if n, err := strconv.Atoi(raw); err == nil && n >= 0 {
 			offset = n
 		}
 	}
-	return limit, offset
+	return NormalizePage(limit, offset)
 }
 
 func paginateSlice[T any](items []T, limit, offset int) []T {
@@ -281,12 +324,19 @@ func projectRegion(r *region.Region) storeRegionDTO {
 }
 
 func loadStoreRegions(c *zip.Ctx) ([]storeRegionDTO, string, error) {
-	db := orgNamespacedDB(c)
+	return loadStoreRegionsForOrg(c.Context(), middleware.GetOrganization(c))
+}
+
+func loadStoreRegionsForOrg(ctx context.Context, org *organization.Organization) ([]StoreRegionDTO, string, error) {
+	if org == nil {
+		return nil, "", fmt.Errorf("store: no organization")
+	}
+	db := datastore.NewNamespaced(org.Namespaced(ctx))
 	rows := make([]*region.Region, 0)
 	if _, err := region.Query(db).GetAll(&rows); err != nil {
 		return nil, "", err
 	}
-	out := make([]storeRegionDTO, 0, len(rows))
+	out := make([]StoreRegionDTO, 0, len(rows))
 	for _, r := range rows {
 		if r == nil || r.Deleted {
 			continue
@@ -299,34 +349,30 @@ func loadStoreRegions(c *zip.Ctx) ([]storeRegionDTO, string, error) {
 
 	// Fallback: derive one region from the org's real store currency when no
 	// explicit region records exist yet.
-	org := middleware.GetOrganization(c)
-	if org != nil {
-		if s, err := Current(c.Context(), org); err == nil && s != nil && strings.TrimSpace(string(s.Currency)) != "" {
-			cur := strings.ToLower(strings.TrimSpace(string(s.Currency)))
-			id := "reg_" + s.Id()
-			out = append(out, storeRegionDTO{
-				ID:             id,
-				Name:           regionNameForCurrency(cur),
-				CurrencyCode:   cur,
-				AutomaticTaxes: true,
-				Countries:      defaultCountriesForCurrency(cur, id),
-			})
-			return out, cur, nil
-		}
+	if s, err := Current(ctx, org); err == nil && s != nil && strings.TrimSpace(string(s.Currency)) != "" {
+		cur := strings.ToLower(strings.TrimSpace(string(s.Currency)))
+		id := "reg_" + s.Id()
+		out = append(out, StoreRegionDTO{
+			ID:             id,
+			Name:           regionNameForCurrency(cur),
+			CurrencyCode:   cur,
+			AutomaticTaxes: true,
+			Countries:      defaultCountriesForCurrency(cur, id),
+		})
+		return out, cur, nil
 	}
-	return []storeRegionDTO{}, "", nil
+	return []StoreRegionDTO{}, "", nil
 }
 
 func listStoreRegions(c *zip.Ctx) error {
-	regions, _, err := loadStoreRegions(c)
+	limit, offset := parsePageParams(c)
+	page, count, err := StorefrontRegions(c.Context(), middleware.GetOrganization(c), limit, offset)
 	if err != nil {
 		return http.Fail(c, 500, "Failed to list regions", err)
 	}
-	limit, offset := parsePageParams(c)
-	page := paginateSlice(regions, limit, offset)
 	return http.Render(c, 200, map[string]any{
 		"regions": page,
-		"count":   len(regions),
+		"count":   count,
 		"limit":   limit,
 		"offset":  offset,
 	})
@@ -334,16 +380,14 @@ func listStoreRegions(c *zip.Ctx) error {
 
 func getStoreRegion(c *zip.Ctx) error {
 	id := strings.TrimSpace(c.Param("regionid"))
-	regions, _, err := loadStoreRegions(c)
+	r, found, err := StorefrontRegion(c.Context(), middleware.GetOrganization(c), id)
 	if err != nil {
 		return http.Fail(c, 500, "Failed to retrieve region", err)
 	}
-	for _, r := range regions {
-		if r.ID == id {
-			return http.Render(c, 200, map[string]any{"region": r})
-		}
+	if !found {
+		return http.Fail(c, 404, fmt.Sprintf("Region %q not found", id), nil)
 	}
-	return http.Fail(c, 404, fmt.Sprintf("Region %q not found", id), nil)
+	return http.Render(c, 200, map[string]any{"region": *r})
 }
 
 func projectProduct(p *product.Product, variants []*variant.Variant, collectionID, fallbackCurrency string) storeProductDTO {
@@ -575,184 +619,39 @@ func listStoreProducts(c *zip.Ctx) error {
 	if err != nil {
 		return http.Fail(c, 500, "Failed to list products", err)
 	}
-	regions := snap.regions
-	fallbackCur := snap.fallbackCur
-	if reqRegion := strings.TrimSpace(c.Query("region_id")); reqRegion != "" {
-		for _, r := range regions {
-			if r.ID == reqRegion && r.CurrencyCode != "" {
-				fallbackCur = r.CurrencyCode
-				break
-			}
-		}
-	}
-	prods := snap.prods
-	varsByProd := snap.varsByProd
-	prodColls := snap.prodColls
-	collSlugByID := snap.collSlugByID
 	if setStorefrontCacheHeaders(c, snap, 30) {
 		return nil
 	}
-
-	handleFilter := strings.TrimSpace(c.Query("handle"))
-	qFilter := strings.ToLower(strings.TrimSpace(c.Query("q")))
-	idFilters := queryValues(c, "id", "id[]")
-	collFilters := queryValues(c, "collection_id", "collection_id[]")
-	catFilters := queryValues(c, "category_id", "category_id[]")
-
-	filtered := make([]storeProductDTO, 0, len(prods))
-	for _, p := range prods {
-		if p == nil || p.Deleted || p.Hidden {
-			continue
-		}
-		if handleFilter != "" && !strings.EqualFold(p.Slug, handleFilter) && p.Id() != handleFilter {
-			continue
-		}
-		if len(idFilters) > 0 && !containsAny(idFilters, p.Id()) && !containsAny(idFilters, p.Slug) {
-			continue
-		}
-		cid := ""
-		if p.Metadata != nil {
-			if s, ok := p.Metadata["collection_id"].(string); ok && s != "" {
-				cid = s
-			}
-		}
-		allCids := prodColls[p.Id()]
-		if cid == "" && len(allCids) > 0 {
-			cid = allCids[0]
-		}
-		if len(collFilters) > 0 {
-			matched := containsAny(collFilters, cid)
-			if !matched {
-				for _, cID := range allCids {
-					if containsAny(collFilters, cID) || containsAny(collFilters, collSlugByID[cID]) {
-						matched = true
-						break
-					}
-				}
-			}
-			if !matched && cid != "" && containsAny(collFilters, collSlugByID[cid]) {
-				matched = true
-			}
-			if !matched {
-				continue
-			}
-		}
-		if len(catFilters) > 0 {
-			matchedCat := false
-			if p.Metadata != nil {
-				if s, ok := p.Metadata["category_id"].(string); ok && containsAny(catFilters, s) {
-					matchedCat = true
-				}
-				if !matchedCat {
-					if s, ok := p.Metadata["category_handle"].(string); ok && containsAny(catFilters, s) {
-						matchedCat = true
-					}
-				}
-				if !matchedCat {
-					if arr, ok := p.Metadata["category_ids"].([]any); ok {
-						for _, item := range arr {
-							if s, ok := item.(string); ok && containsAny(catFilters, s) {
-								matchedCat = true
-								break
-							}
-						}
-					}
-				}
-			}
-			if !matchedCat {
-				continue
-			}
-		}
-		if qFilter != "" {
-			hay := strings.ToLower(p.Name + " " + p.Slug + " " + p.Description + " " + p.SKU + " " + p.Headline + " " + collSlugByID[cid])
-			matchedQ := true
-			for _, tok := range strings.Fields(qFilter) {
-				if !strings.Contains(hay, tok) {
-					matchedQ = false
-					break
-				}
-			}
-			if !matchedQ {
-				continue
-			}
-		}
-		vs := varsByProd[p.Id()]
-		if len(vs) == 0 && len(p.Variants) > 0 {
-			vs = p.Variants
-		}
-		filtered = append(filtered, projectProduct(p, vs, cid, fallbackCur))
-	}
-
-	switch strings.TrimSpace(c.Query("order")) {
-	case "title":
-		sort.Slice(filtered, func(i, j int) bool { return filtered[i].Title < filtered[j].Title })
-	case "-title":
-		sort.Slice(filtered, func(i, j int) bool { return filtered[i].Title > filtered[j].Title })
-	case "created_at":
-		sort.Slice(filtered, func(i, j int) bool { return filtered[i].CreatedAt < filtered[j].CreatedAt })
-	default:
-		sort.Slice(filtered, func(i, j int) bool { return filtered[i].CreatedAt > filtered[j].CreatedAt })
-	}
-
 	limit, offset := parsePageParams(c)
-	page := paginateSlice(filtered, limit, offset)
+	res := filterAndPageProducts(snap, StorefrontProductsQuery{
+		RegionID:      c.Query("region_id"),
+		Handle:        c.Query("handle"),
+		Q:             c.Query("q"),
+		Order:         c.Query("order"),
+		IDs:           queryValues(c, "id", "id[]"),
+		CollectionIDs: queryValues(c, "collection_id", "collection_id[]"),
+		CategoryIDs:   queryValues(c, "category_id", "category_id[]"),
+		Limit:         limit,
+		Offset:        offset,
+	})
 	return http.Render(c, 200, map[string]any{
-		"products": page,
-		"count":    len(filtered),
-		"limit":    limit,
-		"offset":   offset,
+		"products": res.Products,
+		"count":    res.Count,
+		"limit":    res.Limit,
+		"offset":   res.Offset,
 	})
 }
 
 func getStoreProduct(c *zip.Ctx) error {
 	id := strings.TrimSpace(c.Param("productid"))
-	db := orgNamespacedDB(c)
-	_, fallbackCur, _ := loadStoreRegions(c)
-
-	prods := make([]*product.Product, 0)
-	if _, err := product.Query(db).GetAll(&prods); err != nil {
+	p, found, err := StorefrontProduct(c.Context(), middleware.GetOrganization(c), id)
+	if err != nil {
 		return http.Fail(c, 500, "Failed to retrieve product", err)
 	}
-	for _, p := range prods {
-		if p == nil || p.Deleted || p.Hidden {
-			continue
-		}
-		if p.Id() == id || strings.EqualFold(p.Slug, id) {
-			vs := make([]*variant.Variant, 0)
-			_, _ = variant.Query(db).Filter("ProductId=", p.Id()).GetAll(&vs)
-			if len(vs) == 0 && len(p.Variants) > 0 {
-				vs = p.Variants
-			}
-			cid := ""
-			if p.Metadata != nil {
-				if cs, ok := p.Metadata["collection_id"].(string); ok {
-					cid = cs
-				}
-			}
-			if cid == "" {
-				colls := make([]*collection.Collection, 0)
-				_, _ = collection.Query(db).GetAll(&colls)
-				for _, co := range colls {
-					if co == nil || co.Deleted {
-						continue
-					}
-					for _, pid := range co.ProductIds {
-						if pid == p.Id() {
-							cid = co.Id()
-							break
-						}
-					}
-					if cid != "" {
-						break
-					}
-				}
-			}
-			return http.Render(c, 200, map[string]any{
-				"product": projectProduct(p, vs, cid, fallbackCur),
-			})
-		}
+	if !found {
+		return http.Fail(c, 404, fmt.Sprintf("Product %q not found", id), nil)
 	}
-	return http.Fail(c, 404, fmt.Sprintf("Product %q not found", id), nil)
+	return http.Render(c, 200, map[string]any{"product": *p})
 }
 
 func projectCollection(co *collection.Collection) storeCollectionDTO {
@@ -799,33 +698,14 @@ func projectCollection(co *collection.Collection) storeCollectionDTO {
 }
 
 func listStoreCollections(c *zip.Ctx) error {
-	db := orgNamespacedDB(c)
-	rows := make([]*collection.Collection, 0)
-	if _, err := collection.Query(db).GetAll(&rows); err != nil {
+	limit, offset := parsePageParams(c)
+	page, count, err := StorefrontCollections(c.Context(), middleware.GetOrganization(c), c.Query("handle"), limit, offset)
+	if err != nil {
 		return http.Fail(c, 500, "Failed to list collections", err)
 	}
-	handleFilter := strings.TrimSpace(c.Query("handle"))
-	out := make([]storeCollectionDTO, 0, len(rows))
-	for _, co := range rows {
-		if co == nil || co.Deleted {
-			continue
-		}
-		if handleFilter != "" && !strings.EqualFold(co.Slug, handleFilter) && co.Id() != handleFilter {
-			continue
-		}
-		out = append(out, projectCollection(co))
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].ProductCount != out[j].ProductCount {
-			return out[i].ProductCount > out[j].ProductCount
-		}
-		return out[i].Title < out[j].Title
-	})
-	limit, offset := parsePageParams(c)
-	page := paginateSlice(out, limit, offset)
 	return http.Render(c, 200, map[string]any{
 		"collections": page,
-		"count":       len(out),
+		"count":       count,
 		"limit":       limit,
 		"offset":      offset,
 	})
@@ -833,58 +713,25 @@ func listStoreCollections(c *zip.Ctx) error {
 
 func getStoreCollection(c *zip.Ctx) error {
 	id := strings.TrimSpace(c.Param("collectionid"))
-	db := orgNamespacedDB(c)
-	rows := make([]*collection.Collection, 0)
-	if _, err := collection.Query(db).GetAll(&rows); err != nil {
+	co, found, err := StorefrontCollection(c.Context(), middleware.GetOrganization(c), id)
+	if err != nil {
 		return http.Fail(c, 500, "Failed to retrieve collection", err)
 	}
-	for _, co := range rows {
-		if co == nil || co.Deleted {
-			continue
-		}
-		if co.Id() == id || strings.EqualFold(co.Slug, id) {
-			return http.Render(c, 200, map[string]any{"collection": projectCollection(co)})
-		}
+	if !found {
+		return http.Fail(c, 404, fmt.Sprintf("Collection %q not found", id), nil)
 	}
-	return http.Fail(c, 404, fmt.Sprintf("Collection %q not found", id), nil)
+	return http.Render(c, 200, map[string]any{"collection": *co})
 }
 
 func listStoreCategories(c *zip.Ctx) error {
-	db := orgNamespacedDB(c)
-	rows := make([]*productcategory.ProductCategory, 0)
-	if _, err := productcategory.Query(db).GetAll(&rows); err != nil {
+	limit, offset := parsePageParams(c)
+	page, count, err := StorefrontCategories(c.Context(), middleware.GetOrganization(c), c.Query("handle"), limit, offset)
+	if err != nil {
 		return http.Fail(c, 500, "Failed to list product categories", err)
 	}
-	handleFilter := strings.TrimSpace(c.Query("handle"))
-	out := make([]storeCategoryDTO, 0, len(rows))
-	for _, cat := range rows {
-		if cat == nil || cat.Deleted || cat.IsInternal || !cat.IsActive {
-			continue
-		}
-		if handleFilter != "" && !strings.EqualFold(cat.Handle, handleFilter) && cat.Id() != handleFilter {
-			continue
-		}
-		var meta map[string]any
-		if len(cat.Metadata) > 0 {
-			meta = cat.Metadata
-		}
-		out = append(out, storeCategoryDTO{
-			ID:               cat.Id(),
-			Name:             cat.Name,
-			Handle:           cat.Handle,
-			Description:      cat.Description,
-			ParentCategoryID: cat.ParentId,
-			Rank:             cat.Rank,
-			CategoryChildren: []storeCategoryDTO{},
-			Metadata:         meta,
-		})
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Rank < out[j].Rank })
-	limit, offset := parsePageParams(c)
-	page := paginateSlice(out, limit, offset)
 	return http.Render(c, 200, map[string]any{
 		"product_categories": page,
-		"count":              len(out),
+		"count":              count,
 		"limit":              limit,
 		"offset":             offset,
 	})
@@ -892,69 +739,28 @@ func listStoreCategories(c *zip.Ctx) error {
 
 func getStoreVariant(c *zip.Ctx) error {
 	id := strings.TrimSpace(c.Param("variantid"))
-	db := orgNamespacedDB(c)
-	_, fallbackCur, _ := loadStoreRegions(c)
-
-	v := variant.New(db)
-	if err := v.GetById(id); err == nil && !v.Deleted {
-		cur := string(v.Currency)
-		if cur == "" {
-			cur = fallbackCur
-		}
-		if cur == "" {
-			cur = "eur"
-		}
-		return http.Render(c, 200, map[string]any{
-			"variant": storeVariantDTO{
-				ID:                v.Id(),
-				Title:             v.Name,
-				SKU:               v.SKU,
-				InventoryQuantity: v.Inventory,
-				ManageInventory:   v.Inventory > 0,
-				Options:           []storeOptionValueDTO{},
-				CalculatedPrice: &storeCalculatedPrice{
-					CalculatedAmount: majorAmount(v.Price, cur),
-					OriginalAmount:   majorAmount(v.Price, cur),
-					CurrencyCode:     cur,
-					CalculatedPrice:  storeCalculatedPriceDetail{PriceListType: "default"},
-				},
-			},
-		})
+	v, found, err := StorefrontVariant(c.Context(), middleware.GetOrganization(c), id)
+	if err != nil {
+		return http.Fail(c, 500, "Failed to retrieve variant", err)
 	}
-	return http.Fail(c, 404, fmt.Sprintf("Variant %q not found", id), nil)
+	if !found {
+		return http.Fail(c, 404, fmt.Sprintf("Variant %q not found", id), nil)
+	}
+	return http.Render(c, 200, map[string]any{"variant": *v})
 }
 
 func listStoreLocales(c *zip.Ctx) error {
-	regions, _, _ := loadStoreRegions(c)
-	locales := make([]storeLocaleDTO, 0, 2)
-	seen := map[string]bool{}
-	add := func(code, name string) {
-		if !seen[code] {
-			seen[code] = true
-			locales = append(locales, storeLocaleDTO{Code: code, Name: name})
-		}
-	}
-	for _, r := range regions {
-		for _, co := range r.Countries {
-			switch co.ISO2 {
-			case "ie":
-				add("en-IE", "English (Ireland)")
-			case "gb":
-				add("en-GB", "English (UK)")
-			case "us":
-				add("en-US", "English (US)")
-			}
-		}
-	}
-	if len(locales) == 0 {
-		add("en-US", "English")
+	locales, err := StorefrontLocales(c.Context(), middleware.GetOrganization(c))
+	if err != nil {
+		return http.Fail(c, 500, "Failed to list locales", err)
 	}
 	return http.Render(c, 200, map[string]any{"locales": locales})
 }
 
 func listStorePaymentProviders(c *zip.Ctx) error {
-	providers := []storePaymentProviderDTO{
-		{ID: "pp_system_default", IsEnabled: true},
+	providers, err := StorefrontPaymentProviders(c.Context(), middleware.GetOrganization(c))
+	if err != nil {
+		return http.Fail(c, 500, "Failed to list payment providers", err)
 	}
 	return http.Render(c, 200, map[string]any{
 		"payment_providers": providers,
@@ -963,31 +769,10 @@ func listStorePaymentProviders(c *zip.Ctx) error {
 }
 
 func listStoreShippingOptions(c *zip.Ctx) error {
-	db := orgNamespacedDB(c)
-	_, fallbackCur, _ := loadStoreRegions(c)
-	rows := make([]*shippingoption.ShippingOption, 0)
-	if _, err := shippingoption.Query(db).GetAll(&rows); err != nil {
+	out, err := StorefrontShippingOptions(c.Context(), middleware.GetOrganization(c))
+	if err != nil {
 		return http.Fail(c, 500, "Failed to list shipping options", err)
 	}
-	out := make([]storeShippingOptionDTO, 0, len(rows))
-	for _, so := range rows {
-		if so == nil || so.Deleted {
-			continue
-		}
-		out = append(out, storeShippingOptionDTO{
-			ID:         so.Id(),
-			Name:       so.Name,
-			PriceType:  string(so.PriceType),
-			Amount:     majorAmount(so.Amount, fallbackCur),
-			ProviderID: so.ProviderId,
-		})
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Amount != out[j].Amount {
-			return out[i].Amount < out[j].Amount
-		}
-		return out[i].Name < out[j].Name
-	})
 	return http.Render(c, 200, map[string]any{
 		"shipping_options": out,
 		"count":            len(out),
