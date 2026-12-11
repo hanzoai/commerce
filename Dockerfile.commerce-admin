@@ -10,7 +10,7 @@
 # `/admin/config.json` resolves byte-for-byte the same way they do on the
 # binary's /admin mount.
 
-ARG SPA_IMAGE=ghcr.io/hanzoai/spa:sha-957ce25
+ARG SPA_IMAGE=ghcr.io/hanzoai/spa:sha-957ce25@sha256:ab55798661b204872b84f679ffe6ef85d2840b4bf04151fa121b87f33de0aec9
 
 FROM ${SPA_IMAGE} AS spa-bin
 
