@@ -61,6 +61,14 @@ func IsPublicStorefront(c *zip.Ctx) bool {
 	return ok && v
 }
 
+// IsPublicStorefrontCart reports whether this request was resolved via
+// unauthenticated public storefront host resolution on a storefront cart route
+// rather than an IAM or merchant access token.
+func IsPublicStorefrontCart(c *zip.Ctx) bool {
+	v, ok := c.Locals("public_storefront_cart").(bool)
+	return ok && v
+}
+
 // CanonicalStorefrontHost normalizes a Host header into a lowercase bare
 // hostname without port. Returns "" for empty, whitespace, or control inputs.
 func CanonicalStorefrontHost(raw string) string {
@@ -122,6 +130,14 @@ func isStaleStorefrontToken(accessToken string) bool {
 	return tok.Name == "storefront" && tok.Permissions == bit.Field(permission.Published)
 }
 
+func isPublicStorefrontReadMethod(method string) bool {
+	return method == nethttp.MethodGet || method == nethttp.MethodHead
+}
+
+func isPublicStorefrontCartMethod(method string) bool {
+	return method == nethttp.MethodGet || method == nethttp.MethodPost || method == nethttp.MethodDelete
+}
+
 // PublicStorefrontOrToken gates strictly read-only published storefront routes
 // (catalog, regions, collections, categories, search-index, locales, public
 // vehicle/fitment lookups).
@@ -138,6 +154,27 @@ func isStaleStorefrontToken(accessToken string) bool {
 // disabled orgs, unpublished stores, and invalid admin/user tokens fail closed
 // with 401/403.
 func PublicStorefrontOrToken(masks ...bit.Mask) zip.Handler {
+	return publicStorefrontGate(isPublicStorefrontReadMethod, "public_storefront", masks...)
+}
+
+// PublicStorefrontCartOrToken gates storefront cart lifecycle routes ONLY
+// (GET/POST/DELETE under /store/carts/*).
+//
+// Shares the exact host-verification, org.Enabled, store.IsPublic, and
+// non-fallback token rules of PublicStorefrontOrToken, while permitting
+// GET/POST/DELETE for anonymous or stale-publishable-key shoppers on a
+// platform-verified live storefront host. Disallowed methods (PUT/PATCH/etc.),
+// unknown hosts, disabled orgs, unpublished stores, spoofed X-Org-Id headers,
+// and invalid admin/user tokens fail closed with 401/403.
+//
+// Public storefront cart callers are granted ONLY permission.Published (never
+// permission.WriteStore or permission.Admin) and marked with
+// public_storefront_cart=true.
+func PublicStorefrontCartOrToken(masks ...bit.Mask) zip.Handler {
+	return publicStorefrontGate(isPublicStorefrontCartMethod, "public_storefront_cart", masks...)
+}
+
+func publicStorefrontGate(allowedMethod func(string) bool, localKey string, masks ...bit.Mask) zip.Handler {
 	permissions := permission.All
 	if len(masks) > 0 {
 		permissions = permission.None
@@ -195,10 +232,9 @@ func PublicStorefrontOrToken(masks ...bit.Mask) zip.Handler {
 			tokenFailErr = errors.New("No access token provided")
 		}
 
-		// 3. Public published storefront fallback — strictly GET/HEAD only,
-		//    and never for invalid non-storefront credentials.
-		method := c.Method()
-		if (method != nethttp.MethodGet && method != nethttp.MethodHead) || !isStaleStorefrontToken(accessToken) {
+		// 3. Public published storefront fallback — strictly allowed methods
+		//    only, and never for invalid non-storefront credentials.
+		if !allowedMethod(c.Method()) || !isStaleStorefrontToken(accessToken) {
 			return http.Fail(c, tokenFailStatus, tokenFailMsg, tokenFailErr)
 		}
 
@@ -251,7 +287,7 @@ func PublicStorefrontOrToken(masks ...bit.Mask) zip.Handler {
 		org.Live = true
 		c.Locals("permissions", bit.Field(permission.Published))
 		c.Locals("organization", org)
-		c.Locals("public_storefront", true)
+		c.Locals(localKey, true)
 		return c.Next()
 	}
 }
