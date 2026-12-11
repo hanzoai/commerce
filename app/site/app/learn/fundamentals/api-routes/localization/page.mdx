@@ -1,16 +1,14 @@
-import { CodeTabs, CodeTab, Prerequisites } from "@/components/docs"
+import { CodeTabs, CodeTab, Prerequisites, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Localization in API Routes`,
   keywords: ["translation api-routes"]
 }
 
-# {metadata.title}
-
+# Localization in API Routes
 In this chapter, you'll learn how to handle localization in API routes of your Hanzo Commerce application to serve content in different languages.
 
-<Prerequisites
-  items={[
+export const _mdxData1 = [
     {
       text: "Hanzo Commerce.12.4 or later",
       link: "https://github.com/hanzoai/commerce/releases/tag/v2.12.4"
@@ -19,8 +17,9 @@ In this chapter, you'll learn how to handle localization in API routes of your H
       text: "Translation Module Configured",
       link: "!resources!/commerce-modules/translation#configure-translation-module",
     },
-  ]}
-/>
+  ]
+
+<Prerequisites items={_mdxData1} />
 
 ## Overview
 
@@ -117,15 +116,15 @@ Refer to the [JS SDK reference](!resources!/js-sdk#localization-with-js-sdk) for
 For example:
 
 <CodeTabs group="localization">
-  <CodeTab label="Query Parameter" value="query-param">
+<CodeTab label="Query Parameter" value="query-param">
 
 ```bash
 curl "http://localhost:9000/store/products?locale=fr-FR" \
 -H 'x-publishable-api-key: {your_publishable_api_key}'
 ```
 
-  </CodeTab>
-  <CodeTab label="Header" value="header">
+</CodeTab>
+<CodeTab label="Header" value="header">
 
 ```bash
 curl "http://localhost:9000/store/products" \
@@ -133,7 +132,7 @@ curl "http://localhost:9000/store/products" \
 -H 'x-hanzo-locale: fr-FR'
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 The above examples retrieve products with their fields translated to French (France) if translations are available. If no translations exist for the requested locale, the original content stored in the data model is returned.

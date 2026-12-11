@@ -1,11 +1,10 @@
-import { TypeList } from "@/components/docs"
+import { TypeList, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Long-Running Workflows`,
 }
 
-# {metadata.title}
-
+# Long-Running Workflows
 In this chapter, you’ll learn what a long-running workflow is and how to configure it.
 
 ## What is a Long-Running Workflow?
@@ -161,8 +160,7 @@ In this step (which you use in a workflow other than the long-running workflow),
 
 The `setStepSuccess` method of the workflow engine's main service accepts as a parameter an object having the following properties:
 
-<TypeList
-  types={[
+export const _mdxData1 = [
     {
       name: "idempotencyKey",
       type: "`object`",
@@ -201,8 +199,9 @@ The `setStepSuccess` method of the workflow engine's main service accepts as a p
       description: "Set the response of the step. This is similar to the response you return in a step's definition, but since the `async` step doesn't have a response, you set its response when changing its status.",
       optional: false
     },
-  ]}
-/>
+  ]
+
+<TypeList types={_mdxData1} />
 
 ### Change Step Status to Failed
 
@@ -329,8 +328,7 @@ In the above example, you execute the long-running workflow `hello-world` and re
 
 The main service's `subscribe` method allows you to listen to changes in the workflow execution’s status. It accepts an object having three properties:
 
-<TypeList
-  types={[
+export const _mdxData2 = [
     {
       name: "workflowId",
       type: "`string`",
@@ -354,9 +352,9 @@ The main service's `subscribe` method allows you to listen to changes in the wor
       description:
         "The function executed when the workflow execution's status changes. The function receives a data object. It has an `eventType` property, which you use to check the status of the workflow execution.",
     },
-  ]}
-  sectionTitle="Access Long-Running Workflow Status and Result"
-/>
+  ]
+
+<TypeList types={_mdxData2} sectionTitle="Access Long-Running Workflow Status and Result" />
 
 If the value of `eventType` in the `subscriber` function's first parameter is `onFinish`, the workflow finished executing. The first parameter then also has a `result` property holding the workflow's output.
 

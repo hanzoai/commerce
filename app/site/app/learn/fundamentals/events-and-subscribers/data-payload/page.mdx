@@ -4,8 +4,7 @@ export const metadata = {
   title: `Event Data Payload`,
 }
 
-# {metadata.title}
-
+# Event Data Payload
 In this chapter, you'll learn how subscribers receive an event's data payload.
 
 ## Access Event's Data Payload
@@ -41,7 +40,7 @@ export const config: SubscriberConfig = {
 
 The `event` object has the following properties:
 
-<TypeList types={[
+export const _mdxData1 = [
   {
     name: "data",
     type: "`object`",
@@ -58,12 +57,8 @@ The `event` object has the following properties:
     description: "Additional data and context of the emitted event.",
     optional: true
   },
-]} sectionTitle="Access Event's Data Payload" />
+]
+
+<TypeList types={_mdxData1} sectionTitle="Access Event's Data Payload" />
 
 This logs the product ID received in the `product.created` event’s data payload to the console.
-
-{/* ---
-
-## List of Events with Data Payload
-
-Refer to [this reference](!resources!/references/events) for a full list of events emitted by Hanzo Commerce and their data payloads. */}

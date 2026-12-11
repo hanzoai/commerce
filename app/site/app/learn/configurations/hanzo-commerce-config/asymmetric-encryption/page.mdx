@@ -1,11 +1,10 @@
-import { TypeList, Table } from "@/components/docs"
+import { TypeList, Table, Note, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@/components/docs"
 
 export const metadata = {
   title: `Asymmetric Encryption`,
 }
 
-# {metadata.title}
-
+# Asymmetric Encryption
 In this chapter, you'll learn how to configure asymmetric encryption in Hanzo Commerce using public/private key pairs instead of a shared secret.
 
 ## What is Asymmetric Encryption?
@@ -19,54 +18,78 @@ This approach provides better security, supports key rotation, and enables distr
 Asymmetric encryption is useful in several scenarios:
 
 <Table>
-  <Table.Header>
-    <Table.Row>
-      <Table.HeaderCell>
-        Scenario
-      </Table.HeaderCell>
-      <Table.HeaderCell>
-        Description
-      </Table.HeaderCell>
-      <Table.HeaderCell>
-        Benefits
-      </Table.HeaderCell>
-    </Table.Row>
-  </Table.Header>
-  <Table.Body>
-    <Table.Row>
-      <Table.Cell>
-        Multi-Instance Deployments
-      </Table.Cell>
-      <Table.Cell>
-        Running multiple Hanzo Commerce instances behind a load balancer.
-      </Table.Cell>
-      <Table.Cell>
-        Centralized signing, reduced risk if an instance is compromised.
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        Microservices Architecture
-      </Table.Cell>
-      <Table.Cell>
-        Hanzo Commerce as part of a larger microservices ecosystem.
-      </Table.Cell>
-      <Table.Cell>
-        Independent token verification across services.
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        JWKS Support
-      </Table.Cell>
-      <Table.Cell>
-        Dynamic key rotation using JSON Web Key Sets.
-      </Table.Cell>
-      <Table.Cell>
-        Seamless key rotation without service disruption.
-      </Table.Cell>
-    </Table.Row>
-  </Table.Body>
+<TableHeader>
+<TableRow>
+<TableHeaderCell>
+
+Scenario
+
+</TableHeaderCell>
+<TableHeaderCell>
+
+Description
+
+</TableHeaderCell>
+<TableHeaderCell>
+
+Benefits
+
+</TableHeaderCell>
+</TableRow>
+</TableHeader>
+<TableBody>
+<TableRow>
+<TableCell>
+
+Multi-Instance Deployments
+
+</TableCell>
+<TableCell>
+
+Running multiple Hanzo Commerce instances behind a load balancer.
+
+</TableCell>
+<TableCell>
+
+Centralized signing, reduced risk if an instance is compromised.
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+Microservices Architecture
+
+</TableCell>
+<TableCell>
+
+Hanzo Commerce as part of a larger microservices ecosystem.
+
+</TableCell>
+<TableCell>
+
+Independent token verification across services.
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+JWKS Support
+
+</TableCell>
+<TableCell>
+
+Dynamic key rotation using JSON Web Key Sets.
+
+</TableCell>
+<TableCell>
+
+Seamless key rotation without service disruption.
+
+</TableCell>
+</TableRow>
+</TableBody>
 </Table>
 
 ---

@@ -1,11 +1,10 @@
-import { Table } from "@/components/docs"
+import { Table, Note, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@/components/docs"
 
 export const metadata = {
   title: `Throwing and Handling Errors`,
 }
 
-# {metadata.title}
-
+# Throwing and Handling Errors
 In this guide, you'll learn how to throw errors in your Hanzo Commerce application, how it affects an API route's response, and how to change the default error handler of your Hanzo Commerce application.
 
 ## Throw HanzoError
@@ -56,185 +55,197 @@ The error object returned in the response has three properties:
 ### HanzoError Types
 
 <Table>
-  <Table.Header>
-    <Table.Row>
-      <Table.HeaderCell>Type</Table.HeaderCell>
-      <Table.HeaderCell>Description</Table.HeaderCell>
-      <Table.HeaderCell className="w-1/5">Status Code</Table.HeaderCell>
-    </Table.Row>
-  </Table.Header>
-  <Table.Body>
-    <Table.Row>
-      <Table.Cell>
-      
-      `DB_ERROR`
+<TableHeader>
+<TableRow>
+<TableHeaderCell>
 
-      </Table.Cell>
-      <Table.Cell>
-      
-      Indicates a database error.
+Type
 
-      </Table.Cell>
-      <Table.Cell>
-      
-      `500`
+</TableHeaderCell>
+<TableHeaderCell>
 
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-      
-      `DUPLICATE_ERROR`
+Description
 
-      </Table.Cell>
-      <Table.Cell>
-      
-      Indicates a duplicate of a record already exists. For example, when trying to create a customer whose email is registered by another customer.
+</TableHeaderCell>
+<TableHeaderCell className="w-1/5">
 
-      </Table.Cell>
-      <Table.Cell>
-      
-      `422`
+Status Code
 
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-      
-      `INVALID_ARGUMENT` and `UNEXPECTED_STATE`
+</TableHeaderCell>
+</TableRow>
+</TableHeader>
+<TableBody>
+<TableRow>
+<TableCell>
 
-      </Table.Cell>
-      <Table.Cell>
-      
-      Indicates an error that occurred due to incorrect arguments or other unexpected state.
+`DB_ERROR`
 
-      </Table.Cell>
-      <Table.Cell>
-      
-      `500`
+</TableCell>
+<TableCell>
 
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-      
-      `INVALID_DATA`
+Indicates a database error.
 
-      </Table.Cell>
-      <Table.Cell>
-      
-      Indicates a validation error.
+</TableCell>
+<TableCell>
 
-      </Table.Cell>
-      <Table.Cell>
-      
-      `400`
+`500`
 
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-      
-      `UNAUTHORIZED`
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
 
-      </Table.Cell>
-      <Table.Cell>
-      
-      Indicates that a user is not authorized to perform an action or access a route.
+`DUPLICATE_ERROR`
 
-      </Table.Cell>
-      <Table.Cell>
-      
-      `401`
+</TableCell>
+<TableCell>
 
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-      
-      `NOT_FOUND`
+Indicates a duplicate of a record already exists. For example, when trying to create a customer whose email is registered by another customer.
 
-      </Table.Cell>
-      <Table.Cell>
-      
-      Indicates that the requested resource, such as a route or a record, isn't found.
+</TableCell>
+<TableCell>
 
-      </Table.Cell>
-      <Table.Cell>
-      
-      `404`
+`422`
 
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-      
-      `NOT_ALLOWED`
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
 
-      </Table.Cell>
-      <Table.Cell>
-      
-      Indicates that an operation isn't allowed.
+`INVALID_ARGUMENT` and `UNEXPECTED_STATE`
 
-      </Table.Cell>
-      <Table.Cell>
-      
-      `400`
+</TableCell>
+<TableCell>
 
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-      
-      `CONFLICT`
+Indicates an error that occurred due to incorrect arguments or other unexpected state.
 
-      </Table.Cell>
-      <Table.Cell>
-      
-      Indicates that a request conflicts with another previous or ongoing request. The error message in this case is ignored in favor of a default message.
+</TableCell>
+<TableCell>
 
-      </Table.Cell>
-      <Table.Cell>
-      
-      `409`
+`500`
 
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-      
-      `PAYMENT_AUTHORIZATION_ERROR`
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
 
-      </Table.Cell>
-      <Table.Cell>
-      
-      Indicates an error has occurred while authorizing a payment.
+`INVALID_DATA`
 
-      </Table.Cell>
-      <Table.Cell>
-      
-      `422`
+</TableCell>
+<TableCell>
 
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-      
-      Other error types
+Indicates a validation error.
 
-      </Table.Cell>
-      <Table.Cell>
-      
-      Any other error type results in an `unknown_error` code and message.
+</TableCell>
+<TableCell>
 
-      </Table.Cell>
-      <Table.Cell>
-      
-      `500`
+`400`
 
-      </Table.Cell>
-    </Table.Row>
-  </Table.Body>
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`UNAUTHORIZED`
+
+</TableCell>
+<TableCell>
+
+Indicates that a user is not authorized to perform an action or access a route.
+
+</TableCell>
+<TableCell>
+
+`401`
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`NOT_FOUND`
+
+</TableCell>
+<TableCell>
+
+Indicates that the requested resource, such as a route or a record, isn't found.
+
+</TableCell>
+<TableCell>
+
+`404`
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`NOT_ALLOWED`
+
+</TableCell>
+<TableCell>
+
+Indicates that an operation isn't allowed.
+
+</TableCell>
+<TableCell>
+
+`400`
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`CONFLICT`
+
+</TableCell>
+<TableCell>
+
+Indicates that a request conflicts with another previous or ongoing request. The error message in this case is ignored in favor of a default message.
+
+</TableCell>
+<TableCell>
+
+`409`
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`PAYMENT_AUTHORIZATION_ERROR`
+
+</TableCell>
+<TableCell>
+
+Indicates an error has occurred while authorizing a payment.
+
+</TableCell>
+<TableCell>
+
+`422`
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+Other error types
+
+</TableCell>
+<TableCell>
+
+Any other error type results in an `unknown_error` code and message.
+
+</TableCell>
+<TableCell>
+
+`500`
+
+</TableCell>
+</TableRow>
+</TableBody>
 </Table>
 
 ---

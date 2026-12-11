@@ -1,9 +1,7 @@
-declare module "virtual:mdx-routes" {
+declare module "*.mdx" {
   import type { ComponentType } from "react"
-  export type MdxPageModule = {
-    default: ComponentType<{ components?: Record<string, ComponentType<any>> }>
-    metadata?: { title?: string; description?: string }
-  }
-  export const mdxRoutes: Record<string, () => Promise<MdxPageModule>>
-  export const mdxRouteList: string[]
+  export const metadata: { title?: string; description?: string } | undefined
+  export const frontmatter: Record<string, unknown>
+  const MDXContent: ComponentType<{ components?: Record<string, ComponentType<any>> }>
+  export default MDXContent
 }

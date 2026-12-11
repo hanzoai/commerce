@@ -1,11 +1,10 @@
-import { Table } from "@/components/docs"
+import { Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@/components/docs"
 
 export const metadata = {
   title: `Override API Routes`,
 }
 
-# {metadata.title}
-
+# Override API Routes
 In this chapter, you'll learn the approach recommended when you need to override an existing API route in Hanzo Commerce.
 
 ## Approaches to Consider Instead of Overriding API Routes
@@ -15,50 +14,70 @@ While building customizations in your Hanzo Commerce application, you may need t
 Hanzo Commerce provides the following approaches to customize API routes:
 
 <Table>
-  <Table.Header>
-    <Table.Row>
-      <Table.HeaderCell>
-        Approach
-      </Table.HeaderCell>
-      <Table.HeaderCell>
-        Description
-      </Table.HeaderCell>
-    </Table.Row>
-  </Table.Header>
-  <Table.Body>
-    <Table.Row>
-      <Table.Cell>
-        [Pass Additional Data](../additional-data/page.mdx)
-      </Table.Cell>
-      <Table.Cell>
-        Pass custom data to the API route with custom validation.
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        [Perform Custom Logic within an Existing Flows](../../workflows/workflow-hooks/page.mdx)
-      </Table.Cell>
-      <Table.Cell>
-        API routes execute workflows to perform business logic, which may have hooks that allow you to perform custom logic.
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        [Use Custom Middlewares](../middlewares/page.mdx)
-      </Table.Cell>
-      <Table.Cell>
-        Use custom middlewares to perform custom logic before the API route is executed. However, you cannot remove or replace middlewares applied to existing API routes.
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        [Listen to Events in Subscribers](../../events-and-subscribers/page.mdx)
-      </Table.Cell>
-      <Table.Cell>
-        Functionalities in API routes may trigger events that you can handle in subscribers. This is useful if you're performing an action that isn't integral to the API route's core functionality or response.
-      </Table.Cell>
-    </Table.Row>
-  </Table.Body>
+<TableHeader>
+<TableRow>
+<TableHeaderCell>
+
+Approach
+
+</TableHeaderCell>
+<TableHeaderCell>
+
+Description
+
+</TableHeaderCell>
+</TableRow>
+</TableHeader>
+<TableBody>
+<TableRow>
+<TableCell>
+
+[Pass Additional Data](../additional-data/page.mdx)
+
+</TableCell>
+<TableCell>
+
+Pass custom data to the API route with custom validation.
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+[Perform Custom Logic within an Existing Flows](../../workflows/workflow-hooks/page.mdx)
+
+</TableCell>
+<TableCell>
+
+API routes execute workflows to perform business logic, which may have hooks that allow you to perform custom logic.
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+[Use Custom Middlewares](../middlewares/page.mdx)
+
+</TableCell>
+<TableCell>
+
+Use custom middlewares to perform custom logic before the API route is executed. However, you cannot remove or replace middlewares applied to existing API routes.
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+[Listen to Events in Subscribers](../../events-and-subscribers/page.mdx)
+
+</TableCell>
+<TableCell>
+
+Functionalities in API routes may trigger events that you can handle in subscribers. This is useful if you're performing an action that isn't integral to the API route's core functionality or response.
+
+</TableCell>
+</TableRow>
+</TableBody>
 </Table>
 
 If the above approaches do not meet your needs, you can consider the approaches mentioned in the rest of this chapter.
@@ -88,48 +107,68 @@ For example, if you need to allow vendors to access the `POST /admin/products` A
 Some examples of when you might want to replicate an API route include:
 
 <Table>
-  <Table.Header>
-    <Table.Row>
-      <Table.HeaderCell>
-        Use Case
-      </Table.HeaderCell>
-      <Table.HeaderCell>
-        Description
-      </Table.HeaderCell>
-    </Table.Row>
-  </Table.Header>
-  <Table.Body>
-    <Table.Row>
-      <Table.Cell>
-        Custom Validation
-      </Table.Cell>
-      <Table.Cell>
-        You want to change the validation logic for a specific API route, and the [Additional Data](../additional-data/page.mdx) isn't sufficient or applicable.
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        Change Authentication
-      </Table.Cell>
-      <Table.Cell>
-        You want to remove required authentication for a specific API route, or you want to allow custom [actor types](!resources!/commerce-modules/auth/auth-identity-and-actor-types) to access existing protected API routes.
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        Custom Response
-      </Table.Cell>
-      <Table.Cell>
-        You want to change the response format of an existing API route.
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        Override Middleware
-      </Table.Cell>
-      <Table.Cell>
-        You want to override the middleware applied on existing API routes. Because of [how middlewares are ordered and applied](../middlewares/page.mdx#how-are-middlewares-ordered-and-applied), you can't remove or replace middlewares applied to existing API routes.
-      </Table.Cell>
-    </Table.Row>
-  </Table.Body>
+<TableHeader>
+<TableRow>
+<TableHeaderCell>
+
+Use Case
+
+</TableHeaderCell>
+<TableHeaderCell>
+
+Description
+
+</TableHeaderCell>
+</TableRow>
+</TableHeader>
+<TableBody>
+<TableRow>
+<TableCell>
+
+Custom Validation
+
+</TableCell>
+<TableCell>
+
+You want to change the validation logic for a specific API route, and the [Additional Data](../additional-data/page.mdx) isn't sufficient or applicable.
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+Change Authentication
+
+</TableCell>
+<TableCell>
+
+You want to remove required authentication for a specific API route, or you want to allow custom [actor types](!resources!/commerce-modules/auth/auth-identity-and-actor-types) to access existing protected API routes.
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+Custom Response
+
+</TableCell>
+<TableCell>
+
+You want to change the response format of an existing API route.
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+Override Middleware
+
+</TableCell>
+<TableCell>
+
+You want to override the middleware applied on existing API routes. Because of [how middlewares are ordered and applied](../middlewares/page.mdx#how-are-middlewares-ordered-and-applied), you can't remove or replace middlewares applied to existing API routes.
+
+</TableCell>
+</TableRow>
+</TableBody>
 </Table>

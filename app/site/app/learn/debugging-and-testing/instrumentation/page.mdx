@@ -1,11 +1,10 @@
-import { Prerequisites, TypeList } from "@/components/docs"
+import { Prerequisites, TypeList, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Configure Instrumentation`,
 }
 
-# {metadata.title}
-
+# Configure Instrumentation
 In this chapter, you'll learn about observability in Hanzo Commerce and how to configure instrumentation with OpenTelemetry.
 
 ## What is Instrumentation?
@@ -29,14 +28,14 @@ Hanzo Commerce uses [OpenTelemetry](https://opentelemetry.io/) for instrumentati
 
 ## How to Configure Instrumentation in Hanzo Commerce?
 
-<Prerequisites
-  items={[
+export const _mdxData1 = [
     {
       text: "An exporter to visualize your application's traces, such as Zipkin.",
       link: "https://zipkin.io/pages/quickstart.html"
     }
-  ]}
-/>
+  ]
+
+<Prerequisites items={_mdxData1} />
 
 ### Install Dependencies
 
@@ -89,8 +88,7 @@ The `NodeSDKConfiguration` properties are accepted since Hanzo Commerce.5.1.
 
 </Note>
 
-<TypeList
-  types={[
+export const _mdxData2 = [
     {
       name: "serviceName",
       type: "`string`",
@@ -136,8 +134,9 @@ The `NodeSDKConfiguration` properties are accepted since Hanzo Commerce.5.1.
       description: "Additional instrumentation options that OpenTelemetry accepts.",
       optional: true
     }
-  ]}
-/>
+  ]
+
+<TypeList types={_mdxData2} />
 
 ---
 

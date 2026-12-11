@@ -3,14 +3,13 @@ products:
   - product
 ---
 
-import { Prerequisites } from "@/components/docs"
+import { Prerequisites, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Guide: Define Module Link Between Brand and Product`,
 }
 
-# {metadata.title}
-
+# Guide: Define Module Link Between Brand and Product
 In this chapter, you'll learn how to define a module link between a brand defined in the [custom Brand Module](../../custom-features/module/page.mdx), and a product defined in the [Product Module](!resources!/commerce-modules/product) that's available in your Hanzo Commerce application out-of-the-box.
 
 Modules are [isolated](../../../fundamentals/modules/isolation/page.mdx) from other resources, ensuring that they're integrated into the Hanzo Commerce application without side effects. However, you may need to build relations between data models of different modules, or you're trying to extend data models from [Commerce Modules](!resources!/commerce-modules) with custom properties. To do that, you define module links.
@@ -19,14 +18,14 @@ A [module link](../../../fundamentals/module-links/page.mdx) forms an associatio
 
 In this chapter, you'll define a module link between the `Brand` data model of the Brand Module, and the `Product` data model of the Product Module. In later chapters, you'll manage and retrieve linked product and brand records.
 
-<Prerequisites
-  items={[
+export const _mdxData1 = [
     {
       text: "Brand Module having a Brand data model",
       link: "/learn/customization/custom-features/module"
     }
-  ]}
-/>
+  ]
+
+<Prerequisites items={_mdxData1} />
 
 ## 1. Define Link
 

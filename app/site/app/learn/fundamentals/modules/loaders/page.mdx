@@ -1,11 +1,10 @@
-import { Prerequisites } from "@/components/docs"
+import { Prerequisites, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Loaders`,
 }
 
-# {metadata.title}
-
+# Loaders
 In this chapter, you’ll learn about loaders and how to use them.
 
 ## What is a Loader?
@@ -137,8 +136,7 @@ As mentioned in this chapter's introduction, loaders are most useful when you ne
 
 Consider your have a MongoDB module that allows you to perform operations on a MongoDB database.
 
-<Prerequisites
-  items={[
+export const _mdxData1 = [
     {
       text: "MongoDB database that you can connect to from a local machine.",
       link: "https://www.mongodb.com"
@@ -147,8 +145,9 @@ Consider your have a MongoDB module that allows you to perform operations on a M
       text: "Install the MongoDB SDK in your Hanzo Commerce application.",
       link: "https://www.mongodb.com/docs/drivers/node/current/quick-start/download-and-install/#install-the-node.js-driver"
     }
-  ]}
-/>
+  ]
+
+<Prerequisites items={_mdxData1} />
 
 To connect to the database, you create the following loader in your module:
 

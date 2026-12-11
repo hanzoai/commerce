@@ -53,6 +53,8 @@
   ],
   "exclude": [
     "node_modules",
-    "out"
+    "dist",
+    "out",
+    ".spa-cache"
   ]
 }

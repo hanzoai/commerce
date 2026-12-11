@@ -1,11 +1,10 @@
-import { TypeList, Tabs, TabsList, TabsTriggerVertical, TabsContent, TabsContentWrapper, Prerequisites, CodeTabs, CodeTab } from "@/components/docs"
+import { TypeList, Tabs, TabsList, TabsTriggerVertical, TabsContent, TabsContentWrapper, Prerequisites, CodeTabs, CodeTab, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Query`,
 }
 
-# {metadata.title}
-
+# Query
 In this chapter, you’ll learn about Query and how to use it to fetch data from modules.
 
 ## What is Query?
@@ -115,7 +114,7 @@ Retrieve the records of a linked data model by passing in `fields` the data mode
 For example:
 
 <CodeTabs group="query">
-  <CodeTab label="query.graph" value="query.graph">
+<CodeTab label="query.graph" value="query.graph">
 
 ```ts highlights={[["6"]]}
 const { data: posts } = await query.graph({
@@ -128,8 +127,8 @@ const { data: posts } = await query.graph({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
+</CodeTab>
+<CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
 
 ```ts highlights={[["6"]]}
 const { data: posts } = useQueryGraphStep({
@@ -142,7 +141,7 @@ const { data: posts } = useQueryGraphStep({
 })
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 `.*` means that all of the data model's properties should be retrieved. You can also retrieve specific properties by replacing the `*` with the property name for each property.
@@ -150,7 +149,7 @@ const { data: posts } = useQueryGraphStep({
 For example:
 
 <CodeTabs group="query">
-  <CodeTab label="query.graph" value="query.graph">
+<CodeTab label="query.graph" value="query.graph">
 
 ```ts
 const { data: posts } = await query.graph({
@@ -164,8 +163,8 @@ const { data: posts } = await query.graph({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
+</CodeTab>
+<CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
 
 ```ts
 const { data: posts } = useQueryGraphStep({
@@ -179,7 +178,7 @@ const { data: posts } = useQueryGraphStep({
 })
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 In the example above, you retrieve only the `id` and `title` properties of the `product` linked to a `post`.
@@ -191,7 +190,7 @@ If the linked data model has `isList` enabled in the link definition, pass in `f
 For example:
 
 <CodeTabs group="query">
-  <CodeTab label="query.graph" value="query.graph">
+<CodeTab label="query.graph" value="query.graph">
 
 ```ts highlights={[["6"]]}
 const { data: posts } = await query.graph({
@@ -204,8 +203,8 @@ const { data: posts } = await query.graph({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
+</CodeTab>
+<CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
 
 ```ts highlights={[["6"]]}
 const { data: posts } = useQueryGraphStep({
@@ -218,7 +217,7 @@ const { data: posts } = useQueryGraphStep({
 })
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 In the example above, you retrieve all products linked to a post.
@@ -288,7 +287,7 @@ The returned `data` is similar to the following:
 ## Apply Filters
 
 <CodeTabs group="query">
-  <CodeTab label="query.graph" value="query.graph">
+<CodeTab label="query.graph" value="query.graph">
 
 ```ts highlights={[["4"], ["5"], ["6"]]}
 const { data: posts } = await query.graph({
@@ -300,8 +299,8 @@ const { data: posts } = await query.graph({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
+</CodeTab>
+<CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
 
 ```ts highlights={[["4"], ["5"], ["6"]]}
 const { data: posts } = useQueryGraphStep({
@@ -313,7 +312,7 @@ const { data: posts } = useQueryGraphStep({
 })
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 The `query.graph` function accepts a `filters` property. You can use this property to filter retrieved records.
@@ -323,7 +322,7 @@ In the example above, you filter the `post` records by the ID `post_123`.
 You can also filter by multiple values of a property. For example:
 
 <CodeTabs group="query">
-  <CodeTab label="query.graph" value="query.graph">
+<CodeTab label="query.graph" value="query.graph">
 
 ```ts highlights={[["4"], ["5"], ["6"], ["7"], ["8"], ["9"]]}
 const { data: posts } = await query.graph({
@@ -338,8 +337,8 @@ const { data: posts } = await query.graph({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
+</CodeTab>
+<CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
 
 ```ts highlights={[["4"], ["5"], ["6"], ["7"], ["8"], ["9"]]}
 const { data: posts } = useQueryGraphStep({
@@ -354,7 +353,7 @@ const { data: posts } = useQueryGraphStep({
 })
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 In the example above, you filter the `post` records by multiple IDs.
@@ -381,7 +380,7 @@ Refer to the [Service Factory Reference](!resources!/service-factory-reference/t
 #### Filter by Not Matching a Value
 
 <CodeTabs group="query">
-  <CodeTab label="query.graph" value="query.graph">
+<CodeTab label="query.graph" value="query.graph">
 
 ```ts highlights={[["4"], ["5"], ["6"], ["7"], ["8"]]}
 const { data: posts } = await query.graph({
@@ -395,8 +394,8 @@ const { data: posts } = await query.graph({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
+</CodeTab>
+<CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
 
 ```ts highlights={[["4"], ["5"], ["6"], ["7"], ["8"]]}
 const { data: posts } = useQueryGraphStep({
@@ -410,7 +409,7 @@ const { data: posts } = useQueryGraphStep({
 })
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 In the example above, only posts that have a title are retrieved.
@@ -418,7 +417,7 @@ In the example above, only posts that have a title are retrieved.
 #### Filter by Not Matching Multiple Values
 
 <CodeTabs group="query">
-  <CodeTab label="query.graph" value="query.graph">
+<CodeTab label="query.graph" value="query.graph">
 
 ```ts highlights={[["4"], ["5"], ["6"], ["7"], ["8"]]}
 const { data: posts } = await query.graph({
@@ -432,8 +431,8 @@ const { data: posts } = await query.graph({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
+</CodeTab>
+<CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
 
 ```ts highlights={[["4"], ["5"], ["6"], ["7"], ["8"]]}
 const { data: posts } = useQueryGraphStep({
@@ -447,7 +446,7 @@ const { data: posts } = useQueryGraphStep({
 })
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 In the example above, only posts that don't have the title `My Post` or `Another Post` are retrieved.
@@ -455,7 +454,7 @@ In the example above, only posts that don't have the title `My Post` or `Another
 #### Filter by a Range
 
 <CodeTabs group="query">
-  <CodeTab label="query.graph" value="query.graph">
+<CodeTab label="query.graph" value="query.graph">
 
 ```ts highlights={[["10"], ["11"], ["12"], ["13"], ["14"], ["15"]]}
 const startToday = new Date()
@@ -476,8 +475,8 @@ const { data: posts } = await query.graph({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
+</CodeTab>
+<CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
 
 ```ts highlights={[["10"], ["11"], ["12"], ["13"], ["14"], ["15"]]}
 const startToday = new Date()
@@ -498,7 +497,7 @@ const { data: posts } = useQueryGraphStep({
 })
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 In the example above, only posts that were published today are retrieved.
@@ -512,7 +511,7 @@ This filter only applies to text-like properties, including `text`, `id`, and `e
 </Note>
 
 <CodeTabs group="query">
-  <CodeTab label="query.graph" value="query.graph">
+<CodeTab label="query.graph" value="query.graph">
 
 ```ts highlights={[["4"], ["5"], ["6"], ["7"], ["8"]]}
 const { data: posts } = await query.graph({
@@ -526,8 +525,8 @@ const { data: posts } = await query.graph({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
+</CodeTab>
+<CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
 
 ```ts highlights={[["4"], ["5"], ["6"], ["7"], ["8"]]}
 const { data: posts } = useQueryGraphStep({
@@ -541,7 +540,7 @@ const { data: posts } = useQueryGraphStep({
 })
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 In the example above, only posts that have the word `My` in their title are retrieved.
@@ -549,7 +548,7 @@ In the example above, only posts that have the word `My` in their title are retr
 #### Filter a Relation's Property
 
 <CodeTabs group="query">
-  <CodeTab label="query.graph" value="query.graph">
+<CodeTab label="query.graph" value="query.graph">
 
 ```ts highlights={[["4"], ["5"], ["6"], ["7"], ["8"]]}
 const { data: posts } = await query.graph({
@@ -563,8 +562,8 @@ const { data: posts } = await query.graph({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
+</CodeTab>
+<CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
 
 ```ts highlights={[["4"], ["5"], ["6"], ["7"], ["8"]]}
 const { data: posts } = useQueryGraphStep({
@@ -578,7 +577,7 @@ const { data: posts } = useQueryGraphStep({
 })
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 While it's not possible to filter by a linked data model's property, you can filter by a relation's property (that is, the property of a related data model that is defined in the same module).
@@ -588,7 +587,7 @@ In the example above, only posts that have an author with the name `John` are re
 #### Filter by Relation Property Not Matching Value
 
 <CodeTabs group="query">
-  <CodeTab label="query.graph" value="query.graph">
+<CodeTab label="query.graph" value="query.graph">
 
 ```ts highlights={[["4"], ["5"], ["6"], ["7"], ["8"], ["9"], ["10"], ["11"], ["12"], ["13"], ["14"], ["15"], ["16"], ["17"], ["18"]]}
 const { data: posts } = await query.graph({
@@ -613,8 +612,8 @@ const { data: posts } = await query.graph({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
+</CodeTab>
+<CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
 
 ```ts highlights={[["4"], ["5"], ["6"], ["7"], ["8"], ["9"], ["10"], ["11"], ["12"], ["13"], ["14"], ["15"], ["16"], ["17"], ["18"]]}
 const { data: posts } = useQueryGraphStep({
@@ -639,7 +638,7 @@ const { data: posts } = useQueryGraphStep({
 })
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 To filter by a relationship property whose value doesn't match a specific condition, use an `$or` operator that applies the following conditions:
@@ -654,7 +653,7 @@ So, in the example above, the query retrieves posts that either don't have an au
 ## Apply Pagination
 
 <CodeTabs group="query">
-  <CodeTab label="query.graph" value="query.graph">
+<CodeTab label="query.graph" value="query.graph">
 
 ```ts highlights={[["8", "skip", "The number of records to skip before fetching the results."], ["9", "take", "The number of records to fetch."]]}
 const { 
@@ -670,8 +669,8 @@ const {
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
+</CodeTab>
+<CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
 
 ```ts highlights={[["8", "skip", "The number of records to skip before fetching the results."], ["9", "take", "The number of records to fetch."]]}
 const { 
@@ -687,7 +686,7 @@ const {
 })
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 The `graph` method's object parameter accepts a `pagination` property to configure the pagination of retrieved records.
@@ -699,7 +698,7 @@ To paginate the returned records, pass the following properties to `pagination`:
 
 When you provide the pagination fields, the `query.graph` method's returned object has a `metadata` property. Its value is an object having the following properties:
 
-<TypeList types={[
+export const _mdxData1 = [
   {
     name: "skip",
     type: "`number`",
@@ -715,12 +714,14 @@ When you provide the pagination fields, the `query.graph` method's returned obje
     type: "`number`",
     description: "The total number of records."
   }
-]} sectionTitle="Apply Pagination" />
+]
+
+<TypeList types={_mdxData1} sectionTitle="Apply Pagination" />
 
 ### Sort Records
 
 <CodeTabs group="query">
-  <CodeTab label="query.graph" value="query.graph">
+<CodeTab label="query.graph" value="query.graph">
 
 ```ts highlights={[["5"], ["6"], ["7"]]}
 const { data: posts } = await query.graph({
@@ -734,8 +735,8 @@ const { data: posts } = await query.graph({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
+</CodeTab>
+<CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
 
 ```ts highlights={[["5"], ["6"], ["7"]]}
 const { data: posts } = useQueryGraphStep({
@@ -749,7 +750,7 @@ const { data: posts } = useQueryGraphStep({
 })
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 <Note>
@@ -780,7 +781,7 @@ The `withDeleted` property is available from [Hanzo Commerce.8.5](https://github
 For example:
 
 <CodeTabs group="query">
-  <CodeTab label="query.graph" value="query.graph">
+<CodeTab label="query.graph" value="query.graph">
 
 ```ts highlights={[["4", "withDeleted", "Include deleted posts in the results."]]}
 const { data: posts } = await query.graph({
@@ -790,8 +791,8 @@ const { data: posts } = await query.graph({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
+</CodeTab>
+<CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
 
 ```ts highlights={[["4", "withDeleted", "Include deleted posts in the results."]]}
 const { data: posts } = useQueryGraphStep({
@@ -801,7 +802,7 @@ const { data: posts } = useQueryGraphStep({
 })
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 In the example above, you retrieve all posts, including deleted ones.
@@ -816,7 +817,7 @@ export const withDeletedHighlights = [
 ]
 
 <CodeTabs group="query">
-  <CodeTab label="query.graph" value="query.graph">
+<CodeTab label="query.graph" value="query.graph">
 
 ```ts highlights={withDeletedHighlights}
 const { data: posts } = await query.graph({
@@ -831,8 +832,8 @@ const { data: posts } = await query.graph({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
+</CodeTab>
+<CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
 
 ```ts highlights={withDeletedHighlights}
 const { data: posts } = useQueryGraphStep({
@@ -847,7 +848,7 @@ const { data: posts } = useQueryGraphStep({
 })
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 In the example above, you retrieve only deleted posts by enabling the `withDeleted` property and adding a filter to only retrieve records where the `deleted_at` property is not `null`.
@@ -856,8 +857,7 @@ In the example above, you retrieve only deleted posts by enabling the `withDelet
 
 ## Retrieve Localized Data
 
-<Prerequisites
-  items={[
+export const _mdxData2 = [
     {
       text: "Hanzo Commerce.12.4 or later",
       link: "https://github.com/hanzoai/commerce/releases/tag/v2.12.4"
@@ -866,13 +866,14 @@ In the example above, you retrieve only deleted posts by enabling the `withDelet
       text: "Translation Module Configured",
       link: "!resources!/commerce-modules/translation#configure-translation-module",
     },
-  ]}
-/>
+  ]
+
+<Prerequisites items={_mdxData2} />
 
 To retrieve localized data for data models that have translations, pass a `locale` property in the second parameter object of the `query.graph` method.
 
 <CodeTabs group="query">
-  <CodeTab label="query.graph" value="query.graph">
+<CodeTab label="query.graph" value="query.graph">
 
 ```ts highlights={[["7", "locale", "Pass the locale to retrieve localized data."]]}
 const { data: products } = await query.graph(
@@ -886,8 +887,8 @@ const { data: products } = await query.graph(
 )
 ```
 
-  </CodeTab>
-  <CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
+</CodeTab>
+<CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
 
 ```ts highlights={[["5", "locale", "Pass the locale to retrieve localized data."]]}
 const { data: products } = useQueryGraphStep({
@@ -899,7 +900,7 @@ const { data: products } = useQueryGraphStep({
 })
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 The `locale` property is a string representing the locale code following the [IETF BCP 47 standard](https://gist.github.com/typpo/b2b828a35e683b9bf8db91b5404f1bd1).
@@ -919,7 +920,7 @@ The `query.graph` method accepts as a second parameter an object that can have a
 For example:
 
 <CodeTabs group="query">
-  <CodeTab label="query.graph" value="query.graph">
+<CodeTab label="query.graph" value="query.graph">
 
 ```ts
 const { data: posts } = await query.graph({
@@ -933,8 +934,8 @@ const { data: posts } = await query.graph({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
+</CodeTab>
+<CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
 
 ```ts
 const { data: posts } = useQueryGraphStep({
@@ -949,7 +950,7 @@ const { data: posts } = useQueryGraphStep({
 })
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 In the example above, if no post is found with the ID `post_123`, Query throws an error. This is useful to stop execution when a record is expected to exist.
@@ -961,7 +962,7 @@ The `throwIfKeyNotFound` option can also be used to throw an error if the ID of 
 For example:
 
 <CodeTabs group="query">
-  <CodeTab label="query.graph" value="query.graph">
+<CodeTab label="query.graph" value="query.graph">
 
 ```ts
 const { data: posts } = await query.graph({
@@ -976,8 +977,8 @@ const { data: posts } = await query.graph({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
+</CodeTab>
+<CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
 
 ```ts
 const { data: posts } = useQueryGraphStep({
@@ -993,7 +994,7 @@ const { data: posts } = useQueryGraphStep({
 })
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 In the example above, Query throws an error either if no post is found with the ID `post_123` or if it's found but its author ID isn't `author_123`.
@@ -1003,7 +1004,7 @@ In the above example, it's assumed that a post belongs to an author, so it has a
 For example:
 
 <CodeTabs group="query">
-  <CodeTab label="query.graph" value="query.graph">
+<CodeTab label="query.graph" value="query.graph">
 
 ```ts
 const { data: posts } = await query.graph({
@@ -1020,8 +1021,8 @@ const { data: posts } = await query.graph({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
+</CodeTab>
+<CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
 
 ```ts
 const { data: posts } = useQueryGraphStep({
@@ -1039,7 +1040,7 @@ const { data: posts } = useQueryGraphStep({
 })
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 In the example above, Query throws an error if no author is found with the ID `author_123` or if the author is found but doesn't have a post with the ID `post_123`.
@@ -1048,14 +1049,14 @@ In the example above, Query throws an error if no author is found with the ID `a
 
 ## Cache Query Results
 
-<Prerequisites
-  items={[
+export const _mdxData3 = [
     {
       text: "Caching Module installed with a provider.",
       link: "!resources!/infrastructure-modules/caching#install-the-caching-module"
     }
-  ]}
-/>
+  ]
+
+<Prerequisites items={_mdxData3} />
 
 <Note>
 
@@ -1068,7 +1069,7 @@ You can cache Query results to improve performance and reduce database load. To 
 For example, to enable caching for a query:
 
 <CodeTabs group="query">
-  <CodeTab label="query.graph" value="query.graph">
+<CodeTab label="query.graph" value="query.graph">
 
 ```ts highlights={[["6", "enable", "Enable caching for this query."]]}
 const { data: products } = await query.graph({
@@ -1081,8 +1082,8 @@ const { data: products } = await query.graph({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
+</CodeTab>
+<CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
 
 ```ts highlights={[["6", "enable", "Enable caching for this query."]]}
 const { data: products } = useQueryGraphStep({
@@ -1096,7 +1097,7 @@ const { data: products } = useQueryGraphStep({
 })
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 In this example, you enable caching of the query's results. The next time the same query is executed, the results are returned from the cache instead of querying the database.
@@ -1111,8 +1112,7 @@ Refer to the [Caching Module documentation](!resources!/infrastructure-modules/c
 
 `cache` is an object that accepts the following properties:
 
-<TypeList
-  types={[
+export const _mdxData4 = [
     {
       type: "`boolean` \| `((args: any[]) => boolean \| undefined)`",
       name: "enable",
@@ -1145,9 +1145,9 @@ Refer to the [Caching Module documentation](!resources!/infrastructure-modules/c
       name: "providers",
       description: "The IDs of the providers to use for caching. If not provided, the [default Caching Module Provider](!resources!/infrastructure-modules/caching/providers#default-caching-module-provider) is used. If multiple providers are passed, the cache is stored and retrieved in those providers in order.\n\nIf a function is passed, it receives as a parameter the `query.graph` parameters, and return an array of strings indicating the providers to use."
     }
-  ]}
-  sectionTitle="Cache Properties"
-/>
+  ]
+
+<TypeList types={_mdxData4} sectionTitle="Cache Properties" />
 
 ### Set Cache Key
 
@@ -1158,7 +1158,7 @@ Alternatively, you can set a custom cache key for a query. This is useful if you
 To set the cache key of a query, pass the `cache.key` option:
 
 <CodeTabs group="query">
-  <CodeTab label="query.graph" value="query.graph">
+<CodeTab label="query.graph" value="query.graph">
 
 ```ts highlights={[["7"]]}
 const { data: products } = await query.graph({
@@ -1174,8 +1174,8 @@ const { data: products } = await query.graph({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
+</CodeTab>
+<CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
 
 ```ts highlights={[["7"]]}
 const { data: products } = useQueryGraphStep({
@@ -1192,7 +1192,7 @@ const { data: products } = useQueryGraphStep({
 })
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 In the example above, you cache the query results with the `products-123456` key.
@@ -1244,7 +1244,7 @@ Alternatively, you can set the cache tags of a query manually. This is useful if
 To set the cache tags of a query, pass the `cache.tags` option:
 
 <CodeTabs group="query">
-  <CodeTab label="query.graph" value="query.graph">
+<CodeTab label="query.graph" value="query.graph">
 
 ```ts highlights={[["7"]]}
 const { data: products } = await query.graph({
@@ -1258,8 +1258,8 @@ const { data: products } = await query.graph({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
+</CodeTab>
+<CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
 
 ```ts highlights={[["7"]]}
 const { data: products } = useQueryGraphStep({
@@ -1276,7 +1276,7 @@ const { data: products } = useQueryGraphStep({
 })
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 In the example above, you cache the query results with the `Product:list:*` tag.
@@ -1326,7 +1326,7 @@ Alternatively, you can set a custom TTL for a query. This is useful if you want 
 To set the TTL of the cached query results to a custom value, use the `cache.ttl` option:
 
 <CodeTabs group="query">
-  <CodeTab label="query.graph" value="query.graph">
+<CodeTab label="query.graph" value="query.graph">
 
 ```ts highlights={[["7"]]}
 const { data: products } = await query.graph({
@@ -1340,8 +1340,8 @@ const { data: products } = await query.graph({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
+</CodeTab>
+<CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
 
 ```ts highlights={[["7"]]}
 const { data: products } = useQueryGraphStep({
@@ -1356,7 +1356,7 @@ const { data: products } = useQueryGraphStep({
 })
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 In the example above, you set the TTL of the cached query result to `100` seconds. It will be invalidated after that time.
@@ -1399,7 +1399,7 @@ Alternatively, you can disable auto invalidation of cached query results. This i
 To configure invalidation behavior, use the `cache.autoInvalidate` option:
 
 <CodeTabs group="query">
-  <CodeTab label="query.graph" value="query.graph">
+<CodeTab label="query.graph" value="query.graph">
 
 ```ts highlights={[["7"]]}
 const { data: products } = await query.graph({
@@ -1413,8 +1413,8 @@ const { data: products } = await query.graph({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
+</CodeTab>
+<CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
 
 ```ts highlights={[["7"]]}
 const { data: products } = useQueryGraphStep({
@@ -1429,7 +1429,7 @@ const { data: products } = useQueryGraphStep({
 })
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 In this example, you disable auto invalidation of the query result. You must [invalidate](!resources!/references/caching-service#clear) the cached data manually.
@@ -1475,7 +1475,7 @@ Alternatively, you can set the caching provider to use for a query. This is usef
 To configure the caching providers, use the `cache.providers` option:
 
 <CodeTabs group="query">
-  <CodeTab label="query.graph" value="query.graph">
+<CodeTab label="query.graph" value="query.graph">
 
 ```ts highlights={[["7"]]}
 const { data: products } = await query.graph({
@@ -1489,8 +1489,8 @@ const { data: products } = await query.graph({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
+</CodeTab>
+<CodeTab label="useQueryGraphStep" value="useQueryGraphStep">
 
 ```ts highlights={[["7"]]}
 const { data: products } = useQueryGraphStep({
@@ -1505,7 +1505,7 @@ const { data: products } = useQueryGraphStep({
 })
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 In the example above, you specify the providers with ID `caching-redis` and `caching-memcached` to cache the query results. These IDs must match the IDs of the providers in `hanzo-commerce-config.ts`.

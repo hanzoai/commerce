@@ -79,6 +79,13 @@ api/billing/plans/*
 /backfill-events
 app/admin/dist/
 app/admin/out/
+app/site/dist/
+app/site/out/
+app/site/.spa-cache/
+app/site/public/sitemap.xml
+app/site/public/robots.txt
+app/site/public/favicon.ico
+app/site/public/icon.ico
 app/store/dist/
 app/store/out/
 app/store/.spa-cache/

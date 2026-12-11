@@ -1,11 +1,10 @@
-import { CodeTabs, CodeTab } from "@/components/docs"
+import { CodeTabs, CodeTab, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Emit Workflow and Service Events`,
 }
 
-# {metadata.title}
-
+# Emit Workflow and Service Events
 In this chapter, you'll learn about event types and how to emit an event in a service or workflow.
 
 ## Event Types
@@ -168,7 +167,7 @@ To emit a service event:
 1. Resolve `event_bus` from the module's container in your service's constructor:
 
 <CodeTabs group="service_type">
-  <CodeTab label="Extending Service Factory" value="service_factory">
+<CodeTab label="Extending Service Factory" value="service_factory">
 
 ```ts title="src/modules/blog/service.ts" highlights={["9"]}
 import { IEventBusService } from "@hanzo/commerce-framework/types"
@@ -186,8 +185,8 @@ class BlogModuleService extends HanzoService({
 }
 ```
 
-  </CodeTab>
-  <CodeTab label="Without Service Factory" value="no_service_factory">
+</CodeTab>
+<CodeTab label="Without Service Factory" value="no_service_factory">
 
 ```ts title="src/modules/blog/service.ts" highlights={["6"]}
 import { IEventBusService } from "@hanzo/commerce-framework/types"
@@ -201,7 +200,7 @@ class BlogModuleService {
 }
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 2. Use the event bus service's `emit` method in the service's methods to emit an event:
@@ -237,7 +236,7 @@ The method accepts an object having the following properties:
 3. By default, the Event Module's service isn't injected into your module's container. To add it to the container, pass it in the module's registration object in `hanzo-commerce-config.ts` in the `dependencies` property:
 
 <CodeTabs group="module-deps">
-  <CodeTab label="Module Registration" value="module_registration">
+<CodeTab label="Module Registration" value="module_registration">
 
 export const depsHighlight = [
   ["8", "dependencies", "An array of module registration names to inject into the Module's container."],
@@ -259,8 +258,8 @@ module.exports = defineConfig({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="Module Provider Registration" value="module_registration_factory">
+</CodeTab>
+<CodeTab label="Module Provider Registration" value="module_registration_factory">
 
 export const providerHighlights = [
   ["8", "dependencies", "An array of module registration names to inject into the module and provider's container."],
@@ -292,7 +291,7 @@ module.exports = defineConfig({
   ],
 })
 ```
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 

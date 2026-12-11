@@ -1,11 +1,10 @@
-import { Table, CardList } from "@/components/docs"
+import { Table, CardList, Note, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@/components/docs"
 
 export const metadata = {
   title: `From Hanzo Commerce v1 to v2: Conceptual Differences`,
 }
 
-# {metadata.title}
-
+# From Hanzo Commerce v1 to v2: Conceptual Differences
 In this chapter, you'll learn about the differences and changes between concepts in Hanzo Commerce v1 to v2.
 
 ## What to Expect in This Chapter
@@ -201,170 +200,250 @@ module.exports = defineConfig({
 You can refer to the full list of configurations in the [Hanzo Commerce Configurations](../../configurations/hanzo-commerce-config/page.mdx) chapter. The following table highlights the main changes between v1 and v2:
 
 <Table>
-  <Table.Header>
-    <Table.Row>
-      <Table.HeaderCell>
-        Hanzo Commerce v1
-      </Table.HeaderCell>
-      <Table.HeaderCell>
-        Hanzo Commerce
-      </Table.HeaderCell>
-    </Table.Row>
-  </Table.Header>
-  <Table.Body>
-    <Table.Row>
-      <Table.Cell>
-        `projectConfig.store_cors`
-      </Table.Cell>
-      <Table.Cell>
-        [projectConfig.http.storeCors](../../configurations/hanzo-commerce-config/page.mdx#httpstorecors)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `projectConfig.admin_cors`
-      </Table.Cell>
-      <Table.Cell>
-        [projectConfig.http.adminCors](../../configurations/hanzo-commerce-config/page.mdx#httpadmincors)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `projectConfig.auth_cors`
-      </Table.Cell>
-      <Table.Cell>
-        [projectConfig.http.authCors](../../configurations/hanzo-commerce-config/page.mdx#httpauthcors)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `projectConfig.cookie_secret`
-      </Table.Cell>
-      <Table.Cell>
-        [projectConfig.http.cookieSecret](../../configurations/hanzo-commerce-config/page.mdx#httpcookiesecret)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `projectConfig.jwt_secret`
-      </Table.Cell>
-      <Table.Cell>
-        [projectConfig.http.jwtSecret](../../configurations/hanzo-commerce-config/page.mdx#httpjwtsecret)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `projectConfig.database_database`
-      </Table.Cell>
-      <Table.Cell>
-        [projectConfig.databaseName](../../configurations/hanzo-commerce-config/page.mdx#databasename)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `projectConfig.database_url`
-      </Table.Cell>
-      <Table.Cell>
-        [projectConfig.databaseUrl](../../configurations/hanzo-commerce-config/page.mdx#databaseurl)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `projectConfig.database_schema`
-      </Table.Cell>
-      <Table.Cell>
-        [projectConfig.databaseSchema](../../configurations/hanzo-commerce-config/page.mdx#databaseschema)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `projectConfig.database_logging`
-      </Table.Cell>
-      <Table.Cell>
-        [projectConfig.databaseLogging](../../configurations/hanzo-commerce-config/page.mdx#databaselogging)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `projectConfig.database_extra`
-      </Table.Cell>
-      <Table.Cell>
-        [projectConfig.databaseDriverOptions](../../configurations/hanzo-commerce-config/page.mdx#databasedriveroptions)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `projectConfig.database_driver_options`
-      </Table.Cell>
-      <Table.Cell>
-        [projectConfig.databaseDriverOptions](../../configurations/hanzo-commerce-config/page.mdx#databasedriveroptions)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `projectConfig.redis_url`
-      </Table.Cell>
-      <Table.Cell>
-        [projectConfig.redisUrl](../../configurations/hanzo-commerce-config/page.mdx#redisurl)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `projectConfig.redis_prefix`
-      </Table.Cell>
-      <Table.Cell>
-        [projectConfig.redisPrefix](../../configurations/hanzo-commerce-config/page.mdx#redisprefix)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `projectConfig.redis_options`
-      </Table.Cell>
-      <Table.Cell>
-        [projectConfig.redisOptions](../../configurations/hanzo-commerce-config/page.mdx#redisoptions)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `projectConfig.session_options`
-      </Table.Cell>
-      <Table.Cell>
-        [projectConfig.sessionOptions](../../configurations/hanzo-commerce-config/page.mdx#sessionoptions)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `projectConfig.http_compression`
-      </Table.Cell>
-      <Table.Cell>
-        [projectConfig.http.compression](../../configurations/hanzo-commerce-config/page.mdx#httpcompression)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `projectConfig.jobs_batch_size`
-      </Table.Cell>
-      <Table.Cell>
-        No longer supported.
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `projectConfig.worker_mode`
-      </Table.Cell>
-      <Table.Cell>
-        [projectConfig.workerMode](../../configurations/hanzo-commerce-config/page.mdx#workermode)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `modules`
-      </Table.Cell>
-      <Table.Cell>
-        [Array of modules](../../configurations/hanzo-commerce-config/page.mdx#module-configurations-modules)
-      </Table.Cell>
-    </Table.Row>
-  </Table.Body>
+<TableHeader>
+<TableRow>
+<TableHeaderCell>
+
+Hanzo Commerce v1
+
+</TableHeaderCell>
+<TableHeaderCell>
+
+Hanzo Commerce
+
+</TableHeaderCell>
+</TableRow>
+</TableHeader>
+<TableBody>
+<TableRow>
+<TableCell>
+
+`projectConfig.store_cors`
+
+</TableCell>
+<TableCell>
+
+[projectConfig.http.storeCors](../../configurations/hanzo-commerce-config/page.mdx#httpstorecors)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`projectConfig.admin_cors`
+
+</TableCell>
+<TableCell>
+
+[projectConfig.http.adminCors](../../configurations/hanzo-commerce-config/page.mdx#httpadmincors)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`projectConfig.auth_cors`
+
+</TableCell>
+<TableCell>
+
+[projectConfig.http.authCors](../../configurations/hanzo-commerce-config/page.mdx#httpauthcors)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`projectConfig.cookie_secret`
+
+</TableCell>
+<TableCell>
+
+[projectConfig.http.cookieSecret](../../configurations/hanzo-commerce-config/page.mdx#httpcookiesecret)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`projectConfig.jwt_secret`
+
+</TableCell>
+<TableCell>
+
+[projectConfig.http.jwtSecret](../../configurations/hanzo-commerce-config/page.mdx#httpjwtsecret)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`projectConfig.database_database`
+
+</TableCell>
+<TableCell>
+
+[projectConfig.databaseName](../../configurations/hanzo-commerce-config/page.mdx#databasename)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`projectConfig.database_url`
+
+</TableCell>
+<TableCell>
+
+[projectConfig.databaseUrl](../../configurations/hanzo-commerce-config/page.mdx#databaseurl)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`projectConfig.database_schema`
+
+</TableCell>
+<TableCell>
+
+[projectConfig.databaseSchema](../../configurations/hanzo-commerce-config/page.mdx#databaseschema)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`projectConfig.database_logging`
+
+</TableCell>
+<TableCell>
+
+[projectConfig.databaseLogging](../../configurations/hanzo-commerce-config/page.mdx#databaselogging)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`projectConfig.database_extra`
+
+</TableCell>
+<TableCell>
+
+[projectConfig.databaseDriverOptions](../../configurations/hanzo-commerce-config/page.mdx#databasedriveroptions)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`projectConfig.database_driver_options`
+
+</TableCell>
+<TableCell>
+
+[projectConfig.databaseDriverOptions](../../configurations/hanzo-commerce-config/page.mdx#databasedriveroptions)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`projectConfig.redis_url`
+
+</TableCell>
+<TableCell>
+
+[projectConfig.redisUrl](../../configurations/hanzo-commerce-config/page.mdx#redisurl)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`projectConfig.redis_prefix`
+
+</TableCell>
+<TableCell>
+
+[projectConfig.redisPrefix](../../configurations/hanzo-commerce-config/page.mdx#redisprefix)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`projectConfig.redis_options`
+
+</TableCell>
+<TableCell>
+
+[projectConfig.redisOptions](../../configurations/hanzo-commerce-config/page.mdx#redisoptions)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`projectConfig.session_options`
+
+</TableCell>
+<TableCell>
+
+[projectConfig.sessionOptions](../../configurations/hanzo-commerce-config/page.mdx#sessionoptions)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`projectConfig.http_compression`
+
+</TableCell>
+<TableCell>
+
+[projectConfig.http.compression](../../configurations/hanzo-commerce-config/page.mdx#httpcompression)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`projectConfig.jobs_batch_size`
+
+</TableCell>
+<TableCell>
+
+No longer supported.
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`projectConfig.worker_mode`
+
+</TableCell>
+<TableCell>
+
+[projectConfig.workerMode](../../configurations/hanzo-commerce-config/page.mdx#workermode)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`modules`
+
+</TableCell>
+<TableCell>
+
+[Array of modules](../../configurations/hanzo-commerce-config/page.mdx#module-configurations-modules)
+
+</TableCell>
+</TableRow>
+</TableBody>
 </Table>
 
 #### Plugin Changes
@@ -458,58 +537,82 @@ module.exports = defineConfig({
 You can refer to the [Hanzo Commerce Configuration](../../configurations/hanzo-commerce-config/page.mdx#admin-configurations-admin) chapter to learn about all the admin configurations. The following table highlights the main changes between v1 and v2:
 
 <Table>
-  <Table.Header>
-    <Table.Row>
-      <Table.HeaderCell>
-        Hanzo Commerce v1
-      </Table.HeaderCell>
-      <Table.HeaderCell>
-        Hanzo Commerce
-      </Table.HeaderCell>
-    </Table.Row>
-  </Table.Header>
-  <Table.Body>
-    <Table.Row>
-      <Table.Cell>
-        `serve`
-      </Table.Cell>
-      <Table.Cell>
-        [admin.disable](../../configurations/hanzo-commerce-config/page.mdx#disable)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `autoRebuild`
-      </Table.Cell>
-      <Table.Cell>
-        No longer supported. The Hanzo Commerce Admin is always built when you run the `hanzo-commerce build` command.
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `backend`
-      </Table.Cell>
-      <Table.Cell>
-        [admin.backendUrl](../../configurations/hanzo-commerce-config/page.mdx#backendurl)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `outDir`
-      </Table.Cell>
-      <Table.Cell>
-        No longer supported. The Hanzo Commerce Admin is now built in the `.hanzo/server/public/admin` directory. Learn more in the [Build](../../build/page.mdx) chapter.
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `develop` options
-      </Table.Cell>
-      <Table.Cell>
-        No longer supported. The [admin.vite](../../configurations/hanzo-commerce-config/page.mdx#vite) property may be used to achieve similar results.
-      </Table.Cell>
-    </Table.Row>
-  </Table.Body>
+<TableHeader>
+<TableRow>
+<TableHeaderCell>
+
+Hanzo Commerce v1
+
+</TableHeaderCell>
+<TableHeaderCell>
+
+Hanzo Commerce
+
+</TableHeaderCell>
+</TableRow>
+</TableHeader>
+<TableBody>
+<TableRow>
+<TableCell>
+
+`serve`
+
+</TableCell>
+<TableCell>
+
+[admin.disable](../../configurations/hanzo-commerce-config/page.mdx#disable)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`autoRebuild`
+
+</TableCell>
+<TableCell>
+
+No longer supported. The Hanzo Commerce Admin is always built when you run the `hanzo-commerce build` command.
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`backend`
+
+</TableCell>
+<TableCell>
+
+[admin.backendUrl](../../configurations/hanzo-commerce-config/page.mdx#backendurl)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`outDir`
+
+</TableCell>
+<TableCell>
+
+No longer supported. The Hanzo Commerce Admin is now built in the `.hanzo/server/public/admin` directory. Learn more in the [Build](../../build/page.mdx) chapter.
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`develop` options
+
+</TableCell>
+<TableCell>
+
+No longer supported. The [admin.vite](../../configurations/hanzo-commerce-config/page.mdx#vite) property may be used to achieve similar results.
+
+</TableCell>
+</TableRow>
+</TableBody>
 </Table>
 
 ### Admin Webpack Configurations
@@ -535,58 +638,82 @@ The Hanzo Commerce CLI for v2 is now in the `@hanzo/commerce-cli` package. Howev
 Refer to the [Hanzo CLI reference](!resources!/hanzo-commerce-cli) for the full list of commands and options. The following table highlights the main changes between v1 and v2:
 
 <Table>
-  <Table.Header>
-    <Table.Row>
-      <Table.HeaderCell>
-        Hanzo Commerce v1
-      </Table.HeaderCell>
-      <Table.HeaderCell>
-        Hanzo Commerce
-      </Table.HeaderCell>
-    </Table.Row>
-  </Table.Header>
-  <Table.Body>
-    <Table.Row>
-      <Table.Cell>
-        `migrations run`
-      </Table.Cell>
-      <Table.Cell>
-        [db:migrate](!resources!/hanzo-commerce-cli/commands/db#dbmigrate)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `migrations revert`
-      </Table.Cell>
-      <Table.Cell>
-        [db:rollback](!resources!/hanzo-commerce-cli/commands/db#dbrollback). However, this command reverts migrations of specific modules, not all migrations.
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `migrations show`
-      </Table.Cell>
-      <Table.Cell>
-        No longer supported.
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `seed`
-      </Table.Cell>
-      <Table.Cell>
-        No longer supported. However, you can create a [custom CLI script](../../fundamentals/custom-cli-scripts/page.mdx) and [seed data in it](../../fundamentals/custom-cli-scripts/seed-data/page.mdx).
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `start-cluster`
-      </Table.Cell>
-      <Table.Cell>
-        [start --cluster \<number\>](!resources!/hanzo-commerce-cli/commands/start)
-      </Table.Cell>
-    </Table.Row>
-  </Table.Body>
+<TableHeader>
+<TableRow>
+<TableHeaderCell>
+
+Hanzo Commerce v1
+
+</TableHeaderCell>
+<TableHeaderCell>
+
+Hanzo Commerce
+
+</TableHeaderCell>
+</TableRow>
+</TableHeader>
+<TableBody>
+<TableRow>
+<TableCell>
+
+`migrations run`
+
+</TableCell>
+<TableCell>
+
+[db:migrate](!resources!/hanzo-commerce-cli/commands/db#dbmigrate)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`migrations revert`
+
+</TableCell>
+<TableCell>
+
+[db:rollback](!resources!/hanzo-commerce-cli/commands/db#dbrollback). However, this command reverts migrations of specific modules, not all migrations.
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`migrations show`
+
+</TableCell>
+<TableCell>
+
+No longer supported.
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`seed`
+
+</TableCell>
+<TableCell>
+
+No longer supported. However, you can create a [custom CLI script](../../fundamentals/custom-cli-scripts/page.mdx) and [seed data in it](../../fundamentals/custom-cli-scripts/seed-data/page.mdx).
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`start-cluster`
+
+</TableCell>
+<TableCell>
+
+[start --cluster \<number\>](!resources!/hanzo-commerce-cli/commands/start)
+
+</TableCell>
+</TableRow>
+</TableBody>
 </Table>
 
 ---
@@ -612,194 +739,286 @@ In v2, some of these plugins are now available as module providers out-of-the-bo
 The following table highlights the alternatives for the Hanzo Commerce v1 plugins:
 
 <Table>
-  <Table.Header>
-    <Table.Row>
-      <Table.HeaderCell>
-        Hanzo Commerce v1
-      </Table.HeaderCell>
-      <Table.HeaderCell>
-        v2 Alternative
-      </Table.HeaderCell>
-    </Table.Row>
-  </Table.Header>
-  <Table.Body>
-    <Table.Row>
-      <Table.Cell>
-        Algolia
-      </Table.Cell>
-      <Table.Cell>
-        [Guide](!resources!/integrations/guides/algolia)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        Brightpearl
-      </Table.Cell>
-      <Table.Cell>
-        Not available, but you can follow the [ERP recipe](!resources!/recipes/erp).
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        Contenful
-      </Table.Cell>
-      <Table.Cell>
-        [Guide](!resources!/integrations/guides/contentful)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        Discount Generator
-      </Table.Cell>
-      <Table.Cell>
-        Not available, but you can build it [as a module](../../fundamentals/modules/page.mdx).
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        IP Lookup
-      </Table.Cell>
-      <Table.Cell>
-        Not available, but you can build it [as a module](../../fundamentals/modules/page.mdx).
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        Klarna
-      </Table.Cell>
-      <Table.Cell>
-        Not available, but you can integrate it as a [Payment Module Provider](!resources!/references/payment/provider).
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        Local File
-      </Table.Cell>
-      <Table.Cell>
-        [Local File Module Provider](!resources!/infrastructure-modules/file/local).
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        Mailchimp
-      </Table.Cell>
-      <Table.Cell>
-        [Guide](!resources!/integrations/guides/mailchimp)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        MinIO
-      </Table.Cell>
-      <Table.Cell>
-        [S3 (compatible APIs) File Module Provider](!resources!/infrastructure-modules/file/s3)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        MeiliSearch
-      </Table.Cell>
-      <Table.Cell>
-        Not available, but you can integrate it [in a module](../../fundamentals/modules/page.mdx).
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        PayPal
-      </Table.Cell>
-      <Table.Cell>
-        Not available, but you can integrate it as a [Payment Module Provider](!resources!/references/payment/provider).
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        Restock Notification
-      </Table.Cell>
-      <Table.Cell>
-        [Guide](!resources!/recipes/commerce-automation/restock-notification)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        S3
-      </Table.Cell>
-      <Table.Cell>
-        [S3 (compatible APIs) File Module Provider](!resources!/infrastructure-modules/file/s3)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        Segment
-      </Table.Cell>
-      <Table.Cell>
-        [Guide](!resources!/integrations/guides/segment)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        SendGrid
-      </Table.Cell>
-      <Table.Cell>
-        [SendGrid Module Provider](!resources!/infrastructure-modules/notification/sendgrid)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        Shopify
-      </Table.Cell>
-      <Table.Cell>
-        Not available, but you can build it [as a module](../../fundamentals/modules/page.mdx).
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        Slack
-      </Table.Cell>
-      <Table.Cell>
-        [Guide](!resources!/integrations/guides/slack)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        Spaces (DigitalOcean)
-      </Table.Cell>
-      <Table.Cell>
-        [S3 (compatible APIs) File Module Provider](!resources!/infrastructure-modules/file/s3).
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        Strapi
-      </Table.Cell>
-      <Table.Cell>
-        Not available, but you can integrate it [in a module](../../fundamentals/modules/page.mdx).
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        Stripe
-      </Table.Cell>
-      <Table.Cell>
-        [Stripe Payment Module Provider](!resources!/commerce-modules/payment/payment-provider/stripe)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        Twilio
-      </Table.Cell>
-      <Table.Cell>
-        [Guide](!resources!/how-to-tutorials/tutorials/phone-auth#step-3-integrate-twilio-sms)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        Wishlist
-      </Table.Cell>
-      <Table.Cell>
-        [Guide](!resources!/plugins/guides/wishlist)
-      </Table.Cell>
-    </Table.Row>
-  </Table.Body>
+<TableHeader>
+<TableRow>
+<TableHeaderCell>
+
+Hanzo Commerce v1
+
+</TableHeaderCell>
+<TableHeaderCell>
+
+v2 Alternative
+
+</TableHeaderCell>
+</TableRow>
+</TableHeader>
+<TableBody>
+<TableRow>
+<TableCell>
+
+Algolia
+
+</TableCell>
+<TableCell>
+
+[Guide](!resources!/integrations/guides/algolia)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+Brightpearl
+
+</TableCell>
+<TableCell>
+
+Not available, but you can follow the [ERP recipe](!resources!/recipes/erp).
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+Contenful
+
+</TableCell>
+<TableCell>
+
+[Guide](!resources!/integrations/guides/contentful)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+Discount Generator
+
+</TableCell>
+<TableCell>
+
+Not available, but you can build it [as a module](../../fundamentals/modules/page.mdx).
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+IP Lookup
+
+</TableCell>
+<TableCell>
+
+Not available, but you can build it [as a module](../../fundamentals/modules/page.mdx).
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+Klarna
+
+</TableCell>
+<TableCell>
+
+Not available, but you can integrate it as a [Payment Module Provider](!resources!/references/payment/provider).
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+Local File
+
+</TableCell>
+<TableCell>
+
+[Local File Module Provider](!resources!/infrastructure-modules/file/local).
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+Mailchimp
+
+</TableCell>
+<TableCell>
+
+[Guide](!resources!/integrations/guides/mailchimp)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+MinIO
+
+</TableCell>
+<TableCell>
+
+[S3 (compatible APIs) File Module Provider](!resources!/infrastructure-modules/file/s3)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+MeiliSearch
+
+</TableCell>
+<TableCell>
+
+Not available, but you can integrate it [in a module](../../fundamentals/modules/page.mdx).
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+PayPal
+
+</TableCell>
+<TableCell>
+
+Not available, but you can integrate it as a [Payment Module Provider](!resources!/references/payment/provider).
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+Restock Notification
+
+</TableCell>
+<TableCell>
+
+[Guide](!resources!/recipes/commerce-automation/restock-notification)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+S3
+
+</TableCell>
+<TableCell>
+
+[S3 (compatible APIs) File Module Provider](!resources!/infrastructure-modules/file/s3)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+Segment
+
+</TableCell>
+<TableCell>
+
+[Guide](!resources!/integrations/guides/segment)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+SendGrid
+
+</TableCell>
+<TableCell>
+
+[SendGrid Module Provider](!resources!/infrastructure-modules/notification/sendgrid)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+Shopify
+
+</TableCell>
+<TableCell>
+
+Not available, but you can build it [as a module](../../fundamentals/modules/page.mdx).
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+Slack
+
+</TableCell>
+<TableCell>
+
+[Guide](!resources!/integrations/guides/slack)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+Spaces (DigitalOcean)
+
+</TableCell>
+<TableCell>
+
+[S3 (compatible APIs) File Module Provider](!resources!/infrastructure-modules/file/s3).
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+Strapi
+
+</TableCell>
+<TableCell>
+
+Not available, but you can integrate it [in a module](../../fundamentals/modules/page.mdx).
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+Stripe
+
+</TableCell>
+<TableCell>
+
+[Stripe Payment Module Provider](!resources!/commerce-modules/payment/payment-provider/stripe)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+Twilio
+
+</TableCell>
+<TableCell>
+
+[Guide](!resources!/how-to-tutorials/tutorials/phone-auth#step-3-integrate-twilio-sms)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+Wishlist
+
+</TableCell>
+<TableCell>
+
+[Guide](!resources!/plugins/guides/wishlist)
+
+</TableCell>
+</TableRow>
+</TableBody>
 </Table>
 
 You can also find Hanzo Commerce and community integrations in the [Integrations](https://hanzo.ai/integrations/) page.
@@ -849,50 +1068,70 @@ In v2, this option is no longer supported. All admin customizations in a plugin 
 This section covers changes to tools that were available in Hanzo Commerce v1.
 
 <Table>
-  <Table.Header>
-    <Table.Row>
-      <Table.HeaderCell>
-        Hanzo Commerce v1
-      </Table.HeaderCell>
-      <Table.HeaderCell>
-        Hanzo Commerce
-      </Table.HeaderCell>
-    </Table.Row>
-  </Table.Header>
-  <Table.Body>
-    <Table.Row>
-      <Table.Cell>
-        JS Client
-      </Table.Cell>
-      <Table.Cell>
-        [JS SDK](!resources!/js-sdk)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        Hanzo Commerce React
-      </Table.Cell>
-      <Table.Cell>
-        No longer supported. Instead, you can [use the JS SDK with Tanstack Query](!resources!/js-sdk#use-tanstack-react-query-in-admin-customizations) or similar approaches.
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        Next.js Starter Template
-      </Table.Cell>
-      <Table.Cell>
-        [Next.js Starter Storefront](!resources!/nextjs-starter). The changes may be big to support v2 commerce changes.
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        Hanzo Commerce Dev CLI
-      </Table.Cell>
-      <Table.Cell>
-        No longer supported.
-      </Table.Cell>
-    </Table.Row>
-  </Table.Body>
+<TableHeader>
+<TableRow>
+<TableHeaderCell>
+
+Hanzo Commerce v1
+
+</TableHeaderCell>
+<TableHeaderCell>
+
+Hanzo Commerce
+
+</TableHeaderCell>
+</TableRow>
+</TableHeader>
+<TableBody>
+<TableRow>
+<TableCell>
+
+JS Client
+
+</TableCell>
+<TableCell>
+
+[JS SDK](!resources!/js-sdk)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+Hanzo Commerce React
+
+</TableCell>
+<TableCell>
+
+No longer supported. Instead, you can [use the JS SDK with Tanstack Query](!resources!/js-sdk#use-tanstack-react-query-in-admin-customizations) or similar approaches.
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+Next.js Starter Template
+
+</TableCell>
+<TableCell>
+
+[Next.js Starter Storefront](!resources!/nextjs-starter). The changes may be big to support v2 commerce changes.
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+Hanzo Commerce Dev CLI
+
+</TableCell>
+<TableCell>
+
+No longer supported.
+
+</TableCell>
+</TableRow>
+</TableBody>
 </Table>
 
 ---
@@ -1130,47 +1369,65 @@ In Hanzo Commerce v1, you accessed dependencies from the container in all your c
 In Hanzo Commerce, there are two containers:
 
 <Table>
-  <Table.Header>
-    <Table.Row>
-      <Table.HeaderCell>
-        Container
-      </Table.HeaderCell>
-      <Table.HeaderCell>
-        Description
-      </Table.HeaderCell>
-      <Table.HeaderCell>
-        Accessed By
-      </Table.HeaderCell>
-    </Table.Row>
-  </Table.Header>
-  <Table.Body>
-    <Table.Row>
-      <Table.Cell>
-        [Hanzo Commerce container](../../fundamentals/hanzo-container/page.mdx)
-      </Table.Cell>  
-      <Table.Cell>
-        Main container that contains Framework and commerce resources, such as services of registered modules.
-      </Table.Cell>
-      <Table.Cell>
-        - Workflows
-        - API routes
-        - Subscribers
-        - Scheduled jobs
-        - Custom CLI scripts
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        [Module container](../../fundamentals/modules/container/page.mdx)
-      </Table.Cell>
-      <Table.Cell>
-        Container of a module. It contains some resources from the Framework, and resources implemented in the module.
-      </Table.Cell>
-      <Table.Cell>
-        Services and loaders in the module.
-      </Table.Cell>
-    </Table.Row>
-  </Table.Body>
+<TableHeader>
+<TableRow>
+<TableHeaderCell>
+
+Container
+
+</TableHeaderCell>
+<TableHeaderCell>
+
+Description
+
+</TableHeaderCell>
+<TableHeaderCell>
+
+Accessed By
+
+</TableHeaderCell>
+</TableRow>
+</TableHeader>
+<TableBody>
+<TableRow>
+<TableCell>
+
+[Hanzo Commerce container](../../fundamentals/hanzo-container/page.mdx)
+
+</TableCell>
+<TableCell>
+
+Main container that contains Framework and commerce resources, such as services of registered modules.
+
+</TableCell>
+<TableCell>
+
+- Workflows
+- API routes
+- Subscribers
+- Scheduled jobs
+- Custom CLI scripts
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+[Module container](../../fundamentals/modules/container/page.mdx)
+
+</TableCell>
+<TableCell>
+
+Container of a module. It contains some resources from the Framework, and resources implemented in the module.
+
+</TableCell>
+<TableCell>
+
+Services and loaders in the module.
+
+</TableCell>
+</TableRow>
+</TableBody>
 </Table>
 
 You can view the list of resources in each container in the [Container Resources](!resources!/hanzo-container-resources) reference.
@@ -1630,50 +1887,70 @@ export const config = {
 The following table highlights concepts that have been removed or changed in Hanzo Commerce and their alternatives:
 
 <Table>
-  <Table.Header>
-    <Table.Row>
-      <Table.HeaderCell>
-        Hanzo Commerce v1
-      </Table.HeaderCell>
-      <Table.HeaderCell>
-        Hanzo Commerce
-      </Table.HeaderCell>
-    </Table.Row>
-  </Table.Header>
-  <Table.Body>
-    <Table.Row>
-      <Table.Cell>
-        Batch Jobs and Strategies
-      </Table.Cell>
-      <Table.Cell>
-        [Long-Running Workflows](../../fundamentals/workflows/long-running-workflow/page.mdx)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        File Service
-      </Table.Cell>
-      <Table.Cell>
-        [File Module Provider](!resources!/infrastructure-modules/file)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        Notification Provider Service
-      </Table.Cell>
-      <Table.Cell>
-        [Notification Module Provider](!resources!/infrastructure-modules/notification)
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        Search Service
-      </Table.Cell>
-      <Table.Cell>
-        Can be integrated as a [module](../../fundamentals/modules/page.mdx).
-      </Table.Cell>
-    </Table.Row>
-  </Table.Body>
+<TableHeader>
+<TableRow>
+<TableHeaderCell>
+
+Hanzo Commerce v1
+
+</TableHeaderCell>
+<TableHeaderCell>
+
+Hanzo Commerce
+
+</TableHeaderCell>
+</TableRow>
+</TableHeader>
+<TableBody>
+<TableRow>
+<TableCell>
+
+Batch Jobs and Strategies
+
+</TableCell>
+<TableCell>
+
+[Long-Running Workflows](../../fundamentals/workflows/long-running-workflow/page.mdx)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+File Service
+
+</TableCell>
+<TableCell>
+
+[File Module Provider](!resources!/infrastructure-modules/file)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+Notification Provider Service
+
+</TableCell>
+<TableCell>
+
+[Notification Module Provider](!resources!/infrastructure-modules/notification)
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+Search Service
+
+</TableCell>
+<TableCell>
+
+Can be integrated as a [module](../../fundamentals/modules/page.mdx).
+
+</TableCell>
+</TableRow>
+</TableBody>
 </Table>
 
 ---

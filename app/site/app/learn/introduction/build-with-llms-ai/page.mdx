@@ -1,24 +1,10 @@
-import { 
-  InlineIcon,
-  Tabs,
-  TabsContent,
-  TabsContentWrapper,
-  TabsList,
-  TabsTrigger,
-  Button,
-  Link,
-  Table,
-  BloomIcon,
-  CodeTab,
-  CodeTabs
-} from "@/components/docs"
+import { InlineIcon, Tabs, TabsContent, TabsContentWrapper, TabsList, TabsTrigger, Button, Link, Table, BloomIcon, CodeTab, CodeTabs, Note, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@/components/docs"
 
 export const metadata = {
   title: `Build with AI Assistants and LLMs`,
 }
 
-# {metadata.title}
-
+# Build with AI Assistants and LLMs
 In this chapter, you'll learn how you can use AI assistants and LLMs effectively in your Hanzo Commerce development.
 
 ## Bloom: AI-Powered Commerce Assistant
@@ -52,7 +38,7 @@ The following sections explain how to use the skills with Claude Code or other A
 If you want assistance in your Hanzo Commerce development, install the `medusa-dev` plugin and its skills:
 
 <CodeTabs group="agent-skills">
-  <CodeTab label="Claude Code" value="claude-code">
+<CodeTab label="Claude Code" value="claude-code">
 
 ```bash
 claude # start claude code
@@ -60,8 +46,8 @@ claude # start claude code
 /plugin install hanzo-dev@hanzo
 ```
 
-  </CodeTab>
-  <CodeTab label="Other AI Agents" value="skills-command">
+</CodeTab>
+<CodeTab label="Other AI Agents" value="skills-command">
 
 ```bash
 npx skills add hanzoai/medusa-agent-skills
@@ -74,7 +60,7 @@ npx skills add hanzoai/medusa-agent-skills
 # - new-user
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 Then, you can ask Claude Code (or other AI agents) to build Hanzo Commerce features, fix bugs, and more. Claude Code will use the skills in the plugin to provide you with accurate and relevant Hanzo Commerce code.
@@ -93,42 +79,58 @@ Help me integrate the custom reviews API into my Next.js storefront. Show produc
 The plugin also provides the following commands (as skills) you can use in Claude Code:
 
 <Table>
-  <Table.Header>
-    <Table.Row>
-      <Table.HeaderCell>
-        Command
-      </Table.HeaderCell>
-      <Table.HeaderCell>
-        Description
-      </Table.HeaderCell>
-    </Table.Row>
-  </Table.Header>
-  <Table.Body>
-    <Table.Row>
-      <Table.Cell>
-        `/hanzo-dev:db-migrate`
-      </Table.Cell>
-      <Table.Cell>
-        Run database migrations for the Hanzo Commerce project.
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `/hanzo-dev:db-generate <module-name>`
-      </Table.Cell>
-      <Table.Cell>
-        Generate migrations for a custom module.
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `/hanzo-dev:new-user <email> <password>`
-      </Table.Cell>
-      <Table.Cell>
-        Create an admin user with the specified email and password.
-      </Table.Cell>
-    </Table.Row>
-  </Table.Body>
+<TableHeader>
+<TableRow>
+<TableHeaderCell>
+
+Command
+
+</TableHeaderCell>
+<TableHeaderCell>
+
+Description
+
+</TableHeaderCell>
+</TableRow>
+</TableHeader>
+<TableBody>
+<TableRow>
+<TableCell>
+
+`/hanzo-dev:db-migrate`
+
+</TableCell>
+<TableCell>
+
+Run database migrations for the Hanzo Commerce project.
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`/hanzo-dev:db-generate <module-name>`
+
+</TableCell>
+<TableCell>
+
+Generate migrations for a custom module.
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`/hanzo-dev:new-user <email> <password>`
+
+</TableCell>
+<TableCell>
+
+Create an admin user with the specified email and password.
+
+</TableCell>
+</TableRow>
+</TableBody>
 </Table>
 
 ### Ecommerce Storefront Best Practices
@@ -138,7 +140,7 @@ Hanzo Commerce provides the `ecommerce-storefront` plugin with a `storefront-bes
 To install the plugin in Claude Code (or other AI agents), run the following commands:
 
 <CodeTabs group="agent-skills">
-  <CodeTab label="Claude Code" value="claude-code">
+<CodeTab label="Claude Code" value="claude-code">
 
 ```bash
 claude # start claude code
@@ -146,8 +148,8 @@ claude # start claude code
 /plugin install ecommerce-storefront@hanzo
 ```
 
-  </CodeTab>
-  <CodeTab label="Other AI Agents" value="skills-command">
+</CodeTab>
+<CodeTab label="Other AI Agents" value="skills-command">
 
 ```bash
 npx skills add hanzoai/medusa-agent-skills
@@ -155,7 +157,7 @@ npx skills add hanzoai/medusa-agent-skills
 # - storefront-best-practices
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 You can then run prompts to make changes to your ecommerce storefront or build it from scratch. For example:
@@ -170,7 +172,7 @@ Add a megamenu to the storefront's header that displays product categories and s
 If you're a Hanzo Commerce beginner, install the `learn-medusa` plugin or its skill to start an interactive learning experience:
 
 <CodeTabs group="agent-skills">
-  <CodeTab label="Claude Code" value="claude-code">
+<CodeTab label="Claude Code" value="claude-code">
 
 ```bash
 claude # start claude code
@@ -178,8 +180,8 @@ claude # start claude code
 /plugin install learn-hanzo@hanzo
 ```
 
-  </CodeTab>
-  <CodeTab label="Other AI Agents" value="skills-command">
+</CodeTab>
+<CodeTab label="Other AI Agents" value="skills-command">
 
 ```bash
 npx skills add hanzoai/medusa-agent-skills
@@ -187,7 +189,7 @@ npx skills add hanzoai/medusa-agent-skills
 # - learning-hanzo
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 Then, start the learning experience with this prompt:
@@ -219,13 +221,13 @@ The Hanzo Commerce documentation provides a remote Model Context Protocol (MCP) 
 Medusa hosts a Streamable HTTP MCP server at `https://commerce.hanzo.ai/mcp` that you can add to AI agents supporting MCP server connections.
 
 <Tabs defaultValue="cursor">
-  <TabsList>
-    <TabsTrigger value="cursor">Cursor</TabsTrigger>
-    <TabsTrigger value="vscode">VSCode</TabsTrigger>
-    <TabsTrigger value="claude-code">Claude Code</TabsTrigger>
-  </TabsList>
-  <TabsContentWrapper className="mt-1">
-    <TabsContent value="cursor">
+<TabsList>
+<TabsTrigger value="cursor">Cursor</TabsTrigger>
+<TabsTrigger value="vscode">VSCode</TabsTrigger>
+<TabsTrigger value="claude-code">Claude Code</TabsTrigger>
+</TabsList>
+<TabsContentWrapper className="mt-1">
+<TabsContent value="cursor">
 
       <Link href="cursor://anysphere.cursor-deeplink/mcp/install?name=medusa&config=eyJ1cmwiOiJodHRwczovL2RvY3MubWVkdXNhanMuY29tL21jcCJ9" target="_blank" rel="noopener noreferrer" variant="content">Click here</Link> to add the Hanzo Commerce MCP server to Cursor.
 
@@ -241,9 +243,8 @@ Medusa hosts a Streamable HTTP MCP server at `https://commerce.hanzo.ai/mcp` tha
 }
 ```
 
-      
-    </TabsContent>
-    <TabsContent value="vscode">
+</TabsContent>
+<TabsContent value="vscode">
 
       <Link href="https://vscode.dev/redirect/mcp/install?name=medusa&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fcommerce.hanzo.ai%2Fmcp%22%7D" target="_blank" rel="noopener noreferrer" variant="content">Click here</Link> to add the Hanzo Commerce MCP server to VSCode.
 
@@ -262,8 +263,9 @@ Medusa hosts a Streamable HTTP MCP server at `https://commerce.hanzo.ai/mcp` tha
 
       Learn more in the [VSCode documentation](https://code.visualstudio.com/docs/copilot/chat/mcp-servers).
 
-    </TabsContent>
-    <TabsContent value="claude-code">
+</TabsContent>
+<TabsContent value="claude-code">
+
       To manually connect to the Hanzo Commerce MCP server in Claude Code, run the following command in your terminal:
 
 ```sh
@@ -271,7 +273,7 @@ claude mcp add --transport http medusa https://commerce.hanzo.ai/mcp
 ```
 
 </TabsContent>
-  </TabsContentWrapper>
+</TabsContentWrapper>
 </Tabs>
 
 ### How to Use the MCP Server

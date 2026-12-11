@@ -14,8 +14,7 @@ export const metadata = {
   title: `Page Not Found`,
 }
 
-# {metadata.title}
-
+# Page Not Found
 The page you were looking for isn't available.
 
 If you're looking for Hanzo Commerce v1 documentation, it's been moved to [commerce.hanzo.ai/v1](https://commerce.hanzo.ai/v1).
@@ -26,9 +25,7 @@ If you think this is a mistake, please [report this issue on GitHub](https://git
 
 ## Other Resources
 
-<CardList
-  itemsPerRow={2}
-  items={[
+export const _mdxData1 = [
     {
       title: "Get Started Docs",
       href: "/learn",
@@ -49,5 +46,6 @@ If you think this is a mistake, please [report this issue on GitHub](https://git
       href: "!api!/store",
       icon: BuildingStorefront
     }
-  ]}
-/>
+  ]
+
+<CardList itemsPerRow={2} items={_mdxData1} />

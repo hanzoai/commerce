@@ -1,11 +1,10 @@
-import { Table } from "@/components/docs"
+import { Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@/components/docs"
 
 export const metadata = {
   title: `Set Interval for Scheduled Jobs`,
 }
 
-# {metadata.title}
-
+# Set Interval for Scheduled Jobs
 In this chapter, you'll learn the difference between using intervals and crons for scheduled jobs, and how to use intervals.
 
 ## What is a Scheduled Job Interval?
@@ -66,43 +65,61 @@ info:    Greeting!
 In the [Scheduled Jobs](../page.mdx) chapter, you learned about using the `schedule` configuration to set the schedule for a job using a cron expression. For example, `*/5 * * * *` would run a job every 5 minutes.
 
 <Table>
-  <Table.Header>
-    <Table.Row>
-      <Table.HeaderCell>
-        Comparison Aspect
-      </Table.HeaderCell>
-      <Table.HeaderCell>
-        Cron Expression
-      </Table.HeaderCell>
-      <Table.HeaderCell>
-        Interval
-      </Table.HeaderCell>
-    </Table.Row>
-  </Table.Header>
-  <Table.Body>
-    <Table.Row>
-      <Table.Cell>
-        Execution Timing
-      </Table.Cell>
-      <Table.Cell>
-        Specific times of the day. For example, at midnight.
-      </Table.Cell>
-      <Table.Cell>
-        After a specific duration between job executions. For example, every 5 minutes.
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        Execution Consistency
-      </Table.Cell>
-      <Table.Cell>
-        May not run if the specified time is reached and the system is busy
-      </Table.Cell>
-      <Table.Cell>
-        Will run after the specified interval, even if the system is busy
-      </Table.Cell>
-    </Table.Row>
-  </Table.Body>
+<TableHeader>
+<TableRow>
+<TableHeaderCell>
+
+Comparison Aspect
+
+</TableHeaderCell>
+<TableHeaderCell>
+
+Cron Expression
+
+</TableHeaderCell>
+<TableHeaderCell>
+
+Interval
+
+</TableHeaderCell>
+</TableRow>
+</TableHeader>
+<TableBody>
+<TableRow>
+<TableCell>
+
+Execution Timing
+
+</TableCell>
+<TableCell>
+
+Specific times of the day. For example, at midnight.
+
+</TableCell>
+<TableCell>
+
+After a specific duration between job executions. For example, every 5 minutes.
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+Execution Consistency
+
+</TableCell>
+<TableCell>
+
+May not run if the specified time is reached and the system is busy
+
+</TableCell>
+<TableCell>
+
+Will run after the specified interval, even if the system is busy
+
+</TableCell>
+</TableRow>
+</TableBody>
 </Table>
 
 While using a cron expression is ideal to ensure that the job runs at specific times of the day, the scheduled job will only run when the specified time is reached. So, if the events system is busy when the specified time is reached, the job will not run until the next scheduled time.

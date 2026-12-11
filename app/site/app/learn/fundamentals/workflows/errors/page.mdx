@@ -1,11 +1,10 @@
-import { TypeList, Table } from "@/components/docs"
+import { TypeList, Table, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Error Handling in Workflows`,
 }
 
-# {metadata.title}
-
+# Error Handling in Workflows
 In this chapter, you’ll learn about what happens when an error occurs in a workflow, how to disable error throwing in a workflow, and try-catch alternatives in workflow definitions.
 
 ## Default Behavior of Errors in Workflows
@@ -72,8 +71,7 @@ The object returned by the `run` method contains an `errors` property. This prop
 
 An error object has the following properties:
 
-<TypeList
-  types={[
+export const _mdxData1 = [
     {
       type: "`string`",
       name: "action",
@@ -89,9 +87,9 @@ An error object has the following properties:
       name: "error",
       description: "The error object that was thrown.",
     }
-  ]}
-  sectionTitle="Disable Error Throwing in Workflow"
-/>
+  ]
+
+<TypeList types={_mdxData1} sectionTitle="Disable Error Throwing in Workflow" />
 
 ---
 

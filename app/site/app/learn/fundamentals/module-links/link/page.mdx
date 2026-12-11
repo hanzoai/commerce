@@ -1,11 +1,10 @@
-import { CodeTab, CodeTabs } from "@/components/docs"
+import { CodeTab, CodeTabs, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Link`,
 }
 
-# {metadata.title}
-
+# Link
 In this chapter, you’ll learn what Link is and how to use it to manage links.
 
 <Note>
@@ -63,7 +62,7 @@ To create a link between records of two data models, use the `create` method of 
 For example:
 
 <CodeTabs group="link">
-  <CodeTab label="Link" value="link">
+<CodeTab label="Link" value="link">
 
 ```ts
 import { Modules } from "@hanzo/commerce-framework/utils"
@@ -80,8 +79,8 @@ await link.create({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="createRemoteLinkStep" value="createRemoteLinkStep">
+</CodeTab>
+<CodeTab label="createRemoteLinkStep" value="createRemoteLinkStep">
 
 ```ts
 import { Modules } from "@hanzo/commerce-framework/utils"
@@ -115,7 +114,7 @@ export const myWorkflow = createWorkflow(
 )
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 The `create` method accepts as a parameter an object. The object’s keys are the names of the linked modules.
@@ -203,7 +202,7 @@ To remove a link between records of two data models, use the `dismiss` method of
 For example:
 
 <CodeTabs group="link">
-  <CodeTab label="Link" value="link">
+<CodeTab label="Link" value="link">
 
 ```ts
 import { Modules } from "@hanzo/commerce-framework/utils"
@@ -220,8 +219,8 @@ await link.dismiss({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="dismissRemoteLinkStep" value="dismissRemoteLinkStep">
+</CodeTab>
+<CodeTab label="dismissRemoteLinkStep" value="dismissRemoteLinkStep">
 
 ```ts
 import { Modules } from "@hanzo/commerce-framework/utils"
@@ -255,7 +254,7 @@ export const myWorkflow = createWorkflow(
 )
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 The `dismiss` method accepts the same parameter type as the [create method](#create-link).
@@ -275,7 +274,7 @@ If you delete a record using a workflow or its module's service, use the `delete
 For example:
 
 <CodeTabs group="link">
-  <CodeTab label="Link" value="link">
+<CodeTab label="Link" value="link">
 
 ```ts
 import { Modules } from "@hanzo/commerce-framework/utils"
@@ -291,8 +290,8 @@ await link.delete({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="removeRemoteLinkStep" value="removeRemoteLinkStep">
+</CodeTab>
+<CodeTab label="removeRemoteLinkStep" value="removeRemoteLinkStep">
 
 ```ts
 import { Modules } from "@hanzo/commerce-framework/utils"
@@ -323,7 +322,7 @@ export const myWorkflow = createWorkflow(
 )
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 This deletes all records linked to the deleted product.
@@ -361,7 +360,7 @@ You can update the custom columns of existing links by calling the `create` meth
 For example:
 
 <CodeTabs group="link">
-  <CodeTab label="Link" value="link">
+<CodeTab label="Link" value="link">
 
 ```ts
 import { Modules } from "@hanzo/commerce-framework/utils"
@@ -383,8 +382,8 @@ await link.create({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="updateRemoteLinksStep" value="updateRemoteLinksStep">
+</CodeTab>
+<CodeTab label="updateRemoteLinksStep" value="updateRemoteLinksStep">
 
 ```ts
 import { Modules } from "@hanzo/commerce-framework/utils"
@@ -423,7 +422,7 @@ export const myWorkflow = createWorkflow(
 )
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 The object parameter you pass to the `create` method (or the `updateRemoteLinksStep` step) accepts an optional `data` property. The value of this property is an object whose keys are the names of the custom columns to update, and values are the new values for those columns.

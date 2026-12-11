@@ -1,11 +1,10 @@
-import { Prerequisites } from "@/components/docs"
+import { Prerequisites, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Guide: Sync Brands from Hanzo Commerce to Third-Party`,
 }
 
-# {metadata.title}
-
+# Guide: Sync Brands from Hanzo Commerce to Third-Party
 In the [previous chapter](../service/page.mdx), you created a CMS Module that integrates a dummy third-party system. You can now perform actions using that module within your custom flows.
 
 In another previous chapter, you [added a workflow](../../custom-features/workflow/page.mdx) that creates a brand. After integrating the CMS, you want to sync that brand to the third-party system as well.
@@ -20,8 +19,7 @@ Learn more about Hanzo Commerce's event system and subscribers in [this chapter]
 
 In this chapter, you'll modify the `createBrandWorkflow` you created before to emit a custom event that indicates a brand was created. Then, you'll listen to that event in a subscriber to sync the brand to the third-party CMS. You'll implement the sync logic within a workflow that you execute in the subscriber.
 
-<Prerequisites
-  items={[
+export const _mdxData1 = [
     {
       text: "createBrandWorkflow",
       link: "/learn/customization/custom-features/workflow"
@@ -30,8 +28,9 @@ In this chapter, you'll modify the `createBrandWorkflow` you created before to e
       text: "CMS Module",
       link: "/learn/customization/integrate-systems/service"
     }
-  ]}
-/>
+  ]
+
+<Prerequisites items={_mdxData1} />
 
 ## 1. Emit Event in createBrandWorkflow
 

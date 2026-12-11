@@ -1,11 +1,10 @@
-import { CodeTab, CodeTabs } from "@/components/docs"
+import { CodeTab, CodeTabs, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Add Columns to a Link Table`,
 }
 
-# {metadata.title}
-
+# Add Columns to a Link Table
 In this chapter, you'll learn how to add custom columns to a link definition's table and manage them.
 
 ## Link Table's Default Columns
@@ -104,7 +103,7 @@ Refer to the [Link](../link/page.mdx) chapter to learn how to import and use the
 </Note>
 
 <CodeTabs group="link">
-  <CodeTab label="Link" value="link">
+<CodeTab label="Link" value="link">
 
 ```ts
 await link.create({
@@ -122,8 +121,8 @@ await link.create({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="createRemoteLinksStep" value="createRemoteLinksStep">
+</CodeTab>
+<CodeTab label="createRemoteLinksStep" value="createRemoteLinksStep">
 
 ```ts
 import { Modules } from "@hanzo/commerce-framework/utils"
@@ -163,7 +162,7 @@ export const myWorkflow = createWorkflow(
 )
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 ---
@@ -239,7 +238,7 @@ So, to update the value of a custom column in a created link, use the `create` m
 For example:
 
 <CodeTabs group="link">
-  <CodeTab label="Link" value="link">
+<CodeTab label="Link" value="link">
 
 ```ts
 await link.create({
@@ -257,8 +256,8 @@ await link.create({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="updateRemoteLinksStep" value="updateRemoteLinksStep">
+</CodeTab>
+<CodeTab label="updateRemoteLinksStep" value="updateRemoteLinksStep">
 
 ```ts
 import { Modules } from "@hanzo/commerce-framework/utils"
@@ -298,5 +297,5 @@ export const myWorkflow = createWorkflow(
 )
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>

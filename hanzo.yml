@@ -32,7 +32,7 @@ images:
     context: .
     dockerfile: Dockerfile.commerce-admin
     repo: ghcr.io/hanzoai/commerce-admin
-  # Marketing/storefront site (deployed as commerce-site, hanzoai/static plugin).
+  # Marketing/docs site (deployed as commerce-site, native Go spa build + ghcr.io/hanzoai/spa).
   - name: commerce-site
     context: .
     dockerfile: Dockerfile.site

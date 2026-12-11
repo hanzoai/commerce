@@ -1,11 +1,10 @@
-import { TypeList } from "@/components/docs"
+import { TypeList, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Hanzo Commerce Application Configuration`,
 }
 
-# {metadata.title}
-
+# Hanzo Commerce Application Configuration
 In this chapter, you'll learn available configurations in the Hanzo Commerce application. You can change the application's configurations to customize the behavior of the application, its integrated modules and plugins, and more.
 
 ## Configuration File
@@ -99,8 +98,7 @@ module.exports = defineConfig({
 
 Aside from the following options, you can pass any property that the [express-session's cookie option accepts](https://www.npmjs.com/package/express-session).
 
-<TypeList
-  types={[
+export const _mdxData1 = [
     {
       name: "secure",
       type: "`boolean`",
@@ -148,9 +146,9 @@ Aside from the following options, you can pass any property that the [express-se
       description: "Whether to sign the cookie.",
       defaultValue: `true`
     }
-  ]}
-  openedLevel={1}
-/>
+  ]
+
+<TypeList types={_mdxData1} openedLevel={1} />
 
 ### databaseDriverOptions
 
@@ -179,8 +177,7 @@ When you disable `rejectUnauthorized`, make sure to also add `?ssl_mode=disable`
 
 #### Properties
 
-<TypeList
-  types={[
+export const _mdxData2 = [
     {
       name: "connection",
       type: "`object`",
@@ -245,10 +242,9 @@ When you disable `rejectUnauthorized`, make sure to also add `?ssl_mode=disable`
       description: `The maximum time, in milliseconds, that a session can be idle before being terminated.`,
       defaultValue: `60000`
     }
-  ]}
-  openedLevel={1}
-  sectionTitle="databaseDriverOptions Properties"
-/>
+  ]
+
+<TypeList types={_mdxData2} openedLevel={1} sectionTitle="databaseDriverOptions Properties" />
 
 ### databaseLogging
 
@@ -668,8 +664,7 @@ module.exports = defineConfig({
 
 This configuation is an object that accepts the following properties:
 
-<TypeList
-  types={[
+export const _mdxData3 = [
     {
       name: "enabled",
       type: "`boolean`",
@@ -694,9 +689,9 @@ This configuation is an object that accepts the following properties:
       description: "The minimum response body size that compression is applied on. Its value can be the number of bytes or any string accepted by the [bytes](https://www.npmjs.com/package/bytes) package.",
       defaultValue: `1024`
     }
-  ]}
-  sectionTitle="http.compression Properties"
-/>
+  ]
+
+<TypeList types={_mdxData3} sectionTitle="http.compression Properties" />
 
 #### http.authMethodsPerActor
 
@@ -753,17 +748,16 @@ module.exports = defineConfig({
 
 The `restrictedFields` configuration accepts the following properties:
 
-<TypeList
-  types={[
+export const _mdxData4 = [
     {
       name: "store",
       type: "`string[]`",
       description: `An array of fields that can't be selected in store API routes.`,
       defaultValue: `["order", "orders"]`
     }
-  ]}
-  sectionTitle="http.restrictedFields Properties"
-/>
+  ]
+
+<TypeList types={_mdxData4} sectionTitle="http.restrictedFields Properties" />
 
 ### redisOptions
 
@@ -876,8 +870,7 @@ module.exports = defineConfig({
 
 #### Properties
 
-<TypeList
-  types={[
+export const _mdxData5 = [
     {
       name: "name",
       type: "`string`",
@@ -913,9 +906,9 @@ module.exports = defineConfig({
       description: "The time-to-live (TTL) of the session ID cookie in milliseconds. It is used when calculating the `Expires` `Set-Cookie` attribute of cookies. Refer to [express-session’s documentation](https://www.npmjs.com/package/express-session#cookie) for more details.",
       defaultValue: `36000000`
     }
-  ]}
-  sectionTitle="sessionOptions Properties"
-/>
+  ]
+
+<TypeList types={_mdxData5} sectionTitle="sessionOptions Properties" />
 
 ### workerMode
 

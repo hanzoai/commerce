@@ -1,11 +1,10 @@
-import { Table } from "@/components/docs"
+import { Table, Note, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@/components/docs"
 
 export const metadata = {
   title: `Read-Only Module Link`,
 }
 
-# {metadata.title}
-
+# Read-Only Module Link
 In this chapter, you’ll learn what a read-only module link is and how to define one.
 
 ## What is a Read-Only Module Link?
@@ -145,38 +144,58 @@ const { result } = await query.graph({
 When you retrieve the linked record through a read-only module link, the retrieved data may be an object (one-to-one) or an array of objects (one-to-many) based on different criteria.
 
 <Table>
-  <Table.Header>
-    <Table.Row>
-      <Table.HeaderCell>Scenario</Table.HeaderCell>
-      <Table.HeaderCell>Relation Type</Table.HeaderCell>
-    </Table.Row>
-  </Table.Header>
-  <Table.Body>
-    <Table.Row>
-      <Table.Cell>
-        The first data model's `field` is of type string.
-      </Table.Cell>
-      <Table.Cell>
-        One-to-one relation
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        The first data model's `field` is of type array of strings.
-      </Table.Cell>
-      <Table.Cell>
-        One-to-many relation
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        The read-only module link is inversed.
-      </Table.Cell>
-      <Table.Cell>
-        One-to-many relation if multiple records in the second data model have the same ID of the first data model. Otherwise, one-to-one relation.
-      </Table.Cell>
-    </Table.Row>
-  </Table.Body>
+<TableHeader>
+<TableRow>
+<TableHeaderCell>
+
+Scenario
+
+</TableHeaderCell>
+<TableHeaderCell>
+
+Relation Type
+
+</TableHeaderCell>
+</TableRow>
+</TableHeader>
+<TableBody>
+<TableRow>
+<TableCell>
+
+The first data model's `field` is of type string.
+
+</TableCell>
+<TableCell>
+
+One-to-one relation
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+The first data model's `field` is of type array of strings.
+
+</TableCell>
+<TableCell>
+
+One-to-many relation
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+The read-only module link is inversed.
+
+</TableCell>
+<TableCell>
+
+One-to-many relation if multiple records in the second data model have the same ID of the first data model. Otherwise, one-to-one relation.
+
+</TableCell>
+</TableRow>
+</TableBody>
 </Table>
 
 ### One-to-One Relation

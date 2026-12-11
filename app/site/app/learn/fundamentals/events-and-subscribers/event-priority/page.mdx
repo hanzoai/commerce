@@ -1,11 +1,10 @@
-import { Table } from "@/components/docs"
+import { Table, Note, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@/components/docs"
 
 export const metadata = {
   title: `Event Processing Priority`,
 }
 
-# {metadata.title}
-
+# Event Processing Priority
 <Note>
 
 Priority-based event processing is available since [Hanzo Commerce.13.0](https://github.com/hanzoai/commerce/releases/tag/v2.13.0).
@@ -44,58 +43,82 @@ In this example, even though both events are emitted around the same time, Hanzo
 Events are assigned a priority level that determines their processing order. Lower numbers indicate higher priority and are processed first.
 
 <Table>
-  <Table.Header>
-    <Table.Row>
-      <Table.HeaderCell>
-        Priority Level (Numeric Value)
-      </Table.HeaderCell>
-      <Table.HeaderCell>
-        Description
-      </Table.HeaderCell>
-    </Table.Row>
-  </Table.Header>
-  <Table.Body>
-    <Table.Row>
-      <Table.Cell>
-        `CRITICAL` (10)
-      </Table.Cell>
-      <Table.Cell>
-        Highest priority for critical business events. Hanzo Commerce uses this for the order placement event.
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `HIGH` (50)
-      </Table.Cell>
-      <Table.Cell>
-        High priority for important operations. For example, you can assign this priority to customer account-related events.
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `DEFAULT` (100)
-      </Table.Cell>
-      <Table.Cell>
-        The default priority used if no specific priority is assigned. All Hanzo Commerce business events except for order placement use this priority.
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `LOW` (500)
-      </Table.Cell>
-      <Table.Cell>
-        Low priority for background operations. For example, you can assign this priority to third-party sync events.
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `LOWEST` (2,097,152)
-      </Table.Cell>
-      <Table.Cell>
-        Lowest priority. Hanzo Commerce assigns this to internal system events.
-      </Table.Cell>
-    </Table.Row>
-  </Table.Body>
+<TableHeader>
+<TableRow>
+<TableHeaderCell>
+
+Priority Level (Numeric Value)
+
+</TableHeaderCell>
+<TableHeaderCell>
+
+Description
+
+</TableHeaderCell>
+</TableRow>
+</TableHeader>
+<TableBody>
+<TableRow>
+<TableCell>
+
+`CRITICAL` (10)
+
+</TableCell>
+<TableCell>
+
+Highest priority for critical business events. Hanzo Commerce uses this for the order placement event.
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`HIGH` (50)
+
+</TableCell>
+<TableCell>
+
+High priority for important operations. For example, you can assign this priority to customer account-related events.
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`DEFAULT` (100)
+
+</TableCell>
+<TableCell>
+
+The default priority used if no specific priority is assigned. All Hanzo Commerce business events except for order placement use this priority.
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`LOW` (500)
+
+</TableCell>
+<TableCell>
+
+Low priority for background operations. For example, you can assign this priority to third-party sync events.
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`LOWEST` (2,097,152)
+
+</TableCell>
+<TableCell>
+
+Lowest priority. Hanzo Commerce assigns this to internal system events.
+
+</TableCell>
+</TableRow>
+</TableBody>
 </Table>
 
 ---

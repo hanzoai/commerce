@@ -1,11 +1,10 @@
-import { Prerequisites } from "@/components/docs"
+import { Prerequisites, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Data Model Properties`,
 }
 
-# {metadata.title}
-
+# Data Model Properties
 In this chapter, you'll learn about the different property types you can use in a data model and how to configure a data model's properties.
 
 ## Data Model's Default Properties
@@ -448,8 +447,7 @@ This retrieves records that include `New Products` in their `title` property.
 
 ## Make Property Translatable
 
-<Prerequisites
-  items={[
+export const _mdxData1 = [
     {
       text: "Hanzo Commerce.13.0+",
       link: "https://github.com/hanzoai/commerce/releases/tag/v2.13.0"
@@ -458,8 +456,9 @@ This retrieves records that include `New Products` in their `title` property.
       text: "Translation Module Configured",
       link: "!resources!/commerce-modules/translation#configure-translation-module",
     },
-  ]}
-/>
+  ]
+
+<Prerequisites items={_mdxData1} />
 
 Use the `translatable` method on a `text` property to indicate that the property can have different values per locale. This only works if the [Translation Module](!resources!/commerce-modules/translation) is configured in your application.
 

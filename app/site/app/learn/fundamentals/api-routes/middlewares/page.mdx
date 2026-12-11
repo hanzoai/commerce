@@ -1,11 +1,10 @@
-import { Table, CodeTabs, CodeTab } from "@/components/docs"
+import { Table, CodeTabs, CodeTab, Note, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@/components/docs"
 
 export const metadata = {
   title: `Middlewares`,
 }
 
-# {metadata.title}
-
+# Middlewares
 In this chapter, you’ll learn about middlewares and how to create them.
 
 ## What is a Middleware?
@@ -27,43 +26,61 @@ As Hanzo Commerce's server is based on Express, you can use any [Express middlew
 There are two types of middlewares:
 
 <Table>
-  <Table.Header>
-    <Table.Row>
-      <Table.HeaderCell>
-        Type
-      </Table.HeaderCell>
-      <Table.HeaderCell>
-        Description
-      </Table.HeaderCell>
-      <Table.HeaderCell>
-        Example
-      </Table.HeaderCell>
-    </Table.Row>
-  </Table.Header>
-  <Table.Body>
-    <Table.Row>
-      <Table.Cell>
-        Global Middleware
-      </Table.Cell>
-      <Table.Cell>
-        A middleware that applies to all routes matching a specified pattern.
-      </Table.Cell>
-      <Table.Cell>
-        `/custom*` applies to all routes starting with `/custom`
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        Route Middleware
-      </Table.Cell>
-      <Table.Cell>
-        A middleware that applies to routes matching a specified pattern and HTTP method(s).
-      </Table.Cell>
-      <Table.Cell>
-        A middleware that applies to all `POST` requests to routes starting with `/custom`.
-      </Table.Cell>
-    </Table.Row>
-  </Table.Body>
+<TableHeader>
+<TableRow>
+<TableHeaderCell>
+
+Type
+
+</TableHeaderCell>
+<TableHeaderCell>
+
+Description
+
+</TableHeaderCell>
+<TableHeaderCell>
+
+Example
+
+</TableHeaderCell>
+</TableRow>
+</TableHeader>
+<TableBody>
+<TableRow>
+<TableCell>
+
+Global Middleware
+
+</TableCell>
+<TableCell>
+
+A middleware that applies to all routes matching a specified pattern.
+
+</TableCell>
+<TableCell>
+
+`/custom*` applies to all routes starting with `/custom`
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+Route Middleware
+
+</TableCell>
+<TableCell>
+
+A middleware that applies to routes matching a specified pattern and HTTP method(s).
+
+</TableCell>
+<TableCell>
+
+A middleware that applies to all `POST` requests to routes starting with `/custom`.
+
+</TableCell>
+</TableRow>
+</TableBody>
 </Table>
 
 These middlewares generally have the same definition and usage, but they differ in the routes they apply to. You'll learn how to create both types in the following sections.
@@ -77,7 +94,7 @@ Middlewares of all types are defined in the special file `src/api/middlewares.ts
 For example:
 
 <CodeTabs group="middleware-type">
-  <CodeTab label="Global Middleware" value="global-middleware">
+<CodeTab label="Global Middleware" value="global-middleware">
 
 ```ts title="src/api/middlewares.ts"
 import { 
@@ -107,8 +124,8 @@ export default defineMiddlewares({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="Route Middleware" value="route-middleware">
+</CodeTab>
+<CodeTab label="Route Middleware" value="route-middleware">
 
 export const highlights = [["12", "method", "Apply the middleware only on `POST` requests"]]
 
@@ -141,7 +158,7 @@ export default defineMiddlewares({
 })
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 The `defineMiddlewares` function accepts a middleware configurations object that has the property `routes`. `routes`'s value is an array of middleware route objects, each having the following properties:

@@ -1,11 +1,10 @@
-import { Prerequisites } from "@/components/docs"
+import { Prerequisites, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Example: Write Integration Tests for Workflows`,
 }
 
-# {metadata.title}
-
+# Example: Write Integration Tests for Workflows
 In this chapter, you'll learn how to write integration tests for workflows using [hanzoIntegrationTestRunner](../page.mdx) from Hanzo Commerce's Testing Framework.
 
 <Note>
@@ -14,14 +13,14 @@ For other debugging approaches, refer to the [Debug Workflows](../../../debug-wo
 
 </Note>
 
-<Prerequisites
-  items={[
+export const _mdxData1 = [
     {
       text: "Testing Tools Setup",
       link: "/learn/debugging-and-testing/testing-tools"
     }
-  ]}
-/>
+  ]
+
+<Prerequisites items={_mdxData1} />
 
 ## Write Integration Test for a Workflow
 

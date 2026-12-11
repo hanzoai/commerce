@@ -1,16 +1,23 @@
 # syntax=docker/dockerfile:1
-# commerce-site — Hanzo Commerce marketing & docs site (@hanzo/commerce-site),
-# built from source via pure Go esbuild + MDX and served through hanzoai/static
-# (zero Node runtime, zero Next.js).
+# commerce-site — Hanzo Commerce marketing & docs site (@hanzo/commerce-site,
+# 134 MDX docs pages), compiled natively via Go `spa build` (goldmark MDX +
+# embedded esbuild, zero npm esbuild, zero @mdx-js/mdx) and served from
+# `ghcr.io/hanzoai/spa` on :3000 (zero Node runtime).
 
+ARG SPA_IMAGE=ghcr.io/hanzoai/spa:sha-ba7e21c@sha256:c6c95dd0c19ccbfcb5d97e025a1f0b0047b519f836c5d7e580c9fc77d16f62b3
+
+FROM ${SPA_IMAGE} AS spa-bin
+
+# ── Stage 1: typecheck + native Go `spa build` ────────────────────────────────
 FROM node:24-alpine AS builder
+COPY --from=spa-bin /spa /usr/local/bin/spa
 RUN corepack enable && corepack prepare pnpm@9.15.9 --activate
 WORKDIR /app
 COPY app/ ./
 RUN pnpm install --frozen-lockfile
-RUN pnpm turbo run build --filter=@hanzo/commerce-site
+RUN pnpm turbo run typecheck build --filter=@hanzo/commerce-site
 
-FROM ghcr.io/hanzoai/static:v0.5.1
-COPY --from=builder /app/site/out /srv
+# ── Stage 2: native Go hanzoai/spa runtime (zero Node runtime) ────────────────
+FROM ${SPA_IMAGE}
+COPY --from=builder /app/site/dist /public
 EXPOSE 3000
-ENTRYPOINT ["/static", "--root=/srv", "--spa", "--port=3000"]

@@ -1,11 +1,10 @@
-import { Prerequisites } from "@/components/docs"
+import { Prerequisites, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Store Workflow Executions`,
 }
 
-# {metadata.title}
-
+# Store Workflow Executions
 In this chapter, you'll learn how to store workflow executions in the database and access them later.
 
 ## Workflow Execution Retention
@@ -24,14 +23,14 @@ You can view stored workflow executions from the Hanzo Commerce Admin dashboard 
 
 ## How to Store Workflow's Executions?
 
-<Prerequisites
-  items={[
+export const _mdxData1 = [
     {
       text: "Redis Workflow Engine must be installed and configured.",
       link: "!resources!/infrastructure-modules/workflow-engine/redis"
     }
-  ]}
-/>
+  ]
+
+<Prerequisites items={_mdxData1} />
 
 `createWorkflow` from the Workflows SDK can accept an object as a first parameter to set the workflow's configuration. To enable storing a workflow's executions:
 

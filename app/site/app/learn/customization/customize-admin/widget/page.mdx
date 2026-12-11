@@ -3,24 +3,23 @@ products:
   - product
 ---
 
-import { Prerequisites } from "@/components/docs"
+import { Prerequisites, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Guide: Add Product's Brand Widget in Admin`,
 }
 
-# {metadata.title}
-
+# Guide: Add Product's Brand Widget in Admin
 In this chapter, you'll customize the product details page of the Hanzo Commerce Admin dashboard to show the product's [brand](../../custom-features/module/page.mdx). You'll create a widget that is injected into a pre-defined zone in the page, and in the widget you'll retrieve the product's brand from the server and display it.
 
-<Prerequisites
-  items={[
+export const _mdxData1 = [
     {
       text: "Brands linked to products",
       link: "/learn/customization/extend-features/define-link"
     }
-  ]}
-/>
+  ]
+
+<Prerequisites items={_mdxData1} />
 
 ## 1. Initialize JS SDK
 

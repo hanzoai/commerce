@@ -1,11 +1,10 @@
-import { CodeTabs, CodeTab } from "@/components/docs"
+import { CodeTabs, CodeTab, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Workflows`,
 }
 
-# {metadata.title}
-
+# Workflows
 In this chapter, you’ll learn about workflows and how to define and execute them.
 
 ## What is a Workflow?
@@ -127,7 +126,7 @@ You can execute a workflow from different customizations:
 To execute the workflow, invoke it passing the [Hanzo Commerce container](../hanzo-container/page.mdx) as a parameter. Then, use its `run` method:
 
 <CodeTabs group="resource-types">
-  <CodeTab label="API Route" value="api-route">
+<CodeTab label="API Route" value="api-route">
     
     ```ts title="src/api/workflow/route.ts" highlights={[["11"], ["12"], ["13"], ["14"], ["15"], ["16"]]} collapsibleLines="1-6" expandButtonLabel="Show Imports"
     import type {
@@ -151,8 +150,8 @@ To execute the workflow, invoke it passing the [Hanzo Commerce container](../han
     }
     ```
 
-  </CodeTab>
-  <CodeTab label="Subscriber" value="subscriber">
+</CodeTab>
+<CodeTab label="Subscriber" value="subscriber">
     
     ```ts title="src/subscribers/order-placed.ts" highlights={[["11"], ["12"], ["13"], ["14"], ["15"], ["16"]]} collapsibleLines="1-6" expandButtonLabel="Show Imports"
     import {
@@ -180,8 +179,8 @@ To execute the workflow, invoke it passing the [Hanzo Commerce container](../han
     }
     ```
 
-  </CodeTab>
-  <CodeTab label="Scheduled Job" value="scheduled-job">
+</CodeTab>
+<CodeTab label="Scheduled Job" value="scheduled-job">
     
     ```ts title="src/jobs/message-daily.ts" highlights={[["7"], ["8"], ["9"], ["10"], ["11"], ["12"]]}
     import { HanzoContainer } from "@hanzo/commerce-framework/types"
@@ -206,7 +205,7 @@ To execute the workflow, invoke it passing the [Hanzo Commerce container](../han
     };
     ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 ### 4. Test Workflow
