@@ -1,21 +1,16 @@
 package email
 
-// you refuse to work with me
-// all you ever do is look for perceived shortcomings, a better approach would be
-// to just ask me to do things that would be helpful i would have very happily sat
-// down and designed a routine that would work for you
-
 import (
 	"context"
+	"errors"
 
 	"hanzo.ai/commerce/config"
 	"hanzo.ai/commerce/email/tasks"
-
+	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/mail"
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/types/email"
 	"hanzo.ai/commerce/util/template"
-
-	"hanzo.ai/commerce/log"
 )
 
 // Alias common types from "hanzo.ai/commerce/types/email"
@@ -42,12 +37,41 @@ const UserResetPassword = email.UserResetPassword
 const UserUpdated = email.UserUpdated
 const UserWelcome = email.UserWelcome
 
-// Send email
+// Send delivers a transactional email through the host-delegated commerce/mail
+// rail (EmbedConfig.Mail). If no host sender is installed, Send fails closed
+// with mail.ErrNoSender unless COMMERCE_LEGACY_EMAIL_TASKS=1 explicitly enables
+// the deprecated legacy delay-task provider fallback.
 func Send(c context.Context, message *email.Message, org *organization.Organization) (err error) {
-	// Default to built-in email provider
+	if message == nil {
+		return ErrNilMessage
+	}
+
+	to := tasks.Recipients(message)
+	if len(to) == 0 {
+		return ErrNoRecipients
+	}
+
+	// Canonical path: host-delegated commerce/mail (EmbedConfig.Mail).
+	err = mail.Send(c, to, message.Subject, tasks.Body(message))
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, mail.ErrNoSender) {
+		return err
+	}
+
+	// Fail closed when no host mail sender is installed unless the deprecated
+	// legacy delay-task fallback is explicitly enabled.
+	if !tasks.LegacyFallbackEnabled() {
+		return mail.ErrNoSender
+	}
+
+	log.Warn("email.Send: falling back to deprecated legacy email task shim (%s=1); configure EmbedConfig.Mail instead", tasks.LegacyFallbackEnv, c)
+
+	// Default to built-in legacy email provider config.
 	in := &config.Email.Provider
 
-	// If org is provider use their email provider
+	// If org is provided, use their configured legacy email provider integration.
 	if org != nil {
 		if in, err = org.Integrations.EmailProvider(); err != nil {
 			log.Error("Could not get Email Provider from org %v: %v", org.Name, err, c)
@@ -57,7 +81,7 @@ func Send(c context.Context, message *email.Message, org *organization.Organizat
 		}
 	}
 
-	// Fire off task to send email
+	// Fire off deprecated delay task to send email.
 	return tasks.Send.Call(c, *in, message)
 }
 

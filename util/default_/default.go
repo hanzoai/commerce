@@ -17,6 +17,7 @@ import (
 
 	// Imported for side-effect, ensures tasks are registered
 	_ "hanzo.ai/commerce/api/checkout/tasks"
+	// Deprecated: retained solely to drain queued "email-send" tasks via commerce/mail.
 	_ "hanzo.ai/commerce/email/tasks"
 	_ "hanzo.ai/commerce/models/fixtures"
 	_ "hanzo.ai/commerce/models/referrer/tasks"
