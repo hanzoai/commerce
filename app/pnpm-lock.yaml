@@ -414,9 +414,6 @@ importers:
       '@hanzogui/web':
         specifier: 'catalog:'
         version: 8.3.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
-      '@mdx-js/react':
-        specifier: 'catalog:'
-        version: 3.1.1(@types/react@19.2.18)(react@19.2.8)
       clsx:
         specifier: 'catalog:'
         version: 2.1.1
@@ -430,15 +427,6 @@ importers:
         specifier: 'catalog:'
         version: 0.21.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
     devDependencies:
-      '@mdx-js/mdx':
-        specifier: 'catalog:'
-        version: 3.1.1
-      '@stefanprobst/rehype-extract-toc':
-        specifier: 'catalog:'
-        version: 3.0.0
-      '@types/mdx':
-        specifier: 'catalog:'
-        version: 2.0.13
       '@types/node':
         specifier: 'catalog:'
         version: 26.4.0
@@ -448,21 +436,9 @@ importers:
       '@types/react-dom':
         specifier: 'catalog:'
         version: 19.2.5(@types/react@19.2.18)
-      esbuild:
-        specifier: 'catalog:'
-        version: 0.28.2
       react-native:
         specifier: 'catalog:'
         version: 0.87.1(@babel/core@8.0.5)(@react-native/metro-config@0.86.2(@babel/core@8.0.5))(@types/react@19.2.18)(react@19.2.8)
-      rehype-mdx-code-props:
-        specifier: 'catalog:'
-        version: 3.0.1
-      rehype-slug:
-        specifier: 'catalog:'
-        version: 6.0.0
-      remark-frontmatter:
-        specifier: 'catalog:'
-        version: 5.0.0
       typescript:
         specifier: 'catalog:'
         version: 6.0.3

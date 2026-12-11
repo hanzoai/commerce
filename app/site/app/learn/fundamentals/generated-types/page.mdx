@@ -1,11 +1,10 @@
-import { CodeTabs, CodeTab } from "@/components/docs"
+import { CodeTabs, CodeTab, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Automatically Generated Types`,
 }
 
-# {metadata.title}
-
+# Automatically Generated Types
 In this chapter, you'll learn about the types Hanzo Commerce automatically generates under the `.hanzo` directory and how you should use them.
 
 ## What are Automatically Generated Types?
@@ -62,7 +61,7 @@ The generated types are only meant for auto-completion and type checking.
 For example, consider you have a Brand Module with a `Brand` data model. Due to the auto-generated types, you can do the following:
 
 <CodeTabs group="auto-generated-types">
-  <CodeTab value="query" label="Query">
+<CodeTab value="query" label="Query">
 
 ```ts
 const { data: [brand] } = await query.graph({
@@ -77,8 +76,8 @@ const { data: [brand] } = await query.graph({
 console.log(brand.name)
 ```
 
-  </CodeTab>
-  <CodeTab value="container" label="Container">
+</CodeTab>
+<CodeTab value="container" label="Container">
 
 ```ts
 const brandModuleService = req.scope.resolve("brand")
@@ -87,7 +86,7 @@ const brandModuleService = req.scope.resolve("brand")
 const brand = await brandModuleService.retrieveBrand("brand_123")
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 ### Don't Import the Generated Types

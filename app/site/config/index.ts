@@ -1,5 +1,22 @@
+declare global {
+  interface Window {
+    __HANZO_SPA_CONFIG__?: Record<string, string>
+  }
+}
+
+function readPublicEnv(spaKey: string, nextKey: string): string {
+  if (typeof window !== "undefined") {
+    const val = window.__HANZO_SPA_CONFIG__?.[spaKey]
+    if (val) return val
+  }
+  if (typeof process !== "undefined" && process.env) {
+    return process.env[spaKey] || process.env[nextKey] || ""
+  }
+  return ""
+}
+
 const baseUrl = (
-  process.env.NEXT_PUBLIC_BASE_URL || "https://commerce.hanzo.ai"
+  readPublicEnv("SPA_BASE_URL", "NEXT_PUBLIC_BASE_URL") || "https://commerce.hanzo.ai"
 ).replace(/\/+$/, "")
 
 export const config = {
@@ -7,7 +24,7 @@ export const config = {
   description:
     "Explore and learn how to use Hanzo Commerce. AI-powered commerce infrastructure for modern businesses.",
   baseUrl,
-  basePath: process.env.NEXT_PUBLIC_BASE_PATH,
+  basePath: readPublicEnv("SPA_BASE_PATH", "NEXT_PUBLIC_BASE_PATH") || undefined,
   project: {
     title: "Documentation",
     key: "book",

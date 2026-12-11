@@ -1,21 +1,20 @@
-import { Prerequisites } from "@/components/docs"
+import { Prerequisites, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Create Brands UI Route in Admin`,
 }
 
-# {metadata.title}
-
+# Create Brands UI Route in Admin
 In this chapter, you'll add a UI route to the admin dashboard that shows all [brands](../../custom-features/module/page.mdx) in a new page. You'll retrieve the brands from the server and display them in a table with pagination.
 
-<Prerequisites
-  items={[
+export const _mdxData1 = [
     {
       text: "Brands Module",
       link: "/learn/customization/custom-features/module"
     },
-  ]}
-/>
+  ]
+
+<Prerequisites items={_mdxData1} />
 
 ## 1. Get Brands API Route
 

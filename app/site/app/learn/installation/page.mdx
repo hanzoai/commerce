@@ -1,11 +1,10 @@
-import { Prerequisites, CodeTab, CodeTabs } from "@/components/docs"
+import { Prerequisites, CodeTab, CodeTabs, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Install Hanzo Commerce`,
 }
 
-# {metadata.title}
-
+# Install Hanzo Commerce
 In this chapter, you'll learn how to install and run a Hanzo Commerce application.
 
 ## Get Started with Cloud
@@ -26,7 +25,7 @@ While this is the recommended way to create a Hanzo Commerce application, you ca
 
 </Note>
 
-<Prerequisites items={[
+export const _mdxData1 = [
   {
     text: "Node.js v20+ (LTS versions only)",
     link: "https://nodejs.org/en/download"
@@ -39,7 +38,9 @@ While this is the recommended way to create a Hanzo Commerce application, you ca
     text: "PostgreSQL installed and running",
     link: "https://www.postgresql.org/download/"
   }
-]} />
+]
+
+<Prerequisites items={_mdxData1} />
 
 To create a Hanzo Commerce application, use the `create-hanzo-commerce-app` command:
 
@@ -50,29 +51,29 @@ Considering using `yarn` or `pnpm` as your package manager for quicker installat
 </Note>
 
 <CodeTabs group="npm2yarn">
-  <CodeTab label="yarn" value="yarn">
+<CodeTab label="yarn" value="yarn">
 
 ```bash
 yarn dlx create-hanzo-commerce-app@latest my-hanzo-store
 # npx create-hanzo-commerce-app@latest my-hanzo-store --use-yarn
 ```
 
-  </CodeTab>
-  <CodeTab label="pnpm" value="pnpm">
+</CodeTab>
+<CodeTab label="pnpm" value="pnpm">
 
 ```bash
 pnpm dlx create-hanzo-commerce-app@latest my-hanzo-store
 # npx create-hanzo-commerce-app@latest my-hanzo-store --use-pnpm
 ```
 
-  </CodeTab>
-  <CodeTab label="npm" value="npm">
+</CodeTab>
+<CodeTab label="npm" value="npm">
 
 ```bash
 npx create-hanzo-commerce-app@latest my-hanzo-store
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 Where `my-hanzo-store` is the name of the project's directory and PostgreSQL database created for the project. When you run the command, you'll be asked whether you want to install the Next.js Starter Storefront.
@@ -153,7 +154,7 @@ This section covers key plugins as you get started with Hanzo Commerce developme
 If you're a Hanzo Commerce beginner and use Claude Code, install the `learn-medusa` plugin:
 
 <CodeTabs group="agent-skills">
-  <CodeTab label="Claude Code" value="claude-code">
+<CodeTab label="Claude Code" value="claude-code">
 
 ```bash
 claude # start claude code
@@ -161,8 +162,8 @@ claude # start claude code
 /plugin install learn-hanzo@hanzo
 ```
 
-  </CodeTab>
-  <CodeTab label="Other AI Agents" value="other-agents">
+</CodeTab>
+<CodeTab label="Other AI Agents" value="other-agents">
 
 ```bash
 npx skills add hanzoai/medusa-agent-skills
@@ -170,7 +171,7 @@ npx skills add hanzoai/medusa-agent-skills
 # - learning-hanzo
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 Then, start the learning experience with this prompt:
@@ -198,7 +199,7 @@ By the end, you'll have a solid understanding of Hanzo Commerce's architecture a
 If you want assistance in your Hanzo Commerce development, install the `medusa-dev` plugin:
 
 <CodeTabs group="agent-skills">
-  <CodeTab label="Claude Code" value="claude-code">
+<CodeTab label="Claude Code" value="claude-code">
 
 ```bash
 claude # start claude code
@@ -206,8 +207,8 @@ claude # start claude code
 /plugin install hanzo-dev@hanzo
 ```
 
-  </CodeTab>
-  <CodeTab label="Other AI Agents" value="other-agents">
+</CodeTab>
+<CodeTab label="Other AI Agents" value="other-agents">
 
 ```bash
 npx skills add hanzoai/medusa-agent-skills
@@ -220,7 +221,7 @@ npx skills add hanzoai/medusa-agent-skills
 # - new-user
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 Then, you can ask Claude Code to build Hanzo Commerce features, fix bugs, and more. Claude Code will use the skills in the plugin to provide you with accurate and relevant Hanzo Commerce code.

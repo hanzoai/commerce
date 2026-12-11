@@ -1,11 +1,10 @@
-import { CodeTabs, CodeTab, TypeList } from "@/components/docs"
+import { CodeTabs, CodeTab, TypeList, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Perform Database Operations in a Service`,
 }
 
-# {metadata.title}
-
+# Perform Database Operations in a Service
 In this chapter, you'll learn how to perform database operations in a module's service.
 
 <Note>
@@ -287,7 +286,7 @@ So, to resolve a data model repository from a module's container, pass the expec
 For example:
 
 <CodeTabs group="service-type">
-  <CodeTab label="Extending Service Factory" value="service-factory">
+<CodeTab label="Extending Service Factory" value="service-factory">
 
 export const serviceFactoryRepoHighlights = [
   ["20", "postRepository", "Resolve the data model repository of the `Post` model."],
@@ -319,8 +318,8 @@ class BlogModuleService extends HanzoService({
 
 export default BlogModuleService
 ```
-  </CodeTab>
-  <CodeTab label="Without Service Factory" value="no-service-factory">
+</CodeTab>
+<CodeTab label="Without Service Factory" value="no-service-factory">
 
 export const noServiceFactoryRepoHighlights = [
   ["17", "postRepository", "Resolve the data model repository of the `Post` model."],
@@ -350,7 +349,7 @@ class BlogModuleService {
 export default BlogModuleService
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 You can then use the data model repository in your service to perform database operations.
@@ -447,7 +446,7 @@ The `baseRepository` has a `transaction` method that allows you to run a functio
 For example, resolve the `baseRepository` in your service's constructor:
 
 <CodeTabs group="service-type">
-  <CodeTab label="Extending Service Factory" value="service-factory">
+<CodeTab label="Extending Service Factory" value="service-factory">
 
 export const baseRepoHighlights = [
   ["16", "baseRepository", "Resolve the base repository."],
@@ -476,8 +475,8 @@ class BlogModuleService extends HanzoService({
 export default BlogModuleService
 ```
 
-  </CodeTab>
-  <CodeTab label="Without Service Factory" value="no-service-factory">
+</CodeTab>
+<CodeTab label="Without Service Factory" value="no-service-factory">
 
 export const noServiceFactoryBaseRepoHighlights = [
   ["11", "baseRepository", "Resolve the base repository."],
@@ -501,7 +500,7 @@ class BlogModuleService {
 export default BlogModuleService
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 Then, use it in the service's transactional methods:

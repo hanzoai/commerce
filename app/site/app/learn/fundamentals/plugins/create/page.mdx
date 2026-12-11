@@ -1,11 +1,10 @@
-import { Prerequisites, CardList, Table } from "@/components/docs"
+import { Prerequisites, CardList, Table, Note, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@/components/docs"
 
 export const metadata = {
   title: `Create a Plugin`,
 }
 
-# {metadata.title}
-
+# Create a Plugin
 In this chapter, you'll learn how to create a Hanzo Commerce plugin and publish it.
 
 A [plugin](../page.mdx) is a package of reusable Hanzo Commerce customizations that you can install in any Hanzo Commerce application. By creating and publishing a plugin, you can reuse your Hanzo Commerce customizations across multiple projects or share them with the community.
@@ -86,109 +85,163 @@ Only plugins that integrate third-party services are listed in the Hanzo Commerc
 In addition, make sure to use one of the following keywords based on your integration type:
 
 <Table>
-  <Table.Header>
-    <Table.Row>
-      <Table.HeaderCell>
-        Keyword
-      </Table.HeaderCell>
-      <Table.HeaderCell>
-        Description
-      </Table.HeaderCell>
-      <Table.HeaderCell>
-        Example
-      </Table.HeaderCell>
-    </Table.Row>
-  </Table.Header>
-  <Table.Body>
-    <Table.Row>
-      <Table.Cell>
-        `hanzo-plugin-analytics`
-      </Table.Cell>
-      <Table.Cell>
-        Analytics service integration
-      </Table.Cell>
-      <Table.Cell>
-        Google Analytics
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `hanzo-plugin-auth`
-      </Table.Cell>
-      <Table.Cell>
-        Authentication service integration
-      </Table.Cell>
-      <Table.Cell>
-        Auth0
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `hanzo-plugin-cms`
-      </Table.Cell>
-      <Table.Cell>
-        CMS service integration
-      </Table.Cell>
-      <Table.Cell>
-        Contentful
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `hanzo-plugin-notification`
-      </Table.Cell>
-      <Table.Cell>
-        Notification service integration
-      </Table.Cell>
-      <Table.Cell>
-        Twilio SMS
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `hanzo-plugin-payment`
-      </Table.Cell>
-      <Table.Cell>
-        Payment service integration
-      </Table.Cell>
-      <Table.Cell>
-        PayPal
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `hanzo-plugin-search`
-      </Table.Cell>
-      <Table.Cell>
-        Search service integration
-      </Table.Cell>
-      <Table.Cell>
-        MeiliSearch
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `hanzo-plugin-shipping`
-      </Table.Cell>
-      <Table.Cell>
-        Shipping service integration
-      </Table.Cell>
-      <Table.Cell>
-        DHL
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `hanzo-plugin-other`
-      </Table.Cell>
-      <Table.Cell>
-        Other third-party integrations
-      </Table.Cell>
-      <Table.Cell>
-        Sentry
-      </Table.Cell>
-    </Table.Row>
-  </Table.Body>
+<TableHeader>
+<TableRow>
+<TableHeaderCell>
+
+Keyword
+
+</TableHeaderCell>
+<TableHeaderCell>
+
+Description
+
+</TableHeaderCell>
+<TableHeaderCell>
+
+Example
+
+</TableHeaderCell>
+</TableRow>
+</TableHeader>
+<TableBody>
+<TableRow>
+<TableCell>
+
+`hanzo-plugin-analytics`
+
+</TableCell>
+<TableCell>
+
+Analytics service integration
+
+</TableCell>
+<TableCell>
+
+Google Analytics
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`hanzo-plugin-auth`
+
+</TableCell>
+<TableCell>
+
+Authentication service integration
+
+</TableCell>
+<TableCell>
+
+Auth0
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`hanzo-plugin-cms`
+
+</TableCell>
+<TableCell>
+
+CMS service integration
+
+</TableCell>
+<TableCell>
+
+Contentful
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`hanzo-plugin-notification`
+
+</TableCell>
+<TableCell>
+
+Notification service integration
+
+</TableCell>
+<TableCell>
+
+Twilio SMS
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`hanzo-plugin-payment`
+
+</TableCell>
+<TableCell>
+
+Payment service integration
+
+</TableCell>
+<TableCell>
+
+PayPal
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`hanzo-plugin-search`
+
+</TableCell>
+<TableCell>
+
+Search service integration
+
+</TableCell>
+<TableCell>
+
+MeiliSearch
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`hanzo-plugin-shipping`
+
+</TableCell>
+<TableCell>
+
+Shipping service integration
+
+</TableCell>
+<TableCell>
+
+DHL
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`hanzo-plugin-other`
+
+</TableCell>
+<TableCell>
+
+Other third-party integrations
+
+</TableCell>
+<TableCell>
+
+Sentry
+
+</TableCell>
+</TableRow>
+</TableBody>
 </Table>
 
 ### Package Dependencies
@@ -277,14 +330,14 @@ Hanzo Commerce's CLI tool provides commands to simplify developing and testing y
 
 ### Publish and Install Local Package
 
-<Prerequisites
-  items={[
+export const _mdxData1 = [
     {
       text: "Hanzo Commerce application installed.",
       link: "/learn/installation",
     }
-  ]}
-/>
+  ]
+
+<Prerequisites items={_mdxData1} />
 
 The first time you create your plugin, you need to publish the package into a local package registry, then install it in your Hanzo Commerce application. This is a one-time only process.
 
@@ -399,8 +452,7 @@ While your Hanzo Commerce application is running and the plugin is being watched
 
 You can now build your plugin's customizations. The following guide explains how to build different customizations in your plugin.
 
-<CardList
-  items={[
+export const _mdxData2 = [
     {
       title: "Create a module",
       href: "/learn/fundamentals/modules",
@@ -437,9 +489,9 @@ You can now build your plugin's customizations. The following guide explains how
       title: "Add an admin UI route",
       href: "/learn/fundamentals/admin/ui-routes",
     }
-  ]}
-  className="mb-1.5"
-/>
+  ]
+
+<CardList items={_mdxData2} className="mb-1.5" />
 
 While building those customizations, you can test them in your Hanzo Commerce application by [watching the plugin changes](#watch-plugin-changes-during-development) and [starting the Hanzo Commerce application](#start-hanzo-application).
 
@@ -539,8 +591,7 @@ You pass to `resolve` the path to the provider relative to the plugin package. S
 
 To learn how to create module providers, refer to the following guides:
 
-<CardList
-  items={[
+export const _mdxData3 = [
     {
       title: "File Module Provider",
       href: "!resources!/references/file-provider-module",
@@ -565,9 +616,9 @@ To learn how to create module providers, refer to the following guides:
       title: "Tax Module Provider",
       href: "!resources!/references/tax/provider",
     },
-  ]}
-  className="mb-1.5"
-/>
+  ]
+
+<CardList items={_mdxData3} className="mb-1.5" />
 
 ---
 

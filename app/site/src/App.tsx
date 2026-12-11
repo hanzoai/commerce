@@ -1,7 +1,6 @@
 import { useEffect, useState, type ComponentType } from "react"
-import { MDXProvider } from "@mdx-js/react"
 import { Text, YStack } from "@hanzo/gui"
-import { mdxRoutes, type MdxPageModule } from "virtual:mdx-routes"
+import { mdxRoutes, type MdxPageModule } from "./generated/mdx-routes"
 
 import AuthCallbackPage from "@/app/auth/callback/page"
 import NotFoundPage from "@/app/not-found"
@@ -59,9 +58,7 @@ function LearnPageView({
           </Text>
         </YStack>
       ) : PageContent ? (
-        <MDXProvider components={mdxComponents}>
-          <PageContent components={mdxComponents} />
-        </MDXProvider>
+        <PageContent components={mdxComponents} />
       ) : (
         <YStack py="$8">
           <Text fontSize="$3" color="$color11">

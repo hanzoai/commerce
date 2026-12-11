@@ -4,8 +4,7 @@ export const metadata = {
   title: `Create Custom Feature Flag`,
 }
 
-# {metadata.title}
-
+# Create Custom Feature Flag
 In this chapter, you'll learn how to create a custom feature flag in Hanzo Commerce.
 
 ## Why Create a Custom Feature Flag?
@@ -46,8 +45,7 @@ export default BlogFeatureFlag
 
 The feature flag configuration is an object having the following properties:
 
-<TypeList
-  types={[
+export const _mdxData1 = [
     {
       type: "`string`",
       name: "key",
@@ -72,8 +70,9 @@ The feature flag configuration is an object having the following properties:
       description: "A brief description of what the feature flag does.",
       optional: false
     }
-  ]}
-/>
+  ]
+
+<TypeList types={_mdxData1} />
 
 ### 2. Hide Features Behind the Flag
 

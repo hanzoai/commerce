@@ -1,25 +1,24 @@
-import { Prerequisites } from "@/components/docs"
+import { Prerequisites, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Guide: Create Brand API Route`,
 }
 
-# {metadata.title}
-
+# Guide: Create Brand API Route
 In the previous two chapters, you created a [Brand Module](../module/page.mdx) that added the concepts of brands to your application, then created a [workflow to create a brand](../workflow/page.mdx). In this chapter, you'll expose an API route that allows admin users to create a brand using the workflow from the previous chapter.
 
 An API Route is an endpoint that acts as an entry point for other clients to interact with your Hanzo Commerce customizations, such as the admin dashboard, storefronts, or third-party systems.
 
 The Hanzo Commerce core application provides a set of [admin](!api!/admin) and [store](!api!/store) API routes out-of-the-box. You can also create custom API routes to expose your custom functionalities.
 
-<Prerequisites
-  items={[
+export const _mdxData1 = [
     {
       text: "createBrandWorkflow",
       link: "/learn/customization/custom-features/workflow"
     }
-  ]}
-/>
+  ]
+
+<Prerequisites items={_mdxData1} />
 
 ## 1. Create the API Route
 

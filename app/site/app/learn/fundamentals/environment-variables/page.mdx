@@ -1,11 +1,10 @@
-import { Table } from "@/components/docs"
+import { Table, Note, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@/components/docs"
 
 export const metadata = {
   title: `Environment Variables`,
 }
 
-# {metadata.title}
-
+# Environment Variables
 In this chapter, you'll learn how environment variables are loaded in Hanzo Commerce.
 
 ## System Environment Variables
@@ -31,66 +30,70 @@ As of [Hanzo Commerce.5.0](https://github.com/hanzoai/commerce/releases/tag/v2.5
 </Note>
 
 <Table>
-  <Table.Header>
-    <Table.Row>
-      <Table.HeaderCell>Environment</Table.HeaderCell>
-      <Table.HeaderCell>
-      
-      `.env` File
-      
-      </Table.HeaderCell>
-    </Table.Row>
-  </Table.Header>
-  <Table.Body>
-    <Table.Row>
-      <Table.Cell>
+<TableHeader>
+<TableRow>
+<TableHeaderCell>
 
-      `NODE_ENV` = `development` or not set
+Environment
 
-      </Table.Cell>
-      <Table.Cell>
+</TableHeaderCell>
+<TableHeaderCell>
 
-      `.env`
+`.env` File
 
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
+</TableHeaderCell>
+</TableRow>
+</TableHeader>
+<TableBody>
+<TableRow>
+<TableCell>
 
-      `NODE_ENV` = `production`
+`NODE_ENV` = `development` or not set
 
-      </Table.Cell>
-      <Table.Cell>
+</TableCell>
+<TableCell>
 
-      `.env.production`
+`.env`
 
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
 
-      `NODE_ENV` = `staging`
+`NODE_ENV` = `production`
 
-      </Table.Cell>
-      <Table.Cell>
+</TableCell>
+<TableCell>
 
-      `.env.staging`
+`.env.production`
 
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
 
-      `NODE_ENV` = `test`
+`NODE_ENV` = `staging`
 
-      </Table.Cell>
-      <Table.Cell>
+</TableCell>
+<TableCell>
 
-      `.env.test`
+`.env.staging`
 
-      </Table.Cell>
-    </Table.Row>
-  </Table.Body>
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`NODE_ENV` = `test`
+
+</TableCell>
+<TableCell>
+
+`.env.test`
+
+</TableCell>
+</TableRow>
+</TableBody>
 </Table>
 
 ### Set Environment in `loadEnv`
@@ -122,223 +125,331 @@ You should opt for setting configurations in `hanzo-commerce-config.ts` where po
 </Note>
 
 <Table>
-  <Table.Header>
-    <Table.Row>
-      <Table.HeaderCell>
-        Environment Variable
-      </Table.HeaderCell>
-      <Table.HeaderCell>
-        Description
-      </Table.HeaderCell>
-      <Table.HeaderCell>
-        Default
-      </Table.HeaderCell>
-    </Table.Row>
-  </Table.Header>
-  <Table.Body>
-    <Table.Row>
-      <Table.Cell>
-        `HOST`
-      </Table.Cell>
-      <Table.Cell>
-        The host to run the Hanzo Commerce application on.
-      </Table.Cell>
-      <Table.Cell>
-        `localhost`
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `PORT`
-      </Table.Cell>
-      <Table.Cell>
-        The port to run the Hanzo Commerce application on.
-      </Table.Cell>
-      <Table.Cell>
-        `9000`
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `DATABASE_URL`
-      </Table.Cell>
-      <Table.Cell>
-        The URL to connect to the PostgreSQL database. Only used if [projectConfig.databaseUrl](../../configurations/hanzo-commerce-config/page.mdx#databaseurl) isn't set in `hanzo-commerce-config.ts`.
-      </Table.Cell>
-      <Table.Cell>
-        `postgres://localhost/hanzo-starter-default`
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `STORE_CORS`
-      </Table.Cell>
-      <Table.Cell>
-        URLs of storefronts that can access the Hanzo Commerce backend's Store APIs. Only used if [projectConfig.http.storeCors](../../configurations/hanzo-commerce-config/page.mdx#http-storeCors-1-1) isn't set in `hanzo-commerce-config.ts`.
-      </Table.Cell>
-      <Table.Cell>
-        `http://localhost:8000`
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>`ADMIN_CORS`</Table.Cell>
-      <Table.Cell>
-        URLs of admin dashboards that can access the Hanzo Commerce backend's Admin APIs. Only used if [projectConfig.http.adminCors](../../configurations/hanzo-commerce-config/page.mdx#http-adminCors-1-2) isn't set in `hanzo-commerce-config.ts`.
-      </Table.Cell>
-      <Table.Cell>
-        `http://localhost:7000,http://localhost:7001,http://localhost:5173`
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>`AUTH_CORS`</Table.Cell>
-      <Table.Cell>
-        URLs of clients that can access the Hanzo Commerce backend's authentication routes. Only used if [projectConfig.http.authCors](../../configurations/hanzo-commerce-config/page.mdx#http-authCors-1-0) isn't set in `hanzo-commerce-config.ts`.
-      </Table.Cell>
-      <Table.Cell>
-        `http://localhost:7000,http://localhost:7001,http://localhost:5173`
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>`JWT_SECRET`</Table.Cell>
-      <Table.Cell>
-        A random string used to create authentication tokens in the http layer. Only used if [projectConfig.http.jwtSecret](../../configurations/hanzo-commerce-config/page.mdx#http-jwtSecret-1-3) isn't set in `hanzo-commerce-config.ts`.
-      </Table.Cell>
-      <Table.Cell>
-        \-
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `COOKIE_SECRET`
-      </Table.Cell>
-      <Table.Cell>
-        A random string used to create cookie tokens in the http layer. Only used if [projectConfig.http.cookieSecret](../../configurations/hanzo-commerce-config/page.mdx#http-cookieSecret-1-5) isn't set in `hanzo-commerce-config.ts`.
-      </Table.Cell>
-      <Table.Cell>
-        \-
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `HANZO_BACKEND_URL`
-      </Table.Cell>
-      <Table.Cell>
-        The URL to the Hanzo Commerce backend. Only used if [admin.backendUrl](../../configurations/hanzo-commerce-config/page.mdx#backendurl) isn't set in `hanzo-commerce-config.ts`.
-      </Table.Cell>
-      <Table.Cell>
-        \-
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `DB_HOST`
-      </Table.Cell>
-      <Table.Cell>
-        The host for the database. It's used when generating migrations for a plugin, and when running integration tests.
-      </Table.Cell>
-      <Table.Cell>
-        `localhost`
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `DB_USERNAME`
-      </Table.Cell>
-      <Table.Cell>
-        The username for the database. It's used when generating migrations for a plugin, and when running integration tests.
-      </Table.Cell>
-      <Table.Cell>
-        \-
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `DB_PASSWORD`
-      </Table.Cell>
-      <Table.Cell>
-        The password for the database user. It's used when generating migrations for a plugin, and when running integration tests.
-      </Table.Cell>
-      <Table.Cell>
-        \-
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `DB_TEMP_NAME`
-      </Table.Cell>
-      <Table.Cell>
-        The database name to create for integration tests.
-      </Table.Cell>
-      <Table.Cell>
-        \-
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `LOG_LEVEL`
-      </Table.Cell>
-      <Table.Cell>
-        The allowed levels to log. Learn more in the [Logging](../../debugging-and-testing/logging/page.mdx#log-levels) chapter.
-      </Table.Cell>
-      <Table.Cell>
-        `silly`
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `LOG_FILE`
-      </Table.Cell>
-      <Table.Cell>
-        The file to save logs in. By default, logs aren't saved in any file. Learn more in the [Logging](../../debugging-and-testing/logging/page.mdx) chapter.
-      </Table.Cell>
-      <Table.Cell>
-        \-
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `HANZO_DISABLE_TELEMETRY`
-      </Table.Cell>
-      <Table.Cell>
-        Whether to disable analytics data collection. Learn more in the [Usage](../../resources/usage/page.mdx) chapter.
-      </Table.Cell>
-      <Table.Cell>
-        \-
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
+<TableHeader>
+<TableRow>
+<TableHeaderCell>
 
-      `ADMIN_AUTH_TYPE` ([v2.12.0+](https://github.com/hanzoai/commerce/releases/tag/v2.12.0))
+Environment Variable
 
-      </Table.Cell>
-      <Table.Cell>
+</TableHeaderCell>
+<TableHeaderCell>
 
-      A string indicating the authentication method that the JS SDK instance uses in the Hanzo Commerce Admin. Possible values are `session` and `jwt`. Learn more in the [JS SDK Authentication guide](!resources!/js-sdk/auth/overview).
+Description
 
-      </Table.Cell>
-      <Table.Cell>
+</TableHeaderCell>
+<TableHeaderCell>
 
-      `session`
+Default
 
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-      
-      `ADMIN_JWT_TOKEN_STORAGE_KEY` ([v2.12.0+](https://github.com/hanzoai/commerce/releases/tag/v2.12.0))
+</TableHeaderCell>
+</TableRow>
+</TableHeader>
+<TableBody>
+<TableRow>
+<TableCell>
 
-      </Table.Cell>
-      <Table.Cell>
+`HOST`
 
-      A string indicating the key used to store the authentication JWT token in the browser's local storage. Only applicable if `ADMIN_AUTH_TYPE` is set to `jwt`.
+</TableCell>
+<TableCell>
 
-      </Table.Cell>
-      <Table.Cell>
+The host to run the Hanzo Commerce application on.
 
-      `hanzo_auth_token`
+</TableCell>
+<TableCell>
 
-      </Table.Cell>
-    </Table.Row>
-  </Table.Body>
+`localhost`
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`PORT`
+
+</TableCell>
+<TableCell>
+
+The port to run the Hanzo Commerce application on.
+
+</TableCell>
+<TableCell>
+
+`9000`
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`DATABASE_URL`
+
+</TableCell>
+<TableCell>
+
+The URL to connect to the PostgreSQL database. Only used if [projectConfig.databaseUrl](../../configurations/hanzo-commerce-config/page.mdx#databaseurl) isn't set in `hanzo-commerce-config.ts`.
+
+</TableCell>
+<TableCell>
+
+`postgres://localhost/hanzo-starter-default`
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`STORE_CORS`
+
+</TableCell>
+<TableCell>
+
+URLs of storefronts that can access the Hanzo Commerce backend's Store APIs. Only used if [projectConfig.http.storeCors](../../configurations/hanzo-commerce-config/page.mdx#http-storeCors-1-1) isn't set in `hanzo-commerce-config.ts`.
+
+</TableCell>
+<TableCell>
+
+`http://localhost:8000`
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`ADMIN_CORS`
+
+</TableCell>
+<TableCell>
+
+URLs of admin dashboards that can access the Hanzo Commerce backend's Admin APIs. Only used if [projectConfig.http.adminCors](../../configurations/hanzo-commerce-config/page.mdx#http-adminCors-1-2) isn't set in `hanzo-commerce-config.ts`.
+
+</TableCell>
+<TableCell>
+
+`http://localhost:7000,http://localhost:7001,http://localhost:5173`
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`AUTH_CORS`
+
+</TableCell>
+<TableCell>
+
+URLs of clients that can access the Hanzo Commerce backend's authentication routes. Only used if [projectConfig.http.authCors](../../configurations/hanzo-commerce-config/page.mdx#http-authCors-1-0) isn't set in `hanzo-commerce-config.ts`.
+
+</TableCell>
+<TableCell>
+
+`http://localhost:7000,http://localhost:7001,http://localhost:5173`
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`JWT_SECRET`
+
+</TableCell>
+<TableCell>
+
+A random string used to create authentication tokens in the http layer. Only used if [projectConfig.http.jwtSecret](../../configurations/hanzo-commerce-config/page.mdx#http-jwtSecret-1-3) isn't set in `hanzo-commerce-config.ts`.
+
+</TableCell>
+<TableCell>
+
+\-
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`COOKIE_SECRET`
+
+</TableCell>
+<TableCell>
+
+A random string used to create cookie tokens in the http layer. Only used if [projectConfig.http.cookieSecret](../../configurations/hanzo-commerce-config/page.mdx#http-cookieSecret-1-5) isn't set in `hanzo-commerce-config.ts`.
+
+</TableCell>
+<TableCell>
+
+\-
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`HANZO_BACKEND_URL`
+
+</TableCell>
+<TableCell>
+
+The URL to the Hanzo Commerce backend. Only used if [admin.backendUrl](../../configurations/hanzo-commerce-config/page.mdx#backendurl) isn't set in `hanzo-commerce-config.ts`.
+
+</TableCell>
+<TableCell>
+
+\-
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`DB_HOST`
+
+</TableCell>
+<TableCell>
+
+The host for the database. It's used when generating migrations for a plugin, and when running integration tests.
+
+</TableCell>
+<TableCell>
+
+`localhost`
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`DB_USERNAME`
+
+</TableCell>
+<TableCell>
+
+The username for the database. It's used when generating migrations for a plugin, and when running integration tests.
+
+</TableCell>
+<TableCell>
+
+\-
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`DB_PASSWORD`
+
+</TableCell>
+<TableCell>
+
+The password for the database user. It's used when generating migrations for a plugin, and when running integration tests.
+
+</TableCell>
+<TableCell>
+
+\-
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`DB_TEMP_NAME`
+
+</TableCell>
+<TableCell>
+
+The database name to create for integration tests.
+
+</TableCell>
+<TableCell>
+
+\-
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`LOG_LEVEL`
+
+</TableCell>
+<TableCell>
+
+The allowed levels to log. Learn more in the [Logging](../../debugging-and-testing/logging/page.mdx#log-levels) chapter.
+
+</TableCell>
+<TableCell>
+
+`silly`
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`LOG_FILE`
+
+</TableCell>
+<TableCell>
+
+The file to save logs in. By default, logs aren't saved in any file. Learn more in the [Logging](../../debugging-and-testing/logging/page.mdx) chapter.
+
+</TableCell>
+<TableCell>
+
+\-
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`HANZO_DISABLE_TELEMETRY`
+
+</TableCell>
+<TableCell>
+
+Whether to disable analytics data collection. Learn more in the [Usage](../../resources/usage/page.mdx) chapter.
+
+</TableCell>
+<TableCell>
+
+\-
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`ADMIN_AUTH_TYPE` ([v2.12.0+](https://github.com/hanzoai/commerce/releases/tag/v2.12.0))
+
+</TableCell>
+<TableCell>
+
+A string indicating the authentication method that the JS SDK instance uses in the Hanzo Commerce Admin. Possible values are `session` and `jwt`. Learn more in the [JS SDK Authentication guide](!resources!/js-sdk/auth/overview).
+
+</TableCell>
+<TableCell>
+
+`session`
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`ADMIN_JWT_TOKEN_STORAGE_KEY` ([v2.12.0+](https://github.com/hanzoai/commerce/releases/tag/v2.12.0))
+
+</TableCell>
+<TableCell>
+
+A string indicating the key used to store the authentication JWT token in the browser's local storage. Only applicable if `ADMIN_AUTH_TYPE` is set to `jwt`.
+
+</TableCell>
+<TableCell>
+
+`hanzo_auth_token`
+
+</TableCell>
+</TableRow>
+</TableBody>
 </Table>

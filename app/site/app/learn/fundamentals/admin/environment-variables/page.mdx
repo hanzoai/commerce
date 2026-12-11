@@ -1,11 +1,10 @@
-import { Table } from "@/components/docs"
+import { Table, Note, Details, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@/components/docs"
 
 export const metadata = {
   title: `Environment Variables in Admin Customizations`,
 }
 
-# {metadata.title}
-
+# Environment Variables in Admin Customizations
 In this chapter, you'll learn how to use environment variables in your admin customizations.
 
 <Note>
@@ -101,55 +100,61 @@ The following pre-defined environment variables are available starting [Hanzo Co
 </Note>
 
 <Table>
-  <Table.Header>
-    <Table.Row>
-      <Table.HeaderCell>
-        Environment Variable
-      </Table.HeaderCell>
-      <Table.HeaderCell>
-        Description
-      </Table.HeaderCell>
-      <Table.HeaderCell>
-        Default
-      </Table.HeaderCell>
-    </Table.Row>
-  </Table.Header>
-  <Table.Body>
-    <Table.Row>
-      <Table.Cell>
-      
-      `ADMIN_AUTH_TYPE`
+<TableHeader>
+<TableRow>
+<TableHeaderCell>
 
-      </Table.Cell>
-      <Table.Cell>
+Environment Variable
 
-      A string indicating the authentication method that the JS SDK instance uses in the Hanzo Commerce Admin. Possible values are `session` and `jwt`. Learn more in the [JS SDK Authentication guide](!resources!/js-sdk/auth/overview).
+</TableHeaderCell>
+<TableHeaderCell>
 
-      </Table.Cell>
-      <Table.Cell>
+Description
 
-      `session`
+</TableHeaderCell>
+<TableHeaderCell>
 
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-      
-      `ADMIN_JWT_TOKEN_STORAGE_KEY`
+Default
 
-      </Table.Cell>
-      <Table.Cell>
+</TableHeaderCell>
+</TableRow>
+</TableHeader>
+<TableBody>
+<TableRow>
+<TableCell>
 
-      A string indicating the key used to store the authentication JWT token in the browser's local storage. Only applicable if `ADMIN_AUTH_TYPE` is set to `jwt`.
+`ADMIN_AUTH_TYPE`
 
-      </Table.Cell>
-      <Table.Cell>
+</TableCell>
+<TableCell>
 
-      `hanzo_auth_token`
+A string indicating the authentication method that the JS SDK instance uses in the Hanzo Commerce Admin. Possible values are `session` and `jwt`. Learn more in the [JS SDK Authentication guide](!resources!/js-sdk/auth/overview).
 
-      </Table.Cell>
-    </Table.Row>
-  </Table.Body>
+</TableCell>
+<TableCell>
+
+`session`
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`ADMIN_JWT_TOKEN_STORAGE_KEY`
+
+</TableCell>
+<TableCell>
+
+A string indicating the key used to store the authentication JWT token in the browser's local storage. Only applicable if `ADMIN_AUTH_TYPE` is set to `jwt`.
+
+</TableCell>
+<TableCell>
+
+`hanzo_auth_token`
+
+</TableCell>
+</TableRow>
+</TableBody>
 </Table>
 
 ---

@@ -1,11 +1,10 @@
-import { Prerequisites, TypeList } from "@/components/docs"
+import { Prerequisites, TypeList, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Index Module`,
 }
 
-# {metadata.title}
-
+# Index Module
 In this chapter, you'll learn about the Index Module and how you can use it.
 
 <Note type="soon" title="Experimental">
@@ -360,14 +359,14 @@ For example, this is the response returned by the above API route:
 
 ## Cache Index Module Results
 
-<Prerequisites
-  items={[
+export const _mdxData1 = [
     {
       text: "Caching Module installed with a provider.",
       link: "!resources!/infrastructure-modules/caching#install-the-caching-module"
     }
-  ]}
-/>
+  ]
+
+<Prerequisites items={_mdxData1} />
 
 <Note>
 
@@ -402,8 +401,7 @@ Refer to the [Caching Module documentation](!resources!/infrastructure-modules/c
 
 `cache` is an object that accepts the following properties:
 
-<TypeList
-  types={[
+export const _mdxData2 = [
     {
       type: "`boolean` \| `((args: any[]) => boolean \| undefined)`",
       name: "enable",
@@ -436,9 +434,9 @@ Refer to the [Caching Module documentation](!resources!/infrastructure-modules/c
       name: "providers",
       description: "The IDs of the providers to use for caching. If not provided, the [default Caching Module Provider](!resources!/infrastructure-modules/caching/providers#default-caching-module-provider) is used. If multiple providers are passed, the cache is stored and retrieved in those providers in order.\n\nIf a function is passed, it receives as a parameter the `query.index` parameters, and return an array of strings indicating the providers to use."
     }
-  ]}
-  sectionTitle="Cache Properties"
-/>
+  ]
+
+<TypeList types={_mdxData2} sectionTitle="Cache Properties" />
 
 ### Set Cache Key
 
@@ -844,8 +842,7 @@ This will retrieve all brands that are linked to at least one product.
 
 ### Retrieve Localized Data
 
-<Prerequisites
-  items={[
+export const _mdxData3 = [
     {
       text: "Hanzo Commerce.12.4 or later",
       link: "https://github.com/hanzoai/commerce/releases/tag/v2.12.4"
@@ -854,8 +851,9 @@ This will retrieve all brands that are linked to at least one product.
       text: "Translation Module Configured",
       link: "!resources!/commerce-modules/translation#configure-translation-module",
     },
-  ]}
-/>
+  ]
+
+<Prerequisites items={_mdxData3} />
 
 To retrieve localized data for data models that have translations, pass a `locale` property in the second parameter object of the `query.index` method.
 

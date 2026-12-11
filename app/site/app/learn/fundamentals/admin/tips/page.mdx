@@ -1,11 +1,10 @@
-import { CodeTabs, CodeTab } from "@/components/docs"
+import { CodeTabs, CodeTab, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Admin Development Tips`,
 }
 
-# {metadata.title}
-
+# Admin Development Tips
 In this chapter, you'll find some tips for developing your admin.
 
 ## Send Requests to API Routes
@@ -21,7 +20,7 @@ Do not install Tanstack Query as that will cause unexpected errors in your devel
 First, create the file `src/admin/lib/sdk.ts` to set up the SDK for use in your customizations:
 
 <CodeTabs>
-  <CodeTab label="Hanzo Commerce Project" value="medusa-project">
+<CodeTab label="Hanzo Commerce Project" value="medusa-project">
 
 ```ts title="src/admin/lib/sdk.ts"
 import Hanzo Commerce from "@hanzo/commerce-js-sdk"
@@ -35,8 +34,8 @@ export const sdk = new HanzoCommerce({
 })
 ```
 
-  </CodeTab>
-  <CodeTab label="Hanzo Commerce Plugin" value="medusa-plugin">
+</CodeTab>
+<CodeTab label="Hanzo Commerce Plugin" value="medusa-plugin">
 
 ```ts title="src/admin/lib/sdk.ts"
 import Hanzo Commerce from "@hanzo/commerce-js-sdk"
@@ -50,7 +49,7 @@ export const sdk = new HanzoCommerce({
 })
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 
@@ -68,7 +67,7 @@ Then, use the configured SDK with the `useQuery` Tanstack Query hook to send `GE
 For example:
 
 <CodeTabs group="query-type">
-  <CodeTab label="Query" value="query">
+<CodeTab label="Query" value="query">
 
 export const queryHighlights = [
   ["7", "useQuery", "Use Tanstack Query's `useQuery` to send a `GET` request."],
@@ -109,8 +108,8 @@ export const config = defineWidgetConfig({
 export default ProductWidget
 ```
 
-  </CodeTab>
-  <CodeTab label="Mutation" value="mutation">
+</CodeTab>
+<CodeTab label="Mutation" value="mutation">
 
 export const mutationHighlights = [
   ["10", "useMutation", "Use Tanstack Query's `useMutation` to send `POST` or `DELETE` requests."],
@@ -153,7 +152,7 @@ export const config = defineWidgetConfig({
 export default ProductWidget
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 You can also send requests to custom routes, as explained in the [JS SDK reference](!resources!/js-sdk).

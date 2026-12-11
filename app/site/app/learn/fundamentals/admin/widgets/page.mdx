@@ -1,11 +1,10 @@
-import { Prerequisites } from "@/components/docs"
+import { Prerequisites, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Admin Widgets`,
 }
 
-# {metadata.title}
-
+# Admin Widgets
 In this chapter, you’ll learn about widgets and how to use them.
 
 ## What is an Admin Widget?
@@ -20,12 +19,12 @@ You can create an admin widget directly in your Hanzo Commerce application, or i
 
 ## How to Create a Widget?
 
-<Prerequisites
-  items={[{
+export const _mdxData1 = [{
     link: "/learn/installation",
     text: "Hanzo Commerce application installed"
-  }]}
-/>
+  }]
+
+<Prerequisites items={_mdxData1} />
 
 You create a widget in a `.tsx` file under the `src/admin/widgets` directory. The file must export:
 

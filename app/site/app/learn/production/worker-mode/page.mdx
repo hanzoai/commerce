@@ -1,11 +1,10 @@
-import { CodeTabs, CodeTab } from "@/components/docs"
+import { CodeTabs, CodeTab, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Worker Mode of Hanzo Commerce Instance`,
 }
 
-# {metadata.title}
-
+# Worker Mode of Hanzo Commerce Instance
 In this chapter, you'll learn about the different modes of running a Hanzo Commerce instance and how to configure the mode.
 
 ## What is Worker Mode?
@@ -59,20 +58,20 @@ You set the worker mode configuration to the `process.env.WORKER_MODE` environme
 Then, in the deployed server Hanzo Commerce instance, set `WORKER_MODE` to `server`, and in the worker Hanzo Commerce instance, set `WORKER_MODE` to `worker`:
 
 <CodeTabs group="worker-mode-env">
-  <CodeTab label="Server Hanzo Commerce Instance" value="server">
+<CodeTab label="Server Hanzo Commerce Instance" value="server">
 
 ```bash
 WORKER_MODE=server
 ```
 
-  </CodeTab>
-  <CodeTab label="Worker Hanzo Commerce Instance" value="worker">
+</CodeTab>
+<CodeTab label="Worker Hanzo Commerce Instance" value="worker">
 
 ```bash
 WORKER_MODE=worker
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 ### Disable Admin in Worker Mode
@@ -96,20 +95,20 @@ Similar to before, you set the value in an environment variable, allowing you to
 Then, in the deployed server Hanzo Commerce instance, set `ADMIN_DISABLED` to `false`, and in the worker Hanzo Commerce instance, set `ADMIN_DISABLED` to `true`:
 
 <CodeTabs group="worker-mode-env">
-  <CodeTab label="Server Hanzo Commerce Instance" value="server">
+<CodeTab label="Server Hanzo Commerce Instance" value="server">
 
 ```bash
 ADMIN_DISABLED=false
 ```
 
-  </CodeTab>
-  <CodeTab label="Worker Hanzo Commerce Instance" value="worker">
+</CodeTab>
+<CodeTab label="Worker Hanzo Commerce Instance" value="worker">
 
 ```bash
 ADMIN_DISABLED=true
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 ---

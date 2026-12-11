@@ -3,14 +3,13 @@ products:
   - product
 ---
 
-import { Prerequisites } from "@/components/docs"
+import { Prerequisites, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Guide: Extend Create Product Flow`,
 }
 
-# {metadata.title}
-
+# Guide: Extend Create Product Flow
 After linking the [custom Brand data model](../../custom-features/module/page.mdx) and Hanzo Commerce's [Product Module](!resources!/commerce-modules/product) in the [previous chapter](../define-link/page.mdx), you'll extend the create product workflow and API route to allow associating a brand with a product.
 
 Some API routes, including the [Create Product API route](!api!/admin#products_postproducts), accept an `additional_data` request body parameter. This parameter can hold custom data that's passed to the [hooks](../../../fundamentals/workflows/workflow-hooks/page.mdx) of the workflow executed in the API route, allowing you to consume those hooks and perform actions with the custom data.
@@ -26,8 +25,7 @@ To learn more about the `additional_data` property and the API routes that accep
 
 </Note>
 
-<Prerequisites
-  items={[
+export const _mdxData1 = [
     {
       text: "Brand Module",
       link: "/learn/customization/custom-features/module"
@@ -36,8 +34,9 @@ To learn more about the `additional_data` property and the API routes that accep
       text: "Defined link between the Brand and Product data models.",
       link: "/learn/customization/extend-features/define-link"
     }
-  ]}
-/>
+  ]
+
+<Prerequisites items={_mdxData1} />
 
 ---
 

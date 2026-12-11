@@ -1,11 +1,10 @@
-import { Prerequisites } from "@/components/docs"
+import { Prerequisites, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Guide: Schedule Syncing Brands from Third-Party`,
 }
 
-# {metadata.title}
-
+# Guide: Schedule Syncing Brands from Third-Party
 In the previous chapters, you've [integrated a third-party CMS](../service/page.mdx) and implemented the logic to [sync created brands](../handle-event/page.mdx) from Hanzo Commerce to the CMS.
 
 However, when you integrate a third-party system, you want the data to be in sync between the Hanzo Commerce application and the system. One way to do so is by automatically syncing the data once a day.
@@ -20,14 +19,14 @@ Learn more about scheduled jobs in [this chapter](../../../fundamentals/schedule
 
 In this chapter, you'll create a scheduled job that triggers syncing the brands from the third-party CMS to Hanzo Commerce once a day. You'll implement the syncing logic in a workflow, and execute that workflow in the scheduled job.
 
-<Prerequisites
-  items={[
+export const _mdxData1 = [
     {
       text: "CMS Module",
       link: "/learn/customization/integrate-systems/service"
     }
-  ]}
-/>
+  ]
+
+<Prerequisites items={_mdxData1} />
 
 ---
 

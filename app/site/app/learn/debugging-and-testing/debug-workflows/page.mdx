@@ -1,11 +1,10 @@
-import { Table, Prerequisites, CodeTabs, CodeTab } from "@/components/docs"
+import { Table, Prerequisites, CodeTabs, CodeTab, Note, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@/components/docs"
 
 export const metadata = {
   title: `Debug Workflows`,
 }
 
-# {metadata.title}
-
+# Debug Workflows
 In this chapter, you'll learn about the different ways you can debug workflows in Hanzo Commerce.
 
 Debugging workflows is essential to ensure your custom features work as expected. It helps you identify unexpected issues and bugs in your workflow logic.
@@ -15,50 +14,70 @@ Debugging workflows is essential to ensure your custom features work as expected
 There are several ways to debug workflows in Hanzo Commerce:
 
 <Table>
-  <Table.Header>
-    <Table.Row>
-      <Table.HeaderCell>
-        Approach
-      </Table.HeaderCell>
-      <Table.HeaderCell>
-        When to Use
-      </Table.HeaderCell>
-    </Table.Row>
-  </Table.Header>
-  <Table.Body>
-    <Table.Row>
-      <Table.Cell>
-        [Write integration tests](#approach-1-write-integration-tests)
-      </Table.Cell>
-      <Table.Cell>
-        To ensure your workflow produces the expected results and handles edge cases.
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        [Add breakpoints](#approach-2-add-breakpoints)
-      </Table.Cell>
-      <Table.Cell>
-        To inspect specific steps in your workflow and understand the data flow.
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        [Log messages](#approach-3-log-messages)
-      </Table.Cell>
-      <Table.Cell>
-        To check values during execution with minimal overhead.
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        [View Workflow Executions in Hanzo Commerce Admin](#approach-4-monitor-workflow-executions-in-medusa-admin)
-      </Table.Cell>
-      <Table.Cell>
-        To monitor stored workflow executions and long-running workflows, especially in production environments.
-      </Table.Cell>
-    </Table.Row>
-  </Table.Body>
+<TableHeader>
+<TableRow>
+<TableHeaderCell>
+
+Approach
+
+</TableHeaderCell>
+<TableHeaderCell>
+
+When to Use
+
+</TableHeaderCell>
+</TableRow>
+</TableHeader>
+<TableBody>
+<TableRow>
+<TableCell>
+
+[Write integration tests](#approach-1-write-integration-tests)
+
+</TableCell>
+<TableCell>
+
+To ensure your workflow produces the expected results and handles edge cases.
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+[Add breakpoints](#approach-2-add-breakpoints)
+
+</TableCell>
+<TableCell>
+
+To inspect specific steps in your workflow and understand the data flow.
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+[Log messages](#approach-3-log-messages)
+
+</TableCell>
+<TableCell>
+
+To check values during execution with minimal overhead.
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+[View Workflow Executions in Hanzo Commerce Admin](#approach-4-monitor-workflow-executions-in-medusa-admin)
+
+</TableCell>
+<TableCell>
+
+To monitor stored workflow executions and long-running workflows, especially in production environments.
+
+</TableCell>
+</TableRow>
+</TableBody>
 </Table>
 
 ---
@@ -98,7 +117,7 @@ Instead, you can add breakpoints in:
 For example:
 
 <CodeTabs group="debug-type">
-  <CodeTab label="Step Function" value="step-function">
+<CodeTab label="Step Function" value="step-function">
 
 ```ts highlights={[["11"], ["12"]]} collapsibleLines="1-7" expandButtonLabel="Show Imports"
 import { 
@@ -131,8 +150,8 @@ export const myWorkflow = createWorkflow(
   }
 )
 ```
-  </CodeTab>
-  <CodeTab label="Compensation Function" value="compensation-function">
+</CodeTab>
+<CodeTab label="Compensation Function" value="compensation-function">
 
 ```ts highlights={[["18"], ["19"]]} collapsibleLines="1-7" expandButtonLabel="Show Imports"
 import { 
@@ -176,8 +195,8 @@ export const myWorkflow = createWorkflow(
   }
 )
 ```
-  </CodeTab>
-  <CodeTab label="Transform Callback" value="transform-callback">
+</CodeTab>
+<CodeTab label="Transform Callback" value="transform-callback">
 
 ```ts highlights={[["28"], ["29"]]} collapsibleLines="1-8" expandButtonLabel="Show Imports"
 import { 
@@ -219,7 +238,7 @@ export const myWorkflow = createWorkflow(
   }
 )
 ```
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 ### How to Add Breakpoints
@@ -255,7 +274,7 @@ You can log messages with `console.log`. In step and compensation functions, you
 For example:
 
 <CodeTabs group="debug-type">
-  <CodeTab label="Step Function" value="step-function">
+<CodeTab label="Step Function" value="step-function">
 
 ```ts highlights={[["14"]]} collapsibleLines="1-7" expandButtonLabel="Show Imports"
 import { 
@@ -291,8 +310,8 @@ export const myWorkflow = createWorkflow(
 )
 ```
 
-  </CodeTab>
-  <CodeTab label="Compensation Function" value="compensation-function">
+</CodeTab>
+<CodeTab label="Compensation Function" value="compensation-function">
 
 ```ts highlights={[["22"]]} collapsibleLines="1-7" expandButtonLabel="Show Imports"
 import { 
@@ -332,8 +351,8 @@ export const myWorkflow = createWorkflow(
 )
 ```
 
-  </CodeTab>
-  <CodeTab label="Transform Callback" value="transform-callback">
+</CodeTab>
+<CodeTab label="Transform Callback" value="transform-callback">
 
 ```ts highlights={[["29"]]} collapsibleLines="1-8" expandButtonLabel="Show Imports"
 import { 
@@ -376,7 +395,7 @@ export const myWorkflow = createWorkflow(
 )
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 If you execute the workflow, you'll see the logged message in your console.
@@ -409,14 +428,14 @@ The Workflows settings page in the Hanzo Commerce Admin shows you the history of
 
 For example, to store workflow executions:
 
-<Prerequisites
-  items={[
+export const _mdxData1 = [
     {
       text: "Redis Workflow Engine must be installed and configured.",
       link: "!resources!/infrastructure-modules/workflow-engine/redis"
     }
-  ]}
-/>
+  ]
+
+<Prerequisites items={_mdxData1} />
 
 ```ts highlights={[["22"], ["23"]]} collapsibleLines="1-7" expandButtonLabel="Show Imports"
 import { 

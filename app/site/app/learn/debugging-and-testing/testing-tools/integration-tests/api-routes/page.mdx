@@ -1,21 +1,20 @@
-import { Prerequisites, CodeTabs, CodeTab } from "@/components/docs"
+import { Prerequisites, CodeTabs, CodeTab, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Example: Write Integration Tests for API Routes`,
 }
 
-# {metadata.title}
-
+# Example: Write Integration Tests for API Routes
 In this chapter, you'll learn how to write integration tests for API routes using [hanzoIntegrationTestRunner](../page.mdx) from Hanzo Commerce's Testing Framework.
 
-<Prerequisites
-  items={[
+export const _mdxData1 = [
     {
       text: "Testing Tools Setup",
       link: "/learn/debugging-and-testing/testing-tools"
     }
-  ]}
-/>
+  ]
+
+<Prerequisites items={_mdxData1} />
 
 ## Test a GET API Route
 
@@ -392,7 +391,7 @@ For custom actor types, you only need to change the `actorType` value in the `jw
 </Note>
 
 <CodeTabs group="user-type">
-  <CodeTab label="Admin User" value="admin">
+<CodeTab label="Admin User" value="admin">
 
 export const adminHighlights = [
   ["8", "headers", "Define the headers that you'll pass in the request."],
@@ -469,8 +468,8 @@ hanzoIntegrationTestRunner({
 jest.setTimeout(60 * 1000)
 ```
 
-  </CodeTab>
-  <CodeTab label="Customer User" value="customer">
+</CodeTab>
+<CodeTab label="Customer User" value="customer">
 
 export const customerHighlights = [
   ["10", "headers", "Define the headers that you'll pass in the request."],
@@ -566,7 +565,7 @@ hanzoIntegrationTestRunner({
 jest.setTimeout(60 * 1000)
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 In the test suite, you add a `beforeEach` hook that creates a user or customer, an auth identity, and generates a JWT token for them. The JWT token is then set in the `Authorization` header of the request.

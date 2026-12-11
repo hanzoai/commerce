@@ -1,11 +1,10 @@
-import { Prerequisites, CodeTab, CodeTabs } from "@/components/docs"
+import { Prerequisites, CodeTab, CodeTabs, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Admin UI Routes`,
 }
 
-# {metadata.title}
-
+# Admin UI Routes
 In this chapter, you’ll learn how to create a UI route in the admin dashboard.
 
 ## What is a UI Route?
@@ -20,12 +19,12 @@ You can create a UI route directly in your Hanzo Commerce application, or in a [
 
 ## How to Create a UI Route?
 
-<Prerequisites
-  items={[{
+export const _mdxData1 = [{
     link: "/learn/installation",
     text: "Hanzo Commerce application installed"
-  }]}
-/>
+  }]
+
+<Prerequisites items={_mdxData1} />
 
 You create a UI route in a `page.tsx` file under a sub-directory of `src/admin/routes` directory. The file's path relative to `src/admin/routes` determines its path in the dashboard. The file’s default export must be the UI route’s React component.
 
@@ -126,7 +125,7 @@ You can specify the ranking of your UI route in the sidebar using the `rank` pro
 For example, consider you have the following UI routes:
 
 <CodeTabs group="ui-routes">
-  <CodeTab label="UI Route 1" value="ui-route-1">
+<CodeTab label="UI Route 1" value="ui-route-1">
 
 ```tsx title="src/admin/routes/analytics/page.tsx" highlights={[["18"]]}
 import { defineRouteConfig } from "@hanzo/commerce-admin-sdk"
@@ -152,8 +151,8 @@ export const config = defineRouteConfig({
 export default AnalyticsPage
 ```
 
-  </CodeTab>
-  <CodeTab label="UI Route 2" value="ui-route-2">
+</CodeTab>
+<CodeTab label="UI Route 2" value="ui-route-2">
 
 ```tsx title="src/admin/routes/reports/page.tsx" highlights={[["18"]]}
 import { defineRouteConfig } from "@hanzo/commerce-admin-sdk"
@@ -179,7 +178,7 @@ export const config = defineRouteConfig({
 export default ReportsPage
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 In the sidebar, "Analytics" with the rank `1` will be added before "Reports" with the rank `2`.

@@ -1,11 +1,10 @@
-import { CodeTabs, CodeTab } from "@/components/docs"
+import { CodeTabs, CodeTab, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Translate Admin Customizations`,
 }
 
-# {metadata.title}
-
+# Translate Admin Customizations
 In this chapter, you'll learn how to add translations to your Hanzo Commerce Admin widgets and UI routes.
 
 <Note>
@@ -203,7 +202,7 @@ When you load the translations with the `translation` key in `src/admin/i18n/ind
 For example, consider the following widget and translation file:
 
 <CodeTabs group="widget-translation">
-  <CodeTab label="Widget" value="widget">
+<CodeTab label="Widget" value="widget">
 
 ```tsx title="src/admin/widgets/product-brand.tsx"
 import { defineWidgetConfig } from "@hanzo/commerce-admin-sdk"
@@ -237,8 +236,8 @@ export const config = defineWidgetConfig({
 export default ProductWidget
 ```
 
-  </CodeTab>
-  <CodeTab label="Translation File" value="translation-file">
+</CodeTab>
+<CodeTab label="Translation File" value="translation-file">
 
 ```json title="src/admin/i18n/json/en.json"
 {
@@ -251,8 +250,8 @@ export default ProductWidget
 }
 ```
 
-  </CodeTab>
-  <CodeTab label="Loaded Translations" value="loaded-translations">
+</CodeTab>
+<CodeTab label="Loaded Translations" value="loaded-translations">
 
 ```ts title="src/admin/i18n/index.ts"
 import en from "./json/en.json" with { type: "json" }
@@ -265,7 +264,7 @@ export default {
 }
 ```
 
-  </CodeTab>
+</CodeTab>
 </CodeTabs>
 
 The widget will render the following for each translation key:

@@ -1,11 +1,10 @@
-import { Table } from "@/components/docs"
+import { Table, Note, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@/components/docs"
 
 export const metadata = {
   title: `Protected API Routes`,
 }
 
-# {metadata.title}
-
+# Protected API Routes
 In this chapter, you’ll learn how to create protected API routes.
 
 ## What is a Protected API Route?
@@ -29,34 +28,46 @@ Refer to the API Reference for [Admin](!api!/admin#authentication) and [Store](!
 Any API route, including your custom API routes, are protected if they start with the following prefixes:
 
 <Table>
-  <Table.Header>
-    <Table.Row>
-      <Table.HeaderCell>
-        Route Prefix
-      </Table.HeaderCell>
-      <Table.HeaderCell>
-        Access
-      </Table.HeaderCell>
-    </Table.Row>
-  </Table.Header>
-  <Table.Body>
-    <Table.Row>
-      <Table.Cell>
-        `/admin`
-      </Table.Cell>
-      <Table.Cell>
-        Only authenticated admin users can access.
-      </Table.Cell>
-    </Table.Row>
-    <Table.Row>
-      <Table.Cell>
-        `/store/customers/me`
-      </Table.Cell>
-      <Table.Cell>
-        Only authenticated customers can access.
-      </Table.Cell>
-    </Table.Row>
-  </Table.Body>
+<TableHeader>
+<TableRow>
+<TableHeaderCell>
+
+Route Prefix
+
+</TableHeaderCell>
+<TableHeaderCell>
+
+Access
+
+</TableHeaderCell>
+</TableRow>
+</TableHeader>
+<TableBody>
+<TableRow>
+<TableCell>
+
+`/admin`
+
+</TableCell>
+<TableCell>
+
+Only authenticated admin users can access.
+
+</TableCell>
+</TableRow>
+<TableRow>
+<TableCell>
+
+`/store/customers/me`
+
+</TableCell>
+<TableCell>
+
+Only authenticated customers can access.
+
+</TableCell>
+</TableRow>
+</TableBody>
 </Table>
 
 Refer to the API Reference for [Admin](!api!/admin#authentication) and [Store](!api!/store#authentication) to learn how to send authenticated requests.

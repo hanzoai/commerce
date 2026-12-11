@@ -1,11 +1,10 @@
-import { Prerequisites } from "@/components/docs"
+import { Prerequisites, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Guide: Create Brand Workflow`,
 }
 
-# {metadata.title}
-
+# Guide: Create Brand Workflow
 This chapter builds on the work from the [previous chapter](../module/page.mdx) where you created a Brand Module.
 
 After adding custom modules to your application, you build commerce features around them using workflows. A workflow is a series of queries and actions, called steps, that complete a task spanning across modules. You construct a workflow similar to a regular function, but it's a special function that allows you to define roll-back logic, retry configurations, and more advanced features.
@@ -18,14 +17,14 @@ Learn more about workflows in [this chapter](../../../fundamentals/workflows/pag
 
 </Note>
 
-<Prerequisites
-  items={[
+export const _mdxData1 = [
     {
       text: "Brand Module",
       link: "/learn/customization/custom-features/module"
     }
-  ]}
-/>
+  ]
+
+<Prerequisites items={_mdxData1} />
 
 ---
 

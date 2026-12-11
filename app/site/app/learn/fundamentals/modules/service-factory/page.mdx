@@ -1,11 +1,10 @@
-import { Tabs, TabsContent, TabsContentWrapper, TabsList, TabsTriggerVertical } from "@/components/docs"
+import { Tabs, TabsContent, TabsContentWrapper, TabsList, TabsTriggerVertical, Note } from "@/components/docs"
 
 export const metadata = {
   title: `Service Factory`,
 }
 
-# {metadata.title}
-
+# Service Factory
 In this chapter, you’ll learn about what the service factory is and how to use it.
 
 ## What is the Service Factory?
@@ -67,214 +66,214 @@ Find a complete reference of each of the methods in [this documentation](!resour
 </Note>
 
 <Tabs defaultValue="listPosts" layoutType="vertical" className="mt-2">
-  <TabsList>
-    <TabsTriggerVertical value="listPosts">listPosts</TabsTriggerVertical>
-    <TabsTriggerVertical value="listAndCountPosts">listAndCountPosts</TabsTriggerVertical>
-    <TabsTriggerVertical value="retrievePost">retrievePost</TabsTriggerVertical>
-    <TabsTriggerVertical value="createPosts">createPosts</TabsTriggerVertical>
-    <TabsTriggerVertical value="updatePosts">updatePosts</TabsTriggerVertical>
-    <TabsTriggerVertical value="deletePosts">deletePosts</TabsTriggerVertical>
-    <TabsTriggerVertical value="softDeletePosts">softDeletePosts</TabsTriggerVertical>
-    <TabsTriggerVertical value="restorePosts">restorePosts</TabsTriggerVertical>
-  </TabsList>
-  <TabsContentWrapper className="[&_h3]:!mt-0">
-    <TabsContent value="listPosts">
+<TabsList>
+<TabsTriggerVertical value="listPosts">listPosts</TabsTriggerVertical>
+<TabsTriggerVertical value="listAndCountPosts">listAndCountPosts</TabsTriggerVertical>
+<TabsTriggerVertical value="retrievePost">retrievePost</TabsTriggerVertical>
+<TabsTriggerVertical value="createPosts">createPosts</TabsTriggerVertical>
+<TabsTriggerVertical value="updatePosts">updatePosts</TabsTriggerVertical>
+<TabsTriggerVertical value="deletePosts">deletePosts</TabsTriggerVertical>
+<TabsTriggerVertical value="softDeletePosts">softDeletePosts</TabsTriggerVertical>
+<TabsTriggerVertical value="restorePosts">restorePosts</TabsTriggerVertical>
+</TabsList>
+<TabsContentWrapper className="[&_h3]:!mt-0">
+<TabsContent value="listPosts">
 
-    ### listPosts
+### listPosts
 
-    This method retrieves an array of records based on filters and pagination configurations.
+This method retrieves an array of records based on filters and pagination configurations.
 
-    For example:
+For example:
 
-    ```ts
-    const posts = await blogModuleService
-      .listPosts()
+```ts
+const posts = await blogModuleService
+  .listPosts()
 
-    // with filters
-    const posts = await blogModuleService
-      .listPosts({
-        id: ["123"]
-      })
-    ```
+// with filters
+const posts = await blogModuleService
+  .listPosts({
+    id: ["123"]
+  })
+```
 
-    </TabsContent>
-    <TabsContent value="listAndCountPosts">
+</TabsContent>
+<TabsContent value="listAndCountPosts">
 
-    ### listAndCountPosts
+### listAndCountPosts
 
-    This method retrieves a tuple of an array of records and the total count of available records based on the filters and pagination configurations provided.
+This method retrieves a tuple of an array of records and the total count of available records based on the filters and pagination configurations provided.
 
-    For example:
+For example:
 
-    ```ts
-    const [
-      posts, 
-      count
-    ] = await blogModuleService.listAndCountPosts()
+```ts
+const [
+  posts, 
+  count
+] = await blogModuleService.listAndCountPosts()
 
-    // with filters
-    const [
-      posts, 
-      count
-    ] = await blogModuleService.listAndCountPosts({
-      id: ["123"]
-    })
-    ```
+// with filters
+const [
+  posts, 
+  count
+] = await blogModuleService.listAndCountPosts({
+  id: ["123"]
+})
+```
 
-    </TabsContent>
-    <TabsContent value="retrievePost">
+</TabsContent>
+<TabsContent value="retrievePost">
 
-    ### retrievePost
+### retrievePost
 
-    This method retrieves a record by its ID.
+This method retrieves a record by its ID.
 
-    For example:
+For example:
 
-    ```ts
-    const post = await blogModuleService
-      .retrievePost("123")
-    ```
+```ts
+const post = await blogModuleService
+  .retrievePost("123")
+```
 
-    </TabsContent>
-    <TabsContent value="createPosts">
+</TabsContent>
+<TabsContent value="createPosts">
 
-    ### createPosts
+### createPosts
 
-    This method creates and retrieves records of the data model.
+This method creates and retrieves records of the data model.
 
-    For example:
+For example:
 
-    ```ts
-    const post = await blogModuleService
-      .createPosts({
-        title: "test"
-      })
+```ts
+const post = await blogModuleService
+  .createPosts({
+    title: "test"
+  })
 
-    // create multiple
-    const posts = await blogModuleService
-      .createPosts([
-        {
-          title: "test"
-        },
-        {
-          title: "test 2"
-        },
-      ])
-    ```
+// create multiple
+const posts = await blogModuleService
+  .createPosts([
+    {
+      title: "test"
+    },
+    {
+      title: "test 2"
+    },
+  ])
+```
 
-    </TabsContent>
-    <TabsContent value="updatePosts">
+</TabsContent>
+<TabsContent value="updatePosts">
 
-    ### updatePosts
+### updatePosts
 
-    This method updates and retrieves records of the data model.
+This method updates and retrieves records of the data model.
 
-    For example:
+For example:
 
-    ```ts
-    const post = await blogModuleService
-      .updatePosts({
-        id: "123",
-        title: "test"
-      })
+```ts
+const post = await blogModuleService
+  .updatePosts({
+    id: "123",
+    title: "test"
+  })
 
-    // update multiple
-    const posts = await blogModuleService
-      .updatePosts([
-        {
-          id: "123",
-          title: "test"
-        },
-        {
-          id: "321",
-          title: "test 2"
-        },
-      ])
+// update multiple
+const posts = await blogModuleService
+  .updatePosts([
+    {
+      id: "123",
+      title: "test"
+    },
+    {
+      id: "321",
+      title: "test 2"
+    },
+  ])
 
-    // use filters
-    const posts = await blogModuleService
-      .updatePosts([
-        {
-          selector: {
-            id: ["123", "321"]
-          },
-          data: {
-            title: "test"
-          }
-        },
-      ])
-    ```
-
-    </TabsContent>
-    <TabsContent value="deletePosts">
-
-    ### deletePosts
-
-    This method deletes records by an ID or filter.
-
-    For example:
-
-    ```ts
-    await blogModuleService.deletePosts("123")
-
-    // delete multiple
-    await blogModuleService.deletePosts([
-      "123", "321"
-    ])
-
-    // use filters
-    await blogModuleService.deletePosts({
+// use filters
+const posts = await blogModuleService
+  .updatePosts([
+    {
       selector: {
         id: ["123", "321"]
+      },
+      data: {
+        title: "test"
       }
-    })
-    ```
+    },
+  ])
+```
 
-    </TabsContent>
-    <TabsContent value="softDeletePosts">
+</TabsContent>
+<TabsContent value="deletePosts">
 
-    ### softDeletePosts
+### deletePosts
 
-    This method soft-deletes records using an array of IDs or an object of filters.
+This method deletes records by an ID or filter.
 
-    For example:
+For example:
 
-    ```ts
-    await blogModuleService.softDeletePosts("123")
+```ts
+await blogModuleService.deletePosts("123")
 
-    // soft-delete multiple
-    await blogModuleService.softDeletePosts([
-      "123", "321"
-    ])
+// delete multiple
+await blogModuleService.deletePosts([
+  "123", "321"
+])
 
-    // use filters
-    await blogModuleService.softDeletePosts({
-      id: ["123", "321"]
-    })
-    ```
+// use filters
+await blogModuleService.deletePosts({
+  selector: {
+    id: ["123", "321"]
+  }
+})
+```
 
-    </TabsContent>
-    <TabsContent value="restorePosts">
+</TabsContent>
+<TabsContent value="softDeletePosts">
 
-    ### restorePosts
+### softDeletePosts
 
-    This method restores soft-deleted records using an array of IDs or an object of filters.
+This method soft-deletes records using an array of IDs or an object of filters.
 
-    For example:
+For example:
 
-    ```ts
-    await blogModuleService.restorePosts([
-      "123", "321"
-    ])
+```ts
+await blogModuleService.softDeletePosts("123")
 
-    // use filters
-    await blogModuleService.restorePosts({
-      id: ["123", "321"]
-    })
-    ```
+// soft-delete multiple
+await blogModuleService.softDeletePosts([
+  "123", "321"
+])
 
-    </TabsContent>
-  </TabsContentWrapper>
+// use filters
+await blogModuleService.softDeletePosts({
+  id: ["123", "321"]
+})
+```
+
+</TabsContent>
+<TabsContent value="restorePosts">
+
+### restorePosts
+
+This method restores soft-deleted records using an array of IDs or an object of filters.
+
+For example:
+
+```ts
+await blogModuleService.restorePosts([
+  "123", "321"
+])
+
+// use filters
+await blogModuleService.restorePosts({
+  id: ["123", "321"]
+})
+```
+
+</TabsContent>
+</TabsContentWrapper>
 </Tabs>
 
 ### Using a Constructor
