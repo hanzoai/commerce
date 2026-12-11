@@ -79,6 +79,9 @@ api/billing/plans/*
 /backfill-events
 app/admin/dist/
 app/admin/out/
+app/store/dist/
+app/store/out/
+app/store/.spa-cache/
 
 # turbo writes its build cache at the repo root; app/.gitignore only covers app/.turbo.
 .turbo/

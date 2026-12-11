@@ -12,9 +12,11 @@
 # testing
 /coverage
 
-# next.js
+# build outputs
 /.next/
+/dist/
 /out/
+/.spa-cache/
 
 # production
 /build

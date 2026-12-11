@@ -168,7 +168,8 @@ function StoreRoutes() {
 
 export default function App() {
   useEffect(() => {
-    const { colors } = getBrand()
+    const brand = getBrand()
+    const { colors } = brand
     const root = document.documentElement
     root.lang = "en"
     root.dataset.mode = "light"
@@ -177,6 +178,10 @@ export default function App() {
     root.style.setProperty("--brand-on-accent", colors.onAccent)
     root.style.setProperty("--brand-bg", colors.bg)
     root.style.setProperty("--brand-fg", colors.fg)
+    const metaDesc = document.querySelector('meta[name="description"]')
+    if (metaDesc) {
+      metaDesc.setAttribute("content", brand.description)
+    }
   }, [])
 
   return (
