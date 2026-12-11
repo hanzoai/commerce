@@ -59,9 +59,8 @@ export const listVehicles = async (): Promise<
   Fetched<{ vehicles: HttpTypes.StoreVehicle[] }>
 > => {
   const headers = storefrontHeaders(getRuntimeEnv())
-  if (!headers) return noToken
   try {
-    const vehicles = await sdk.store.fitment.vehicles(headers)
+    const vehicles = await sdk.store.fitment.vehicles(headers ?? undefined)
     return { ok: true, vehicles: Array.isArray(vehicles) ? vehicles : [] }
   } catch (e) {
     return fail(e)
@@ -73,12 +72,11 @@ export const listEligible = async (
   includeUnknown = false
 ): Promise<Fetched<{ eligible: HttpTypes.StoreEligibleResponse }>> => {
   const headers = storefrontHeaders(getRuntimeEnv())
-  if (!headers) return noToken
   try {
     const eligible = await sdk.store.fitment.eligible(
       vehicleId,
       { includeUnknown },
-      headers
+      headers ?? undefined
     )
     return { ok: true, eligible }
   } catch (e) {
@@ -118,10 +116,9 @@ export async function eligibleFits(
 export const listProductFitment = async (
   productId: string
 ): Promise<Fetched<{ fitment: HttpTypes.StoreFitment[] }>> => {
-  const headers = storefrontHeaders(process.env)
-  if (!headers) return noToken
+  const headers = storefrontHeaders(getRuntimeEnv())
   try {
-    const rows = await sdk.store.fitment.forProduct(productId, headers)
+    const rows = await sdk.store.fitment.forProduct(productId, headers ?? undefined)
     return {
       ok: true,
       fitment: (Array.isArray(rows) ? rows : []).map((r) => ({

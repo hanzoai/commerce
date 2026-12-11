@@ -10,19 +10,23 @@ subscribeCacheTag(["regions"], () => {
   regionMap.clear()
 })
 
-export const listRegions = async (): Promise<HttpTypes.StoreRegion[]> => {
+export const fetchRegions = async (): Promise<HttpTypes.StoreRegion[]> => {
   if (!regionsPromise) {
     regionsPromise = sdk.client
       .fetch<{ regions: HttpTypes.StoreRegion[] }>(`/store/regions`, {
         method: "GET",
       })
       .then(({ regions }) => regions ?? [])
-      .catch(() => {
+      .catch((err) => {
         regionsPromise = null
-        return [] as HttpTypes.StoreRegion[]
+        throw err
       })
   }
   return regionsPromise
+}
+
+export const listRegions = async (): Promise<HttpTypes.StoreRegion[]> => {
+  return fetchRegions().catch(() => [] as HttpTypes.StoreRegion[])
 }
 
 export const retrieveRegion = async (id: string) => {
@@ -34,27 +38,31 @@ export const retrieveRegion = async (id: string) => {
     .catch(() => null)
 }
 
+export const fetchRegion = async (countryCode: string) => {
+  const code = countryCode?.toLowerCase()
+  if (code && regionMap.has(code)) {
+    return regionMap.get(code) ?? null
+  }
+
+  const regions = await fetchRegions()
+  if (!regions?.length) {
+    return null
+  }
+
+  regions.forEach((region) => {
+    region.countries?.forEach((c) => {
+      if (c?.iso_2) {
+        regionMap.set(c.iso_2.toLowerCase(), region)
+      }
+    })
+  })
+
+  return code ? regionMap.get(code) ?? null : regionMap.get("us") ?? null
+}
+
 export const getRegion = async (countryCode: string) => {
   try {
-    const code = countryCode?.toLowerCase()
-    if (code && regionMap.has(code)) {
-      return regionMap.get(code)
-    }
-
-    const regions = await listRegions()
-    if (!regions?.length) {
-      return null
-    }
-
-    regions.forEach((region) => {
-      region.countries?.forEach((c) => {
-        if (c?.iso_2) {
-          regionMap.set(c.iso_2.toLowerCase(), region)
-        }
-      })
-    })
-
-    return code ? regionMap.get(code) ?? null : regionMap.get("us") ?? null
+    return await fetchRegion(countryCode)
   } catch {
     return null
   }

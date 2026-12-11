@@ -33,6 +33,11 @@ func route(router *zip.Group, withStorefront bool, args ...zip.Handler) {
 	// stores, so another org's store id is not found.
 	listingRead := middleware.TokenRequired(permission.Admin, permission.Published, permission.ReadStore)
 	listingWrite := middleware.TokenRequired(permission.Admin, permission.WriteStore)
+	// Strictly read-only public storefront catalog projections accept a valid
+	// IAM/merchant/publishable token OR resolve the owning published org from
+	// a platform-verified storefront host (fail-closed for unknown hosts,
+	// disabled orgs, and unpublished stores).
+	publicStorefrontRead := middleware.PublicStorefrontOrToken(permission.Admin, permission.Published, permission.ReadStore)
 	namespaced := middleware.Namespace()
 
 	api := rest.New(store.Store{})
@@ -56,20 +61,21 @@ func route(router *zip.Group, withStorefront bool, args ...zip.Handler) {
 
 	if withStorefront {
 		// Public storefront catalog read projections (@hanzo/commerce-sdk).
-		// Strictly read-only, gated by Published/ReadStore/Admin and bound to the
-		// token/caller org's own namespaced datastore (never cross-tenant).
-		api.GET("/regions", listingRead, namespaced, listStoreRegions)
-		api.GET("/regions/:regionid", listingRead, namespaced, getStoreRegion)
-		api.GET("/products", listingRead, namespaced, listStoreProducts)
-		api.GET("/search-index", listingRead, namespaced, getStoreSearchIndex)
-		api.GET("/products/:productid", listingRead, namespaced, getStoreProduct)
-		api.GET("/collections", listingRead, namespaced, listStoreCollections)
-		api.GET("/collections/:collectionid", listingRead, namespaced, getStoreCollection)
-		api.GET("/product-categories", listingRead, namespaced, listStoreCategories)
-		api.GET("/product-variants/:variantid", listingRead, namespaced, getStoreVariant)
-		api.GET("/locales", listingRead, namespaced, listStoreLocales)
-		api.GET("/payment-providers", listingRead, namespaced, listStorePaymentProviders)
-		api.GET("/shipping-options", listingRead, namespaced, listStoreShippingOptions)
+		// Strictly read-only, gated by Published/ReadStore/Admin or verified
+		// published storefront host, and bound to that org's own namespaced
+		// datastore (never cross-tenant).
+		api.GET("/regions", publicStorefrontRead, namespaced, listStoreRegions)
+		api.GET("/regions/:regionid", publicStorefrontRead, namespaced, getStoreRegion)
+		api.GET("/products", publicStorefrontRead, namespaced, listStoreProducts)
+		api.GET("/search-index", publicStorefrontRead, namespaced, getStoreSearchIndex)
+		api.GET("/products/:productid", publicStorefrontRead, namespaced, getStoreProduct)
+		api.GET("/collections", publicStorefrontRead, namespaced, listStoreCollections)
+		api.GET("/collections/:collectionid", publicStorefrontRead, namespaced, getStoreCollection)
+		api.GET("/product-categories", publicStorefrontRead, namespaced, listStoreCategories)
+		api.GET("/product-variants/:variantid", publicStorefrontRead, namespaced, getStoreVariant)
+		api.GET("/locales", publicStorefrontRead, namespaced, listStoreLocales)
+		api.GET("/payment-providers", publicStorefrontRead, namespaced, listStorePaymentProviders)
+		api.GET("/shipping-options", publicStorefrontRead, namespaced, listStoreShippingOptions)
 	}
 
 	// API for getting a full product/variant/bundle for a specific store

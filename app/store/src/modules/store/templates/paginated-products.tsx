@@ -1,6 +1,6 @@
 import { eligibleFits, listEligible, listVehicles } from "@lib/data/fitment"
 import { listProducts } from "@lib/data/products"
-import { getRegion } from "@lib/data/regions"
+import { fetchRegion } from "@lib/data/regions"
 import { useStoreData } from "@lib/hooks/use-store-data"
 import { availabilityOf } from "@lib/util/availability"
 import {
@@ -96,7 +96,7 @@ export default function PaginatedProducts({
   const { data, loading, error, reload } = useStoreData(
     async (): Promise<Loaded> => {
       const none = { products: [], count: 0, scope: null, hint: null, ids: null, missing: 0 }
-      const region = (await getRegion(countryCode)) ?? null
+      const region = (await fetchRegion(countryCode)) ?? null
       if (!region) return { region, ...none }
       const stop = (scope: Loaded["scope"], notice: NoticeProps): Loaded => ({
         region,

@@ -392,6 +392,13 @@ func StorefrontVariant(ctx context.Context, org *organization.Organization, id s
 
 	v := variant.New(db)
 	if err := v.GetById(id); err == nil && !v.Deleted {
+		// Never expose variants belonging to hidden or deleted products.
+		if v.ProductId != "" {
+			parent := product.New(db)
+			if perr := parent.GetById(v.ProductId); perr != nil || parent.Deleted || parent.Hidden {
+				return nil, false, nil
+			}
+		}
 		cur := string(v.Currency)
 		if cur == "" {
 			cur = fallbackCur
