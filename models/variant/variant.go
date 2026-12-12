@@ -24,6 +24,10 @@ type Variant struct {
 
 	Name string `json:"name"`
 
+	// StockLedger is the stock held for checkouts in progress (package
+	// stockledger), kept with Inventory so one swap moves both.
+	StockLedger string `json:"-" datastore:",noindex"`
+
 	// Variant Media
 	Header Media   `json:"header"`
 	Image  Media   `json:"image"`

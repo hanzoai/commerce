@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"hanzo.ai/commerce/datastore"
@@ -309,16 +310,40 @@ func newCartClient(ctx ae.Context, coreOnly bool) *zipclient.Client {
 	return cl
 }
 
+// cartTokens holds the guest secret each created cart was issued, so a request
+// to /store/carts/<id>/... presents it as the shopper's browser would. A request
+// that sets X-Cart-Token itself (even to "") presents exactly that instead.
+var cartTokens sync.Map
+
 func doJSONReq(cl *zipclient.Client, method, path, host, body string, headers map[string]string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Host = host
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	if _, explicit := headers[cartTokenHeader]; !explicit {
+		if rest, ok := strings.CutPrefix(path, "/store/carts/"); ok {
+			id, _, _ := strings.Cut(rest, "/")
+			if tok, ok := cartTokens.Load(id); ok {
+				req.Header.Set(cartTokenHeader, tok.(string))
+			}
+		}
+	}
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	return cl.Do(req)
+	w := cl.Do(req)
+	if tok := w.Header().Get(cartTokenHeader); tok != "" && method == http.MethodPost && path == "/store/carts" {
+		var r struct {
+			Cart struct {
+				ID string `json:"id"`
+			} `json:"cart"`
+		}
+		if json.Unmarshal(w.Body.Bytes(), &r) == nil && r.Cart.ID != "" {
+			cartTokens.Store(r.Cart.ID, tok)
+		}
+	}
+	return w
 }
 
 func TestStorefrontCartLifecycle_RouteAndRouteCore(t *testing.T) {
@@ -521,22 +546,12 @@ func TestStorefrontCartLifecycle_RouteAndRouteCore(t *testing.T) {
 					shipResp.Cart.ShippingTotal, shipResp.Cart.Total)
 			}
 
-			// 10. POST /store/carts/:cartid/complete returns clean incomplete cart envelope without broadening perms.
+			// 10. POST /store/carts/:cartid/complete is refused while the org has not
+			// switched native checkout on: checkout stays where it runs today.
 			w = doJSONReq(cl, http.MethodPost, "/store/carts/"+cartID+"/complete", tc.host, "", tc.headers)
-			expectStatus(t, tc.name, "POST complete", w, http.StatusOK)
-			var compResp struct {
-				Type  string       `json:"type"`
-				Cart  StoreCartDTO `json:"cart"`
-				Error struct {
-					Type    string `json:"type"`
-					Message string `json:"message"`
-				} `json:"error"`
-			}
-			if err := json.Unmarshal(w.Body.Bytes(), &compResp); err != nil {
-				t.Fatalf("decode complete: %v", err)
-			}
-			if compResp.Type != "cart" || compResp.Error.Type != "payment_required" {
-				t.Fatalf("expected type=cart payment_required, got %+v", compResp)
+			expectStatus(t, tc.name, "POST complete", w, http.StatusForbidden)
+			if !strings.Contains(w.Body.String(), "native_checkout_disabled") {
+				t.Fatalf("expected native_checkout_disabled, got %s", w.Body.String())
 			}
 
 			// 11. DELETE /store/carts/:cartid/line-items/:lineid

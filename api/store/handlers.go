@@ -77,6 +77,11 @@ func route(router *zip.Group, withStorefront bool, args ...zip.Handler) {
 	api.DELETE("/carts/:cartid/line-items/:lineid", publicStorefrontCart, namespaced, deleteStoreCartLineItem)
 	api.POST("/carts/:cartid/shipping-methods", publicStorefrontCart, namespaced, addStoreCartShippingMethod)
 	api.POST("/carts/:cartid/complete", publicStorefrontCart, namespaced, completeStoreCart)
+	// The payment provider's signed delivery: authenticated by its signature, in the
+	// org that owns the storefront host.
+	api.POST("/webhooks/stripe", stripeWebhook)
+	// A merchant records a shipment: the customer is emailed the tracking once.
+	api.POST("/orders/:orderid/tracking", middleware.TokenRequired(permission.Admin, permission.WriteStore), namespaced, recordTracking)
 
 	if withStorefront {
 		// Public storefront catalog read projections (@hanzo/commerce-sdk).
