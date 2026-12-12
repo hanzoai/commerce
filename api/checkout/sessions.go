@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -24,6 +25,7 @@ import (
 	"hanzo.ai/commerce/log"
 	"hanzo.ai/commerce/models/coupon"
 	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/product"
 	"hanzo.ai/commerce/models/store"
 	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/payment"
@@ -211,40 +213,89 @@ func itemRef(it checkoutSessionItem) string {
 	return "(unspecified)"
 }
 
+// orgCatalog is the org's default store as a hosted checkout reads it: the
+// listings plus a probe of the product records they are keyed by. A listing is
+// keyed by its product's id, which is how GET /store/:id/product/:key finds the
+// record a listing overlays.
+type orgCatalog struct {
+	listings store.Listings
+	hidden   func(key string) bool // true when a product record keyed key is hidden
+}
+
+// recordHidden returns the probe for products in db. A key with no product
+// record is a listing-only item and is never hidden by a record.
+func recordHidden(db *datastore.Datastore) func(string) bool {
+	return func(key string) bool {
+		p := product.New(db)
+		if err := p.GetById(key); err != nil {
+			return false
+		}
+		return p.Hidden
+	}
+}
+
 // loadOrgCatalog loads the org's default (first) store listings from its own
 // per-org datastore (Red MED-1: NewNamespaced, not the shared systemDB). Returns
-// nil when the org has no store — callers then treat every item as a legacy hat.
-func loadOrgCatalog(c *zip.Ctx, org *organization.Organization) store.Listings {
+// an empty catalog when the org has no store — callers then reject every
+// catalog reference.
+func loadOrgCatalog(c *zip.Ctx, org *organization.Organization) orgCatalog {
 	db := datastore.NewNamespaced(org.Namespaced(c.Context()))
 	s := store.New(db)
 	var stores []store.Store
 	if _, err := s.Query().All().Limit(1).GetAll(&stores); err != nil || len(stores) == 0 {
-		return nil
+		return orgCatalog{}
 	}
-	return stores[0].Listings
+	return orgCatalog{listings: stores[0].Listings, hidden: recordHidden(db)}
 }
 
 // catalogPrice resolves a checkout item against the org's real catalog and
 // returns its listing name and price in cents. The price is authoritative —
 // server-side, from the stored listing — never the client's UnitPrice. Returns
 // ok=false when no visible, priced listing matches (caller rejects the item).
-func catalogPrice(listings store.Listings, it checkoutSessionItem) (string, int64, bool) {
-	if listings == nil {
+//
+// A listing is visible when neither it nor the product record it is keyed by is
+// hidden. Candidates are tried in one fixed order — the listing keyed by the
+// item's own id first, then the rest by key — so two listings that match always
+// give the same price.
+func catalogPrice(cat orgCatalog, it checkoutSessionItem) (string, int64, bool) {
+	if cat.listings == nil {
 		return "", 0, false
 	}
 	pid := strings.TrimSpace(it.ProductId)
 	slug := strings.TrimSpace(it.ProductSlug)
 	sku := strings.TrimSpace(it.VariantSku)
 	id := strings.TrimSpace(it.ID)
-	for key, l := range listings {
+
+	keys := make([]string, 0, len(cat.listings))
+	for key := range cat.listings {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	// The listing keyed by the product id is the one GET /store/:id/product/:key
+	// returns, so it is the one a shopper saw priced.
+	for _, ref := range []string{pid, id} {
+		if ref == "" {
+			continue
+		}
+		if _, ok := cat.listings[ref]; ok {
+			keys = append([]string{ref}, keys...)
+			break
+		}
+	}
+
+	for _, key := range keys {
+		l := cat.listings[key]
 		if l.Hidden != nil && *l.Hidden {
 			continue
 		}
-		match := (pid != "" && (l.ProductId == pid || l.VariantId == pid)) ||
+		match := (pid != "" && (key == pid || l.ProductId == pid || l.VariantId == pid)) ||
 			(slug != "" && l.Slug == slug) ||
 			(sku != "" && l.SKU == sku) ||
 			(id != "" && (key == id || l.ProductId == id || l.Slug == id || l.SKU == id))
 		if !match {
+			continue
+		}
+		if cat.hidden != nil && cat.hidden(key) {
 			continue
 		}
 		if l.Price == nil {
