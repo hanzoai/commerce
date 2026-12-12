@@ -23,7 +23,6 @@ import (
 	"hanzo.ai/commerce/models/productcategory"
 	"hanzo.ai/commerce/models/shippingoption"
 	"hanzo.ai/commerce/models/variant"
-	"hanzo.ai/commerce/payment"
 )
 
 // StorefrontProductsQuery filters, sorts, and pages storefront products.
@@ -460,11 +459,11 @@ func StorefrontLocales(ctx context.Context, org *organization.Organization) ([]S
 }
 
 // StorefrontPaymentProviders returns the enabled payment providers for org's storefront.
-func StorefrontPaymentProviders(_ context.Context, org *organization.Organization) ([]StorePaymentProviderDTO, error) {
+func StorefrontPaymentProviders(ctx context.Context, org *organization.Organization) ([]StorePaymentProviderDTO, error) {
 	if org == nil {
 		return nil, fmt.Errorf("store: no organization")
 	}
-	hasStripe := payment.StripeKeys(org).SecretKey != ""
+	hasStripe := resolveStripeKeysForSession(ctx, org).SecretKey != ""
 	providers := make([]StorePaymentProviderDTO, 0, 2)
 	if hasStripe {
 		providers = append(providers, StorePaymentProviderDTO{ID: paymentProviderStripe, IsEnabled: true})

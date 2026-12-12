@@ -16,7 +16,7 @@ const fxVersion = "2026-10-28.preview"
 
 // postVersion is postKey at another API version.
 func (p *Provider) postVersion(ctx context.Context, path string, params url.Values, key, version string, result interface{}) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+path, strings.NewReader(params.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.apiBase()+path, strings.NewReader(params.Encode()))
 	if err != nil {
 		return err
 	}

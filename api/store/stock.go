@@ -5,6 +5,7 @@ package store
 
 import (
 	"errors"
+	"fmt"
 
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/models/lineitem"
@@ -30,6 +31,40 @@ func stockOf(li *lineitem.LineItem) (limit int, managed bool) {
 		return stockledger.Limit(li.Product.StockLedger, li.Product.Inventory, li.Product.StockPolicy)
 	}
 	return 0, false
+}
+
+// checkStockForOrder validates qty against remaining stock plus any hold already
+// owned by orderID so retrying an uncertain checkout for the last unit in stock
+// does not fail with 409 out_of_stock against its own hold.
+func checkStockForOrder(li *lineitem.LineItem, qty int, orderID string) error {
+	limit, managed := stockOf(li)
+	if !managed {
+		return nil
+	}
+	if orderID != "" {
+		var raw string
+		if li.Variant != nil {
+			raw = li.Variant.StockLedger
+		} else if li.Product != nil {
+			raw = li.Product.StockLedger
+		}
+		hid := holdID(orderID, *li)
+		l := stockledger.Decode(raw)
+		if h, ok := l.Holds[hid]; ok {
+			limit += h.Qty
+		} else {
+			for _, s := range l.Sold {
+				if s == hid {
+					limit += qty
+					break
+				}
+			}
+		}
+	}
+	if qty > limit {
+		return fmt.Errorf("only %d in stock", limit)
+	}
+	return nil
 }
 
 // swapLineStock applies f to the inventory and ledger of the entity a line sells

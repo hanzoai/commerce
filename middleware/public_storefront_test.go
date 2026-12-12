@@ -183,6 +183,7 @@ func TestPublicStorefrontCartOrToken_AllowedMethodsAndLeastPrivilege(t *testing.
 	var (
 		mu         sync.Mutex
 		lastOrg    string
+		lastLive   bool
 		lastPerms  bit.Field
 		lastIsCart bool
 		lastIsRead bool
@@ -195,8 +196,10 @@ func TestPublicStorefrontCartOrToken_AllowedMethodsAndLeastPrivilege(t *testing.
 			defer mu.Unlock()
 			if org := GetOrganization(c); org != nil {
 				lastOrg = org.Name
+				lastLive = org.Live
 			} else {
 				lastOrg = ""
+				lastLive = false
 			}
 			lastPerms = GetPermissions(c)
 			lastIsCart = IsPublicStorefrontCart(c)
@@ -219,6 +222,10 @@ func TestPublicStorefrontCartOrToken_AllowedMethodsAndLeastPrivilege(t *testing.
 				if lastOrg != "carbon" {
 					mu.Unlock()
 					t.Fatalf("%s host=%s: resolved org %q, want carbon", method, host, lastOrg)
+				}
+				if lastLive {
+					mu.Unlock()
+					t.Fatalf("%s host=%s: sandbox org (Live=false) was silently escalated to Live=true", method, host)
 				}
 				if lastPerms != bit.Field(permission.Published) {
 					mu.Unlock()

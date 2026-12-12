@@ -241,15 +241,31 @@ func (o *Order) Validator() *val.Validator {
 }
 
 func (o *Order) Load(ps []datastore.Property) (err error) {
-	// Ensure we're initialized
-	// A nil ps is the post-load hook db calls on an entity already read: defaults would overwrite it.
-	if ps != nil {
+	// Only reset to defaults when populating from a legacy Property slice.
+	// On JSON DB post-load (ps == nil / len(ps) == 0), scalar fields like
+	// PaymentStatus, Status, and Fulfillment are already unmarshaled and
+	// must not be clobbered.
+	if len(ps) > 0 {
 		o.Defaults()
-	}
-
-	// Load supported properties
-	if err = datastore.LoadStruct(o, ps); err != nil {
-		return err
+		if err = datastore.LoadStruct(o, ps); err != nil {
+			return err
+		}
+	} else {
+		if o.Adjustments == nil {
+			o.Adjustments = make([]Adjustment, 0)
+		}
+		if o.History == nil {
+			o.History = make([]Event, 0)
+		}
+		if o.Items == nil {
+			o.Items = make([]lineitem.LineItem, 0)
+		}
+		if o.Metadata == nil {
+			o.Metadata = make(Map)
+		}
+		if o.Coupons == nil {
+			o.Coupons = make([]coupon.Coupon, 0)
+		}
 	}
 
 	// Set order number

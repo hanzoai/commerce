@@ -18,6 +18,7 @@ import (
 	"hanzo.ai/commerce/mail"
 	"hanzo.ai/commerce/middleware"
 	"hanzo.ai/commerce/models/cart"
+	"hanzo.ai/commerce/models/idempotencykey"
 	"hanzo.ai/commerce/models/lineitem"
 	"hanzo.ai/commerce/models/mixin"
 	"hanzo.ai/commerce/models/order"
@@ -181,6 +182,33 @@ func holdID(orderID string, li lineitem.LineItem) string {
 	return orderID + "/" + lineSource(li)
 }
 
+// resolveOrgShippingOption finds a non-deleted shipping option inside the org's
+// namespaced datastore whether keyed by hashid or by a custom string id (e.g.
+// "so_ddp_ie"), matching every id advertised by GET /store/shipping-options.
+func resolveOrgShippingOption(db *datastore.Datastore, optionID string) (*shippingoption.ShippingOption, bool) {
+	optionID = strings.TrimSpace(optionID)
+	if optionID == "" {
+		return nil, false
+	}
+	so := shippingoption.New(db)
+	if err := so.GetById(optionID); err == nil && so.Key().Kind() == so.Kind() && !so.Deleted {
+		return so, true
+	}
+	so = shippingoption.New(db)
+	if err := so.Get(db.NewKey(so.Kind(), optionID, 0, nil)); err == nil && so.Key().Kind() == so.Kind() && !so.Deleted {
+		return so, true
+	}
+	var rows []*shippingoption.ShippingOption
+	if _, err := shippingoption.Query(db).GetAll(&rows); err == nil {
+		for _, r := range rows {
+			if r != nil && !r.Deleted && r.Id() == optionID {
+				return r, true
+			}
+		}
+	}
+	return nil, false
+}
+
 // quoteCart prices the cart again from the catalogue: nothing the cart stored is
 // trusted. It refuses a cart that cannot be sold as it stands.
 func quoteCart(db *datastore.Datastore, car *cart.Cart) (*quote, *checkoutError) {
@@ -200,8 +228,8 @@ func quoteCart(db *datastore.Datastore, car *cart.Cart) (*quote, *checkoutError)
 	if len(methods) != 1 {
 		return nil, &checkoutError{400, "shipping_method_required", "choose one shipping method"}
 	}
-	so := shippingoption.New(db)
-	if err := so.GetById(methods[0].ShippingOptionID); err != nil || so.Key().Kind() != so.Kind() || so.Deleted {
+	so, ok := resolveOrgShippingOption(db, methods[0].ShippingOptionID)
+	if !ok {
 		return nil, &checkoutError{409, "shipping_unavailable", "the chosen shipping method is no longer offered"}
 	}
 
@@ -218,7 +246,7 @@ func quoteCart(db *datastore.Datastore, car *cart.Cart) (*quote, *checkoutError)
 			return nil, &checkoutError{409, "currency_mismatch", "an item is not sold in the cart's currency"}
 		}
 		fresh.Quantity = li.Quantity
-		if err := checkStock(fresh, li.Quantity); err != nil {
+		if err := checkStockForOrder(fresh, li.Quantity, orderIDOf(car)); err != nil {
 			return nil, &checkoutError{409, "out_of_stock", err.Error()}
 		}
 		q.lineSum += fresh.TotalPrice()
@@ -646,9 +674,29 @@ func ReleaseExpiredOrders(ctx context.Context, org *organization.Organization, n
 
 type completeReq struct {
 	PaymentMethodID string `json:"payment_method_id"`
+	PaymentIntentID string `json:"payment_intent_id,omitempty"`
 	// ExpectedTotalCents is the total the shopper was shown; when set and not the
 	// server's price, the order is refused with 409 price_changed.
 	ExpectedTotalCents *int64 `json:"expected_total_cents,omitempty"`
+}
+
+func checkHeaderIdempotencyKey(db *datastore.Datastore, key, cartID string) *checkoutError {
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return nil
+	}
+	rec, replay, err := idempotencykey.Begin(db, "storefront-cart-idem", key)
+	if err != nil {
+		return &checkoutError{500, "idempotency_error", "failed to check idempotency key"}
+	}
+	if rec.Facts != "" && rec.Facts != cartID {
+		return &checkoutError{409, "idempotency_key_reused", "Idempotency-Key was already used for a different cart"}
+	}
+	if !replay {
+		rec.Facts = cartID
+		_ = idempotencykey.Complete(rec, cartID)
+	}
+	return nil
 }
 
 func orderEnvelope(o *order.Order) map[string]any {
@@ -683,6 +731,9 @@ func completeStoreCart(c *zip.Ctx) error {
 		return failWith(c, &checkoutError{403, "native_checkout_disabled", "checkout for this store is not handled here"})
 	}
 	ctx := c.Context()
+	if ierr := checkHeaderIdempotencyKey(db, c.Header("Idempotency-Key"), car.Id()); ierr != nil {
+		return failWith(c, ierr)
+	}
 
 	if car.Status == cart.Ordered && car.OrderId != "" {
 		if o, ok := loadOrder(db, car.OrderId); ok {
@@ -694,6 +745,9 @@ func completeStoreCart(c *zip.Ctx) error {
 		return http.Fail(c, 400, "Failed to decode request body", err)
 	}
 	req.PaymentMethodID = strings.TrimSpace(req.PaymentMethodID)
+	if req.PaymentMethodID == "" {
+		req.PaymentMethodID = strings.TrimSpace(req.PaymentIntentID)
+	}
 	manualSandbox := false
 	manualSessID := ""
 	if req.PaymentMethodID == "" {
@@ -773,13 +827,20 @@ func completeStoreCart(c *zip.Ctx) error {
 		return http.Render(c, 200, orderEnvelope(o))
 	}
 
+	wantLive := org.NativeCheckout == "live"
 	res, err := pays.Charge(ctx, processor.PaymentRequest{
 		Amount: q.total, Currency: q.cur, Description: "Order " + id, OrderID: id,
 		Token: req.PaymentMethodID, IdempotencyKey: "cd-" + id,
+		Metadata: map[string]any{"cart_id": car.Id(), "org": org.Name},
 	})
 	var action *processor.ActionRequired
 	switch {
 	case err == nil && res != nil && res.Success:
+		if live, hasLive := res.Metadata["livemode"].(bool); hasLive && live != wantLive {
+			_ = releaseOrder(ctx, pays, db, id, "payment_mode_mismatch", false)
+			_ = bumpAttempt(car)
+			return failWith(c, &checkoutError{402, "payment_mode_mismatch", "payment mode does not match store environment"})
+		}
 		o, err = confirmOrder(ctx, org, pays, db, id, res.TransactionID, int64(q.total), string(q.cur), now)
 		if err != nil {
 			return http.Fail(c, 500, "Payment taken but the order is not finished; it will be completed", err)
@@ -857,9 +918,19 @@ func stripeWebhook(c *zip.Ctx) error {
 	if err != nil {
 		return http.Fail(c, 400, "Invalid webhook signature", err)
 	}
+	if live, hasLive := evt.Data["stripe_livemode"].(bool); hasLive && live != (org.NativeCheckout == "live") {
+		return http.Fail(c, 400, "Stripe webhook mode does not match store environment", nil)
+	}
 	md, _ := evt.Data["metadata"].(map[string]any)
 	orderID, _ := md["order_id"].(string)
 	db := datastore.NewNamespaced(org.Namespaced(ctx))
+	if orderID == "" {
+		if cid, _ := md["cart_id"].(string); cid != "" {
+			if car, _, ok := findOrgCart(ctx, org, cid); ok {
+				orderID = orderIDOf(car)
+			}
+		}
+	}
 	o, found := loadOrder(db, orderID)
 	if orderID == "" || !found {
 		return http.Render(c, 200, map[string]any{"ignored": "not an order of this store"})
@@ -870,6 +941,9 @@ func stripeWebhook(c *zip.Ctx) error {
 
 	switch evt.Type {
 	case "payment.completed":
+		if st, ok := evt.Data["status"].(string); ok && st != "" && st != "succeeded" {
+			return http.Render(c, 200, map[string]any{"ignored": st})
+		}
 		amount, _ := evt.Data["amount"].(float64)
 		cur, _ := evt.Data["currency"].(string)
 		pi, _ := evt.Data["id"].(string)

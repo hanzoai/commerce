@@ -31,11 +31,14 @@ const (
 	apiVersion     = "2024-12-18.acacia"
 )
 
-// Config holds Stripe API credentials.
+// Config holds Stripe API credentials and optional transport overrides
+// (used for sandbox/local HTTP servers).
 type Config struct {
 	SecretKey      string
 	PublishableKey string
 	WebhookSecret  string
+	BaseURL        string
+	HTTPClient     *http.Client
 }
 
 // Provider implements PaymentProcessor, SubscriptionProcessor, and CustomerProcessor.
@@ -46,22 +49,35 @@ type Provider struct {
 	secretKey      string
 	publishableKey string
 	webhookSecret  string
+	baseURL        string
 	client         *http.Client
 }
 
 // NewProvider creates a configured Stripe provider instance.
 func NewProvider(cfg Config) *Provider {
+	cl := cfg.HTTPClient
+	if cl == nil {
+		cl = &http.Client{Timeout: defaultTimeout}
+	}
 	p := &Provider{
 		BaseProcessor:  processor.NewBaseProcessor(processor.Stripe, supportedCurrencies()),
 		secretKey:      cfg.SecretKey,
 		publishableKey: cfg.PublishableKey,
 		webhookSecret:  cfg.WebhookSecret,
-		client:         &http.Client{Timeout: defaultTimeout},
+		baseURL:        strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/"),
+		client:         cl,
 	}
 	if cfg.SecretKey != "" {
 		p.SetConfigured(true)
 	}
 	return p
+}
+
+func (p *Provider) apiBase() string {
+	if p.baseURL != "" {
+		return p.baseURL
+	}
+	return baseURL
 }
 
 // init registers the deployment's Stripe provider unconfigured: its keys come from the
@@ -268,8 +284,24 @@ func (p *Provider) completeIntent(ctx context.Context, req processor.PaymentRequ
 	switch {
 	case pi.Amount != int64(req.Amount) || !strings.EqualFold(pi.Currency, string(req.Currency)):
 		return failed(&pi, "this payment was made for a different amount")
+	case pi.AmountReceived > 0 && pi.AmountReceived < int64(req.Amount):
+		return failed(&pi, "this payment was not received in full")
 	case req.Metadata != nil && fmt.Sprint(pi.Metadata["hanzo_subject"]) != fmt.Sprint(req.Metadata["hanzo_subject"]):
 		return failed(&pi, "this payment was made for a different account")
+	}
+	if req.Metadata != nil {
+		if wantCart, _ := req.Metadata["cart_id"].(string); wantCart != "" {
+			gotCart, _ := pi.Metadata["cart_id"].(string)
+			gotOrder, _ := pi.Metadata["order_id"].(string)
+			if gotCart != wantCart && (req.OrderID == "" || gotOrder != req.OrderID) {
+				return failed(&pi, "this payment was made for a different cart")
+			}
+		}
+		if wantOrg, _ := req.Metadata["org"].(string); wantOrg != "" {
+			if gotOrg, _ := pi.Metadata["org"].(string); gotOrg != "" && gotOrg != wantOrg {
+				return failed(&pi, "this payment was made for a different store")
+			}
+		}
 	}
 	return resultOf(&pi)
 }
@@ -283,6 +315,7 @@ func resultOf(pi *paymentIntent) (*processor.PaymentResult, error) {
 			TransactionID: pi.ID,
 			ProcessorRef:  pi.LatestCharge,
 			Status:        pi.Status,
+			Metadata:      map[string]interface{}{"livemode": pi.Livemode},
 		}, nil
 	case "requires_action":
 		return actionRequired(pi)
@@ -733,7 +766,7 @@ func (p *Provider) post(ctx context.Context, path string, params url.Values, res
 // move at Stripe itself — the backstop every card money move in this service
 // relies on (processor.PaymentRequest.IdempotencyKey). An empty key sends none.
 func (p *Provider) postKey(ctx context.Context, path string, params url.Values, key string, result interface{}) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+path, strings.NewReader(params.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.apiBase()+path, strings.NewReader(params.Encode()))
 	if err != nil {
 		return err
 	}
@@ -744,7 +777,7 @@ func (p *Provider) postKey(ctx context.Context, path string, params url.Values, 
 }
 
 func (p *Provider) get(ctx context.Context, path string, params url.Values, result interface{}) error {
-	u := baseURL + path
+	u := p.apiBase() + path
 	if params != nil && len(params) > 0 {
 		u += "?" + params.Encode()
 	}
@@ -756,7 +789,7 @@ func (p *Provider) get(ctx context.Context, path string, params url.Values, resu
 }
 
 func (p *Provider) del(ctx context.Context, path string, params url.Values) error {
-	u := baseURL + path
+	u := p.apiBase() + path
 	if params != nil && len(params) > 0 {
 		u += "?" + params.Encode()
 	}
@@ -823,6 +856,7 @@ type paymentIntent struct {
 	Amount             int64                  `json:"amount"`
 	AmountReceived     int64                  `json:"amount_received"`
 	Currency           string                 `json:"currency"`
+	Livemode           bool                   `json:"livemode"`
 	Customer           string                 `json:"customer"`
 	LatestCharge       string                 `json:"latest_charge"`
 	ClientSecret       string                 `json:"client_secret"`

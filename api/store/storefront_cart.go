@@ -21,7 +21,6 @@ import (
 	"hanzo.ai/commerce/models/lineitem"
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/models/product"
-	"hanzo.ai/commerce/models/shippingoption"
 	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/models/variant"
 	ctypes "hanzo.ai/commerce/types"
@@ -227,8 +226,9 @@ type storeUpdateCartReq struct {
 }
 
 type storeAddShippingMethodReq struct {
-	OptionID string         `json:"option_id"`
-	Data     map[string]any `json:"data,omitempty"`
+	OptionID         string         `json:"option_id"`
+	ShippingOptionID string         `json:"shipping_option_id,omitempty"`
+	Data             map[string]any `json:"data,omitempty"`
 }
 
 type storedShippingMethod struct {
@@ -1323,11 +1323,14 @@ func addStoreCartShippingMethod(c *zip.Ctx) error {
 	}
 	optionID := strings.TrimSpace(req.OptionID)
 	if optionID == "" {
+		optionID = strings.TrimSpace(req.ShippingOptionID)
+	}
+	if optionID == "" {
 		return http.Fail(c, 400, "option_id is required", nil)
 	}
 
-	so := shippingoption.New(db)
-	if err := so.GetById(optionID); err != nil || so.Key().Kind() != so.Kind() || so.Deleted {
+	so, ok := resolveOrgShippingOption(db, optionID)
+	if !ok {
 		return http.Fail(c, 404, fmt.Sprintf("Shipping option %q not found", optionID), nil)
 	}
 
