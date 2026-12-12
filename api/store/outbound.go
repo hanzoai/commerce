@@ -27,6 +27,27 @@ const msgScope = "customer.message"
 
 const omOutbox = "_outbox"
 
+// OutboundMessage holds the customer message payload passed in context to
+// ApproveMessage so a host approval inbox (e.g. Hanzo Auto Inbox) can display
+// the exact recipient, subject, and body alongside the payload digest.
+type OutboundMessage struct {
+	To      string
+	Subject string
+	Body    string
+}
+
+type outboundMessageCtxKey struct{}
+
+// OutboundMessageFrom extracts the pending customer email payload attached to
+// ctx when ApproveMessage is invoked by dispatchMessages.
+func OutboundMessageFrom(ctx context.Context) (OutboundMessage, bool) {
+	if ctx == nil {
+		return OutboundMessage{}, false
+	}
+	msg, ok := ctx.Value(outboundMessageCtxKey{}).(OutboundMessage)
+	return msg, ok
+}
+
 // ApproveMessage reports whether a human approved the message with this digest for
 // the action, consuming the approval (Hanzo Auto's approval inbox:
 // POST /v1/auto/inbox/approvals/{id}/consume, bound to org, action and payload
@@ -100,7 +121,8 @@ func dispatchMessages(ctx context.Context, org *organization.Organization, db *d
 			continue
 		}
 		q := box[k]
-		approved, err := ApproveMessage(ctx, org, msgScope, q.digest(), orderID+":"+k)
+		msgCtx := context.WithValue(ctx, outboundMessageCtxKey{}, OutboundMessage{To: q.To, Subject: q.Subject, Body: q.Body})
+		approved, err := ApproveMessage(msgCtx, org, msgScope, q.digest(), orderID+":"+k)
 		if err != nil || !approved {
 			if err != nil {
 				log.Warn("order %s: approval for %s not checked: %v", orderID, k, err, ctx)

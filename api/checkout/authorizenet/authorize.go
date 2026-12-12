@@ -2,6 +2,7 @@ package authorizenet
 
 import (
 	"errors"
+	"strings"
 	"time"
 
 	"hanzo.ai/commerce/log"
@@ -14,19 +15,24 @@ import (
 )
 
 var NothingToAuthorizeError = errors.New("Nothing to Authorize (Items or Subscriptions)")
+var ErrAuthorizeNetNotConfigured = errors.New("authorizenet is not configured for this organization")
 
 func Authorize(org *organization.Organization, ord *order.Order, usr *user.User, pay *payment.Payment) error {
-	ctx := ord.Datastore().Context
+	if org == nil {
+		return ErrAuthorizeNetNotConfigured
+	}
 
-	// Create Authorize.Net client
-	con := org.AuthorizeNetToken(ord.Test)
+	// Create Authorize.Net client using the single org.TestMode() authority.
+	con := org.AuthorizeNetToken(org.TestMode())
 
-	log.Warn("Connection: %v", con, ctx)
-	log.Warn("Test?: %v", org.TestMode(), ctx)
-
-	loginId := con.LoginId
-	transactionKey := con.TransactionKey
+	loginId := strings.TrimSpace(con.LoginId)
+	transactionKey := strings.TrimSpace(con.TransactionKey)
 	key := con.Key
+	if loginId == "" || transactionKey == "" {
+		return ErrAuthorizeNetNotConfigured
+	}
+
+	ctx := ord.Datastore().Context
 
 	pay.Amount = ord.Total
 

@@ -93,14 +93,17 @@ var ErrPaymentsNotConfigured = errors.New("payments are not configured for this 
 var PaymentsFor = stripePayments
 
 func stripePayments(ctx context.Context, org *organization.Organization) (Payments, error) {
+	if org == nil {
+		return nil, ErrPaymentsNotConfigured
+	}
 	live := org.NativeCheckout == "live"
 	o := *org
 	o.Live = live
 	pay.Hydrate(zip.WithCaller(ctx, zip.Caller{Org: org.Name}), &o, "stripe")
-	// StripeKeys falls back to the platform's own keys for an org with none of its own;
-	// a store's customers are never charged to the platform's account.
-	keys := pay.StripeKeys(&o)
-	if keys.SecretKey == "" || !pay.StripeOwned(&o) {
+	// Use OwnStripeKeys ONLY: a merchant store's customers are NEVER charged
+	// to Hanzo's platform Stripe account or a mismatched mode's keys.
+	keys := pay.OwnStripeKeys(&o)
+	if keys.SecretKey == "" {
 		return nil, ErrPaymentsNotConfigured
 	}
 	hook := o.Stripe.Test.WebhookSecret

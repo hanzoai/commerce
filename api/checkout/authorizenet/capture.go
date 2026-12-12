@@ -2,6 +2,7 @@ package authorizenet
 
 import (
 	"errors"
+	"strings"
 
 	"hanzo.ai/commerce/log"
 	"hanzo.ai/commerce/models/order"
@@ -14,6 +15,18 @@ var FailedToCaptureCharge = errors.New("Failed to capture charge")
 var NothingToCaptureError = errors.New("Nothing to Capture (Items or Subscriptions)")
 
 func Capture(org *organization.Organization, ord *order.Order) (*order.Order, []*payment.Payment, error) {
+	if org == nil {
+		return nil, nil, ErrAuthorizeNetNotConfigured
+	}
+	// Get client we can use for API calls — fail closed if org holds no credentials.
+	con := org.AuthorizeNetToken(org.TestMode())
+	loginId := strings.TrimSpace(con.LoginId)
+	transactionKey := strings.TrimSpace(con.TransactionKey)
+	key := con.Key
+	if loginId == "" || transactionKey == "" {
+		return nil, nil, ErrAuthorizeNetNotConfigured
+	}
+
 	// Get namespaced context off order
 	db := ord.Datastore()
 	ctx := db.Context
@@ -25,13 +38,6 @@ func Capture(org *organization.Organization, ord *order.Order) (*order.Order, []
 	}
 
 	log.Debug("payments %v", payments)
-
-	// Get client we can use for API calls
-	con := org.AuthorizeNetToken(org.TestMode())
-
-	loginId := con.LoginId
-	transactionKey := con.TransactionKey
-	key := con.Key
 
 	client := authorizenet.New(ctx, loginId, transactionKey, key, org.TestMode())
 

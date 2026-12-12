@@ -43,12 +43,14 @@ import (
 // with it, or every delivery fails verification with a valid signature.
 const defaultSquareWebhookURL = "https://pay.hanzo.ai/v1/commerce/webhooks/square"
 
-// ProcessorsForOrg returns a processor registry configured with the given
-// organization's payment credentials. Each processor is a fresh instance —
-// no shared state with other orgs or the global singleton registry.
+// ProcessorsForOrg returns a processor registry for PLATFORM BILLING (Hanzo
+// charging Hanzo Cloud customers via api/billing/*): each processor is a fresh
+// per-org instance configured with the org's own credentials when present,
+// falling back to the deployment's platform account of the matching mode.
 //
-// Processors without credentials in the org are still registered but marked
-// as unavailable (IsAvailable returns false).
+// Merchant checkout and storefront paths MUST NOT use ProcessorsForOrg — use
+// MerchantProcessorsForOrg so a merchant organization without its own
+// credentials fails closed and NEVER falls back to Hanzo's platform accounts.
 func ProcessorsForOrg(org *organization.Organization) *processor.Registry {
 	reg := processor.NewRegistry(processor.DefaultConfig())
 
@@ -182,6 +184,99 @@ func ProcessorsForOrg(org *organization.Organization) *processor.Registry {
 	}
 
 	// LemonSqueezy
+	if org.LemonSqueezy.APIKey != "" {
+		reg.Register(lemonsqueezy.NewProvider(lemonsqueezy.Config{
+			APIKey:           org.LemonSqueezy.APIKey,
+			StoreID:          org.LemonSqueezy.StoreID,
+			WebhookSecret:    org.LemonSqueezy.WebhookSecret,
+			DefaultVariantID: org.LemonSqueezy.DefaultVariantID,
+		}))
+	}
+
+	return reg
+}
+
+// MerchantProcessorsForOrg returns a strict per-merchant processor registry for
+// storefront and merchant checkout paths (/store/*, /checkout/*, retail).
+//
+// Invariant: EVERY processor registered here MUST be backed strictly by org's
+// OWN mode-matched credentials (hydrated via payment.Hydrate). It NEVER falls
+// back to the deployment's platform Stripe, Square, PayPal, or webhook
+// credentials (even in sandbox/test mode). An org with no credentials for a
+// provider gets no registered processor for that provider (fail closed).
+func MerchantProcessorsForOrg(org *organization.Organization) *processor.Registry {
+	reg := processor.NewRegistry(processor.DefaultConfig())
+	if org == nil {
+		return reg
+	}
+
+	// Stripe — org's own mode-matched keys and webhook secret ONLY.
+	if keys := OwnStripeKeys(org); keys.SecretKey != "" {
+		hook := strings.TrimSpace(org.Stripe.Live.WebhookSecret)
+		if org.TestMode() {
+			hook = strings.TrimSpace(org.Stripe.Test.WebhookSecret)
+		}
+		reg.Register(stripe.NewProvider(stripe.Config{
+			SecretKey:      keys.SecretKey,
+			PublishableKey: keys.PublishableKey,
+			WebhookSecret:  hook,
+		}))
+	}
+
+	// Square — org's own mode-matched credentials and webhook key/URL ONLY.
+	if token, locationID, appID, webhookKey, webhookURL := OwnSquareCredentials(org); token != "" && locationID != "" {
+		reg.Register(square.NewProvider(square.Config{
+			ApplicationID:       appID,
+			AccessToken:         token,
+			LocationID:          locationID,
+			WebhookSignatureKey: webhookKey,
+			WebhookURL:          webhookURL,
+			Environment:         org.SquareEnvironment(),
+			Org:                 org.Name,
+		}))
+	}
+
+	// PayPal — org's own mode-matched REST v2 credentials and webhook ID ONLY.
+	if clientID, clientSecret, webhookID := OwnPayPalCredentials(org); clientID != "" && clientSecret != "" {
+		reg.Register(paypal.NewProvider(paypal.Config{
+			ClientID:     clientID,
+			ClientSecret: clientSecret,
+			WebhookID:    webhookID,
+			Sandbox:      org.TestMode(),
+			Org:          org.Name,
+		}))
+	}
+
+	// Adyen — org's own credentials ONLY.
+	if org.Adyen.APIKey != "" {
+		reg.Register(adyen.NewProvider(adyen.Config{
+			APIKey:          org.Adyen.APIKey,
+			MerchantAccount: org.Adyen.MerchantAccount,
+			HMACKey:         org.Adyen.HMACKey,
+			Environment:     adyen.Environment(org.Adyen.Environment),
+			LiveURLPrefix:   org.Adyen.LiveURLPrefix,
+		}))
+	}
+
+	// Braintree — org's own credentials ONLY.
+	if org.Braintree.PublicKey != "" {
+		reg.Register(braintree.NewProvider(braintree.Config{
+			MerchantID:  org.Braintree.MerchantID,
+			PublicKey:   org.Braintree.PublicKey,
+			PrivateKey:  org.Braintree.PrivateKey,
+			Environment: org.Braintree.Environment,
+		}))
+	}
+
+	// Recurly — org's own credentials ONLY.
+	if org.Recurly.APIKey != "" {
+		reg.Register(recurly.NewProvider(recurly.Config{
+			APIKey:    org.Recurly.APIKey,
+			Subdomain: org.Recurly.Subdomain,
+		}))
+	}
+
+	// LemonSqueezy — org's own credentials ONLY.
 	if org.LemonSqueezy.APIKey != "" {
 		reg.Register(lemonsqueezy.NewProvider(lemonsqueezy.Config{
 			APIKey:           org.LemonSqueezy.APIKey,

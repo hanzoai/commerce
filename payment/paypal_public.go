@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/payment/processor"
 	"hanzo.ai/commerce/payment/providers/paypal"
 )
 
@@ -52,6 +53,31 @@ func PayPalOwned(org *organization.Organization) bool {
 	}
 	pp := org.PayPalConfig(org.TestMode())
 	return strings.TrimSpace(pp.ClientId) != ""
+}
+
+// OwnPayPalCredentials resolves ONLY the org's own PayPal REST v2 credentials
+// for its mode (org.TestMode), never falling back to the deployment's platform
+// PayPal account. Returns empty clientID/clientSecret when unconfigured.
+func OwnPayPalCredentials(org *organization.Organization) (clientID, clientSecret, webhookID string) {
+	if org == nil || processor.DisabledByEnv(processor.PayPal) {
+		return "", "", ""
+	}
+	useSandbox := org.TestMode()
+	ppCfg := org.PayPalConfig(useSandbox)
+	clientID = strings.TrimSpace(ppCfg.ClientId)
+	clientSecret = strings.TrimSpace(ppCfg.ClientSecret)
+	webhookID = strings.TrimSpace(ppCfg.WebhookId)
+	if webhookID == "" && !useSandbox {
+		webhookID = strings.TrimSpace(org.Paypal.WebhookId)
+	}
+	if clientID == "" && ppCfg.SecurityUserId != "" && ppCfg.SecurityPassword != "" {
+		clientID = strings.TrimSpace(ppCfg.SecurityUserId)
+		clientSecret = strings.TrimSpace(ppCfg.SecurityPassword)
+	}
+	if clientID == "" || clientSecret == "" {
+		return "", "", ""
+	}
+	return clientID, clientSecret, webhookID
 }
 
 // IsPayPalCountry reports whether PayPal operates in the given ISO 3166-1

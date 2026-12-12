@@ -92,6 +92,9 @@ func (sp *SquareProcessor) LocationID() string { return sp.locationID }
 
 // Charge processes a payment
 func (sp *SquareProcessor) Charge(ctx context.Context, req processor.PaymentRequest) (*processor.PaymentResult, error) {
+	if sp.paymentsClient == nil {
+		return nil, processor.ErrProcessorNotAvailable
+	}
 	if err := processor.ValidateRequest(req); err != nil {
 		return nil, err
 	}
@@ -187,6 +190,9 @@ func (sp *SquareProcessor) Charge(ctx context.Context, req processor.PaymentRequ
 // Only an APPROVED payment is an authorization. Anything else is a 200 with no
 // hold on the buyer's money, and reads as a decline.
 func (sp *SquareProcessor) Authorize(ctx context.Context, req processor.PaymentRequest) (*processor.PaymentResult, error) {
+	if sp.paymentsClient == nil {
+		return nil, processor.ErrProcessorNotAvailable
+	}
 	if err := processor.ValidateRequest(req); err != nil {
 		return nil, err
 	}
@@ -292,6 +298,9 @@ func paidWith(payment *square.Payment) (*processor.Card, string) {
 // is COMPLETED is captured (processor.Settled); anything else is an answer that
 // moved no money.
 func (sp *SquareProcessor) Capture(ctx context.Context, transactionID string, amount money.Amount) (*processor.PaymentResult, error) {
+	if sp.paymentsClient == nil {
+		return nil, processor.ErrProcessorNotAvailable
+	}
 	resp, err := sp.paymentsClient.Complete(ctx, &square.CompletePaymentRequest{
 		PaymentID: transactionID,
 	})
@@ -333,6 +342,9 @@ func (sp *SquareProcessor) Capture(ctx context.Context, transactionID string, am
 
 // Refund processes a refund
 func (sp *SquareProcessor) Refund(ctx context.Context, req processor.RefundRequest) (*processor.RefundResult, error) {
+	if sp.refundsClient == nil {
+		return nil, processor.ErrProcessorNotAvailable
+	}
 	// Prefer a caller-supplied DETERMINISTIC idempotency key so a retried refund
 	// (same key) is de-duplicated by Square — the money move is idempotent even
 	// across pods/mutexes. Fall back to a random key only for legacy callers that

@@ -26,9 +26,9 @@ import (
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/models/store"
 	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/payment"
 	"hanzo.ai/commerce/payment/processor"
 	squareprovider "hanzo.ai/commerce/payment/providers/square"
-	sqenv "hanzo.ai/commerce/thirdparty/square"
 	"hanzo.ai/commerce/util/json/http"
 )
 
@@ -326,9 +326,10 @@ func currencyType(code string) currency.Type {
 	return currency.Type(strings.ToLower(strings.TrimSpace(code)))
 }
 
-// squareCheckoutClientForOrg creates a Square Payment Links client using the
-// org's own credentials (payment.Hydrate). A sandbox org with none uses the
-// deployment's sandbox account; a live org with none is refused.
+// squareCheckoutClientForOrg creates a Square Payment Links client using ONLY
+// the org's own credentials (payment.Hydrate). Both live and sandbox orgs with
+// no Square credentials of their own are refused (fail closed — never falls
+// back to the deployment's platform Square credentials).
 func squareCheckoutClientForOrg(org *organization.Organization) (*sqpaymentlinks.Client, string, error) {
 	token, locationID, err := squareCheckoutCredentials(org)
 	if err != nil {
@@ -347,34 +348,16 @@ func squareCheckoutClientForOrg(org *organization.Organization) (*sqpaymentlinks
 	return client, locationID, nil
 }
 
-// squareCheckoutCredentials is the Square account a hosted checkout charges:
-// the org's own, or — in sandbox only — the deployment's sandbox account.
+// squareCheckoutCredentials resolves ONLY the merchant org's own Square
+// account for its mode (sandbox or production). It NEVER falls back to
+// platform deployment credentials (SQUARE_ACCESS_TOKEN or
+// SQUARE_SANDBOX_ACCESS_TOKEN) — a merchant org without its own credentials
+// fails closed.
 func squareCheckoutCredentials(org *organization.Organization) (token, locationID string, err error) {
 	if processor.DisabledByEnv(processor.Square) {
 		return "", "", errors.New("square is disabled")
 	}
-	isSandbox := org.TestMode()
-	sqCfg := org.SquareConfig(isSandbox)
-
-	token = sqCfg.AccessToken
-	locationID = sqCfg.LocationId
-
-	// FAIL-CLOSED in production. An org that has not configured its OWN
-	// per-tenant Square credentials (KMS) can NEVER borrow the deployment's
-	// env-configured account to mint a REAL square.link. There is no env
-	// fallback and no platform-org special case for live money — the whole
-	// "anonymous env-token / platform-org" lending path is gone. Only SANDBOX
-	// (no money at risk) keeps the env fallback, so the per-org storefront
-	// sandbox demo still mints intents behind authentication, on the sandbox
-	// names only (sqenv.Deployment).
-	if token == "" {
-		if !isSandbox {
-			return "", "", errors.New("square is not configured for this organization")
-		}
-		creds := sqenv.Deployment(true)
-		token, locationID = creds.AccessToken, creds.LocationID
-	}
-
+	token, locationID, _, _, _ = payment.OwnSquareCredentials(org)
 	if token == "" || locationID == "" {
 		return "", "", errors.New("square is not configured for this organization")
 	}

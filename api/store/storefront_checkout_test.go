@@ -581,10 +581,10 @@ func TestStorefrontPaymentCollections_SecurityIsolation(t *testing.T) {
 		expectStatus(t, attacker.name, "POST payment-sessions alice pay_col", w, http.StatusNotFound)
 	}
 
-	// Unconfigured Stripe provider on carbon returns 400 (never panics or calls Stripe).
+	// Unconfigured Stripe provider on carbon fails closed with 503 (never panics or calls Stripe).
 	w = doJSONReq(cl, http.MethodPost, "/store/payment-collections/"+alicePC.PaymentCollection.ID+"/payment-sessions", "carbon.hanzo.app",
 		`{"provider_id":"pp_stripe_stripe"}`, userAHdr)
-	expectStatus(t, "unconfigured-stripe", "POST payment-sessions pp_stripe_stripe", w, http.StatusBadRequest)
+	expectStatus(t, "unconfigured-stripe", "POST payment-sessions pp_stripe_stripe", w, http.StatusServiceUnavailable)
 }
 
 // TestStorefrontMultiVariant_OptionIDMatchesProductOptions proves that

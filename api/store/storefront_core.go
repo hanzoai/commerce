@@ -459,6 +459,7 @@ func StorefrontLocales(ctx context.Context, org *organization.Organization) ([]S
 }
 
 // StorefrontPaymentProviders returns the enabled payment providers for org's storefront.
+// Only merchant-owned credentials (never Hanzo's platform billing keys) enable a provider.
 func StorefrontPaymentProviders(ctx context.Context, org *organization.Organization) ([]StorePaymentProviderDTO, error) {
 	if org == nil {
 		return nil, fmt.Errorf("store: no organization")

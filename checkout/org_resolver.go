@@ -99,15 +99,24 @@ func (r *OrgResolver) Resolve(host string) (Org, error) {
 	}
 
 	// The processors the selection rule may choose between for this brand: the
-	// org's, less any this brand may not show. Cards (applyCountryPolicy) is the
-	// rule's answer over exactly these, so the form the page mounts is the
-	// processor the charge will use.
-	reg := payment.ProcessorsForOrg(org)
+	// default platform brand may use deployment accounts (ProcessorsForOrg);
+	// every other merchant brand uses ONLY its own credentials
+	// (MerchantProcessorsForOrg) so no platform Stripe/Square/PayPal processor
+	// can ever leak into a merchant brand's checkout registry.
+	var reg *processor.Registry
+	if b.slug == defaultBrand().slug {
+		reg = payment.ProcessorsForOrg(org)
+	} else {
+		reg = payment.MerchantProcessorsForOrg(org)
+	}
 	if !card {
 		reg.Unregister(processor.Square)
 	}
 	if !stripeAllowed || st.PublishableKey == "" {
 		reg.Unregister(processor.Stripe)
+	}
+	if !hasPayPal {
+		reg.Unregister(processor.PayPal)
 	}
 
 	return Org{

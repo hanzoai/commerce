@@ -3,6 +3,7 @@ package square
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"hanzo.ai/money"
 
@@ -16,6 +17,14 @@ import (
 var FailedToCapturePayment = errors.New("failed to capture Square payment")
 
 func Capture(org *organization.Organization, ord *order.Order) (*order.Order, []*payment.Payment, error) {
+	if org == nil {
+		return nil, nil, ErrSquareNotConfigured
+	}
+	sqCfg := org.SquareConfig(org.TestMode())
+	if strings.TrimSpace(sqCfg.AccessToken) == "" || strings.TrimSpace(sqCfg.LocationId) == "" {
+		return nil, nil, ErrSquareNotConfigured
+	}
+
 	db := ord.Datastore()
 
 	payments := make([]*payment.Payment, 0)
@@ -23,7 +32,6 @@ func Capture(org *organization.Organization, ord *order.Order) (*order.Order, []
 		return nil, payments, err
 	}
 
-	sqCfg := org.SquareConfig(org.TestMode())
 	proc := squarelib.NewProcessor(squarelib.Config{
 		AccessToken: sqCfg.AccessToken,
 		LocationID:  sqCfg.LocationId,

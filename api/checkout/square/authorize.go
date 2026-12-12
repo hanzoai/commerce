@@ -1,9 +1,9 @@
 package square
 
 import (
-	"strings"
-
 	"context"
+	"errors"
+	"strings"
 
 	"hanzo.ai/commerce/log"
 	"hanzo.ai/commerce/models/order"
@@ -16,8 +16,16 @@ import (
 	"hanzo.ai/commerce/types"
 )
 
+var ErrSquareNotConfigured = errors.New("square is not configured for this organization")
+
 func Authorize(org *organization.Organization, ord *order.Order, usr *user.User, pay *payment.Payment) error {
+	if org == nil {
+		return ErrSquareNotConfigured
+	}
 	sqCfg := org.SquareConfig(org.TestMode())
+	if strings.TrimSpace(sqCfg.AccessToken) == "" || strings.TrimSpace(sqCfg.LocationId) == "" {
+		return ErrSquareNotConfigured
+	}
 
 	proc := squarelib.NewProcessor(squarelib.Config{
 		AccessToken: sqCfg.AccessToken,
