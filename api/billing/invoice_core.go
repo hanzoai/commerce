@@ -591,7 +591,7 @@ func PayInvoiceNow(ctx context.Context, org *organization.Organization, id strin
 	var ar authRequired
 	if json.Unmarshal([]byte(reason), &ar) == nil && ar.Code == "authentication_required" && ar.ID != "" {
 		out := answer(PayAuthentication, "", oc.Inv)
-		step := &AuthenticationStep{Code: ar.Code, ID: ar.ID, ClientSecret: ar.ClientSecret, PublishableKey: payment.StripePublicConfig(org).PublishableKey, Message: ar.Message}
+		step := &AuthenticationStep{Code: ar.Code, ID: ar.ID, ClientSecret: ar.ClientSecret, PublishableKey: payment.PlatformStripePublicConfig(org).PublishableKey, Message: ar.Message}
 		if p, found, _ := pendingintent.Get(ar.ID); found && p.PaidCurrency != "" {
 			step.Quote = quoteOfIntent(p)
 			step.Quote.Disclosure = routing.Disclosure

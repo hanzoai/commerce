@@ -70,11 +70,11 @@ type PaymentConfig struct {
 // org's processors with no buyer country, which this read does not know; the
 // checkout's GET /v1/commerce/org answers the same rule for the caller's country.
 func ReadPaymentConfig(ctx context.Context, org *organization.Organization) *PaymentConfig {
-	sq := payment.SquarePublicConfig(org)
-	pp := payment.PayPalPublicConfig(org)
+	sq := payment.PlatformSquarePublicConfig(org)
+	pp := payment.PlatformPayPalPublicConfig(org)
 	var st payment.StripePublic
 	if !processor.DisabledByPolicy(processor.Stripe) {
-		st = payment.StripePublicConfig(org)
+		st = payment.PlatformStripePublicConfig(org)
 	}
 	cards := map[string]string{}
 	for cur, t := range processorsForOrg(orgOrZero(org)).Cards(ctx, "") {

@@ -79,13 +79,13 @@ func (r *OrgResolver) Resolve(host string) (Org, error) {
 	card := (b.slug == defaultBrand().slug || payment.SquareOwned(org)) && !processor.DisabledByPolicy(processor.Square)
 	var sq payment.SquarePublic
 	if card {
-		sq = payment.SquarePublicConfig(org)
+		sq = squareFor(b, org)
 	}
 
 	paypalAllowed := (b.slug == defaultBrand().slug || payment.PayPalOwned(org)) && !processor.DisabledByPolicy(processor.PayPal)
 	var pp payment.PayPalPublic
 	if paypalAllowed {
-		pp = payment.PayPalPublicConfig(org)
+		pp = paypalFor(b, org)
 	}
 	hasPayPal := paypalAllowed && pp.ClientID != ""
 
@@ -95,14 +95,14 @@ func (r *OrgResolver) Resolve(host string) (Org, error) {
 	stripeAllowed := (b.slug == defaultBrand().slug || payment.StripeOwned(org)) && !processor.DisabledByPolicy(processor.Stripe)
 	var st payment.StripePublic
 	if stripeAllowed {
-		st = payment.StripePublicConfig(org)
+		st = stripeFor(b, org)
 	}
 
 	// The processors the selection rule may choose between for this brand: the
 	// org's, less any this brand may not show. Cards (applyCountryPolicy) is the
 	// rule's answer over exactly these, so the form the page mounts is the
 	// processor the charge will use.
-	reg := payment.ProcessorsForOrg(org)
+	reg := processorsFor(b, org)
 	if !card {
 		reg.Unregister(processor.Square)
 	}
@@ -477,4 +477,36 @@ func defaultBrand() brand {
 	default:
 		return brandHanzo
 	}
+}
+
+// The deployment's own brand is the platform: its buyers pay the deployment's
+// accounts. Any other brand resolves its own accounts only, or none.
+func isPlatform(b brand) bool { return b.slug == defaultBrand().slug }
+
+func squareFor(b brand, org *organization.Organization) payment.SquarePublic {
+	if isPlatform(b) {
+		return payment.PlatformSquarePublicConfig(org)
+	}
+	return payment.SquarePublicConfig(org)
+}
+
+func paypalFor(b brand, org *organization.Organization) payment.PayPalPublic {
+	if isPlatform(b) {
+		return payment.PlatformPayPalPublicConfig(org)
+	}
+	return payment.PayPalPublicConfig(org)
+}
+
+func stripeFor(b brand, org *organization.Organization) payment.StripePublic {
+	if isPlatform(b) {
+		return payment.PlatformStripePublicConfig(org)
+	}
+	return payment.StripePublicConfig(org)
+}
+
+func processorsFor(b brand, org *organization.Organization) *processor.Registry {
+	if isPlatform(b) {
+		return payment.PlatformProcessors(org)
+	}
+	return payment.ProcessorsForOrg(org)
 }

@@ -46,12 +46,12 @@ import (
 // processorsForOrg resolves the per-org payment processor registry — the ONE seam
 // through which saved-card subscription code reaches the payment provider. It is a
 // package var so tests can inject a registry with a fake Square processor;
-// production is payment.ProcessorsForOrg.
+// production is payment.PlatformProcessors.
 //
 // Billing is a customer paying the brand, so the paying org's own payment
 // credentials are never loaded here (payment.Hydrate is for the org that receives
-// the money): ProcessorsForOrg falls back to the deployment's own Square account.
-var processorsForOrg = payment.ProcessorsForOrg
+// the money): PlatformProcessors falls back to the deployment's own Square account.
+var processorsForOrg = payment.PlatformProcessors
 
 const foundersEditionSlug = "founders-edition"
 

@@ -327,8 +327,7 @@ func currencyType(code string) currency.Type {
 }
 
 // squareCheckoutClientForOrg creates a Square Payment Links client using the
-// org's own credentials (payment.Hydrate). A sandbox org with none uses the
-// deployment's sandbox account; a live org with none is refused.
+// org's own credentials (payment.Hydrate). An org with none is refused.
 func squareCheckoutClientForOrg(org *organization.Organization) (*sqpaymentlinks.Client, string, error) {
 	token, locationID, err := squareCheckoutCredentials(org)
 	if err != nil {
@@ -348,7 +347,7 @@ func squareCheckoutClientForOrg(org *organization.Organization) (*sqpaymentlinks
 }
 
 // squareCheckoutCredentials is the Square account a hosted checkout charges:
-// the org's own, or — in sandbox only — the deployment's sandbox account.
+// the org's own, or the platform's when the org names it.
 func squareCheckoutCredentials(org *organization.Organization) (token, locationID string, err error) {
 	if processor.DisabledByEnv(processor.Square) {
 		return "", "", errors.New("square is disabled")
@@ -359,19 +358,11 @@ func squareCheckoutCredentials(org *organization.Organization) (token, locationI
 	token = sqCfg.AccessToken
 	locationID = sqCfg.LocationId
 
-	// FAIL-CLOSED in production. An org that has not configured its OWN
-	// per-tenant Square credentials (KMS) can NEVER borrow the deployment's
-	// env-configured account to mint a REAL square.link. There is no env
-	// fallback and no platform-org special case for live money — the whole
-	// "anonymous env-token / platform-org" lending path is gone. Only SANDBOX
-	// (no money at risk) keeps the env fallback, so the per-org storefront
-	// sandbox demo still mints intents behind authentication, on the sandbox
-	// names only (sqenv.Deployment).
-	if token == "" {
-		if !isSandbox {
-			return "", "", errors.New("square is not configured for this organization")
-		}
-		creds := sqenv.Deployment(true)
+	// FAIL-CLOSED in both modes. An org that has not configured its OWN per-tenant
+	// Square credentials (KMS) never borrows the deployment's account, live or
+	// sandbox, unless it names "square" in PlatformServices.
+	if token == "" && org.PlatformManaged("square") {
+		creds := sqenv.Deployment(isSandbox)
 		token, locationID = creds.AccessToken, creds.LocationID
 	}
 
