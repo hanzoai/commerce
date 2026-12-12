@@ -234,11 +234,12 @@ var referenceFields = []string{
 	// accessors (AppID/Encode/Equal/IntID/Kind/...). The value is immutable, so
 	// sharing it between the cache and a request copy is safe.
 	"Parent",
-	"Partners",  // cloned
-	"SecretKey", // cloned
-	"Tokens",    // cloned
-	"Wallet",    // nilled; lazily reloaded per request
-	"Websites",  // cloned
+	"Partners",         // cloned
+	"PlatformServices", // cloned
+	"SecretKey",        // cloned
+	"Tokens",           // cloned
+	"Wallet",           // nilled; lazily reloaded per request
+	"Websites",         // cloned
 }
 
 // TestBind_CoversEveryReferenceField is the future-proofing. Adding a slice,
