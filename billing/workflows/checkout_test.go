@@ -39,7 +39,7 @@ func TestScheduleCheckoutRelease_IsOneRecurringExecution(t *testing.T) {
 
 func TestReleaseExpiredCheckoutsActivity_RunsTheInjectedRelease(t *testing.T) {
 	n := 0
-	a := &BillingActivities{ReleaseCheckouts: func(context.Context) (int, error) { n++; return 2, nil }}
+	a := &BillingActivities{SweepCheckouts: func(context.Context) (int, error) { n++; return 2, nil }}
 	got, err := a.ReleaseExpiredCheckoutsActivity(context.Background())
 	if err != nil || got != 2 || n != 1 {
 		t.Fatalf("got=%d err=%v calls=%d", got, err, n)

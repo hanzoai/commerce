@@ -22,9 +22,9 @@ func RegisterWorkflows(w worker.Worker, prepaid func(ctx context.Context, orgNam
 }
 
 // RegisterCheckoutRelease registers the native checkout release on the worker:
-// its workflow and an activity that calls release (api/store.ReleaseAllExpired).
+// its workflow and an activity that calls release (api/store.SweepCheckouts).
 // Start the recurring run with ScheduleCheckoutRelease.
 func RegisterCheckoutRelease(w worker.Worker, release func(ctx context.Context) (int, error)) {
 	w.RegisterWorkflow(CheckoutReleaseWorkflow)
-	w.RegisterActivity(&BillingActivities{ReleaseCheckouts: release})
+	w.RegisterActivity(&BillingActivities{SweepCheckouts: release})
 }

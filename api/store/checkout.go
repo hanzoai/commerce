@@ -546,10 +546,12 @@ func runConfirmEffects(ctx context.Context, org *organization.Organization, db *
 	}
 	// A confirmation that cannot be sent now is tried again by the next delivery
 	// or retry; it never undoes or blocks a paid order.
-	if err := once(db, orderID, "mail", func(o *order.Order) error {
-		return SendOrderMail(ctx, o.Email, "Your Carbon District order", confirmationBody(org, o))
-	}); err != nil {
-		log.Warn("order %s: confirmation email not sent: %v", orderID, err, ctx)
+	o, _ := loadOrder(db, orderID)
+	if err := queueMessage(db, orderID, "confirmation", queued{o.Email, "Your Carbon District order", confirmationBody(org, o)}); err != nil {
+		return err
+	}
+	if _, err := dispatchMessages(ctx, org, db, orderID); err != nil {
+		log.Warn("order %s: confirmation not dispatched: %v", orderID, err, ctx)
 	}
 	return nil
 }
@@ -923,36 +925,13 @@ func recordTracking(c *zip.Ctx) error {
 	}); err != nil {
 		return http.Fail(c, 500, "Failed to record tracking", err)
 	}
-	err := once(db, id, "tracking:"+num, func(o *order.Order) error {
-		body := fmt.Sprintf("Your order %s has shipped.\nCarrier: %s\nTracking number: %s\n%s\n", o.Id(), req.Carrier, num, req.URL)
-		return SendOrderMail(c.Context(), o.Email, "Your Carbon District order has shipped", body)
-	})
+	body := fmt.Sprintf("Your order %s has shipped.\nCarrier: %s\nTracking number: %s\n%s\n", id, req.Carrier, num, req.URL)
+	if err := queueMessage(db, id, "tracking:"+num, queued{o.Email, "Your Carbon District order has shipped", body}); err != nil {
+		return http.Fail(c, 500, "Failed to record tracking", err)
+	}
+	withheld, err := dispatchMessages(c.Context(), org, db, id)
 	if err != nil {
 		return http.Fail(c, 502, "Tracking recorded; the email will be sent on retry", err)
 	}
-	return http.Render(c, 200, map[string]any{"order_id": id, "tracking_number": num})
-}
-
-// ReleaseAllExpired runs ReleaseExpiredOrders for every organization with native
-// checkout on. It is what the durable Hanzo Tasks schedule calls
-// (billing/workflows.CheckoutReleaseWorkflow); any number of workers may run it at
-// once, because each release is a swap on the order.
-func ReleaseAllExpired(ctx context.Context, now time.Time) (int, error) {
-	var orgs []*organization.Organization
-	if _, err := organization.Query(datastore.New(ctx)).GetAll(&orgs); err != nil {
-		return 0, err
-	}
-	n := 0
-	var first error
-	for _, org := range orgs {
-		if org.NativeCheckout != "test" && org.NativeCheckout != "live" {
-			continue
-		}
-		k, err := ReleaseExpiredOrders(ctx, org, now)
-		n += k
-		if err != nil && first == nil {
-			first = fmt.Errorf("org %s: %w", org.Name, err)
-		}
-	}
-	return n, first
+	return http.Render(c, 200, map[string]any{"order_id": id, "tracking_number": num, "email_awaiting_approval": withheld > 0})
 }

@@ -1,22 +1,26 @@
 package store
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/models/payment"
 	"hanzo.ai/commerce/models/stockledger"
 	"hanzo.ai/commerce/models/variant"
 	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/util/permission"
 )
 
 // The scheduled release is what recovers abandoned checkouts: many workers at once
 // release the order, free the stock and cancel the intent exactly once.
-func TestReleaseAllExpired_ManyWorkersReleaseOnce(t *testing.T) {
+func TestSweepCheckouts_ManyWorkersReleaseOnce(t *testing.T) {
 	f := checkoutEnv(t, 2)
 	cart := f.shopper(2)
 	f.pay.decide = func(processor.PaymentRequest) (*processor.PaymentResult, error) {
@@ -25,7 +29,7 @@ func TestReleaseAllExpired_ManyWorkersReleaseOnce(t *testing.T) {
 	f.complete(cart, `{"payment_method_id":"pm_x"}`)
 	id := orderIDOf(mustCart(t, f, cart))
 
-	if n, err := ReleaseAllExpired(f.env.ctx, time.Now()); err != nil || n != 0 {
+	if n, err := SweepCheckouts(f.env.ctx, time.Now()); err != nil || n != 0 {
 		t.Fatalf("released a live hold: %d %v", n, err)
 	}
 	late := time.Now().Add(holdTTL + time.Minute)
@@ -36,7 +40,7 @@ func TestReleaseAllExpired_ManyWorkersReleaseOnce(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			n, err := ReleaseAllExpired(f.env.ctx, late)
+			n, err := SweepCheckouts(f.env.ctx, late)
 			if err != nil {
 				t.Error(err)
 			}
@@ -175,5 +179,84 @@ func TestOrderPaid_OnceUnderWebhookSyncAndRedeliveryRaces(t *testing.T) {
 	f.mu.Unlock()
 	if stateOf(f.order(id)) != stConfirmed || events != 1 || mails != 1 || f.inventory() != 3 || f.holds() != 0 {
 		t.Fatalf("state=%s order.paid=%d mails=%d inventory=%d holds=%d", stateOf(f.order(id)), events, mails, f.inventory(), f.holds())
+	}
+}
+
+// Customer mail is withheld until a human approves that exact message, then sent
+// once, however often the sweep or the approval check runs.
+func TestCustomerMail_WithheldUntilApproved(t *testing.T) {
+	f := checkoutEnv(t, 5)
+	type ask struct{ action, digest, key string }
+	var mu sync.Mutex
+	var asked []ask
+	approved := map[string]bool{} // digest -> approved by a person
+	ApproveMessage = func(_ context.Context, org *organization.Organization, action, digest, key string) (bool, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		asked = append(asked, ask{action, digest, key})
+		return org.Name == "carbon" && action == "customer.message" && approved[digest], nil
+	}
+	tok := f.env.carbon.AddToken("ops", permission.Admin)
+	if err := f.env.carbon.Update(); err != nil {
+		t.Fatal(err)
+	}
+
+	r := f.complete(f.shopper(1), `{"payment_method_id":"pm_card_visa"}`)
+	id := r.orderID()
+	if r.code != 200 || len(f.mails) != 0 || len(f.events) != 1 {
+		t.Fatalf("paid order: code=%d mails=%d events=%d (money and fulfilment do not wait for mail)", r.code, len(f.mails), len(f.events))
+	}
+	if _, err := SweepCheckouts(f.env.ctx, time.Now()); err != nil || len(f.mails) != 0 {
+		t.Fatalf("a sweep sent unapproved mail: %v %v", err, f.mails)
+	}
+
+	// The tracking email waits too, and the response says so.
+	w := doJSONReq(f.cl, http.MethodPost, "/store/orders/"+id+"/tracking", "carbon.hanzo.app",
+		`{"tracking_number":"EZ1","carrier":"An Post"}`, map[string]string{"Authorization": "Bearer " + tok})
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"email_awaiting_approval":true`) || len(f.mails) != 0 {
+		t.Fatalf("tracking: %d %s mails=%v", w.Code, w.Body.String(), f.mails)
+	}
+
+	// A person approves the confirmation only.
+	o := f.order(id)
+	conf := outboxOf(o)["confirmation"]
+	mu.Lock()
+	approved[conf.digest()] = true
+	mu.Unlock()
+	for i := 0; i < 3; i++ {
+		if _, err := SweepCheckouts(f.env.ctx, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(f.mails) != 1 || !strings.HasPrefix(f.mails[0], "buyer@example.ie|Your Carbon District order") || strings.Contains(f.mails[0], "shipped") {
+		t.Fatalf("after approving the confirmation: %v", f.mails)
+	}
+
+	// Then the tracking email, once.
+	trk := outboxOf(f.order(id))["tracking:EZ1"]
+	mu.Lock()
+	approved[trk.digest()] = true
+	mu.Unlock()
+	f.racers(6, func(int) { _, _ = SweepCheckouts(f.env.ctx, time.Now()) })
+	if len(f.mails) != 2 || !strings.Contains(f.mails[1], "shipped") {
+		t.Fatalf("after approving tracking: %v", f.mails)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	for _, a := range asked {
+		if a.action != "customer.message" || a.digest == "" || !strings.HasPrefix(a.key, id+":") {
+			t.Fatalf("approval asked for the wrong thing: %+v", a)
+		}
+	}
+}
+
+// With no approvals wired, which is the default, nothing reaches a customer.
+func TestCustomerMail_DefaultSendsNothing(t *testing.T) {
+	f := checkoutEnv(t, 5)
+	ApproveMessage = func(context.Context, *organization.Organization, string, string, string) (bool, error) {
+		return false, nil
+	}
+	if r := f.complete(f.shopper(1), `{"payment_method_id":"pm_card_visa"}`); r.code != 200 || len(f.mails) != 0 {
+		t.Fatalf("mails=%v", f.mails)
 	}
 }

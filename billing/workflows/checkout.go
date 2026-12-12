@@ -29,13 +29,13 @@ func CheckoutReleaseWorkflow(ctx workflow.Context) error {
 	return workflow.ExecuteActivity(actCtx, a.ReleaseExpiredCheckoutsActivity).Get(ctx, nil)
 }
 
-// ReleaseExpiredCheckoutsActivity runs the injected release (api/store.ReleaseAllExpired,
+// ReleaseExpiredCheckoutsActivity runs the injected release (api/store.SweepCheckouts,
 // injected to avoid an import cycle). Idempotent, so retries and parallel workers are safe.
 func (a *BillingActivities) ReleaseExpiredCheckoutsActivity(ctx context.Context) (int, error) {
-	if a.ReleaseCheckouts == nil {
+	if a.SweepCheckouts == nil {
 		return 0, nil
 	}
-	return a.ReleaseCheckouts(ctx)
+	return a.SweepCheckouts(ctx)
 }
 
 // ScheduleCheckoutRelease starts the recurring release on the billing queue. A start
