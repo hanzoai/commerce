@@ -25,7 +25,9 @@ import (
 	"hanzo.ai/commerce/models/payment"
 	"hanzo.ai/commerce/models/shippingoption"
 	"hanzo.ai/commerce/models/stockledger"
+	"hanzo.ai/commerce/models/types/accounts"
 	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/fulfillment"
 	pay "hanzo.ai/commerce/payment"
 	"hanzo.ai/commerce/payment/processor"
 	"hanzo.ai/commerce/payment/providers/stripe"
@@ -404,6 +406,40 @@ func confirmOrder(ctx context.Context, org *organization.Organization, pays Paym
 	return o, runConfirmEffects(ctx, org, db, orderID)
 }
 
+// recordPayment writes what the merchant's payments screen reads for the order: a
+// payment under the order's key, paid or refunded. It is idempotent: the row has one
+// id per order and the write is by swap.
+func recordPayment(db *datastore.Datastore, o *order.Order, piID string, status payment.Status) error {
+	key := db.NewKey("payment", "pay_"+o.Id(), 0, o.Key())
+	for range mixin.Rounds() {
+		p := payment.New(db)
+		if err := p.SetKey(key); err != nil {
+			return err
+		}
+		if err := p.Get(key); err != nil && !errors.Is(err, datastore.ErrNoSuchEntity) {
+			return err
+		}
+		if p.Status == status && p.OrderId == o.Id() {
+			return nil
+		}
+		p.OrderId, p.UserId = o.Id(), o.UserId
+		p.Type, p.Account.Type = accounts.StripeType, accounts.StripeType
+		p.Account.Stripe.ChargeId = piID
+		p.Currency, p.Amount = o.Currency, o.Total
+		p.Buyer.Email = o.Email
+		p.Description = "Order " + o.Id()
+		p.Captured, p.Live, p.Test = true, !o.Test, o.Test
+		p.Status = status
+		if status == payment.Refunded {
+			p.AmountRefunded = o.Total
+		}
+		if won, err := p.Swap(); err != nil || won {
+			return err
+		}
+	}
+	return errors.New("payment changed under too many writers, try again")
+}
+
 func refundOrder(ctx context.Context, pays Payments, db *datastore.Datastore, o *order.Order, piID string) error {
 	if pays == nil {
 		return fmt.Errorf("refund of order %s not made: payment provider unavailable", o.Id())
@@ -425,7 +461,10 @@ func refundOrder(ctx context.Context, pays Payments, db *datastore.Datastore, o 
 		o.Status, o.PaymentStatus = order.Cancelled, payment.Refunded
 		return true
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	return recordPayment(db, o, piID, payment.Refunded)
 }
 
 // once runs effect for the order at most once at a time and until it succeeds:
@@ -471,6 +510,12 @@ func once(db *datastore.Datastore, orderID, key string, effect func(o *order.Ord
 }
 
 func runConfirmEffects(ctx context.Context, org *organization.Organization, db *datastore.Datastore, orderID string) error {
+	if err := once(db, orderID, "payment", func(o *order.Order) error {
+		pi, _ := orderMeta(o)[omPI].(string)
+		return recordPayment(db, o, pi, payment.Paid)
+	}); err != nil {
+		return err
+	}
 	if err := once(db, orderID, "stock", func(o *order.Order) error {
 		for _, li := range o.Items {
 			if err := sellLine(db, li, holdID(o.Id(), li)); err != nil {
@@ -569,9 +614,8 @@ func ReleaseExpiredOrders(ctx context.Context, org *organization.Organization, n
 	pays, _ := PaymentsFor(ctx, org)
 	db := datastore.NewNamespaced(org.Namespaced(ctx))
 	var orders []*order.Order
-	// The order model does not keep Status across a read, so unpaid orders are found
-	// by what it does keep, newest first; a pending one names itself in its metadata.
-	if _, err := order.Query(db).Filter("Paid=", 0).Order("-CreatedAt").Limit(200).GetAll(&orders); err != nil {
+	// A pending order is held (on-hold); it names its expiry in its metadata.
+	if _, err := order.Query(db).Filter("Status=", string(order.OnHold)).Order("-CreatedAt").Limit(200).GetAll(&orders); err != nil {
 		return 0, err
 	}
 	n := 0
@@ -871,6 +915,10 @@ func recordTracking(c *zip.Ctx) error {
 	num := strings.TrimSpace(req.TrackingNumber)
 	if _, _, err := mutateOrder(db, id, func(o *order.Order) bool {
 		orderMeta(o)[omTrack] = map[string]any{"carrier": req.Carrier, "number": num, "url": req.URL}
+		o.Fulfillment.Status, o.Fulfillment.Carrier = fulfillment.Tracked, req.Carrier
+		if n := len(o.Fulfillment.Trackings); n == 0 || o.Fulfillment.Trackings[n-1].Number != num {
+			o.Fulfillment.Trackings = append(o.Fulfillment.Trackings, fulfillment.Tracking{Number: num, Url: req.URL, Carrier: req.Carrier, CreatedAt: time.Now()})
+		}
 		return true
 	}); err != nil {
 		return http.Fail(c, 500, "Failed to record tracking", err)

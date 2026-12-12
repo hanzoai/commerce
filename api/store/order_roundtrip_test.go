@@ -3,11 +3,14 @@ package store
 import (
 	"testing"
 
+	"hanzo.ai/commerce/util/permission"
+
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/models/order"
 	"hanzo.ai/commerce/models/payment"
 	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/models/types/fulfillment"
+	"net/http"
 )
 
 // A read ran the order's Load hook with nil properties, and Load reset every
@@ -46,5 +49,38 @@ func TestOrder_StateSurvivesStorage(t *testing.T) {
 	}
 	if got[0].Status != order.Completed {
 		t.Fatalf("query lost status: %q", got[0].Status)
+	}
+}
+
+// What the merchant's screens read for a native order: the payment under the order,
+// the order's payment and fulfillment state, after reading it back from storage.
+func TestCheckout_MerchantSeesPaymentAndFulfillment(t *testing.T) {
+	f := checkoutEnv(t, 5)
+	r := f.complete(f.shopper(1), `{"payment_method_id":"pm_card_visa"}`)
+	id := r.orderID()
+	o := f.order(id)
+	if o.PaymentStatus != payment.Paid || o.Status != order.Open || o.Fulfillment.Status != fulfillment.Pending {
+		t.Fatalf("order after pay: %q %q %q", o.Status, o.PaymentStatus, o.Fulfillment.Status)
+	}
+	var pays []*payment.Payment
+	if _, err := payment.Query(f.db).Ancestor(o.Key()).GetAll(&pays); err != nil || len(pays) != 1 {
+		t.Fatalf("payments of the order: %d %v", len(pays), err)
+	}
+	if p := pays[0]; p.Status != payment.Paid || p.Amount != o.Total || p.OrderId != id || !p.Captured || p.AmountRefunded != 0 {
+		t.Fatalf("payment: %+v", p)
+	}
+	tok := f.env.carbon.AddToken("ops", permission.Admin)
+	if err := f.env.carbon.Update(); err != nil {
+		t.Fatal(err)
+	}
+	h := map[string]string{"Authorization": "Bearer " + tok}
+	w := doJSONReq(f.cl, http.MethodPost, "/store/orders/"+id+"/tracking", "carbon.hanzo.app",
+		`{"tracking_number":"EZ1","carrier":"An Post"}`, h)
+	if w.Code != 200 {
+		t.Fatalf("tracking: %d %s", w.Code, w.Body.String())
+	}
+	o = f.order(id)
+	if o.Fulfillment.Status != fulfillment.Tracked || len(o.Fulfillment.Trackings) != 1 || o.Fulfillment.Trackings[0].Number != "EZ1" {
+		t.Fatalf("fulfillment: %+v", o.Fulfillment)
 	}
 }
