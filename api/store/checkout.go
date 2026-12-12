@@ -124,6 +124,11 @@ var (
 	SendOrderMail = func(ctx context.Context, to, subject, body string) error {
 		return mail.Send(ctx, []string{to}, subject, body)
 	}
+	// SendOrderMailKeyed dispatches one customer order email with a deterministic,
+	// tenant/order/message/digest-bound effect identifier and returns the provider
+	// receipt. When nil, dispatch routes through SendOrderMail with mail.WithDispatch
+	// and mail.WithReceiptSink (which automatically invokes mail.KeyedSender when installed).
+	SendOrderMailKeyed func(ctx context.Context, req mail.DispatchRequest) (mail.DeliveryReceipt, error)
 )
 
 type checkoutError struct {
@@ -502,12 +507,13 @@ func refundOrder(ctx context.Context, pays Payments, db *datastore.Datastore, o 
 	return recordPayment(db, o, piID, payment.Refunded)
 }
 
-// once runs effect for the order at most once at a time and until it succeeds:
+// once runs an idempotent order effect at most once at a time until it succeeds:
 // a worker claims the effect by swap, so a concurrent worker leaves it to the
 // claimant; a failure gives the claim back for the next attempt; a claimant that
-// died holds it only for fxLease. The effect may therefore run again after a
-// crash, and every effect here is safe to (stock moves by hold id, the cart is set
-// to one order, the Flow event and the mail carry the order id).
+// died holds it only for fxLease. Every effect run through once is safe to replay
+// (stock moves by hold id, payment row is keyed by order id, the cart is set to
+// one order, and the Flow event carries the order id). Non-idempotent outbound
+// customer mail uses its own fenced dispatch state machine in outbound.go.
 func once(db *datastore.Datastore, orderID, key string, effect func(o *order.Order) error) error {
 	now := time.Now().Unix()
 	claimed := false
@@ -582,7 +588,7 @@ func runConfirmEffects(ctx context.Context, org *organization.Organization, db *
 	// A confirmation that cannot be sent now is tried again by the next delivery
 	// or retry; it never undoes or blocks a paid order.
 	o, _ := loadOrder(db, orderID)
-	if err := queueMessage(db, orderID, "confirmation", queued{o.Email, "Your Carbon District order", confirmationBody(org, o)}); err != nil {
+	if err := queueMessage(db, org.Name, orderID, "confirmation", queued{o.Email, "Your Carbon District order", confirmationBody(org, o)}); err != nil {
 		return err
 	}
 	if _, err := dispatchMessages(ctx, org, db, orderID); err != nil {
@@ -1031,7 +1037,7 @@ func recordTracking(c *zip.Ctx) error {
 		return http.Fail(c, 500, "Failed to record tracking", err)
 	}
 	body := fmt.Sprintf("Your order %s has shipped.\nCarrier: %s\nTracking number: %s\n%s\n", id, req.Carrier, num, req.URL)
-	if err := queueMessage(db, id, "tracking:"+num, queued{o.Email, "Your Carbon District order has shipped", body}); err != nil {
+	if err := queueMessage(db, org.Name, id, "tracking:"+num, queued{o.Email, "Your Carbon District order has shipped", body}); err != nil {
 		return http.Fail(c, 500, "Failed to record tracking", err)
 	}
 	withheld, err := dispatchMessages(c.Context(), org, db, id)
