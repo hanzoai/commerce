@@ -16,17 +16,18 @@ const (
 	CheckoutReleaseID = "commerce:checkout:release"
 	// CheckoutReleaseCron: every five minutes, against a 30 minute hold.
 	CheckoutReleaseCron = "*/5 * * * *"
+	// CheckoutReleaseActivityName is the registered Hanzo Tasks activity name.
+	CheckoutReleaseActivityName = "ReleaseExpiredCheckoutsActivity"
 )
 
 // CheckoutReleaseWorkflow closes native checkouts whose stock hold ran out and
 // cancels their payment intents. Each run is one activity; the cron makes it recur.
 func CheckoutReleaseWorkflow(ctx workflow.Context) error {
-	var a *BillingActivities
 	actCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout: 5 * time.Minute,
 		RetryPolicy:         &temporal.RetryPolicy{InitialInterval: time.Second, BackoffCoefficient: 2, MaximumInterval: time.Minute, MaximumAttempts: 3},
 	})
-	return workflow.ExecuteActivity(actCtx, a.ReleaseExpiredCheckoutsActivity).Get(ctx, nil)
+	return workflow.ExecuteActivity(actCtx, CheckoutReleaseActivityName).Get(ctx, nil)
 }
 
 // ReleaseExpiredCheckoutsActivity runs the injected release (api/store.SweepCheckouts,

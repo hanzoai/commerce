@@ -26,5 +26,8 @@ func RegisterWorkflows(w worker.Worker, prepaid func(ctx context.Context, orgNam
 // Start the recurring run with ScheduleCheckoutRelease.
 func RegisterCheckoutRelease(w worker.Worker, release func(ctx context.Context) (int, error)) {
 	w.RegisterWorkflow(CheckoutReleaseWorkflow)
-	w.RegisterActivity(&BillingActivities{SweepCheckouts: release})
+	acts := &BillingActivities{SweepCheckouts: release}
+	w.RegisterActivityWithOptions(acts.ReleaseExpiredCheckoutsActivity, worker.RegisterActivityOptions{
+		Name: CheckoutReleaseActivityName,
+	})
 }

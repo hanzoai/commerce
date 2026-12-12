@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"hanzo.ai/tasks/pkg/sdk/client"
+	"hanzo.ai/tasks/pkg/sdk/worker"
 )
 
 type startRecorder struct {
@@ -47,4 +48,9 @@ func TestReleaseExpiredCheckoutsActivity_RunsTheInjectedRelease(t *testing.T) {
 	if got, err := (&BillingActivities{}).ReleaseExpiredCheckoutsActivity(context.Background()); err != nil || got != 0 {
 		t.Fatalf("unwired: %d %v", got, err)
 	}
+}
+
+func TestRegisterCheckoutRelease_RegistersOnRealTasksWorker(t *testing.T) {
+	w := worker.New(nil, TaskQueue, worker.Options{})
+	RegisterCheckoutRelease(w, func(context.Context) (int, error) { return 0, nil })
 }
