@@ -76,7 +76,10 @@ type MemCreditLedger struct {
 	postings  []doubleEntryPosting
 }
 
-var _ CreditLedger = (*MemCreditLedger)(nil)
+var (
+	_ CreditLedger = (*MemCreditLedger)(nil)
+	_ FundsReader  = (*MemCreditLedger)(nil)
+)
 
 // NewMemCreditLedger returns an initialized in-memory CreditLedger.
 func NewMemCreditLedger() *MemCreditLedger {
@@ -252,6 +255,72 @@ func (m *MemCreditLedger) Balance(_ context.Context, org, subject, currency stri
 	defer m.mu.RUnlock()
 
 	return m.availableLocked(addr, m.now()), nil
+}
+
+// Funds returns the available balance separated into paid cash vs granted credit,
+// with exact decimal USD strings.
+func (m *MemCreditLedger) Funds(_ context.Context, org, subject, currency string, test bool) (Funds, error) {
+	addr := normalizeAddr(org, subject, currency, test)
+
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	now := m.now()
+	b, ok := m.books[addr]
+	if !ok {
+		return Funds{CashUSD: "0", CreditUSD: "0", TotalUSD: "0"}, nil
+	}
+	var cash, credit int64
+	for _, lot := range b.lots {
+		if lot.remaining <= 0 {
+			continue
+		}
+		if lot.expiresAt != nil && !lot.expiresAt.After(now) {
+			continue
+		}
+		if lot.cash {
+			cash += lot.remaining
+		} else {
+			credit += lot.remaining
+		}
+	}
+	if b.debt > 0 {
+		if cash >= b.debt {
+			cash -= b.debt
+		} else {
+			rem := b.debt - cash
+			cash = 0
+			credit = max(credit-rem, 0)
+		}
+	}
+	total := cash + credit
+	return Funds{
+		CashCents:   cash,
+		CreditCents: credit,
+		TotalCents:  total,
+		CashUSD:     formatCentsUSD(cash),
+		CreditUSD:   formatCentsUSD(credit),
+		TotalUSD:    formatCentsUSD(total),
+	}, nil
+}
+
+func formatCentsUSD(cents int64) string {
+	if cents == 0 {
+		return "0"
+	}
+	sign := ""
+	if cents < 0 {
+		sign = "-"
+		cents = -cents
+	}
+	whole, frac := cents/100, cents%100
+	if frac == 0 {
+		return fmt.Sprintf("%s%d", sign, whole)
+	}
+	if frac%10 == 0 {
+		return fmt.Sprintf("%s%d.%d", sign, whole, frac/10)
+	}
+	return fmt.Sprintf("%s%d.%02d", sign, whole, frac)
 }
 
 // Debit atomically checks available balance and deducts in.AmountCents once per Ref.

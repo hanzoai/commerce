@@ -91,10 +91,11 @@ func tierLimits(cfg *tier.Config, slug string) TierLimits {
 type TierBalance struct {
 	// Currency is the ISO code the figures are denominated in.
 	Currency currency.Type `json:"currency"`
-	// PrepaidAvailable is real money on the ledger, less holds, floored at zero.
+	// PrepaidAvailable is real money on the ledger (paid cash plus credit line),
+	// less holds, floored at zero. Never includes promotional granted credit.
 	PrepaidAvailable currency.Cents `json:"prepaidAvailable"`
 	// CreditsRemaining is granted, still-active, non-cash credit — spendable on
-	// metered usage, never on GPUs.
+	// metered usage, never on GPUs or third-party models requiring cash.
 	CreditsRemaining currency.Cents `json:"creditsRemaining"`
 	// DailyRemaining is what is left of the tier's daily allowance today. It is 0
 	// for every registered tier; see ReadTier.
@@ -102,6 +103,17 @@ type TierBalance struct {
 	// EffectiveAvailable is spendable balance plus the daily term — what the gate
 	// in front of the models reads.
 	EffectiveAvailable int64 `json:"effectiveAvailable"`
+	// GrantedAvailable is the floored non-cash granted credit in cents (explicit
+	// counterpart to PrepaidAvailable so callers never conflate grants with cash).
+	GrantedAvailable currency.Cents `json:"grantedAvailable"`
+	// TotalAvailable is the total spendable balance in floored cents (matching
+	// /v1/billing/balance and /v1/billing/credit-balance/breakdown).
+	TotalAvailable currency.Cents `json:"totalAvailable"`
+	// PrepaidAvailableUsd, GrantedAvailableUsd, and TotalAvailableUsd carry the
+	// exact unrounded decimal USD strings from the ledger when available.
+	PrepaidAvailableUsd string `json:"prepaidAvailableUsd,omitempty"`
+	GrantedAvailableUsd string `json:"grantedAvailableUsd,omitempty"`
+	TotalAvailableUsd   string `json:"totalAvailableUsd,omitempty"`
 }
 
 // TierView is a subject's tier as a TYPED value: which tier they are on, what it
@@ -181,14 +193,19 @@ func ReadTier(ctx context.Context, org *organization.Organization, user string) 
 	// purely by a starter/promo grant, 402-gating orgs that hold real spendable
 	// credit.
 	cur := currency.Type("usd")
-	split, err := tierSplit(ctx, org, user, cur)
+	tf, err := tierFundsRead(ctx, org, user, cur)
 	if err != nil {
 		return nil, err
 	}
+	split := tf.split
 
 	prepaidAvailable := split.PrepaidAvailable
 	if prepaidAvailable < 0 {
 		prepaidAvailable = 0
+	}
+	creditsRemaining := split.CreditsRemaining
+	if creditsRemaining < 0 {
+		creditsRemaining = 0
 	}
 	spendable := split.Available
 	if spendable < 0 {
@@ -228,40 +245,103 @@ func ReadTier(ctx context.Context, org *organization.Organization, user string) 
 		Subscription: servedID,
 		Tier:         tierLimits(cfg, slug),
 		Balance: TierBalance{
-			Currency:           cur,
-			PrepaidAvailable:   prepaidAvailable,
-			CreditsRemaining:   split.CreditsRemaining,
-			DailyRemaining:     dailyRemaining,
-			EffectiveAvailable: int64(spendable) + dailyRemaining,
+			Currency:            cur,
+			PrepaidAvailable:    prepaidAvailable,
+			CreditsRemaining:    creditsRemaining,
+			DailyRemaining:      dailyRemaining,
+			EffectiveAvailable:  int64(spendable) + dailyRemaining,
+			GrantedAvailable:    creditsRemaining,
+			TotalAvailable:      spendable,
+			PrepaidAvailableUsd: tf.cashUSD,
+			GrantedAvailableUsd: tf.creditUSD,
+			TotalAvailableUsd:   tf.totalUSD,
 		},
 	}, nil
 }
 
+// tierFunds bundles the bucket split with optional exact decimal USD strings
+// reported by a host ledger implementing creditledger.FundsReader.
+type tierFunds struct {
+	split     bucket.Split
+	cashUSD   string
+	creditUSD string
+	totalUSD  string
+}
+
 // tierSplit is the subject's money as the tier reads it, from the one ledger.
-//
-// With a host ledger injected the balance lives there — where an admin grant,
-// a settled card and the AI gate all address it — and it is one wallet, so it
-// is all prepaid; the subject's credit grants are its credits. That is the same
-// money, split the same way, that a draw spends. Standalone it is commerce's own
-// ledger, split into buckets.
 func tierSplit(ctx context.Context, org *organization.Organization, user string, cur currency.Type) (bucket.Split, error) {
-	if creditledger.Get() == nil {
-		return bucketedSplit(ctx, user, cur, org.TestMode())
+	tf, err := tierFundsRead(ctx, org, user, cur)
+	return tf.split, err
+}
+
+// tierFundsRead reads the subject's money separated by funding source (paid cash
+// vs granted credit) from the one ledger.
+//
+// When a host ledger is injected and implements creditledger.FundsReader, paid
+// cash and platform-minted granted credit are kept strictly apart and floored via
+// FloorMinor (matching /v1/billing/balance and /v1/billing/credit-balance/breakdown)
+// so promotional grants are never mislabeled as prepaid cash. Legacy injected
+// ledgers without FundsReader fall back to Balance(). Standalone commerce reads
+// its own bucketed datastore ledger.
+func tierFundsRead(ctx context.Context, org *organization.Organization, user string, cur currency.Type) (tierFunds, error) {
+	led := creditledger.Get()
+	if led == nil {
+		split, err := bucketedSplit(ctx, user, cur, org.TestMode())
+		return tierFunds{split: split}, err
 	}
 	pre := prepaidFor(ctx, org)
+	grants, err := creditsAvailable(pre.db, user)
+	if err != nil {
+		return tierFunds{}, err
+	}
+	if fr, ok := led.(creditledger.FundsReader); ok {
+		f, err := fr.Funds(ctx, ledgerOrg(org), user, string(cur), org.TestMode())
+		if err != nil {
+			return tierFunds{}, err
+		}
+		cash := max(f.CashCents, 0)
+		credit := max(f.CreditCents, 0)
+		total := max(f.TotalCents, 0)
+		if total == 0 && (cash > 0 || credit > 0) {
+			total = cash + credit
+		}
+		b := currency.Cents(cash)
+		c := currency.Cents(credit + grants)
+		avail := currency.Cents(total + grants)
+		// Preserve exact 18-dp USD strings from the host ledger when no separate
+		// commerce datastore grant rows sit beside it.
+		var cashUSD, creditUSD, totalUSD string
+		if grants == 0 {
+			cashUSD, creditUSD, totalUSD = f.CashUSD, f.CreditUSD, f.TotalUSD
+		} else {
+			cashUSD = f.CashUSD
+		}
+		return tierFunds{
+			split: bucket.Split{
+				CreditsRemaining: c,
+				PrepaidBalance:   b,
+				PrepaidAvailable: b,
+				Balance:          avail,
+				Available:        avail,
+			},
+			cashUSD:   cashUSD,
+			creditUSD: creditUSD,
+			totalUSD:  totalUSD,
+		}, nil
+	}
 	bal, err := pre.balance(ctx, user, cur)
 	if err != nil {
-		return bucket.Split{}, err
+		return tierFunds{}, err
 	}
-	credits, err := creditsAvailable(pre.db, user)
-	if err != nil {
-		return bucket.Split{}, err
-	}
-	b, c := currency.Cents(bal), currency.Cents(credits)
-	return bucket.Split{
-		CreditsRemaining: c,
-		PrepaidBalance:   b, PrepaidAvailable: b,
-		Balance: b + c, Available: b + c,
+	b, c := currency.Cents(bal), currency.Cents(grants)
+	return tierFunds{
+		split: bucket.Split{
+			CreditsRemaining: c,
+			PrepaidBalance:   b,
+			PrepaidAvailable: b,
+			Balance:          b + c,
+			Available:        b + c,
+		},
 	}, nil
 }
 
