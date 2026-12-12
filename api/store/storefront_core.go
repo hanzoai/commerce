@@ -23,6 +23,7 @@ import (
 	"hanzo.ai/commerce/models/productcategory"
 	"hanzo.ai/commerce/models/shippingoption"
 	"hanzo.ai/commerce/models/variant"
+	"hanzo.ai/commerce/payment"
 )
 
 // StorefrontProductsQuery filters, sorts, and pages storefront products.
@@ -393,11 +394,13 @@ func StorefrontVariant(ctx context.Context, org *organization.Organization, id s
 	v := variant.New(db)
 	if err := v.GetById(id); err == nil && !v.Deleted {
 		// Never expose variants belonging to hidden or deleted products.
+		var optIDByName map[string]string
 		if v.ProductId != "" {
 			parent := product.New(db)
 			if perr := parent.GetById(v.ProductId); perr != nil || parent.Deleted || parent.Hidden {
 				return nil, false, nil
 			}
+			_, optIDByName = projectProductOptions(parent)
 		}
 		cur := string(v.Currency)
 		if cur == "" {
@@ -412,7 +415,7 @@ func StorefrontVariant(ctx context.Context, org *organization.Organization, id s
 			SKU:               v.SKU,
 			InventoryQuantity: v.Inventory,
 			ManageInventory:   v.Inventory > 0,
-			Options:           []StoreOptionValueDTO{},
+			Options:           projectVariantOptions(v, optIDByName),
 			CalculatedPrice: &StoreCalculatedPrice{
 				CalculatedAmount: majorAmount(v.Price, cur),
 				OriginalAmount:   majorAmount(v.Price, cur),
@@ -461,9 +464,15 @@ func StorefrontPaymentProviders(_ context.Context, org *organization.Organizatio
 	if org == nil {
 		return nil, fmt.Errorf("store: no organization")
 	}
-	return []StorePaymentProviderDTO{
-		{ID: "pp_system_default", IsEnabled: true},
-	}, nil
+	hasStripe := payment.StripeKeys(org).SecretKey != ""
+	providers := make([]StorePaymentProviderDTO, 0, 2)
+	if hasStripe {
+		providers = append(providers, StorePaymentProviderDTO{ID: paymentProviderStripe, IsEnabled: true})
+	}
+	if org.TestMode() || (!hasStripe && org.NativeCheckout != "live") {
+		providers = append(providers, StorePaymentProviderDTO{ID: paymentProviderSystemDefault, IsEnabled: true})
+	}
+	return providers, nil
 }
 
 // StorefrontShippingOptions lists non-deleted shipping options for org in major units.

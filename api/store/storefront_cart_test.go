@@ -719,6 +719,9 @@ func TestStorefrontCart_NegativeAuthzNoStorePatchingAuthority(t *testing.T) {
 				{http.MethodPut, "/store/carts", `{"name":"Pwned"}`, false},
 				{http.MethodPatch, "/store/carts", `{"name":"Pwned"}`, false},
 				{http.MethodDelete, "/store/carts", "", false},
+				{http.MethodPut, "/store/payment-collections", `{"name":"Pwned"}`, false},
+				{http.MethodPatch, "/store/payment-collections", `{"name":"Pwned"}`, false},
+				{http.MethodDelete, "/store/payment-collections", "", false},
 			}
 
 			for _, caller := range callers {

@@ -77,6 +77,12 @@ func route(router *zip.Group, withStorefront bool, args ...zip.Handler) {
 	api.DELETE("/carts/:cartid/line-items/:lineid", publicStorefrontCart, namespaced, deleteStoreCartLineItem)
 	api.POST("/carts/:cartid/shipping-methods", publicStorefrontCart, namespaced, addStoreCartShippingMethod)
 	api.POST("/carts/:cartid/complete", publicStorefrontCart, namespaced, completeStoreCart)
+	// Storefront payment collection & payment session routes (@hanzo/commerce-sdk
+	// / Medusa v2 checkout protocol). Mounted unconditionally in both Route and
+	// RouteCore ahead of generic store CRUD (POST /store/:storeid) so publishable
+	// storefronts initialize checkout payments without ever reaching patchStore.
+	api.POST("/payment-collections", publicStorefrontCart, namespaced, createStorePaymentCollection)
+	api.POST("/payment-collections/:paycolid/payment-sessions", publicStorefrontCart, namespaced, createStorePaymentSession)
 	// The payment provider's signed delivery: authenticated by its signature, in the
 	// org that owns the storefront host.
 	api.POST("/webhooks/stripe", stripeWebhook)

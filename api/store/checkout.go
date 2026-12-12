@@ -405,6 +405,9 @@ func confirmOrder(ctx context.Context, org *organization.Organization, pays Paym
 }
 
 func refundOrder(ctx context.Context, pays Payments, db *datastore.Datastore, o *order.Order, piID string) error {
+	if pays == nil {
+		return fmt.Errorf("refund of order %s not made: payment provider unavailable", o.Id())
+	}
 	res, err := pays.Refund(ctx, processor.RefundRequest{
 		TransactionID:  piID,
 		Amount:         o.Currency.Amount(o.Total),
@@ -632,16 +635,30 @@ func completeStoreCart(c *zip.Ctx) error {
 		return http.Fail(c, 400, "Failed to decode request body", err)
 	}
 	req.PaymentMethodID = strings.TrimSpace(req.PaymentMethodID)
+	manualSandbox := false
+	manualSessID := ""
 	if req.PaymentMethodID == "" {
+		if piID := activeStripeIntentID(car); piID != "" {
+			req.PaymentMethodID = piID
+		} else if org.NativeCheckout == "test" {
+			if sid := activeManualPaymentSessionID(car); sid != "" {
+				manualSandbox = true
+				manualSessID = sid
+			}
+		}
+	}
+	if req.PaymentMethodID == "" && !manualSandbox {
 		return failWith(c, &checkoutError{400, "payment_method_required", "payment_method_id is required"})
 	}
 	pays, err := PaymentsFor(ctx, org)
-	if err != nil {
+	if err != nil && !manualSandbox {
 		return failWith(c, &checkoutError{503, "payments_unavailable", err.Error()})
 	}
 	now := time.Now()
-	if _, err := ReleaseExpiredOrders(ctx, org, now); err != nil {
-		log.Warn("expired checkouts not released: %v", err, ctx)
+	if pays != nil {
+		if _, err := ReleaseExpiredOrders(ctx, org, now); err != nil {
+			log.Warn("expired checkouts not released: %v", err, ctx)
+		}
 	}
 
 	q, qerr := quoteCart(db, car)
@@ -685,6 +702,18 @@ func completeStoreCart(c *zip.Ctx) error {
 		return http.Fail(c, 503, "Stock is busy, try again", err)
 	}
 
+	if manualSandbox {
+		o, err = confirmOrder(ctx, org, pays, db, id, manualSessID, int64(q.total), string(q.cur), now)
+		if err != nil {
+			return http.Fail(c, 500, "Failed to confirm sandbox order", err)
+		}
+		if refreshed, _, ok := findOwnedCart(c, org, cartID); ok {
+			markPaymentCollectionCompleted(refreshed, now)
+			_ = refreshed.Update()
+		}
+		return http.Render(c, 200, orderEnvelope(o))
+	}
+
 	res, err := pays.Charge(ctx, processor.PaymentRequest{
 		Amount: q.total, Currency: q.cur, Description: "Order " + id, OrderID: id,
 		Token: req.PaymentMethodID, IdempotencyKey: "cd-" + id,
@@ -695,6 +724,10 @@ func completeStoreCart(c *zip.Ctx) error {
 		o, err = confirmOrder(ctx, org, pays, db, id, res.TransactionID, int64(q.total), string(q.cur), now)
 		if err != nil {
 			return http.Fail(c, 500, "Payment taken but the order is not finished; it will be completed", err)
+		}
+		if refreshed, _, ok := findOwnedCart(c, org, cartID); ok {
+			markPaymentCollectionCompleted(refreshed, now)
+			_ = refreshed.Update()
 		}
 		return http.Render(c, 200, orderEnvelope(o))
 	case errors.As(err, &action):

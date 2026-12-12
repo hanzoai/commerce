@@ -146,6 +146,7 @@ type StoreCartDTO struct {
 	Items                    []StoreCartLineItemDTO       `json:"items"`
 	ShippingMethods          []StoreCartShippingMethodDTO `json:"shipping_methods"`
 	Promotions               []StoreCartPromotionDTO      `json:"promotions"`
+	PaymentCollection        *StorePaymentCollectionDTO   `json:"payment_collection,omitempty"`
 	Metadata                 map[string]any               `json:"metadata,omitempty"`
 	CreatedAt                string                       `json:"created_at,omitempty"`
 	UpdatedAt                string                       `json:"updated_at,omitempty"`
@@ -875,6 +876,7 @@ func projectStoreCart(ctx context.Context, org *organization.Organization, db *d
 		Items:                    items,
 		ShippingMethods:          shippingMethods,
 		Promotions:               promotions,
+		PaymentCollection:        projectPaymentCollection(ctx, org, car, readStoredPaymentCollection(car)),
 		Metadata:                 publicMeta,
 		OriginalItemTotal:        lineSub,
 		OriginalItemSubtotal:     lineSub,

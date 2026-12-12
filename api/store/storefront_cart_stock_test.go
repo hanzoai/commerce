@@ -14,8 +14,6 @@ import (
 	"hanzo.ai/commerce/models/variant"
 )
 
-func newCartID(t *testing.T, env *cartTestEnv, cl interface{}) {}
-
 // A managed-stock variant (Inventory > 0) must never be sold past its stock,
 // and a variant's own price must win over its parent product's price.
 func TestStorefrontCart_StockCapAndVariantPricing(t *testing.T) {
