@@ -144,7 +144,10 @@ func (p *Product) Validator() *val.Validator {
 
 func (p *Product) Load(ps []datastore.Property) (err error) {
 	// Ensure we're initialized
-	p.Defaults()
+	// A nil ps is the post-load hook db calls on an entity already read: defaults would overwrite it.
+	if ps != nil {
+		p.Defaults()
+	}
 
 	// Load supported properties
 	if err = datastore.LoadStruct(p, ps); err != nil {

@@ -207,7 +207,10 @@ type Organization struct {
 
 func (o *Organization) Load(ps []datastore.Property) (err error) {
 	// Ensure we're initialized
-	o.Defaults()
+	// A nil ps is the post-load hook db calls on an entity already read: defaults would overwrite it.
+	if ps != nil {
+		o.Defaults()
+	}
 
 	// Load supported properties
 	if err = datastore.LoadStruct(o, ps); err != nil {
