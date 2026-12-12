@@ -932,3 +932,27 @@ func recordTracking(c *zip.Ctx) error {
 	}
 	return http.Render(c, 200, map[string]any{"order_id": id, "tracking_number": num})
 }
+
+// ReleaseAllExpired runs ReleaseExpiredOrders for every organization with native
+// checkout on. It is what the durable Hanzo Tasks schedule calls
+// (billing/workflows.CheckoutReleaseWorkflow); any number of workers may run it at
+// once, because each release is a swap on the order.
+func ReleaseAllExpired(ctx context.Context, now time.Time) (int, error) {
+	var orgs []*organization.Organization
+	if _, err := organization.Query(datastore.New(ctx)).GetAll(&orgs); err != nil {
+		return 0, err
+	}
+	n := 0
+	var first error
+	for _, org := range orgs {
+		if org.NativeCheckout != "test" && org.NativeCheckout != "live" {
+			continue
+		}
+		k, err := ReleaseExpiredOrders(ctx, org, now)
+		n += k
+		if err != nil && first == nil {
+			first = fmt.Errorf("org %s: %w", org.Name, err)
+		}
+	}
+	return n, first
+}
