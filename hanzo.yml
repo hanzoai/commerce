@@ -1,5 +1,5 @@
 # Canonical CI/CD config for hanzoai/commerce — read by both the hanzoai/ci
-# reusable workflow (.github/workflows/cicd.yml) and platform.hanzo.ai
+# reusable workflow (.hanzo/workflows/cicd.yml) and platform.hanzo.ai
 # (webhook → BuildScheduler → in-cluster BuildKit → operator rollout).
 #
 # The ONE way commerce builds. Before this file, only the frontend apps had CI
