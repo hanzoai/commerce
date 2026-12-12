@@ -35,10 +35,10 @@ func TestStorefrontCheckout_EndToEndSandboxFlow(t *testing.T) {
 	}
 
 	// Suppress real outbound Flow/mail effects in unit tests.
-	prevEmit, prevMail, prevOK := EmitOrderEvent, SendOrderMail, ApproveMessage
-	ApproveMessage = func(context.Context, *organization.Organization, string, string, string) (bool, error) {
+	prevEmit, prevMail, prevOK := EmitOrderEvent, SendOrderMail, Approvals
+	Approvals = fnApprover(func(context.Context, *organization.Organization, string, string, string) (bool, error) {
 		return true, nil
-	}
+	})
 	var emittedEvents []map[string]any
 	var sentMails []string
 	EmitOrderEvent = func(_ context.Context, _ string, _ string, data map[string]any) error {
@@ -49,7 +49,7 @@ func TestStorefrontCheckout_EndToEndSandboxFlow(t *testing.T) {
 		sentMails = append(sentMails, to)
 		return nil
 	}
-	t.Cleanup(func() { EmitOrderEvent, SendOrderMail, ApproveMessage = prevEmit, prevMail, prevOK })
+	t.Cleanup(func() { EmitOrderEvent, SendOrderMail, Approvals = prevEmit, prevMail, prevOK })
 
 	carbonDB := datastore.NewNamespaced(env.carbon.Namespaced(env.ctx))
 	prod := product.New(carbonDB)

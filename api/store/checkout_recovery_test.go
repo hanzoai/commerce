@@ -195,12 +195,12 @@ func TestCustomerMail_WithheldUntilApproved(t *testing.T) {
 	var mu sync.Mutex
 	var asked []ask
 	approved := map[string]bool{} // digest -> approved by a person
-	ApproveMessage = func(_ context.Context, org *organization.Organization, action, digest, key string) (bool, error) {
+	Approvals = fnApprover(func(_ context.Context, org *organization.Organization, action, digest, key string) (bool, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		asked = append(asked, ask{action, digest, key})
-		return org.Name == "carbon" && action == "customer.message" && approved[digest], nil
-	}
+		return org.Name == "carbon" && action == msgScope && approved[digest], nil
+	})
 	tok := f.env.carbon.AddToken("ops", permission.Admin)
 	if err := f.env.carbon.Update(); err != nil {
 		t.Fatal(err)
@@ -249,7 +249,7 @@ func TestCustomerMail_WithheldUntilApproved(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 	for _, a := range asked {
-		if a.action != "customer.message" || a.digest == "" || !strings.HasPrefix(a.key, id+":") {
+		if a.action != msgScope || a.digest == "" || !strings.HasPrefix(a.key, id+":") {
 			t.Fatalf("approval asked for the wrong thing: %+v", a)
 		}
 	}
@@ -258,9 +258,9 @@ func TestCustomerMail_WithheldUntilApproved(t *testing.T) {
 // With no approvals wired, which is the default, nothing reaches a customer.
 func TestCustomerMail_DefaultSendsNothing(t *testing.T) {
 	f := checkoutEnv(t, 5)
-	ApproveMessage = func(context.Context, *organization.Organization, string, string, string) (bool, error) {
+	Approvals = fnApprover(func(context.Context, *organization.Organization, string, string, string) (bool, error) {
 		return false, nil
-	}
+	})
 	if r := f.complete(f.shopper(1), `{"payment_method_id":"pm_card_visa"}`); r.code != 200 || len(f.mails) != 0 {
 		t.Fatalf("mails=%v", f.mails)
 	}
@@ -431,10 +431,10 @@ func TestCustomerMail_RequiresTheOrgsPlatformAuthorization(t *testing.T) {
 		t.Fatal(err)
 	}
 	approvals := 0
-	ApproveMessage = func(context.Context, *organization.Organization, string, string, string) (bool, error) {
+	Approvals = fnApprover(func(context.Context, *organization.Organization, string, string, string) (bool, error) {
 		approvals++
 		return true, nil
-	}
+	})
 	if r := f.complete(f.shopper(1), `{"payment_method_id":"pm_card_visa"}`); r.code != 200 || len(f.mails) != 0 || approvals != 0 {
 		t.Fatalf("unauthorized org: mails=%v approvals=%d", f.mails, approvals)
 	}
@@ -446,12 +446,12 @@ func TestCustomerMail_ApprovalIsConsumedOnceUnderRaces(t *testing.T) {
 	f := checkoutEnv(t, 5)
 	var mu sync.Mutex
 	consumed := map[string]int{}
-	ApproveMessage = func(_ context.Context, _ *organization.Organization, _, _, key string) (bool, error) {
+	Approvals = fnApprover(func(_ context.Context, _ *organization.Organization, _, _, key string) (bool, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		consumed[key]++
 		return consumed[key] == 1, nil // single-use: only the first consumer is approved
-	}
+	})
 	if r := f.complete(f.shopper(1), `{"payment_method_id":"pm_card_visa"}`); r.code != 200 {
 		t.Fatal(r.body)
 	}
@@ -466,4 +466,15 @@ func TestCustomerMail_ApprovalIsConsumedOnceUnderRaces(t *testing.T) {
 			t.Fatalf("approval %s consumed %d times", k, n)
 		}
 	}
+}
+
+// fnApprover is a test approval gate: each request is its own key, and Consume asks fn.
+type fnApprover func(ctx context.Context, org *organization.Organization, scope, digest, key string) (bool, error)
+
+func (f fnApprover) Request(_ context.Context, _ *organization.Organization, r ApprovalRequest) (ApprovalRef, error) {
+	return ApprovalRef{ID: r.Key, Digest: r.Digest}, nil
+}
+
+func (f fnApprover) Consume(ctx context.Context, org *organization.Organization, ref ApprovalRef, scope string) (bool, error) {
+	return f(ctx, org, scope, ref.Digest, ref.ID)
 }
