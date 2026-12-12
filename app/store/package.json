@@ -10,7 +10,7 @@
   ],
   "scripts": {
     "dev": "spa dev -root . -entry src/main.tsx -port 3410",
-    "build": "spa build -root . -entry src/main.tsx -out dist -title \"Hanzo Commerce\"",
+    "build": "spa build -root . -entry src/main.tsx -out dist -title \"Hanzo Commerce\" && node scripts/seo.mjs dist",
     "preview": "spa serve -root dist -port 3410",
     "start": "spa serve -root dist -port 3410",
     "e2e:css": "node e2e/css-check.mjs",
