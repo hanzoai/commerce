@@ -44,6 +44,7 @@ type fakePay struct {
 	decide   func(req processor.PaymentRequest) (*processor.PaymentResult, error)
 	cancels  []string
 	refunds  []string
+	refunded map[string]bool // distinct refunds the provider made: one per idempotency key
 }
 
 func newFakePay() *fakePay {
@@ -86,6 +87,10 @@ func (f *fakePay) Refund(_ context.Context, req processor.RefundRequest) (*proce
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.refunds = append(f.refunds, req.IdempotencyKey)
+	if f.refunded == nil {
+		f.refunded = map[string]bool{}
+	}
+	f.refunded[req.IdempotencyKey] = true
 	return &processor.RefundResult{Success: true, RefundID: "re_1"}, nil
 }
 
