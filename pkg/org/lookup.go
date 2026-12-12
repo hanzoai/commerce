@@ -229,6 +229,7 @@ func bind(cached *organization.Organization, ctx context.Context) *organization.
 	o.SecretKey = slices.Clone(cached.SecretKey)
 	o.Tokens = slices.Clone(cached.Tokens)
 	o.Integrations = slices.Clone(cached.Integrations)
+	o.PlatformServices = slices.Clone(cached.PlatformServices)
 	o.CryptoDeposit = maps.Clone(cached.CryptoDeposit)
 
 	// Wallet is a lazily-loaded, non-persisted (datastore:"-") handle. Sharing

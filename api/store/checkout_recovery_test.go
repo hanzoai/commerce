@@ -2,9 +2,13 @@ package store
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -15,6 +19,7 @@ import (
 	"hanzo.ai/commerce/models/stockledger"
 	"hanzo.ai/commerce/models/variant"
 	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/providers/stripe"
 	"hanzo.ai/commerce/util/permission"
 )
 
@@ -190,12 +195,12 @@ func TestCustomerMail_WithheldUntilApproved(t *testing.T) {
 	var mu sync.Mutex
 	var asked []ask
 	approved := map[string]bool{} // digest -> approved by a person
-	ApproveMessage = func(_ context.Context, org *organization.Organization, action, digest, key string) (bool, error) {
+	Approvals = fnApprover(func(_ context.Context, org *organization.Organization, action, digest, key string) (bool, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		asked = append(asked, ask{action, digest, key})
-		return org.Name == "carbon" && action == "customer.message" && approved[digest], nil
-	}
+		return org.Name == "carbon" && action == msgScope && approved[digest], nil
+	})
 	tok := f.env.carbon.AddToken("ops", permission.Admin)
 	if err := f.env.carbon.Update(); err != nil {
 		t.Fatal(err)
@@ -244,7 +249,7 @@ func TestCustomerMail_WithheldUntilApproved(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 	for _, a := range asked {
-		if a.action != "customer.message" || a.digest == "" || !strings.HasPrefix(a.key, id+":") {
+		if a.action != msgScope || a.digest == "" || !strings.HasPrefix(a.key, id+":") {
 			t.Fatalf("approval asked for the wrong thing: %+v", a)
 		}
 	}
@@ -253,9 +258,9 @@ func TestCustomerMail_WithheldUntilApproved(t *testing.T) {
 // With no approvals wired, which is the default, nothing reaches a customer.
 func TestCustomerMail_DefaultSendsNothing(t *testing.T) {
 	f := checkoutEnv(t, 5)
-	ApproveMessage = func(context.Context, *organization.Organization, string, string, string) (bool, error) {
+	Approvals = fnApprover(func(context.Context, *organization.Organization, string, string, string) (bool, error) {
 		return false, nil
-	}
+	})
 	if r := f.complete(f.shopper(1), `{"payment_method_id":"pm_card_visa"}`); r.code != 200 || len(f.mails) != 0 {
 		t.Fatalf("mails=%v", f.mails)
 	}
@@ -347,4 +352,129 @@ func TestCheckout_CustomerDataIsolationThroughTheRouter(t *testing.T) {
 	if len(f.mails) != 2 || !strings.HasPrefix(f.mails[0], ann) && !strings.HasPrefix(f.mails[1], ann) {
 		t.Fatalf("mails: %v", f.mails)
 	}
+}
+
+func signedEvent(secret, event string) map[string]string {
+	ts := strconv.FormatInt(time.Now().Unix(), 10)
+	m := hmac.New(sha256.New, []byte(secret))
+	m.Write([]byte(ts + "." + event))
+	return map[string]string{"Stripe-Signature": "t=" + ts + ",v1=" + hex.EncodeToString(m.Sum(nil))}
+}
+
+// Webhook authentication is the tenant's own: a delivery signed by another tenant's
+// secret, or any delivery to a tenant that holds no webhook secret, is refused; and a
+// valid event of one tenant's order delivered to another tenant's host changes nothing.
+func TestWebhook_AuthenticationIsBoundToTheTenant(t *testing.T) {
+	f := checkoutEnv(t, 5)
+	f.env.acme.NativeCheckout = "test"
+	if err := f.env.acme.Update(); err != nil {
+		t.Fatal(err)
+	}
+	const acmeHook = "whsec_acme_own"
+	byOrg := map[string]Payments{
+		"carbon": f.pay,
+		"acme":   &fakePay{Provider: stripe.NewProvider(stripe.Config{SecretKey: "sk_test_acme", WebhookSecret: acmeHook}), byKey: map[string]*processor.PaymentResult{}},
+		"nohook": &fakePay{Provider: stripe.NewProvider(stripe.Config{SecretKey: "sk_test_nohook"}), byKey: map[string]*processor.PaymentResult{}},
+	}
+	PaymentsFor = func(_ context.Context, org *organization.Organization) (Payments, error) {
+		if p, ok := byOrg[org.Name]; ok {
+			return p, nil
+		}
+		return nil, ErrPaymentsNotConfigured
+	}
+
+	cart := f.shopper(1)
+	f.pay.decide = func(processor.PaymentRequest) (*processor.PaymentResult, error) {
+		return nil, &processor.ActionRequired{ID: "pi_a", ClientSecret: "s"}
+	}
+	f.complete(cart, `{"payment_method_id":"pm_x"}`)
+	id := orderIDOf(mustCart(t, f, cart))
+	evt := piEvent("evt_t", "payment_intent.succeeded", id, 120000)
+	post := func(host string, h map[string]string) int {
+		return doJSONReq(f.cl, http.MethodPost, "/store/webhooks/stripe", host, evt, h).Code
+	}
+
+	// Signed by another tenant's secret.
+	if c := post("carbon.hanzo.app", signedEvent(acmeHook, evt)); c == 200 {
+		t.Fatalf("carbon accepted acme's signature")
+	}
+	// Carbon's valid delivery to acme's host: acme's secret does not verify it.
+	if c := post("acme.hanzo.app", signedEvent(testHook, evt)); c == 200 {
+		t.Fatalf("acme accepted carbon's signature")
+	}
+	// Acme's own valid signature, carbon's order id: not an order of this store.
+	if c := post("acme.hanzo.app", signedEvent(acmeHook, evt)); c != 200 {
+		t.Fatalf("acme's own delivery: %d", c)
+	}
+	if stateOf(f.order(id)) != stPending {
+		t.Fatalf("a delivery to another tenant's host moved carbon's order: %s", stateOf(f.order(id)))
+	}
+	// A tenant with no webhook secret verifies nothing, whatever it is signed with.
+	byOrg["acme"] = byOrg["nohook"]
+	for _, secret := range []string{"", testHook, acmeHook} {
+		if c := post("acme.hanzo.app", signedEvent(secret, evt)); c == 200 {
+			t.Fatalf("a tenant without a webhook secret accepted a delivery signed %q", secret)
+		}
+	}
+	// And carbon's own valid delivery still applies.
+	if c := post("carbon.hanzo.app", signedEvent(testHook, evt)); c != 200 || stateOf(f.order(id)) != stConfirmed {
+		t.Fatalf("carbon's own delivery: %d %s", c, stateOf(f.order(id)))
+	}
+}
+
+// The platform's mail sender is the platform's: an org that has not been authorized for
+// it sends no customer mail even when a person approved the message.
+func TestCustomerMail_RequiresTheOrgsPlatformAuthorization(t *testing.T) {
+	f := checkoutEnv(t, 5)
+	f.env.carbon.PlatformServices = nil
+	if err := f.env.carbon.Update(); err != nil {
+		t.Fatal(err)
+	}
+	approvals := 0
+	Approvals = fnApprover(func(context.Context, *organization.Organization, string, string, string) (bool, error) {
+		approvals++
+		return true, nil
+	})
+	if r := f.complete(f.shopper(1), `{"payment_method_id":"pm_card_visa"}`); r.code != 200 || len(f.mails) != 0 || approvals != 0 {
+		t.Fatalf("unauthorized org: mails=%v approvals=%d", f.mails, approvals)
+	}
+}
+
+// One approval sends one message however many workers race for it: the approval is
+// single-use, so a worker that lost the claim never consumes it.
+func TestCustomerMail_ApprovalIsConsumedOnceUnderRaces(t *testing.T) {
+	f := checkoutEnv(t, 5)
+	var mu sync.Mutex
+	consumed := map[string]int{}
+	Approvals = fnApprover(func(_ context.Context, _ *organization.Organization, _, _, key string) (bool, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		consumed[key]++
+		return consumed[key] == 1, nil // single-use: only the first consumer is approved
+	})
+	if r := f.complete(f.shopper(1), `{"payment_method_id":"pm_card_visa"}`); r.code != 200 {
+		t.Fatal(r.body)
+	}
+	f.racers(10, func(int) { _, _ = SweepCheckouts(f.env.ctx, time.Now()) })
+	mu.Lock()
+	defer mu.Unlock()
+	if len(f.mails) != 1 {
+		t.Fatalf("mails=%v consumed=%v", f.mails, consumed)
+	}
+	for k, n := range consumed {
+		if n != 1 {
+			t.Fatalf("approval %s consumed %d times", k, n)
+		}
+	}
+}
+
+// fnApprover is a test approval gate: each request is its own key, and Consume asks fn.
+type fnApprover func(ctx context.Context, org *organization.Organization, scope, digest, key string) (bool, error)
+
+func (f fnApprover) Request(_ context.Context, _ *organization.Organization, r ApprovalRequest) (ApprovalRef, error) {
+	return ApprovalRef{ID: r.Key, Digest: r.Digest}, nil
+}
+
+func (f fnApprover) Consume(ctx context.Context, org *organization.Organization, ref ApprovalRef, scope string) (bool, error) {
+	return f(ctx, org, scope, ref.Digest, ref.ID)
 }

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"time"
@@ -18,7 +19,7 @@ import (
 
 // Customer email is outbound communication: it goes only after a human approved
 // that exact message. A confirmation or tracking email is queued on the order with
-// the digest of its recipient, subject and body, and sent when ApproveMessage
+// the digest of its recipient, subject and body, and sent when Approvals
 // says that digest is approved for customer.message — the action the tenant's
 // approval policy (carbon-district facts/approval_policy.json) sets per_action_approval.
 
@@ -27,41 +28,51 @@ const msgScope = "customer.message"
 
 const omOutbox = "_outbox"
 
-// OutboundMessage holds the customer message payload passed in context to
-// ApproveMessage so a host approval inbox (e.g. Hanzo Auto Inbox) can display
-// the exact recipient, subject, and body alongside the payload digest.
-type OutboundMessage struct {
-	To      string
-	Subject string
-	Body    string
+var errNotApproved = errors.New("message not approved")
+
+// ApprovalRequest asks a person to approve one message to a customer.
+type ApprovalRequest struct {
+	Scope   string // msgScope
+	Key     string // idempotency: one request per order message, whoever asks and however often
+	Title   string
+	Summary string // what the person is approving: recipient, subject, body
+	Digest  string // SHA-256 of that recipient, subject and body
+	Meta    map[string]string
 }
 
-type outboundMessageCtxKey struct{}
-
-// OutboundMessageFrom extracts the pending customer email payload attached to
-// ctx when ApproveMessage is invoked by dispatchMessages.
-func OutboundMessageFrom(ctx context.Context) (OutboundMessage, bool) {
-	if ctx == nil {
-		return OutboundMessage{}, false
-	}
-	msg, ok := ctx.Value(outboundMessageCtxKey{}).(OutboundMessage)
-	return msg, ok
+// ApprovalRef names a requested approval. Digest is what the approval is bound to; the
+// approver computes it, so it is kept and presented again to consume.
+type ApprovalRef struct {
+	ID     string
+	Digest string
 }
 
-// ApproveMessage reports whether a human approved the message with this digest for
-// the action, consuming the approval (Hanzo Auto's approval inbox:
-// POST /v1/auto/inbox/approvals/{id}/consume, bound to org, action and payload
-// hash). key is the idempotency key, one per order message, so asking again after a
-// crash consumes nothing twice. The default approves nothing: a host that has not
+// Approver is the host's approval gate (Hanzo Inbox: a decision card, then
+// POST /v1/auto/inbox/{id}/consume). Request is idempotent by Key. Consume reports
+// true once, for the one caller that took the approval: false while it is pending,
+// denied, expired or already taken.
+type Approver interface {
+	Request(ctx context.Context, org *organization.Organization, r ApprovalRequest) (ApprovalRef, error)
+	Consume(ctx context.Context, org *organization.Organization, ref ApprovalRef, scope string) (bool, error)
+}
+
+// Approvals is the host's gate. nil, the default, approves nothing: a host that has not
 // wired its approvals sends no customer mail.
-var ApproveMessage = func(ctx context.Context, org *organization.Organization, action, digest, key string) (bool, error) {
-	return false, nil
-}
+var Approvals Approver
 
 type queued struct {
 	To      string `json:"to"`
 	Subject string `json:"subject"`
 	Body    string `json:"body"`
+}
+
+// refOf is the approval requested for the order message, if one was.
+func refOf(o *order.Order, key string) (ApprovalRef, bool) {
+	raw, _ := orderMeta(o)[omOutbox].(map[string]any)
+	m, _ := raw[key].(map[string]any)
+	id, _ := m["approval"].(string)
+	dg, _ := m["approvalDigest"].(string)
+	return ApprovalRef{ID: id, Digest: dg}, id != ""
 }
 
 func (q queued) digest() string {
@@ -121,17 +132,50 @@ func dispatchMessages(ctx context.Context, org *organization.Organization, db *d
 			continue
 		}
 		q := box[k]
-		msgCtx := context.WithValue(ctx, outboundMessageCtxKey{}, OutboundMessage{To: q.To, Subject: q.Subject, Body: q.Body})
-		approved, err := ApproveMessage(msgCtx, org, msgScope, q.digest(), orderID+":"+k)
-		if err != nil || !approved {
-			if err != nil {
-				log.Warn("order %s: approval for %s not checked: %v", orderID, k, err, ctx)
-			}
+		// The sender is the platform's: an org sends through it only when it names
+		// "mail" in PlatformServices.
+		if !org.PlatformManaged("mail") {
 			withheld++
 			continue
 		}
-		if err := once(db, orderID, fx, func(*order.Order) error { return SendOrderMail(ctx, q.To, q.Subject, q.Body) }); err != nil {
-			log.Warn("order %s: %s not sent: %v", orderID, k, err, ctx)
+		// Claim first, then request, then consume, then send: of any number of workers
+		// one holds the claim, so one asks, one consumes the approval and one message
+		// goes out. The request is idempotent by the order's message, so a retry after a
+		// crash finds the same approval.
+		err := once(db, orderID, fx, func(o *order.Order) error {
+			ap := Approvals
+			if ap == nil {
+				return errNotApproved
+			}
+			ref, ok := refOf(o, k)
+			if !ok {
+				var err error
+				ref, err = ap.Request(ctx, org, ApprovalRequest{
+					Scope: msgScope, Key: orderID + ":" + k, Digest: q.digest(),
+					Title:   "Send order email to a customer",
+					Summary: "To: " + q.To + "\nSubject: " + q.Subject + "\n\n" + q.Body,
+					Meta:    map[string]string{"order": orderID, "message": k},
+				})
+				if err != nil {
+					return err
+				}
+				if err := setRef(db, orderID, k, ref); err != nil {
+					return err
+				}
+			}
+			approved, err := ap.Consume(ctx, org, ref, msgScope)
+			if err != nil {
+				return err
+			}
+			if !approved {
+				return errNotApproved
+			}
+			return SendOrderMail(ctx, q.To, q.Subject, q.Body)
+		})
+		if err != nil {
+			if !errors.Is(err, errNotApproved) {
+				log.Warn("order %s: %s not sent: %v", orderID, k, err, ctx)
+			}
 			withheld++
 		}
 	}
@@ -191,4 +235,20 @@ func SweepCheckouts(ctx context.Context, now time.Time) (int, error) {
 		}
 	}
 	return n, first
+}
+
+func setRef(db *datastore.Datastore, orderID, key string, ref ApprovalRef) error {
+	_, _, err := mutateOrder(db, orderID, func(o *order.Order) bool {
+		raw, _ := orderMeta(o)[omOutbox].(map[string]any)
+		m, _ := raw[key].(map[string]any)
+		if m == nil {
+			return false
+		}
+		if _, ok := m["approval"]; ok {
+			return false
+		}
+		m["approval"], m["approvalDigest"] = ref.ID, ref.Digest
+		return true
+	})
+	return err
 }

@@ -128,6 +128,12 @@ type Organization struct {
 	// payment keys; "live" charges its live keys. Nothing else is read as on.
 	NativeCheckout string `json:"nativeCheckout"`
 
+	// PlatformServices names the platform-managed services this org is authorized to
+	// use as its own: "stripe", "square", "paypal", "mail". It is the only way a
+	// merchant request reaches a credential or sender the deployment owns; an org that
+	// does not name a service uses its own credentials for it, or none.
+	PlatformServices []string `json:"platformServices,omitempty" datastore:",noindex"`
+
 	// TODO: Remain to PaymentWhitelist for clarity
 	// List of comma deliminated email globs that result in charges of 50 cents
 	EmailWhitelist string `json:"emailWhitelist" datastore:",noindex"`
@@ -420,6 +426,17 @@ func (o Organization) Namespaced(ctx context.Context) context.Context {
 	// Ungated callers are internal (crons, migrations, tests): NOT gated, so
 	// internal ledger writes are unaffected by the mint invariant.
 	return nscontext.WithNamespace(ctx, o.Namespace())
+}
+
+// PlatformManaged reports whether the org is authorized to use the platform's
+// own service by this name.
+func (o Organization) PlatformManaged(service string) bool {
+	for _, s := range o.PlatformServices {
+		if s == service {
+			return true
+		}
+	}
+	return false
 }
 
 func (o Organization) SquareConfig(sandbox bool) integration.SquareConnection {
