@@ -6,6 +6,8 @@ package store
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	stdjson "encoding/json"
 	"fmt"
 	"strings"
@@ -364,7 +366,7 @@ func findOrgCart(ctx context.Context, org *organization.Organization, cartID str
 	}
 	db := datastore.NewNamespaced(org.Namespaced(ctx))
 	car := cart.New(db)
-	if err := car.GetById(cartID); err != nil || car.Key().Kind() != car.Kind() || car.Deleted {
+	if err := car.Get(db.NewKey(car.Kind(), cartID, 0, nil)); err != nil || car.Key().Kind() != car.Kind() || car.Deleted {
 		return nil, db, false
 	}
 	ensureCartMeta(car)
@@ -450,6 +452,27 @@ func resolvePublicCartLineItem(db *datastore.Datastore, variantID string) (*line
 	return nil, false
 }
 
+// stockLimit is the sellable quantity of a resolved line: the variant's (or,
+// for a product without variants, the product's) inventory when it is managed
+// (> 0, matching manage_inventory in the storefront projection), else 0 for
+// unmanaged made-to-order stock.
+func stockLimit(li *lineitem.LineItem) int {
+	if li.Variant != nil {
+		return li.Variant.Inventory
+	}
+	if li.Product != nil {
+		return li.Product.Inventory
+	}
+	return 0
+}
+
+func checkStock(li *lineitem.LineItem, qty int) error {
+	if limit := stockLimit(li); limit > 0 && qty > limit {
+		return fmt.Errorf("only %d in stock", limit)
+	}
+	return nil
+}
+
 func addOrIncrementCartLine(db *datastore.Datastore, car *cart.Cart, req storeAddLineItemReq) (int, error) {
 	variantID := strings.TrimSpace(req.VariantID)
 	if variantID == "" {
@@ -472,12 +495,18 @@ func addOrIncrementCartLine(db *datastore.Datastore, car *cart.Cart, req storeAd
 			if nextQty > maxCartLineQuantity {
 				return 400, fmt.Errorf("quantity exceeds maximum (%d)", maxCartLineQuantity)
 			}
+			if err := checkStock(resolved, nextQty); err != nil {
+				return 409, err
+			}
 			car.Items[i].Quantity = nextQty
 			found = true
 			break
 		}
 	}
 	if !found {
+		if err := checkStock(resolved, req.Quantity); err != nil {
+			return 409, err
+		}
 		resolved.Quantity = req.Quantity
 		car.Items = append(car.Items, *resolved)
 	}
@@ -897,6 +926,14 @@ func projectStoreCart(ctx context.Context, org *organization.Organization, db *d
 	return dto
 }
 
+func newCartSecret() (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return "cart_" + hex.EncodeToString(b), nil
+}
+
 // POST /store/carts
 func createStoreCart(c *zip.Ctx) error {
 	setCartNoStoreHeaders(c)
@@ -924,6 +961,16 @@ func createStoreCart(c *zip.Ctx) error {
 
 	db := datastore.NewNamespaced(org.Namespaced(ctx))
 	car := cart.New(db)
+	// The cart id is the shopper's only credential (anonymous carts hold an
+	// email and addresses). Use 128 random bits, never the allocator's
+	// time-derived integer id, which a neighbour could enumerate.
+	secret, err := newCartSecret()
+	if err != nil {
+		return http.Fail(c, 500, "Failed to create cart", err)
+	}
+	if err := car.SetKey(db.NewKey(car.Kind(), secret, 0, nil)); err != nil {
+		return http.Fail(c, 500, "Failed to create cart", err)
+	}
 	car.Status = cart.Active
 	car.StoreId = org.DefaultStore
 	car.Currency = currency.Type(cur)
@@ -1139,6 +1186,17 @@ func updateStoreCartLineItem(c *zip.Ctx) error {
 	}
 
 	matchedID := car.Items[idx].Id()
+	if req.Quantity > 0 {
+		src := car.Items[idx].VariantId
+		if src == "" {
+			src = car.Items[idx].ProductId
+		}
+		if fresh, found := resolvePublicCartLineItem(db, src); found {
+			if err := checkStock(fresh, req.Quantity); err != nil {
+				return http.Fail(c, 409, err.Error(), err)
+			}
+		}
+	}
 	if req.Quantity == 0 {
 		car.Items = append(car.Items[:idx], car.Items[idx+1:]...)
 		deleteLineItemMetadata(car, matchedID)
