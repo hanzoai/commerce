@@ -36,7 +36,7 @@ type preAuthVerifier interface {
 // to confirm the card is real and chargeable, then immediately voids it.
 // Returns an error (with a user-facing message) if the card is declined.
 //
-// reg must be the per-org registry (payment.ProcessorsForOrg) so the Square
+// reg must be the per-org registry (payment.PlatformProcessors) so the Square
 // processor carries the org's real credentials; the global registry holds an
 // empty Square singleton and would silently skip verification.
 func verifyCardWithPreAuth(ctx context.Context, reg *processor.Registry, nonce, customerID string) error {
@@ -476,7 +476,7 @@ func ListMethods(ctx context.Context, org *organization.Organization, subject, k
 	// reported card facts, so a customer can tell their saved cards apart.
 	// Best-effort — see heal.
 	if len(rows) > 0 {
-		heal(ctx, payment.ProcessorsForOrg(org), rows)
+		heal(ctx, payment.PlatformProcessors(org), rows)
 	}
 
 	for _, pm := range rows {
@@ -640,7 +640,7 @@ func DetachMethod(ctx context.Context, org *organization.Organization, id, subje
 	// so its vault stays in sync. Non-fatal — the local record is still
 	// soft-deleted on failure.
 	if custID, cardID := customerIDOf(pm), strings.TrimSpace(pm.ProviderRef); custID != "" && cardID != "" {
-		if cp, ok := cardVaultOf(ctx, payment.ProcessorsForOrg(org), pm); ok {
+		if cp, ok := cardVaultOf(ctx, payment.PlatformProcessors(org), pm); ok {
 			if err := cp.RemovePaymentMethod(ctx, custID, cardID); err != nil {
 				log.Warn("Failed to remove %s card %s for customer %s: %v", providerOf(pm), cardID, custID, err)
 			}

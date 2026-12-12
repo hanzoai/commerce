@@ -17,7 +17,7 @@ func TestSquarePublicConfig_LiveOrgGetsProductionPair(t *testing.T) {
 
 	org := &organization.Organization{}
 	org.Live = true
-	got := SquarePublicConfig(org)
+	got := PlatformSquarePublicConfig(org)
 	if got.ApplicationID != "sq0idp-PROD" || got.LocationID != "PRODLOC" {
 		t.Errorf("app/location = %q/%q, want sq0idp-PROD/PRODLOC", got.ApplicationID, got.LocationID)
 	}
@@ -33,7 +33,7 @@ func TestSquarePublicConfig_TestOrgGetsSandboxPair(t *testing.T) {
 	// SQUARE_ENVIRONMENT: hostile: ignored
 	t.Cleanup(processor.EnvSeed{"SQUARE_ENVIRONMENT": "production", "SQUARE_APPLICATION_ID": "sq0idp-PROD", "SQUARE_LOCATION_ID": "PRODLOC", "SQUARE_SANDBOX_APPLICATION_ID": "sandbox-sq0idb-SBX", "SQUARE_SANDBOX_LOCATION_ID": "SBXLOC"}.Apply())
 
-	got := SquarePublicConfig(&organization.Organization{})
+	got := PlatformSquarePublicConfig(&organization.Organization{})
 	if got.ApplicationID != "sandbox-sq0idb-SBX" || got.LocationID != "SBXLOC" {
 		t.Errorf("app/location = %q/%q, want sandbox pair", got.ApplicationID, got.LocationID)
 	}
@@ -48,7 +48,7 @@ func TestSquarePublicConfig_TestOrgGetsSandboxPair(t *testing.T) {
 func TestSquarePublicConfig_FailsClosedPerOrg(t *testing.T) {
 	// SQUARE_ENVIRONMENT: hostile: ignored
 	t.Cleanup(processor.EnvSeed{"SQUARE_ENVIRONMENT": "production"}.Apply())
-	got := SquarePublicConfig(&organization.Organization{})
+	got := PlatformSquarePublicConfig(&organization.Organization{})
 	if got.Environment != "sandbox" {
 		t.Errorf("environment = %q, want sandbox (fail-closed)", got.Environment)
 	}

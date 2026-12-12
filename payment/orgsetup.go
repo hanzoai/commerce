@@ -52,12 +52,24 @@ const defaultSquareWebhookURL = "https://pay.hanzo.ai/v1/commerce/webhooks/squar
 // MerchantProcessorsForOrg so a merchant organization without its own
 // credentials fails closed and NEVER falls back to Hanzo's platform accounts.
 func ProcessorsForOrg(org *organization.Organization) *processor.Registry {
+	return processorsFor(org, false)
+}
+
+// PlatformProcessors is ProcessorsForOrg for platform-owned billing, where the org is
+// a customer paying the platform: Stripe, Square and PayPal fall back to the
+// deployment's own accounts. Only billing paid TO the platform calls it; a merchant's
+// checkout never does.
+func PlatformProcessors(org *organization.Organization) *processor.Registry {
+	return processorsFor(org, true)
+}
+
+func processorsFor(org *organization.Organization, deployment bool) *processor.Registry {
 	reg := processor.NewRegistry(processor.DefaultConfig())
 
-	// Stripe — the org's own keys, else the deployment's of the org's kind
-	// (StripeKeys), exactly as Square and PayPal fall back below. The webhook
-	// secret is the deployment's and lives on the global provider.
-	if keys := StripeKeys(org); keys.SecretKey != "" {
+	// Stripe — the org's own keys; the deployment's of the org's kind only for
+	// platform billing. The webhook secret is the deployment's and lives on the global
+	// provider.
+	if keys := stripeKeys(org, deployment || org.PlatformManaged("stripe")); keys.SecretKey != "" {
 		reg.Register(stripe.NewProvider(stripe.Config{
 			SecretKey:      keys.SecretKey,
 			PublishableKey: keys.PublishableKey,
@@ -98,7 +110,7 @@ func ProcessorsForOrg(org *organization.Organization) *processor.Registry {
 		// The SAME useSandbox authority picks the sandbox vs production env vars,
 		// so the credential set always matches `env`, and a sandbox org reads
 		// the sandbox names only (sqenv.Deployment).
-		if token == "" {
+		if token == "" && (deployment || org.PlatformManaged("square")) {
 			creds := sqenv.Deployment(useSandbox)
 			token, locationID, appID = creds.AccessToken, creds.LocationID, creds.ApplicationID
 			if webhookKey == "" {
@@ -157,7 +169,7 @@ func ProcessorsForOrg(org *organization.Organization) *processor.Registry {
 			clientID = strings.TrimSpace(ppCfg.SecurityUserId)
 			clientSecret = strings.TrimSpace(ppCfg.SecurityPassword)
 		}
-		if clientID == "" || clientSecret == "" {
+		if (clientID == "" || clientSecret == "") && (deployment || org.PlatformManaged("paypal")) {
 			creds := paypal.Deployment(useSandbox)
 			clientID, clientSecret = creds.ClientID, creds.ClientSecret
 			if webhookID == "" {

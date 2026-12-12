@@ -222,7 +222,7 @@ func OpenTopupIntent(ctx context.Context, org *organization.Organization, in Top
 						}
 					}
 					return &TopupIntentOut{
-						IntentID: p.Id(), ClientSecret: secret, PublishableKey: payment.StripePublicConfig(org).PublishableKey,
+						IntentID: p.Id(), ClientSecret: secret, PublishableKey: payment.PlatformStripePublicConfig(org).PublishableKey,
 						Currency: cur, Amount: amount, UsdCents: in.AmountCents, Rate: rate,
 						Quote: routing.Quote{Amount: amount, Decimals: int(dec), Currency: cur, UsdCents: in.AmountCents, Rate: rate,
 							Source: p.RateSource, FXFee: p.FXFee, ExchangeRate: p.ExchangeRate, LockExpiresAt: p.LockExpiresAt, QuoteID: p.QuoteID, BaseRate: p.BaseRate, FeeRate: p.FeeRate, Premium: p.Premium, Disclosure: routing.Disclosure},
@@ -376,7 +376,7 @@ func OpenTopupIntent(ctx context.Context, org *organization.Organization, in Top
 	}
 	return &TopupIntentOut{
 		IntentID: out.ID, ClientSecret: out.ClientSecret,
-		PublishableKey: payment.StripePublicConfig(org).PublishableKey,
+		PublishableKey: payment.PlatformStripePublicConfig(org).PublishableKey,
 		Currency:       cur, Amount: paid, UsdCents: in.AmountCents, Rate: rate, Quote: *quote, PolicyVersion: polVersion,
 	}, nil
 }
