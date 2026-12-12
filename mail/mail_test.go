@@ -101,3 +101,77 @@ func TestSetAndSendConcurrent(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+type stubEffectSender struct {
+	stubSender
+	effectID string
+	tenant   string
+	orderID  string
+	msgKey   string
+	digest   string
+}
+
+func (s *stubEffectSender) SendEffect(_ context.Context, effectID, tenant, orderID, messageKey, payloadDigest string, to []string, subject, body string) (string, string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.effectID = effectID
+	s.tenant = tenant
+	s.orderID = orderID
+	s.msgKey = messageKey
+	s.digest = payloadDigest
+	s.calls = append(s.calls, sentMail{to: append([]string(nil), to...), subject: subject, body: body})
+	return "postbox", "msg_123", s.sendErr
+}
+
+func TestSendMessagePropagatesEffectSenderAndReceipt(t *testing.T) {
+	stub := &stubEffectSender{}
+	Set(stub)
+	t.Cleanup(func() { Set(nil) })
+
+	rcpt, err := SendMessage(context.Background(), Message{
+		To:            []string{"buyer@example.ie"},
+		Subject:       "Order confirmed",
+		Body:          "Thanks",
+		EffectID:      "cmail_deadbeef",
+		PayloadDigest: "digest_1",
+		Tenant:        "carbon",
+		OrderID:       "ord_1",
+		MessageKey:    "confirmation",
+	})
+	if err != nil {
+		t.Fatalf("SendMessage: %v", err)
+	}
+	if rcpt.Provider != "postbox" || rcpt.MessageID != "msg_123" {
+		t.Fatalf("receipt = %+v, want postbox/msg_123", rcpt)
+	}
+	if stub.effectID != "cmail_deadbeef" || stub.tenant != "carbon" || stub.orderID != "ord_1" || stub.msgKey != "confirmation" || stub.digest != "digest_1" {
+		t.Fatalf("effect metadata mismatch: %+v", stub)
+	}
+}
+
+func TestSendMessageFallbackAttachesEffectIDToContext(t *testing.T) {
+	var gotEffectID string
+	Set(plainFnSender(func(ctx context.Context, _ []string, _, _ string) error {
+		gotEffectID = EffectIDFromContext(ctx)
+		return nil
+	}))
+	t.Cleanup(func() { Set(nil) })
+
+	if _, err := SendMessage(context.Background(), Message{
+		To:       []string{"buyer@example.ie"},
+		Subject:  "s",
+		Body:     "b",
+		EffectID: "cmail_fallback",
+	}); err != nil {
+		t.Fatalf("SendMessage: %v", err)
+	}
+	if gotEffectID != "cmail_fallback" {
+		t.Fatalf("EffectIDFromContext = %q, want cmail_fallback", gotEffectID)
+	}
+}
+
+type plainFnSender func(ctx context.Context, to []string, subject, body string) error
+
+func (f plainFnSender) Send(ctx context.Context, to []string, subject, body string) error {
+	return f(ctx, to, subject, body)
+}

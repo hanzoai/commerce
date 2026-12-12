@@ -113,6 +113,66 @@ func stripePayments(ctx context.Context, org *organization.Organization) (Paymen
 	return stripe.NewProvider(stripe.Config{SecretKey: keys.SecretKey, PublishableKey: keys.PublishableKey, WebhookSecret: hook}), nil
 }
 
+// OrderMailMessage is one transactional customer email bound to its tenant,
+// order, message key, payload digest, and deterministic effect identifier.
+type OrderMailMessage struct {
+	Tenant         string
+	OrderID        string
+	MessageKey     string
+	To             string
+	Subject        string
+	Body           string
+	EffectID       string
+	IdempotencyKey string
+	PayloadDigest  string
+}
+
+// OrderMailReceipt records provider acceptance for one OrderMailMessage.
+type OrderMailReceipt struct {
+	Provider  string
+	MessageID string
+}
+
+// OrderMailer delivers one customer order email with stable effect identity
+// and returns provider acceptance metadata.
+type OrderMailer interface {
+	SendOrderMail(ctx context.Context, msg OrderMailMessage) (OrderMailReceipt, error)
+}
+
+type orderMailCtxKey struct{}
+type orderMailReceiptSinkKey struct{}
+
+// OrderMailMessageFromContext returns the OrderMailMessage attached during
+// customer mail dispatch, if any.
+func OrderMailMessageFromContext(ctx context.Context) (OrderMailMessage, bool) {
+	if ctx == nil {
+		return OrderMailMessage{}, false
+	}
+	msg, ok := ctx.Value(orderMailCtxKey{}).(OrderMailMessage)
+	return msg, ok
+}
+
+func defaultSendOrderMail(ctx context.Context, to, subject, body string) error {
+	m := mail.Message{
+		To:      []string{to},
+		Subject: subject,
+		Body:    body,
+	}
+	if om, ok := OrderMailMessageFromContext(ctx); ok {
+		m.EffectID = om.EffectID
+		m.IdempotencyKey = om.IdempotencyKey
+		m.PayloadDigest = om.PayloadDigest
+		m.Tenant = om.Tenant
+		m.OrderID = om.OrderID
+		m.MessageKey = om.MessageKey
+	}
+	rcpt, err := mail.SendMessage(ctx, m)
+	if sink, ok := ctx.Value(orderMailReceiptSinkKey{}).(*OrderMailReceipt); ok && sink != nil {
+		*sink = OrderMailReceipt{Provider: rcpt.Provider, MessageID: rcpt.MessageID}
+	}
+	return err
+}
+
 // Effects an order's confirmation sends outward, replaceable by the host.
 var (
 	// EmitOrderEvent hands an order event to Hanzo Flow's subscribers (supplier fulfilment).
@@ -120,10 +180,12 @@ var (
 		webhook.Emit(ctx, org, event, data)
 		return nil
 	}
+	// OrderMail is the effect-aware customer mailer. When nil, outbound dispatch
+	// delegates through SendOrderMail (whose default calls mail.SendMessage with
+	// the message's deterministic EffectID and captures the provider receipt).
+	OrderMail OrderMailer
 	// SendOrderMail sends one transactional email to the customer.
-	SendOrderMail = func(ctx context.Context, to, subject, body string) error {
-		return mail.Send(ctx, []string{to}, subject, body)
-	}
+	SendOrderMail = defaultSendOrderMail
 )
 
 type checkoutError struct {
@@ -507,7 +569,9 @@ func refundOrder(ctx context.Context, pays Payments, db *datastore.Datastore, o 
 // claimant; a failure gives the claim back for the next attempt; a claimant that
 // died holds it only for fxLease. The effect may therefore run again after a
 // crash, and every effect here is safe to (stock moves by hold id, the cart is set
-// to one order, the Flow event and the mail carry the order id).
+// to one order, the Flow event carries the order id). Customer mail uses its own
+// durable two-phase dispatch state machine in outbound.go so a crash or ambiguous
+// provider error after dispatch can never blind-resend.
 func once(db *datastore.Datastore, orderID, key string, effect func(o *order.Order) error) error {
 	now := time.Now().Unix()
 	claimed := false
@@ -582,7 +646,7 @@ func runConfirmEffects(ctx context.Context, org *organization.Organization, db *
 	// A confirmation that cannot be sent now is tried again by the next delivery
 	// or retry; it never undoes or blocks a paid order.
 	o, _ := loadOrder(db, orderID)
-	if err := queueMessage(db, orderID, "confirmation", queued{o.Email, "Your Carbon District order", confirmationBody(org, o)}); err != nil {
+	if err := queueMessage(db, org.Name, orderID, "confirmation", queued{o.Email, "Your Carbon District order", confirmationBody(org, o)}); err != nil {
 		return err
 	}
 	if _, err := dispatchMessages(ctx, org, db, orderID); err != nil {
@@ -1031,7 +1095,7 @@ func recordTracking(c *zip.Ctx) error {
 		return http.Fail(c, 500, "Failed to record tracking", err)
 	}
 	body := fmt.Sprintf("Your order %s has shipped.\nCarrier: %s\nTracking number: %s\n%s\n", id, req.Carrier, num, req.URL)
-	if err := queueMessage(db, id, "tracking:"+num, queued{o.Email, "Your Carbon District order has shipped", body}); err != nil {
+	if err := queueMessage(db, org.Name, id, "tracking:"+num, queued{o.Email, "Your Carbon District order has shipped", body}); err != nil {
 		return http.Fail(c, 500, "Failed to record tracking", err)
 	}
 	withheld, err := dispatchMessages(c.Context(), org, db, id)
