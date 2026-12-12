@@ -599,17 +599,21 @@ func releaseOrder(ctx context.Context, pays Payments, db *datastore.Datastore, o
 	if err != nil || stateOf(o) != stReleased {
 		return err
 	}
-	for _, li := range o.Items {
-		if err := returnLine(db, li, holdID(o.Id(), li)); err != nil {
-			return err
+	// Stock and intent are given back once, by whichever worker claims it, and again
+	// by the next if that worker died first.
+	return once(db, orderID, "release", func(o *order.Order) error {
+		for _, li := range o.Items {
+			if err := returnLine(db, li, holdID(o.Id(), li)); err != nil {
+				return err
+			}
 		}
-	}
-	if pi, _ := orderMeta(o)[omPI].(string); cancelIntent && pi != "" && pays != nil {
-		if err := pays.CancelIntent(ctx, pi); err != nil {
-			log.Warn("order %s: payment intent %s not cancelled: %v", orderID, pi, err, ctx)
+		if pi, _ := orderMeta(o)[omPI].(string); cancelIntent && pi != "" && pays != nil {
+			if err := pays.CancelIntent(ctx, pi); err != nil {
+				log.Warn("order %s: payment intent %s not cancelled: %v", orderID, pi, err, ctx)
+			}
 		}
-	}
-	return nil
+		return nil
+	})
 }
 
 // ReleaseExpiredOrders releases every pending order of the org whose hold has run
