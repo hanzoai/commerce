@@ -52,5 +52,6 @@ func TestReleaseExpiredCheckoutsActivity_RunsTheInjectedRelease(t *testing.T) {
 
 func TestRegisterCheckoutRelease_RegistersOnRealTasksWorker(t *testing.T) {
 	w := worker.New(nil, TaskQueue, worker.Options{})
+	RegisterWorkflows(w, nil)
 	RegisterCheckoutRelease(w, func(context.Context) (int, error) { return 0, nil })
 }
