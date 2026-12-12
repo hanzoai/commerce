@@ -27,6 +27,16 @@ type SquarePublic struct {
 // (/v1/commerce/tenant) call it, so a card form and its charge can never drift
 // onto different Square applications.
 func SquarePublicConfig(org *organization.Organization) SquarePublic {
+	return squarePublic(org, org != nil && org.PlatformManaged("square"))
+}
+
+// PlatformSquarePublicConfig is SquarePublicConfig for platform-owned billing: an org
+// with no Square account of its own is shown the deployment's.
+func PlatformSquarePublicConfig(org *organization.Organization) SquarePublic {
+	return squarePublic(org, true)
+}
+
+func squarePublic(org *organization.Organization, deployment bool) SquarePublic {
 	// A nil org (an unauthenticated / no-org caller on the co-resident billing path) means
 	// "no per-org Square creds" — resolve from the env fallback below rather than nil-deref.
 	// A zero Organization is env-fallback-safe (TestMode reads env/!Live; Square is a value).
@@ -44,7 +54,7 @@ func SquarePublicConfig(org *organization.Organization) SquarePublic {
 	// for cloud orgs). The SAME useSandbox authority picks the sandbox vs
 	// production public vars, so the app id always matches `env`; a sandbox
 	// org is never shown the production application (square.Deployment).
-	if appID == "" || locationID == "" {
+	if deployment && (appID == "" || locationID == "") {
 		creds := square.Deployment(useSandbox)
 		appID, locationID = creds.ApplicationID, creds.LocationID
 	}

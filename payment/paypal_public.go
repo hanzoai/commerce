@@ -23,6 +23,15 @@ type PayPalPublic struct {
 // always matches the environment + client secret commerce will capture/authorize
 // with.
 func PayPalPublicConfig(org *organization.Organization) PayPalPublic {
+	return paypalPublic(org, org != nil && org.PlatformManaged("paypal"))
+}
+
+// PlatformPayPalPublicConfig is PayPalPublicConfig for platform-owned billing.
+func PlatformPayPalPublicConfig(org *organization.Organization) PayPalPublic {
+	return paypalPublic(org, true)
+}
+
+func paypalPublic(org *organization.Organization, deployment bool) PayPalPublic {
 	if org == nil {
 		org = &organization.Organization{}
 	}
@@ -31,7 +40,7 @@ func PayPalPublicConfig(org *organization.Organization) PayPalPublic {
 
 	pp := org.PayPalConfig(useSandbox)
 	clientID := strings.TrimSpace(pp.ClientId)
-	if clientID == "" {
+	if clientID == "" && deployment {
 		creds := paypal.Deployment(useSandbox)
 		clientID = creds.ClientID
 	}

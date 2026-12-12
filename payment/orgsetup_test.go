@@ -94,7 +94,7 @@ func TestProcessorsForOrg_SquareEnvVarFallback_FollowsOrgMode(t *testing.T) {
 	org := &organization.Organization{} // no KMS creds → env fallback
 	org.Live = false                    // test mode ⇒ sandbox credential set
 
-	sp := squareProcFromReg(t, ProcessorsForOrg(org))
+	sp := squareProcFromReg(t, PlatformProcessors(org))
 	if sp.Environment() != "sandbox" {
 		t.Fatalf("Environment = %q, want sandbox", sp.Environment())
 	}
@@ -131,33 +131,33 @@ func TestProcessorsForOrg_SquareIsOfferedOnlyForAnEligibleLocation(t *testing.T)
 	}
 }
 
-// With no Stripe keys of its own, an org charges the deployment's Stripe
+// For platform billing, with no Stripe keys of its own an org pays the deployment's Stripe
 // account of its own kind — and never a key of the other kind.
 func TestStripeKeys_EnvFallbackByKind(t *testing.T) {
 	t.Cleanup(processor.EnvSeed{"STRIPE_SECRET_KEY": "sk_live_DEPLOY", "STRIPE_PUBLISHABLE_KEY": "pk_live_DEPLOY", "STRIPE_TEST_SECRET_KEY": "sk_test_DEPLOY", "STRIPE_TEST_PUBLISHABLE_KEY": "pk_test_DEPLOY"}.Apply())
 
 	live := &organization.Organization{Live: true}
-	if k := StripeKeys(live); k.SecretKey != "sk_live_DEPLOY" || k.PublishableKey != "pk_live_DEPLOY" {
+	if k := PlatformStripeKeys(live); k.SecretKey != "sk_live_DEPLOY" || k.PublishableKey != "pk_live_DEPLOY" {
 		t.Fatalf("live org keys = %+v; want the deployment's live keys", k)
 	}
 	test := &organization.Organization{}
-	if k := StripeKeys(test); k.SecretKey != "sk_test_DEPLOY" || k.PublishableKey != "pk_test_DEPLOY" {
+	if k := PlatformStripeKeys(test); k.SecretKey != "sk_test_DEPLOY" || k.PublishableKey != "pk_test_DEPLOY" {
 		t.Fatalf("test org keys = %+v; want the deployment's test keys", k)
 	}
-	if pub := StripePublicConfig(test); pub.PublishableKey != "pk_test_DEPLOY" || pub.Environment != "test" || pub.Live {
+	if pub := PlatformStripePublicConfig(test); pub.PublishableKey != "pk_test_DEPLOY" || pub.Environment != "test" || pub.Live {
 		t.Fatalf("test org public = %+v", pub)
 	}
 
 	// A secret key misfiled as the publishable key is never published.
 	t.Cleanup(processor.EnvSeed{"STRIPE_TEST_PUBLISHABLE_KEY": "sk_test_MISFILED"}.Apply())
-	if k := StripeKeys(test); k.PublishableKey != "" {
+	if k := PlatformStripeKeys(test); k.PublishableKey != "" {
 		t.Fatalf("a secret key reached the publishable slot: %+v", k)
 	}
 	t.Cleanup(processor.EnvSeed{"STRIPE_TEST_PUBLISHABLE_KEY": "pk_test_DEPLOY"}.Apply())
 
 	// A key of the wrong kind under a name is dropped, never used.
 	t.Cleanup(processor.EnvSeed{"STRIPE_SECRET_KEY": "sk_test_MISFILED"}.Apply())
-	if k := StripeKeys(live); k.SecretKey != "" {
+	if k := PlatformStripeKeys(live); k.SecretKey != "" {
 		t.Fatalf("live org took a test key: %+v", k)
 	}
 	if reg := ProcessorsForOrg(live); func() bool { _, err := reg.Get(processor.Stripe); return err == nil }() {
@@ -168,7 +168,7 @@ func TestStripeKeys_EnvFallbackByKind(t *testing.T) {
 	own := &organization.Organization{Live: true}
 	own.Stripe.Live.AccessToken = "sk_live_OWN"
 	own.Stripe.Live.PublishableKey = "pk_live_OWN"
-	if k := StripeKeys(own); k.SecretKey != "sk_live_OWN" || k.PublishableKey != "pk_live_OWN" || !StripeOwned(own) {
+	if k := PlatformStripeKeys(own); k.SecretKey != "sk_live_OWN" || k.PublishableKey != "pk_live_OWN" || !StripeOwned(own) {
 		t.Fatalf("own keys = %+v owned=%v", k, StripeOwned(own))
 	}
 }

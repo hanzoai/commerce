@@ -18,12 +18,22 @@ type StripePublic struct {
 	Live           bool   `json:"live"`
 }
 
-// StripeKeys resolves the Stripe keys an org charges with, through the single
-// test-mode authority (org.TestMode): the org's own (Hydrate fills them from
-// KMS), else the deployment's of the same kind (stripe.FromEnv). The secret and
-// the publishable key always come from ONE account, so the card the browser
-// tokenizes is a card the server can charge.
+// StripeKeys resolves the Stripe keys a merchant org charges with, through the single
+// test-mode authority (org.TestMode): the org's own (Hydrate fills them from KMS) and
+// nothing else, unless the org names "stripe" in PlatformServices. An org with none has
+// none: a merchant's customers are never charged to the deployment's account. The secret and the publishable key always come from
+// ONE account, so the card the browser tokenizes is a card the server can charge.
 func StripeKeys(org *organization.Organization) stripe.Credentials {
+	return stripeKeys(org, org != nil && org.PlatformManaged("stripe"))
+}
+
+// PlatformStripeKeys is StripeKeys for platform-owned billing: an org with no keys of
+// its own pays the deployment's account. Only billing paid TO the platform calls it.
+func PlatformStripeKeys(org *organization.Organization) stripe.Credentials {
+	return stripeKeys(org, true)
+}
+
+func stripeKeys(org *organization.Organization, deployment bool) stripe.Credentials {
 	if processor.DisabledByEnv(processor.Stripe) {
 		return stripe.Credentials{}
 	}
@@ -49,16 +59,28 @@ func StripeKeys(org *organization.Organization) stripe.Credentials {
 		}
 		return stripe.Credentials{SecretKey: sk, PublishableKey: kind(strings.TrimSpace(own.PublishableKey), want, "pk")}
 	}
+	if !deployment {
+		return stripe.Credentials{}
+	}
 	return stripe.Deployment(test)
 }
 
 // StripePublicConfig is the public half of StripeKeys. An org whose account has
 // no publishable key has no card form to mount, and says so with an empty key.
 func StripePublicConfig(org *organization.Organization) StripePublic {
+	return stripePublic(org, org != nil && org.PlatformManaged("stripe"))
+}
+
+// PlatformStripePublicConfig is StripePublicConfig for platform-owned billing.
+func PlatformStripePublicConfig(org *organization.Organization) StripePublic {
+	return stripePublic(org, true)
+}
+
+func stripePublic(org *organization.Organization, platform bool) StripePublic {
 	if org == nil {
 		org = &organization.Organization{}
 	}
-	keys := StripeKeys(org)
+	keys := stripeKeys(org, platform)
 	pk := keys.PublishableKey
 	if keys.SecretKey == "" {
 		pk = ""

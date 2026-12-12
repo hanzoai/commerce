@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"time"
@@ -16,7 +17,8 @@ import (
 	"hanzo.ai/commerce/models/payment"
 )
 
-// Customer email is outbound communication: it goes only after a human approved
+// Customer email is outbound communication through the platform's sender: it needs the
+// org's named authorization (PlatformServices "mail") and a human's approval of
 // that exact message. A confirmation or tracking email is queued on the order with
 // the digest of its recipient, subject and body, and sent when ApproveMessage
 // says that digest is approved for customer.message — the action the tenant's
@@ -26,6 +28,8 @@ import (
 const msgScope = "customer.message"
 
 const omOutbox = "_outbox"
+
+var errNotApproved = errors.New("message not approved")
 
 // ApproveMessage reports whether a human approved the message with this digest for
 // the action, consuming the approval (Hanzo Auto's approval inbox:
@@ -100,16 +104,30 @@ func dispatchMessages(ctx context.Context, org *organization.Organization, db *d
 			continue
 		}
 		q := box[k]
-		approved, err := ApproveMessage(ctx, org, msgScope, q.digest(), orderID+":"+k)
-		if err != nil || !approved {
-			if err != nil {
-				log.Warn("order %s: approval for %s not checked: %v", orderID, k, err, ctx)
-			}
+		// The sender is the platform's: an org sends through it only when it names
+		// "mail" in PlatformServices.
+		if !org.PlatformManaged("mail") {
 			withheld++
 			continue
 		}
-		if err := once(db, orderID, fx, func(*order.Order) error { return SendOrderMail(ctx, q.To, q.Subject, q.Body) }); err != nil {
-			log.Warn("order %s: %s not sent: %v", orderID, k, err, ctx)
+		// Claim first, then consume the approval, then send: of any number of workers
+		// one holds the claim, so one consumes the approval and one message goes out.
+		// The idempotency key is the order's message, so a retry after a crash asks
+		// again for the same approval.
+		err := once(db, orderID, fx, func(*order.Order) error {
+			approved, err := ApproveMessage(ctx, org, msgScope, q.digest(), orderID+":"+k)
+			if err != nil {
+				return err
+			}
+			if !approved {
+				return errNotApproved
+			}
+			return SendOrderMail(ctx, q.To, q.Subject, q.Body)
+		})
+		if err != nil {
+			if !errors.Is(err, errNotApproved) {
+				log.Warn("order %s: %s not sent: %v", orderID, k, err, ctx)
+			}
 			withheld++
 		}
 	}

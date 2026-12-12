@@ -70,6 +70,7 @@ func setupCartTestEnv(t *testing.T) *cartTestEnv {
 	carbon.Name = "carbon"
 	carbon.FullName = "Carbon District"
 	carbon.Enabled = true
+	carbon.PlatformServices = []string{"mail"}
 	if err := carbon.Create(); err != nil {
 		t.Fatalf("create carbon org: %v", err)
 	}
