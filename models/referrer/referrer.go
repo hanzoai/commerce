@@ -80,7 +80,10 @@ func (r *Referrer) Save() (ps []datastore.Property, err error) {
 
 func (r *Referrer) Load(ps []datastore.Property) (err error) {
 	// Ensure we're initialized
-	r.Defaults()
+	// A nil ps is the post-load hook db calls on an entity already read: defaults would overwrite it.
+	if ps != nil {
+		r.Defaults()
+	}
 
 	// Load supported properties
 	if err = datastore.LoadStruct(r, ps); err != nil {

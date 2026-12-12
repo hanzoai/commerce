@@ -64,6 +64,11 @@ type Product struct {
 	// stockledger), kept with Inventory so one swap moves both.
 	StockLedger string `json:"-" datastore:",noindex"`
 
+	// StockPolicy is "finite" (counted, sells out at zero) or "made_to_order" (no
+	// limit); empty is inferred from stock. A variant's own policy wins over its
+	// product's.
+	StockPolicy string `json:"stockPolicy,omitempty"`
+
 	// Product headline
 	Headline string `json:"headline" datastore:",noindex"`
 
@@ -144,7 +149,10 @@ func (p *Product) Validator() *val.Validator {
 
 func (p *Product) Load(ps []datastore.Property) (err error) {
 	// Ensure we're initialized
-	p.Defaults()
+	// A nil ps is the post-load hook db calls on an entity already read: defaults would overwrite it.
+	if ps != nil {
+		p.Defaults()
+	}
 
 	// Load supported properties
 	if err = datastore.LoadStruct(p, ps); err != nil {

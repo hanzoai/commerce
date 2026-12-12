@@ -44,6 +44,7 @@ type fakePay struct {
 	decide   func(req processor.PaymentRequest) (*processor.PaymentResult, error)
 	cancels  []string
 	refunds  []string
+	refunded map[string]bool // distinct refunds the provider made: one per idempotency key
 }
 
 func newFakePay() *fakePay {
@@ -86,6 +87,10 @@ func (f *fakePay) Refund(_ context.Context, req processor.RefundRequest) (*proce
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.refunds = append(f.refunds, req.IdempotencyKey)
+	if f.refunded == nil {
+		f.refunded = map[string]bool{}
+	}
+	f.refunded[req.IdempotencyKey] = true
 	return &processor.RefundResult{Success: true, RefundID: "re_1"}, nil
 }
 
@@ -115,8 +120,15 @@ func checkoutEnv(t *testing.T, stock int) *fx {
 	}
 	f.db = datastore.NewNamespaced(env.carbon.Namespaced(env.ctx))
 
-	prevPay, prevEmit, prevMail := PaymentsFor, EmitOrderEvent, SendOrderMail
-	t.Cleanup(func() { PaymentsFor, EmitOrderEvent, SendOrderMail = prevPay, prevEmit, prevMail })
+	prevPay, prevEmit, prevMail, prevOK := PaymentsFor, EmitOrderEvent, SendOrderMail, ApproveMessage
+	t.Cleanup(func() {
+		PaymentsFor, EmitOrderEvent, SendOrderMail, ApproveMessage = prevPay, prevEmit, prevMail, prevOK
+	})
+	// Most tests are about payment and stock: a human has approved every message.
+	// The gate's own tests withhold it.
+	ApproveMessage = func(context.Context, *organization.Organization, string, string, string) (bool, error) {
+		return true, nil
+	}
 	PaymentsFor = func(context.Context, *organization.Organization) (Payments, error) { return f.pay, nil }
 	EmitOrderEvent = func(_ context.Context, org, ev string, data map[string]any) error {
 		f.mu.Lock()
@@ -668,6 +680,20 @@ func TestPaymentsFor_ReadsTheOrgsKMSPaths(t *testing.T) {
 	secrets.Set(kmsFake{"orgs/carbon/stripe/STRIPE_TEST_ACCESS_TOKEN": "sk_live_unit"})
 	if _, err := PaymentsFor(context.Background(), org); !errors.Is(err, ErrPaymentsNotConfigured) {
 		t.Fatalf("test mode took a live key: %v", err)
+	}
+	// The platform's own Stripe keys are never a store's: an org with none of its own is
+	// not configured, in either mode.
+	for _, mode := range []string{"test", "live"} {
+		restore := processor.SetAccounts(processor.Stripe, []processor.Account{
+			{ID: "test", Secrets: map[string]string{"secretKey": "sk_test_platform"}},
+			{ID: "live", Secrets: map[string]string{"secretKey": "sk_live_platform"}},
+		})
+		secrets.Set(kmsFake{})
+		_, err := PaymentsFor(context.Background(), &organization.Organization{Name: "carbon", NativeCheckout: mode})
+		restore()
+		if !errors.Is(err, ErrPaymentsNotConfigured) {
+			t.Fatalf("%s mode charged the platform's account: %v", mode, err)
+		}
 	}
 	// Another org's secrets are not read for this org.
 	secrets.Set(kmsFake{"orgs/acme/stripe/STRIPE_TEST_ACCESS_TOKEN": "sk_test_acme"})

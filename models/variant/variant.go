@@ -28,6 +28,11 @@ type Variant struct {
 	// stockledger), kept with Inventory so one swap moves both.
 	StockLedger string `json:"-" datastore:",noindex"`
 
+	// StockPolicy is "finite" (counted, sells out at zero) or "made_to_order" (no
+	// limit); empty is inferred from stock. A variant's own policy wins over its
+	// product's.
+	StockPolicy string `json:"stockPolicy,omitempty"`
+
 	// Variant Media
 	Header Media   `json:"header"`
 	Image  Media   `json:"image"`

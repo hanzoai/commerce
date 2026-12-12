@@ -86,7 +86,10 @@ func (p *Invoice) Defaults() {
 
 func (p *Invoice) Load(ps []datastore.Property) (err error) {
 	// Ensure we're initialized
-	p.Defaults()
+	// A nil ps is the post-load hook db calls on an entity already read: defaults would overwrite it.
+	if ps != nil {
+		p.Defaults()
+	}
 
 	// Load supported properties
 	if err = IgnoreFieldMismatch(datastore.LoadStruct(p, ps)); err != nil {

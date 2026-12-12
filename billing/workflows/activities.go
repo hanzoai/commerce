@@ -69,6 +69,10 @@ type BillingActivities struct {
 	// keeps the prepaid-only waterfall — the workflow driver leaves it unset
 	// unless it can build a per-org charger.
 	ChargeProvider engine.ProviderCharger
+	// SweepCheckouts closes expired native checkouts, sends approved customer mail
+	// and returns how many checkouts it released (api/store.SweepCheckouts at now,
+	// injected to avoid an import cycle).
+	SweepCheckouts func(ctx context.Context) (int, error)
 }
 
 // TransitionSubscriptionActivity updates a subscription's status.

@@ -25,7 +25,9 @@ import (
 	"hanzo.ai/commerce/models/payment"
 	"hanzo.ai/commerce/models/shippingoption"
 	"hanzo.ai/commerce/models/stockledger"
+	"hanzo.ai/commerce/models/types/accounts"
 	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/types/fulfillment"
 	pay "hanzo.ai/commerce/payment"
 	"hanzo.ai/commerce/payment/processor"
 	"hanzo.ai/commerce/payment/providers/stripe"
@@ -87,13 +89,17 @@ var ErrPaymentsNotConfigured = errors.New("payments are not configured for this 
 // STRIPE_TEST_ACCESS_TOKEN, STRIPE_TEST_PUBLISHABLE_KEY, STRIPE_TEST_WEBHOOK_SECRET;
 // the same names with LIVE for live) as the org, for the mode NativeCheckout names.
 // A key of the other mode is dropped, so "test" can never charge a live account.
-var PaymentsFor = func(ctx context.Context, org *organization.Organization) (Payments, error) {
+var PaymentsFor = stripePayments
+
+func stripePayments(ctx context.Context, org *organization.Organization) (Payments, error) {
 	live := org.NativeCheckout == "live"
 	o := *org
 	o.Live = live
 	pay.Hydrate(zip.WithCaller(ctx, zip.Caller{Org: org.Name}), &o, "stripe")
+	// StripeKeys falls back to the platform's own keys for an org with none of its own;
+	// a store's customers are never charged to the platform's account.
 	keys := pay.StripeKeys(&o)
-	if keys.SecretKey == "" {
+	if keys.SecretKey == "" || !pay.StripeOwned(&o) {
 		return nil, ErrPaymentsNotConfigured
 	}
 	hook := o.Stripe.Test.WebhookSecret
@@ -404,6 +410,40 @@ func confirmOrder(ctx context.Context, org *organization.Organization, pays Paym
 	return o, runConfirmEffects(ctx, org, db, orderID)
 }
 
+// recordPayment writes what the merchant's payments screen reads for the order: a
+// payment under the order's key, paid or refunded. It is idempotent: the row has one
+// id per order and the write is by swap.
+func recordPayment(db *datastore.Datastore, o *order.Order, piID string, status payment.Status) error {
+	key := db.NewKey("payment", "pay_"+o.Id(), 0, o.Key())
+	for range mixin.Rounds() {
+		p := payment.New(db)
+		if err := p.SetKey(key); err != nil {
+			return err
+		}
+		if err := p.Get(key); err != nil && !errors.Is(err, datastore.ErrNoSuchEntity) {
+			return err
+		}
+		if p.Status == status && p.OrderId == o.Id() {
+			return nil
+		}
+		p.OrderId, p.UserId = o.Id(), o.UserId
+		p.Type, p.Account.Type = accounts.StripeType, accounts.StripeType
+		p.Account.Stripe.ChargeId = piID
+		p.Currency, p.Amount = o.Currency, o.Total
+		p.Buyer.Email = o.Email
+		p.Description = "Order " + o.Id()
+		p.Captured, p.Live, p.Test = true, !o.Test, o.Test
+		p.Status = status
+		if status == payment.Refunded {
+			p.AmountRefunded = o.Total
+		}
+		if won, err := p.Swap(); err != nil || won {
+			return err
+		}
+	}
+	return errors.New("payment changed under too many writers, try again")
+}
+
 func refundOrder(ctx context.Context, pays Payments, db *datastore.Datastore, o *order.Order, piID string) error {
 	if pays == nil {
 		return fmt.Errorf("refund of order %s not made: payment provider unavailable", o.Id())
@@ -425,7 +465,10 @@ func refundOrder(ctx context.Context, pays Payments, db *datastore.Datastore, o 
 		o.Status, o.PaymentStatus = order.Cancelled, payment.Refunded
 		return true
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	return recordPayment(db, o, piID, payment.Refunded)
 }
 
 // once runs effect for the order at most once at a time and until it succeeds:
@@ -471,6 +514,12 @@ func once(db *datastore.Datastore, orderID, key string, effect func(o *order.Ord
 }
 
 func runConfirmEffects(ctx context.Context, org *organization.Organization, db *datastore.Datastore, orderID string) error {
+	if err := once(db, orderID, "payment", func(o *order.Order) error {
+		pi, _ := orderMeta(o)[omPI].(string)
+		return recordPayment(db, o, pi, payment.Paid)
+	}); err != nil {
+		return err
+	}
 	if err := once(db, orderID, "stock", func(o *order.Order) error {
 		for _, li := range o.Items {
 			if err := sellLine(db, li, holdID(o.Id(), li)); err != nil {
@@ -501,10 +550,12 @@ func runConfirmEffects(ctx context.Context, org *organization.Organization, db *
 	}
 	// A confirmation that cannot be sent now is tried again by the next delivery
 	// or retry; it never undoes or blocks a paid order.
-	if err := once(db, orderID, "mail", func(o *order.Order) error {
-		return SendOrderMail(ctx, o.Email, "Your Carbon District order", confirmationBody(org, o))
-	}); err != nil {
-		log.Warn("order %s: confirmation email not sent: %v", orderID, err, ctx)
+	o, _ := loadOrder(db, orderID)
+	if err := queueMessage(db, orderID, "confirmation", queued{o.Email, "Your Carbon District order", confirmationBody(org, o)}); err != nil {
+		return err
+	}
+	if _, err := dispatchMessages(ctx, org, db, orderID); err != nil {
+		log.Warn("order %s: confirmation not dispatched: %v", orderID, err, ctx)
 	}
 	return nil
 }
@@ -548,17 +599,21 @@ func releaseOrder(ctx context.Context, pays Payments, db *datastore.Datastore, o
 	if err != nil || stateOf(o) != stReleased {
 		return err
 	}
-	for _, li := range o.Items {
-		if err := returnLine(db, li, holdID(o.Id(), li)); err != nil {
-			return err
+	// Stock and intent are given back once, by whichever worker claims it, and again
+	// by the next if that worker died first.
+	return once(db, orderID, "release", func(o *order.Order) error {
+		for _, li := range o.Items {
+			if err := returnLine(db, li, holdID(o.Id(), li)); err != nil {
+				return err
+			}
 		}
-	}
-	if pi, _ := orderMeta(o)[omPI].(string); cancelIntent && pi != "" && pays != nil {
-		if err := pays.CancelIntent(ctx, pi); err != nil {
-			log.Warn("order %s: payment intent %s not cancelled: %v", orderID, pi, err, ctx)
+		if pi, _ := orderMeta(o)[omPI].(string); cancelIntent && pi != "" && pays != nil {
+			if err := pays.CancelIntent(ctx, pi); err != nil {
+				log.Warn("order %s: payment intent %s not cancelled: %v", orderID, pi, err, ctx)
+			}
 		}
-	}
-	return nil
+		return nil
+	})
 }
 
 // ReleaseExpiredOrders releases every pending order of the org whose hold has run
@@ -569,9 +624,8 @@ func ReleaseExpiredOrders(ctx context.Context, org *organization.Organization, n
 	pays, _ := PaymentsFor(ctx, org)
 	db := datastore.NewNamespaced(org.Namespaced(ctx))
 	var orders []*order.Order
-	// The order model does not keep Status across a read, so unpaid orders are found
-	// by what it does keep, newest first; a pending one names itself in its metadata.
-	if _, err := order.Query(db).Filter("Paid=", 0).Order("-CreatedAt").Limit(200).GetAll(&orders); err != nil {
+	// A pending order is held (on-hold); it names its expiry in its metadata.
+	if _, err := order.Query(db).Filter("Status=", string(order.OnHold)).Order("-CreatedAt").Limit(200).GetAll(&orders); err != nil {
 		return 0, err
 	}
 	n := 0
@@ -891,16 +945,21 @@ func recordTracking(c *zip.Ctx) error {
 	num := strings.TrimSpace(req.TrackingNumber)
 	if _, _, err := mutateOrder(db, id, func(o *order.Order) bool {
 		orderMeta(o)[omTrack] = map[string]any{"carrier": req.Carrier, "number": num, "url": req.URL}
+		o.Fulfillment.Status, o.Fulfillment.Carrier = fulfillment.Tracked, req.Carrier
+		if n := len(o.Fulfillment.Trackings); n == 0 || o.Fulfillment.Trackings[n-1].Number != num {
+			o.Fulfillment.Trackings = append(o.Fulfillment.Trackings, fulfillment.Tracking{Number: num, Url: req.URL, Carrier: req.Carrier, CreatedAt: time.Now()})
+		}
 		return true
 	}); err != nil {
 		return http.Fail(c, 500, "Failed to record tracking", err)
 	}
-	err := once(db, id, "tracking:"+num, func(o *order.Order) error {
-		body := fmt.Sprintf("Your order %s has shipped.\nCarrier: %s\nTracking number: %s\n%s\n", o.Id(), req.Carrier, num, req.URL)
-		return SendOrderMail(c.Context(), o.Email, "Your Carbon District order has shipped", body)
-	})
+	body := fmt.Sprintf("Your order %s has shipped.\nCarrier: %s\nTracking number: %s\n%s\n", id, req.Carrier, num, req.URL)
+	if err := queueMessage(db, id, "tracking:"+num, queued{o.Email, "Your Carbon District order has shipped", body}); err != nil {
+		return http.Fail(c, 500, "Failed to record tracking", err)
+	}
+	withheld, err := dispatchMessages(c.Context(), org, db, id)
 	if err != nil {
 		return http.Fail(c, 502, "Tracking recorded; the email will be sent on retry", err)
 	}
-	return http.Render(c, 200, map[string]any{"order_id": id, "tracking_number": num})
+	return http.Render(c, 200, map[string]any{"order_id": id, "tracking_number": num, "email_awaiting_approval": withheld > 0})
 }

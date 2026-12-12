@@ -56,10 +56,30 @@ func (l Ledger) Encode() string {
 	return string(b)
 }
 
-// Limit is the sellable quantity: stock when the entity is managed (it has stock
-// to count, or has held some), else 0 meaning no limit.
-func Limit(raw string, inventory int) (limit int, managed bool) {
-	if l := Decode(raw); l.Managed || inventory > 0 {
+// A product or variant states how it is stocked. Finite is counted and sells out at
+// zero; MadeToOrder is made after the sale and has no limit. Unstated is inferred
+// from the stock it has, as before the attribute existed: counted once it has had
+// stock or a hold, otherwise not counted.
+const (
+	Finite      = "finite"
+	MadeToOrder = "made_to_order"
+)
+
+// counted reports whether an entity's stock is counted.
+func counted(l Ledger, inventory int, policy string) bool {
+	switch policy {
+	case MadeToOrder:
+		return false
+	case Finite:
+		return true
+	}
+	return l.Managed || inventory > 0
+}
+
+// Limit is the sellable quantity of a counted entity, and whether it is counted; an
+// uncounted entity has no limit.
+func Limit(raw string, inventory int, policy string) (limit int, managed bool) {
+	if counted(Decode(raw), inventory, policy) {
 		return inventory, true
 	}
 	return 0, false
@@ -68,7 +88,7 @@ func Limit(raw string, inventory int) (limit int, managed bool) {
 // Reserve takes qty under id. A hold already under id is left as it is (a retry
 // takes nothing more). Holds past now are returned to stock first. An
 // unmanaged entity takes no hold and reports false.
-func Reserve(raw string, inventory int, id string, qty int, now, expires int64) (newRaw string, newInventory int, held bool, err error) {
+func Reserve(raw string, inventory int, policy, id string, qty int, now, expires int64) (newRaw string, newInventory int, held bool, err error) {
 	l := Decode(raw)
 	if _, ok := l.Holds[id]; ok {
 		return raw, inventory, true, nil
@@ -78,7 +98,7 @@ func Reserve(raw string, inventory int, id string, qty int, now, expires int64) 
 			return raw, inventory, true, nil
 		}
 	}
-	if !l.Managed && inventory <= 0 {
+	if !counted(l, inventory, policy) {
 		return raw, inventory, false, nil
 	}
 	for k, h := range l.Holds {
