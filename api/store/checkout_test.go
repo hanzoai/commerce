@@ -121,7 +121,9 @@ func checkoutEnv(t *testing.T, stock int) *fx {
 	f.db = datastore.NewNamespaced(env.carbon.Namespaced(env.ctx))
 
 	prevPay, prevEmit, prevMail, prevOK := PaymentsFor, EmitOrderEvent, SendOrderMail, ApproveMessage
-	t.Cleanup(func() { PaymentsFor, EmitOrderEvent, SendOrderMail, ApproveMessage = prevPay, prevEmit, prevMail, prevOK })
+	t.Cleanup(func() {
+		PaymentsFor, EmitOrderEvent, SendOrderMail, ApproveMessage = prevPay, prevEmit, prevMail, prevOK
+	})
 	// Most tests are about payment and stock: a human has approved every message.
 	// The gate's own tests withhold it.
 	ApproveMessage = func(context.Context, *organization.Organization, string, string, string) (bool, error) {
@@ -678,6 +680,20 @@ func TestPaymentsFor_ReadsTheOrgsKMSPaths(t *testing.T) {
 	secrets.Set(kmsFake{"orgs/carbon/stripe/STRIPE_TEST_ACCESS_TOKEN": "sk_live_unit"})
 	if _, err := PaymentsFor(context.Background(), org); !errors.Is(err, ErrPaymentsNotConfigured) {
 		t.Fatalf("test mode took a live key: %v", err)
+	}
+	// The platform's own Stripe keys are never a store's: an org with none of its own is
+	// not configured, in either mode.
+	for _, mode := range []string{"test", "live"} {
+		restore := processor.SetAccounts(processor.Stripe, []processor.Account{
+			{ID: "test", Secrets: map[string]string{"secretKey": "sk_test_platform"}},
+			{ID: "live", Secrets: map[string]string{"secretKey": "sk_live_platform"}},
+		})
+		secrets.Set(kmsFake{})
+		_, err := PaymentsFor(context.Background(), &organization.Organization{Name: "carbon", NativeCheckout: mode})
+		restore()
+		if !errors.Is(err, ErrPaymentsNotConfigured) {
+			t.Fatalf("%s mode charged the platform's account: %v", mode, err)
+		}
 	}
 	// Another org's secrets are not read for this org.
 	secrets.Set(kmsFake{"orgs/acme/stripe/STRIPE_TEST_ACCESS_TOKEN": "sk_test_acme"})

@@ -89,13 +89,17 @@ var ErrPaymentsNotConfigured = errors.New("payments are not configured for this 
 // STRIPE_TEST_ACCESS_TOKEN, STRIPE_TEST_PUBLISHABLE_KEY, STRIPE_TEST_WEBHOOK_SECRET;
 // the same names with LIVE for live) as the org, for the mode NativeCheckout names.
 // A key of the other mode is dropped, so "test" can never charge a live account.
-var PaymentsFor = func(ctx context.Context, org *organization.Organization) (Payments, error) {
+var PaymentsFor = stripePayments
+
+func stripePayments(ctx context.Context, org *organization.Organization) (Payments, error) {
 	live := org.NativeCheckout == "live"
 	o := *org
 	o.Live = live
 	pay.Hydrate(zip.WithCaller(ctx, zip.Caller{Org: org.Name}), &o, "stripe")
+	// StripeKeys falls back to the platform's own keys for an org with none of its own;
+	// a store's customers are never charged to the platform's account.
 	keys := pay.StripeKeys(&o)
-	if keys.SecretKey == "" {
+	if keys.SecretKey == "" || !pay.StripeOwned(&o) {
 		return nil, ErrPaymentsNotConfigured
 	}
 	hook := o.Stripe.Test.WebhookSecret
