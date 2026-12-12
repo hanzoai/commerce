@@ -85,6 +85,35 @@ type DebitInput struct {
 // ErrShort is a debit the account cannot cover in full. It moved nothing.
 var ErrShort = errors.New("insufficient balance")
 
+// Funds is one account's spendable balance separated by funding source.
+//
+// CashCents is real money the customer paid (cash plus any available credit
+// line), floored to whole cents (FloorMinor / CentsDown) — never rounded up.
+// CreditCents is non-cash credit the platform minted (starter, promo, and admin
+// grants), floored to whole cents. TotalCents is the total spendable balance on
+// the ledger, floored to whole cents (so a balance of $62.596... floors to 6259,
+// matching /v1/billing/balance and /v1/billing/credit-balance/breakdown).
+//
+// CashUSD, CreditUSD, and TotalUSD carry the exact unrounded decimal USD strings
+// from the underlying ledger when available (e.g. "62.596421").
+type Funds struct {
+	CashCents   int64
+	CreditCents int64
+	TotalCents  int64
+	CashUSD     string
+	CreditUSD   string
+	TotalUSD    string
+}
+
+// FundsReader is an optional interface a CreditLedger may satisfy to expose
+// exact cash vs granted-credit separation and floored-cent totals. When the
+// host-injected ledger implements FundsReader, tier and balance reads use it so
+// promotional grants are never mislabeled as prepaid cash and rounding matches
+// FloorMinor across every billing surface.
+type FundsReader interface {
+	Funds(ctx context.Context, org, subject, currency string, test bool) (Funds, error)
+}
+
 // CreditLedger is the ONE ledger commerce's prepaid money lives in when commerce is
 // embedded. Every method MUST resolve the account the SAME way — an empty Subject is
 // the org's pool everywhere — so a Credit is immediately visible to Balance, to

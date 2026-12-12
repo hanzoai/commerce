@@ -52,7 +52,37 @@ func GetBalance(c *zip.Ctx) error {
 	// datastore path reads, and the subject is the subject.
 	if org != nil {
 		if led := creditledger.Get(); led != nil {
-			avail, err := led.Balance(c.Context(), strings.ToLower(strings.TrimSpace(org.Name)), user, string(cur), org.TestMode())
+			orgName := strings.ToLower(strings.TrimSpace(org.Name))
+			if fr, ok := led.(creditledger.FundsReader); ok {
+				f, err := fr.Funds(c.Context(), orgName, user, string(cur), org.TestMode())
+				if err != nil {
+					return http.Fail(c, 500, "failed to query balance", err)
+				}
+				resp := map[string]any{
+					"user":             user,
+					"currency":         cur,
+					"balance":          f.TotalCents,
+					"holds":            int64(0),
+					"available":        f.TotalCents,
+					"cash":             f.CashCents,
+					"credit":           f.CreditCents,
+					"prepaidBalance":   f.CashCents,
+					"prepaidAvailable": f.CashCents,
+					"creditsRemaining": f.CreditCents,
+					"grantedAvailable": f.CreditCents,
+				}
+				if f.TotalUSD != "" {
+					resp["balanceUsd"] = f.TotalUSD
+				}
+				if f.CashUSD != "" {
+					resp["cashUsd"] = f.CashUSD
+				}
+				if f.CreditUSD != "" {
+					resp["creditUsd"] = f.CreditUSD
+				}
+				return c.JSON(200, resp)
+			}
+			avail, err := led.Balance(c.Context(), orgName, user, string(cur), org.TestMode())
 			if err != nil {
 				return http.Fail(c, 500, "failed to query balance", err)
 			}
