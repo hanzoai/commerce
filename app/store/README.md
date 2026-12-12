@@ -98,3 +98,16 @@ NEXT_PUBLIC_STRIPE_KEY=<your-stripe-public-key>
 - [Website](https://nextjs.org/)
 - [GitHub](https://github.com/vercel/next.js)
 - [Documentation](https://nextjs.org/docs)
+
+# Search identity and sitemap
+
+A storefront that fronts a shop whose canonical site lives elsewhere configures that site, and never competes with it (`src/lib/seo.ts`):
+
+| Variable | Meaning |
+|---|---|
+| `STORE_SITE_URL` | Origin this deployment is served from. Required to write `sitemap.xml` and `robots.txt`. |
+| `STORE_CANONICAL_ORIGIN` | Origin of the canonical shop. Unset: this site is canonical to itself. |
+| `STORE_CANONICAL_ROUTES` | JSON `[{"from":"/collections/:handle","to":"/collections/:handle"}]`: pages that also exist there (country prefix removed). |
+| `STORE_CANONICAL_PRODUCT_KEY` | Product metadata key holding the product's canonical URL. A product without it is `noindex`. |
+
+With a canonical origin, a page with a counterpart carries `rel=canonical` to it; every other page, and cart, checkout, account and order always, carries `noindex, follow`. `yarn build` then runs `scripts/seo.mjs`, which reads the live catalogue and writes `dist/sitemap.xml` and `dist/robots.txt`, listing only pages that carry a canonical. An unreadable catalogue fails the build. The hero takes an optional one-line `promise` under its button (`STORE_BRAND_HERO`).

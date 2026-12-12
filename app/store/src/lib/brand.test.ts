@@ -58,3 +58,10 @@ test("malformed nav and footer links fall back to the defaults", () => {
   assert.equal(b.nav[0].label, "Store")
   assert.equal(b.footerLinks[0].label, "GitHub")
 })
+
+test("a hero promise is shown as configured and is null when absent or not text", () => {
+  assert.equal(getBrand(env({ STORE_BRAND_HERO: '{"title":"T","promise":"Made to order"}' })).hero.promise, "Made to order")
+  assert.equal(getBrand(env({ STORE_BRAND_HERO: '{"title":"T"}' })).hero.promise, null)
+  assert.equal(getBrand(env({})).hero.promise, null)
+  assert.deepEqual(getBrand(env({ STORE_BRAND_HERO: '{"promise":5}' })).hero, DEFAULT_HERO)
+})

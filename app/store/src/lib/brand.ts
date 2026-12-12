@@ -14,7 +14,8 @@ import { getRuntimeEnv, type RuntimeEnv } from "./runtime-env.ts"
  *   STORE_BRAND_FG            CSS colour for text on that surface
  *   STORE_BRAND_NAV           JSON [{"label":"Shop","href":"/store"}] primary links
  *   STORE_BRAND_FOOTER_LINKS  JSON [{"label":"Docs","href":"https://…"}]
- *   STORE_BRAND_HERO          JSON {"title","subtitle","imageUrl","cta":{"label","href"}}
+ *   STORE_BRAND_HERO          JSON {"title","subtitle","imageUrl","cta":{"label","href"},"promise"}
+ *                             promise: one short line under the button; nothing is shown when unset
  *   STORE_BRAND_DESCRIPTION   meta description
  *   STORE_BRAND_SEARCH_PATH   path (after the country code) of the search page; no search
  *                             entry is rendered when unset, because none is promised
@@ -39,6 +40,7 @@ export type Brand = {
     subtitle: string
     imageUrl: string | null
     cta: BrandLink | null
+    promise: string | null
   }
 }
 
@@ -64,6 +66,7 @@ type HeroConfig = {
   subtitle?: string
   imageUrl?: string
   cta?: BrandLink
+  promise?: string
 }
 const optText = (v: unknown) => v === undefined || typeof v === "string"
 const isHero = (v: unknown): v is HeroConfig => {
@@ -73,6 +76,7 @@ const isHero = (v: unknown): v is HeroConfig => {
     optText(h.title) &&
     optText(h.subtitle) &&
     optText(h.imageUrl) &&
+    optText(h.promise) &&
     (h.cta === undefined || isLink(h.cta))
   )
 }
@@ -107,6 +111,7 @@ export const getBrand = (env: RuntimeEnv = getRuntimeEnv()): Brand => {
       title: hero?.title || "AI-Powered Commerce Platform",
       subtitle: hero?.subtitle || "Powered by Hanzo AI",
       imageUrl: hero?.imageUrl || null,
+      promise: hero?.promise || null,
       cta:
         hero?.cta && isLink(hero.cta)
           ? hero.cta

@@ -1,6 +1,8 @@
 import React, { useEffect } from "react"
 import { getBrand } from "@lib/brand"
 import { resolveDefaultRegion } from "@lib/config-url"
+import { getRuntimeEnv } from "@lib/runtime-env"
+import { applySeo, resolveSeo } from "@lib/seo"
 import {
   navigate,
   RouteParamsProvider,
@@ -83,6 +85,16 @@ function StoreRoutes() {
   }, [hasCountryCode, rawPathname, searchParams, defaultRegion])
 
   const sub = hasCountryCode ? segments.slice(1) : segments
+
+  // A product page decides for itself once its product is known (ProductPage).
+  const ownsSeo = sub[0] === "products"
+  useEffect(() => {
+    if (ownsSeo || !hasCountryCode) return
+    applySeo(
+      document,
+      resolveSeo({ pathname: rawPathname, selfOrigin: window.location.origin, env: getRuntimeEnv() })
+    )
+  }, [ownsSeo, hasCountryCode, rawPathname])
 
   // Checkout has its own minimal chrome
   if (sub.length === 1 && sub[0] === "checkout") {

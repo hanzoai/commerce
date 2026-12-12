@@ -45,6 +45,11 @@ const Hero = () => {
             style={{ background: "var(--brand-accent)", color: "var(--brand-on-accent)" }}
           />
         )}
+        {hero.promise && (
+          <p className="text-sm opacity-70" data-testid="hero-promise">
+            {hero.promise}
+          </p>
+        )}
         <span className="sr-only">{name}</span>
       </div>
     </section>

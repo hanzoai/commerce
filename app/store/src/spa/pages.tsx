@@ -22,7 +22,9 @@ import { fetchRegion, getRegion, listRegions } from "@lib/data/regions"
 import { useStoreData } from "@lib/hooks/use-store-data"
 import { resolveAsyncViewState } from "@lib/util/async-view-state"
 import Link from "@lib/link"
-import { useSearchParams } from "@lib/router"
+import { usePathname, useSearchParams } from "@lib/router"
+import { getRuntimeEnv } from "@lib/runtime-env"
+import { applySeo, resolveSeo } from "@lib/seo"
 import { parseCatalogState } from "@lib/util/catalog-url"
 import AddressBook from "@modules/account/components/address-book"
 import OrderOverview from "@modules/account/components/order-overview"
@@ -342,6 +344,23 @@ export function ProductPage({
   )
 
   useDocumentTitle(data?.product?.title ?? "Product")
+
+  const pathname = usePathname()
+  const product = data?.product
+  useEffect(() => {
+    if (loading) return
+    applySeo(
+      document,
+      product
+        ? resolveSeo({
+            pathname,
+            selfOrigin: window.location.origin,
+            env: getRuntimeEnv(),
+            productMeta: product.metadata,
+          })
+        : { noindex: true }
+    )
+  }, [loading, product, pathname])
 
   const view = resolveAsyncViewState({ data, loading, error })
   if (view === "loading") {
