@@ -146,11 +146,9 @@ func resolveStripeKeysForSession(ctx context.Context, org *organization.Organiza
 		o.Live = false
 	}
 	payment.Hydrate(zip.WithCaller(ctx, zip.Caller{Org: org.Name}), &o, "stripe")
-	// A storefront payment session must NEVER fall back to the platform's own Stripe account.
-	if !payment.StripeOwned(&o) {
-		return stripeprovider.Credentials{}
-	}
-	return payment.StripeKeys(&o)
+	// Merchant storefront sessions MUST use ONLY the merchant org's own
+	// mode-matched Stripe keys — NEVER Hanzo's platform Stripe credentials.
+	return payment.OwnStripeKeys(&o)
 }
 
 func newPaymentCollectionID(cartID string) (string, error) {
@@ -492,7 +490,7 @@ func createStorePaymentSession(c *zip.Ctx) error {
 		}
 		keys := resolveStripeKeysForSession(ctx, org)
 		if keys.SecretKey == "" {
-			return http.Fail(c, 400, "Stripe payment provider is not configured for this store", nil)
+			return http.Fail(c, 503, "Stripe payment provider is not configured for this store", ErrPaymentsNotConfigured)
 		}
 		saveOffSession := false
 		if req.Data != nil {

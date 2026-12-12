@@ -17,8 +17,7 @@ func Authorize(org *organization.Organization, ord *order.Order, usr *user.User,
 	// Do authorization
 	payKey, err := client.GetPayKey(pay, ord, org)
 	if err != nil {
-		log.Warn("Failed to authorize payment '%s'", pay.Id())
-		log.JSON(pay)
+		log.Warn("Failed to authorize PayPal payment: %v", err)
 		return err
 	}
 

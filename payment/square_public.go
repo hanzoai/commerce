@@ -1,7 +1,10 @@
 package payment
 
 import (
+	"strings"
+
 	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/payment/processor"
 	square "hanzo.ai/commerce/thirdparty/square"
 )
 
@@ -66,4 +69,23 @@ func SquareOwned(org *organization.Organization) bool {
 	}
 	sq := org.SquareConfig(org.TestMode())
 	return sq.ApplicationId != "" && sq.LocationId != ""
+}
+
+// OwnSquareCredentials resolves ONLY the org's own Square credentials for its
+// mode (org.TestMode), never falling back to the deployment's platform account
+// or webhook settings. Returns empty accessToken/locationID when unconfigured.
+func OwnSquareCredentials(org *organization.Organization) (accessToken, locationID, appID, webhookKey, webhookURL string) {
+	if org == nil || processor.DisabledByEnv(processor.Square) {
+		return "", "", "", "", ""
+	}
+	sqCfg := org.SquareConfig(org.TestMode())
+	accessToken = strings.TrimSpace(sqCfg.AccessToken)
+	locationID = strings.TrimSpace(sqCfg.LocationId)
+	appID = strings.TrimSpace(sqCfg.ApplicationId)
+	if accessToken == "" || locationID == "" {
+		return "", "", "", "", ""
+	}
+	webhookKey = strings.TrimSpace(org.Square.WebhookSignatureKey)
+	webhookURL = strings.TrimSpace(org.Square.WebhookURL)
+	return accessToken, locationID, appID, webhookKey, webhookURL
 }

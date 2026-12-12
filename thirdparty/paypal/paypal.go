@@ -17,6 +17,7 @@ import (
 	"hanzo.ai/commerce/models/order"
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/models/payment"
+	"hanzo.ai/commerce/types/integration"
 	"hanzo.ai/commerce/thirdparty/paypal/responses"
 )
 
@@ -32,32 +33,42 @@ func escape(s string) string {
 	return strings.Replace(s, "%", "%%", -1)
 }
 
-func setupHeaders(req *http.Request, ord *order.Order, org *organization.Organization) {
-	if config.IsProduction {
-		req.Header.Set("X-PAYPAL-SECURITY-USERID", org.Paypal.Live.SecurityUserId)
-		req.Header.Set("X-PAYPAL-SECURITY-PASSWORD", org.Paypal.Live.SecurityPassword)
-		req.Header.Set("X-PAYPAL-SECURITY-SIGNATURE", org.Paypal.Live.SecuritySignature)
-		req.Header.Set("X-PAYPAL-APPLICATION-ID", org.Paypal.Live.ApplicationId)
-	} else {
-		req.Header.Set("X-PAYPAL-SECURITY-USERID", org.Paypal.Test.SecurityUserId)
-		req.Header.Set("X-PAYPAL-SECURITY-PASSWORD", org.Paypal.Test.SecurityPassword)
-		req.Header.Set("X-PAYPAL-SECURITY-SIGNATURE", org.Paypal.Test.SecuritySignature)
-		req.Header.Set("X-PAYPAL-APPLICATION-ID", org.Paypal.Test.ApplicationId)
+var ErrPayPalNotConfigured = errors.New("paypal is not configured for this organization")
+
+func requirePayPalCreds(org *organization.Organization) (integration.PaypalConnection, error) {
+	if org == nil {
+		return integration.PaypalConnection{}, ErrPayPalNotConfigured
 	}
+	pp := org.PayPalConfig(org.TestMode())
+	if strings.TrimSpace(pp.SecurityUserId) == "" ||
+		strings.TrimSpace(pp.SecurityPassword) == "" ||
+		strings.TrimSpace(pp.SecuritySignature) == "" ||
+		strings.TrimSpace(pp.Email) == "" {
+		return integration.PaypalConnection{}, ErrPayPalNotConfigured
+	}
+	return pp, nil
+}
+
+func setupHeaders(req *http.Request, ord *order.Order, org *organization.Organization) {
+	pp := org.PayPalConfig(org.TestMode())
+	req.Header.Set("X-PAYPAL-SECURITY-USERID", pp.SecurityUserId)
+	req.Header.Set("X-PAYPAL-SECURITY-PASSWORD", pp.SecurityPassword)
+	req.Header.Set("X-PAYPAL-SECURITY-SIGNATURE", pp.SecuritySignature)
+	req.Header.Set("X-PAYPAL-APPLICATION-ID", pp.ApplicationId)
 
 	req.Header.Set("X-PAYPAL-REQUEST-DATA-FORMAT", "NV")
 	req.Header.Set("X-PAYPAL-RESPONSE-DATA-FORMAT", "JSON")
 }
 
 func (c Client) Pay(pay *payment.Payment, ord *order.Order, org *organization.Organization) (string, error) {
+	pp, err := requirePayPalCreds(org)
+	if err != nil {
+		return "", err
+	}
+
 	data := url.Values{}
 	data.Set("actionType", "PAY")
-	// Standard sandbox APP ID, for testing
-	if config.IsProduction {
-		data.Set("clientDetails.applicationId", org.Paypal.Live.ApplicationId)
-	} else {
-		data.Set("clientDetails.applicationId", org.Paypal.Test.ApplicationId)
-	}
+	data.Set("clientDetails.applicationId", pp.ApplicationId)
 	// IP address from which request is sent.
 	data.Set("clientDetails.ipAddress", pay.Client.Ip)
 
@@ -71,11 +82,7 @@ func (c Client) Pay(pay *payment.Payment, ord *order.Order, org *organization.Or
 	// Organization is primary receiver
 	data.Set("receiverList.receiver(0).primary", "true")
 	data.Set("receiverList.receiver(0).amount", amount)
-	if config.IsProduction {
-		data.Set("receiverList.receiver(0).email", org.Paypal.Live.Email)
-	} else {
-		data.Set("receiverList.receiver(0).email", org.Paypal.Test.Email)
-	}
+	data.Set("receiverList.receiver(0).email", pp.Email)
 
 	// We take our fee as the second receiver
 	data.Set("receiverList.receiver(1).amount", fee)
@@ -143,6 +150,10 @@ func (c Client) Pay(pay *payment.Payment, ord *order.Order, org *organization.Or
 }
 
 func (c Client) SetPaymentOptions(pay *payment.Payment, ord *order.Order, org *organization.Organization) error {
+	pp, err := requirePayPalCreds(org)
+	if err != nil {
+		return err
+	}
 	cur := pay.Currency
 
 	data := url.Values{}
@@ -156,12 +167,8 @@ func (c Client) SetPaymentOptions(pay *payment.Payment, ord *order.Order, org *o
 	// data.Set("displayOptions.emailHeaderImageUrl", "")
 	// data.Set("displayOptions.emailMarketingImageUrl", "")
 
-	// Set receiver email to match organizations
-	if config.IsProduction {
-		data.Set("receiverOptions[0].receiver.email", org.Paypal.Live.Email)
-	} else {
-		data.Set("receiverOptions[0].receiver.email", org.Paypal.Test.Email)
-	}
+	// Set receiver email to match organization's own mode-matched PayPal email.
+	data.Set("receiverOptions[0].receiver.email", pp.Email)
 
 	// Set order id for reference later
 	data.Set("receiverOptions[0].customId", ord.Id())
@@ -238,8 +245,11 @@ func (c Client) SetPaymentOptions(pay *payment.Payment, ord *order.Order, org *o
 
 func (c Client) GetPayKey(pay *payment.Payment, ord *order.Order, org *organization.Organization) (string, error) {
 	payKey, err := c.Pay(pay, ord, org)
+	if err != nil {
+		return "", err
+	}
 	c.SetPaymentOptions(pay, ord, org)
-	return payKey, err
+	return payKey, nil
 }
 
 func (c Client) GetPaymentDetails(payKey string, ord *order.Order, org *organization.Organization) (*responses.PaymentDetailsResponse, error) {
