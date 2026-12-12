@@ -89,15 +89,21 @@ func (p *Payment) GetFees() ([]*fee.Fee, error) {
 }
 
 func (p *Payment) Load(ps []datastore.Property) (err error) {
-	// Ensure we're initialized
-	// A nil ps is the post-load hook db calls on an entity already read: defaults would overwrite it.
-	if ps != nil {
+	// Only reset to defaults when populating from a legacy Property slice.
+	// On JSON DB post-load (ps == nil / len(ps) == 0), scalar fields like
+	// Status are already unmarshaled and must not be clobbered back to Unpaid.
+	if len(ps) > 0 {
 		p.Defaults()
-	}
-
-	// Load supported properties
-	if err = datastore.LoadStruct(p, ps); err != nil {
-		return err
+		if err = datastore.LoadStruct(p, ps); err != nil {
+			return err
+		}
+	} else {
+		if p.FeeIds == nil {
+			p.FeeIds = make([]string, 0)
+		}
+		if p.Metadata == nil {
+			p.Metadata = make(Map)
+		}
 	}
 
 	// Deserialize from datastore

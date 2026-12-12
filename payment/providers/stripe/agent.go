@@ -20,7 +20,7 @@ const agentVersion = "2026-10-28.preview"
 
 // getVersion is get at another API version.
 func (p *Provider) getVersion(ctx context.Context, path string, params url.Values, version string, result interface{}) error {
-	u := baseURL + path
+	u := p.apiBase() + path
 	if len(params) > 0 {
 		u += "?" + params.Encode()
 	}

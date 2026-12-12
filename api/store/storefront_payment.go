@@ -146,6 +146,10 @@ func resolveStripeKeysForSession(ctx context.Context, org *organization.Organiza
 		o.Live = false
 	}
 	payment.Hydrate(zip.WithCaller(ctx, zip.Caller{Org: org.Name}), &o, "stripe")
+	// A storefront payment session must NEVER fall back to the platform's own Stripe account.
+	if !payment.StripeOwned(&o) {
+		return stripeprovider.Credentials{}
+	}
 	return payment.StripeKeys(&o)
 }
 

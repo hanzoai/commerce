@@ -689,10 +689,24 @@ func TestPaymentsFor_ReadsTheOrgsKMSPaths(t *testing.T) {
 			{ID: "live", Secrets: map[string]string{"secretKey": "sk_live_platform"}},
 		})
 		secrets.Set(kmsFake{})
-		_, err := PaymentsFor(context.Background(), &organization.Organization{Name: "carbon", NativeCheckout: mode})
+		unowned := &organization.Organization{Name: "carbon", NativeCheckout: mode}
+		_, err := PaymentsFor(context.Background(), unowned)
+		sessKeys := resolveStripeKeysForSession(context.Background(), unowned)
+		provs, provErr := StorefrontPaymentProviders(context.Background(), unowned)
 		restore()
 		if !errors.Is(err, ErrPaymentsNotConfigured) {
 			t.Fatalf("%s mode charged the platform's account: %v", mode, err)
+		}
+		if sessKeys.SecretKey != "" {
+			t.Fatalf("%s mode payment session fell back to platform Stripe key", mode)
+		}
+		if provErr != nil {
+			t.Fatalf("%s mode StorefrontPaymentProviders error: %v", mode, provErr)
+		}
+		for _, p := range provs {
+			if p.ID == paymentProviderStripe {
+				t.Fatalf("%s mode advertised Stripe using platform keys: %+v", mode, provs)
+			}
 		}
 	}
 	// Another org's secrets are not read for this org.

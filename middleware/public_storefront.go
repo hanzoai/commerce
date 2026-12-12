@@ -284,7 +284,8 @@ func publicStorefrontGate(allowedMethod func(string) bool, localKey string, mask
 			}
 		}
 
-		org.Live = true
+		// Preserve the resolved org record's own Live mode so sandbox/test orgs
+		// never silently escalate to live money on anonymous storefront routes.
 		c.Locals("permissions", bit.Field(permission.Published))
 		c.Locals("organization", org)
 		c.Locals(localKey, true)
