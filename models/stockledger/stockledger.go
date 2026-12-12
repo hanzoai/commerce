@@ -1,0 +1,132 @@
+// Copyright (c) 2014-present Hanzo AI, Inc.
+// Licensed under MIT OR Apache-2.0. See LICENSE-MIT and LICENSE-APACHE.
+
+// Package stockledger is the record of stock held for checkouts in progress.
+// It lives in the same entity as the inventory count it adjusts (a variant or a
+// product), so one compare-and-swap of that entity moves the count and the hold
+// together: a retry, a crash or a second worker can never take the same hold
+// twice, or return it twice.
+package stockledger
+
+import (
+	"encoding/json"
+	"errors"
+)
+
+// ErrInsufficient reports a hold larger than the stock left.
+var ErrInsufficient = errors.New("stockledger: insufficient stock")
+
+// Hold is quantity taken from stock for one checkout line until Expires (unix
+// seconds).
+type Hold struct {
+	Qty     int   `json:"q"`
+	Expires int64 `json:"e"`
+}
+
+// Ledger is the holds of one entity. Managed is set by the first hold and never
+// cleared: a managed entity that sells out has zero left, where an unmanaged
+// (made to order) one has no limit.
+type Ledger struct {
+	Managed bool            `json:"m,omitempty"`
+	Holds   map[string]Hold `json:"h,omitempty"`
+	// Sold are the most recent holds that became sales. A hold under one of them
+	// is not taken again: a worker that held late, after another sold, takes nothing.
+	Sold []string `json:"s,omitempty"`
+}
+
+const soldKept = 200
+
+// Decode reads a stored ledger. Empty or unreadable text is an empty ledger.
+func Decode(raw string) Ledger {
+	var l Ledger
+	if raw != "" {
+		if err := json.Unmarshal([]byte(raw), &l); err != nil {
+			l = Ledger{}
+		}
+	}
+	return l
+}
+
+// Encode is the text stored for l.
+func (l Ledger) Encode() string {
+	if !l.Managed && len(l.Holds) == 0 && len(l.Sold) == 0 {
+		return ""
+	}
+	b, _ := json.Marshal(l)
+	return string(b)
+}
+
+// Limit is the sellable quantity: stock when the entity is managed (it has stock
+// to count, or has held some), else 0 meaning no limit.
+func Limit(raw string, inventory int) (limit int, managed bool) {
+	if l := Decode(raw); l.Managed || inventory > 0 {
+		return inventory, true
+	}
+	return 0, false
+}
+
+// Reserve takes qty under id. A hold already under id is left as it is (a retry
+// takes nothing more). Holds past now are returned to stock first. An
+// unmanaged entity takes no hold and reports false.
+func Reserve(raw string, inventory int, id string, qty int, now, expires int64) (newRaw string, newInventory int, held bool, err error) {
+	l := Decode(raw)
+	if _, ok := l.Holds[id]; ok {
+		return raw, inventory, true, nil
+	}
+	for _, s := range l.Sold {
+		if s == id {
+			return raw, inventory, true, nil
+		}
+	}
+	if !l.Managed && inventory <= 0 {
+		return raw, inventory, false, nil
+	}
+	for k, h := range l.Holds {
+		if h.Expires <= now {
+			inventory += h.Qty
+			delete(l.Holds, k)
+		}
+	}
+	if inventory < qty {
+		return raw, inventory, false, ErrInsufficient
+	}
+	if l.Holds == nil {
+		l.Holds = map[string]Hold{}
+	}
+	l.Managed = true
+	l.Holds[id] = Hold{Qty: qty, Expires: expires}
+	return l.Encode(), inventory - qty, true, nil
+}
+
+// Commit makes the hold under id a sale: the stock stays taken and the hold goes.
+func Commit(raw, id string) string {
+	l := Decode(raw)
+	delete(l.Holds, id)
+	for _, s := range l.Sold {
+		if s == id {
+			return l.Encode()
+		}
+	}
+	l.Sold = append(l.Sold, id)
+	if len(l.Sold) > soldKept {
+		l.Sold = l.Sold[len(l.Sold)-soldKept:]
+	}
+	return l.Encode()
+}
+
+// Release returns the hold under id to stock. No hold under id changes nothing.
+func Release(raw string, inventory int, id string) (string, int) {
+	l := Decode(raw)
+	h, ok := l.Holds[id]
+	if !ok {
+		return raw, inventory
+	}
+	delete(l.Holds, id)
+	return l.Encode(), inventory + h.Qty
+}
+
+// Held reports whether a hold is under id.
+func Held(raw, id string) bool {
+	_, ok := Decode(raw).Holds[id]
+	return ok
+}

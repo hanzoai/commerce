@@ -291,3 +291,20 @@ func publicStorefrontGate(allowedMethod func(string) bool, localKey string, mask
 		return c.Next()
 	}
 }
+
+// ResolveStorefrontOrg is the org that owns the request's platform-verified
+// storefront host, for a caller that authenticates by something other than a
+// token (a payment provider's signed webhook). Unknown hosts and disabled orgs
+// resolve to nothing.
+func ResolveStorefrontOrg(c *zip.Ctx) (*organization.Organization, bool) {
+	resolver := getPublicStorefrontResolver()
+	host := PublicStorefrontHost(c)
+	if resolver == nil || host == "" {
+		return nil, false
+	}
+	org, err := resolver(c.Context(), host)
+	if err != nil || org == nil || !org.Enabled {
+		return nil, false
+	}
+	return org, true
+}

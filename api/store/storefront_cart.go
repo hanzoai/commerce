@@ -6,6 +6,8 @@ package store
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	stdjson "encoding/json"
 	"fmt"
 	"strings"
@@ -144,6 +146,7 @@ type StoreCartDTO struct {
 	Items                    []StoreCartLineItemDTO       `json:"items"`
 	ShippingMethods          []StoreCartShippingMethodDTO `json:"shipping_methods"`
 	Promotions               []StoreCartPromotionDTO      `json:"promotions"`
+	PaymentCollection        *StorePaymentCollectionDTO   `json:"payment_collection,omitempty"`
 	Metadata                 map[string]any               `json:"metadata,omitempty"`
 	CreatedAt                string                       `json:"created_at,omitempty"`
 	UpdatedAt                string                       `json:"updated_at,omitempty"`
@@ -364,7 +367,7 @@ func findOrgCart(ctx context.Context, org *organization.Organization, cartID str
 	}
 	db := datastore.NewNamespaced(org.Namespaced(ctx))
 	car := cart.New(db)
-	if err := car.GetById(cartID); err != nil || car.Key().Kind() != car.Kind() || car.Deleted {
+	if err := car.Get(db.NewKey(car.Kind(), cartID, 0, nil)); err != nil || car.Key().Kind() != car.Kind() || car.Deleted {
 		return nil, db, false
 	}
 	ensureCartMeta(car)
@@ -450,6 +453,13 @@ func resolvePublicCartLineItem(db *datastore.Datastore, variantID string) (*line
 	return nil, false
 }
 
+func checkStock(li *lineitem.LineItem, qty int) error {
+	if limit, managed := stockOf(li); managed && qty > limit {
+		return fmt.Errorf("only %d in stock", limit)
+	}
+	return nil
+}
+
 func addOrIncrementCartLine(db *datastore.Datastore, car *cart.Cart, req storeAddLineItemReq) (int, error) {
 	variantID := strings.TrimSpace(req.VariantID)
 	if variantID == "" {
@@ -472,12 +482,18 @@ func addOrIncrementCartLine(db *datastore.Datastore, car *cart.Cart, req storeAd
 			if nextQty > maxCartLineQuantity {
 				return 400, fmt.Errorf("quantity exceeds maximum (%d)", maxCartLineQuantity)
 			}
+			if err := checkStock(resolved, nextQty); err != nil {
+				return 409, err
+			}
 			car.Items[i].Quantity = nextQty
 			found = true
 			break
 		}
 	}
 	if !found {
+		if err := checkStock(resolved, req.Quantity); err != nil {
+			return 409, err
+		}
 		resolved.Quantity = req.Quantity
 		car.Items = append(car.Items, *resolved)
 	}
@@ -860,6 +876,7 @@ func projectStoreCart(ctx context.Context, org *organization.Organization, db *d
 		Items:                    items,
 		ShippingMethods:          shippingMethods,
 		Promotions:               promotions,
+		PaymentCollection:        projectPaymentCollection(ctx, org, car, readStoredPaymentCollection(car)),
 		Metadata:                 publicMeta,
 		OriginalItemTotal:        lineSub,
 		OriginalItemSubtotal:     lineSub,
@@ -897,6 +914,14 @@ func projectStoreCart(ctx context.Context, org *organization.Organization, db *d
 	return dto
 }
 
+func newCartSecret() (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return "cart_" + hex.EncodeToString(b), nil
+}
+
 // POST /store/carts
 func createStoreCart(c *zip.Ctx) error {
 	setCartNoStoreHeaders(c)
@@ -924,12 +949,26 @@ func createStoreCart(c *zip.Ctx) error {
 
 	db := datastore.NewNamespaced(org.Namespaced(ctx))
 	car := cart.New(db)
+	// The cart id is the shopper's only credential (anonymous carts hold an
+	// email and addresses). Use 128 random bits, never the allocator's
+	// time-derived integer id, which a neighbour could enumerate.
+	secret, err := newCartSecret()
+	if err != nil {
+		return http.Fail(c, 500, "Failed to create cart", err)
+	}
+	if err := car.SetKey(db.NewKey(car.Kind(), secret, 0, nil)); err != nil {
+		return http.Fail(c, 500, "Failed to create cart", err)
+	}
 	car.Status = cart.Active
 	car.StoreId = org.DefaultStore
 	car.Currency = currency.Type(cur)
 	car.Email = strings.TrimSpace(req.Email)
 	car.Items = make([]lineitem.LineItem, 0)
 	car.Metadata = make(ctypes.Map)
+	guestToken, err := bindCartOwner(c, car)
+	if err != nil {
+		return http.Fail(c, 500, "Failed to create cart", err)
+	}
 
 	if reg != nil {
 		car.Metadata[cartMetaRegionID] = reg.ID
@@ -967,6 +1006,7 @@ func createStoreCart(c *zip.Ctx) error {
 		return http.Fail(c, 500, "Failed to create cart", err)
 	}
 
+	issueCartToken(c, guestToken)
 	dto := projectStoreCart(ctx, org, db, car)
 	return http.Render(c, 200, map[string]any{"cart": dto})
 }
@@ -980,7 +1020,7 @@ func getStoreCart(c *zip.Ctx) error {
 	}
 
 	cartID := strings.TrimSpace(c.Param("cartid"))
-	car, db, ok := findOrgCart(c.Context(), org, cartID)
+	car, db, ok := findOwnedCart(c, org, cartID)
 	if !ok {
 		return http.Fail(c, 404, fmt.Sprintf("Cart %q not found", cartID), nil)
 	}
@@ -998,7 +1038,7 @@ func updateStoreCart(c *zip.Ctx) error {
 	}
 
 	cartID := strings.TrimSpace(c.Param("cartid"))
-	car, db, ok := findOrgCart(c.Context(), org, cartID)
+	car, db, ok := findOwnedCart(c, org, cartID)
 	if !ok {
 		return http.Fail(c, 404, fmt.Sprintf("Cart %q not found", cartID), nil)
 	}
@@ -1075,7 +1115,7 @@ func addStoreCartLineItem(c *zip.Ctx) error {
 	}
 
 	cartID := strings.TrimSpace(c.Param("cartid"))
-	car, db, ok := findOrgCart(c.Context(), org, cartID)
+	car, db, ok := findOwnedCart(c, org, cartID)
 	if !ok {
 		return http.Fail(c, 404, fmt.Sprintf("Cart %q not found", cartID), nil)
 	}
@@ -1111,7 +1151,7 @@ func updateStoreCartLineItem(c *zip.Ctx) error {
 
 	cartID := strings.TrimSpace(c.Param("cartid"))
 	lineID := strings.TrimSpace(c.Param("lineid"))
-	car, db, ok := findOrgCart(c.Context(), org, cartID)
+	car, db, ok := findOwnedCart(c, org, cartID)
 	if !ok {
 		return http.Fail(c, 404, fmt.Sprintf("Cart %q not found", cartID), nil)
 	}
@@ -1139,6 +1179,17 @@ func updateStoreCartLineItem(c *zip.Ctx) error {
 	}
 
 	matchedID := car.Items[idx].Id()
+	if req.Quantity > 0 {
+		src := car.Items[idx].VariantId
+		if src == "" {
+			src = car.Items[idx].ProductId
+		}
+		if fresh, found := resolvePublicCartLineItem(db, src); found {
+			if err := checkStock(fresh, req.Quantity); err != nil {
+				return http.Fail(c, 409, err.Error(), err)
+			}
+		}
+	}
 	if req.Quantity == 0 {
 		car.Items = append(car.Items[:idx], car.Items[idx+1:]...)
 		deleteLineItemMetadata(car, matchedID)
@@ -1168,7 +1219,7 @@ func deleteStoreCartLineItem(c *zip.Ctx) error {
 
 	cartID := strings.TrimSpace(c.Param("cartid"))
 	lineID := strings.TrimSpace(c.Param("lineid"))
-	car, db, ok := findOrgCart(c.Context(), org, cartID)
+	car, db, ok := findOwnedCart(c, org, cartID)
 	if !ok {
 		return http.Fail(c, 404, fmt.Sprintf("Cart %q not found", cartID), nil)
 	}
@@ -1215,7 +1266,7 @@ func addStoreCartShippingMethod(c *zip.Ctx) error {
 	}
 
 	cartID := strings.TrimSpace(c.Param("cartid"))
-	car, db, ok := findOrgCart(c.Context(), org, cartID)
+	car, db, ok := findOwnedCart(c, org, cartID)
 	if !ok {
 		return http.Fail(c, 404, fmt.Sprintf("Cart %q not found", cartID), nil)
 	}
@@ -1257,63 +1308,4 @@ func addStoreCartShippingMethod(c *zip.Ctx) error {
 
 	dto := projectStoreCart(c.Context(), org, db, car)
 	return http.Render(c, 200, map[string]any{"cart": dto})
-}
-
-// POST /store/carts/:cartid/complete
-//
-// Completes a storefront cart without broadening permissions: if the cart has
-// already been converted into a paid order, returns the Medusa "order" envelope
-// idempotently; otherwise returns the Medusa "cart" incomplete envelope so
-// callers complete payment through the authenticated checkout payment flow.
-func completeStoreCart(c *zip.Ctx) error {
-	setCartNoStoreHeaders(c)
-	org := middleware.GetOrganization(c)
-	if org == nil {
-		return http.Fail(c, 401, "No organization in context", nil)
-	}
-
-	cartID := strings.TrimSpace(c.Param("cartid"))
-	car, db, ok := findOrgCart(c.Context(), org, cartID)
-	if !ok {
-		return http.Fail(c, 404, fmt.Sprintf("Cart %q not found", cartID), nil)
-	}
-
-	dto := projectStoreCart(c.Context(), org, db, car)
-	if car.Status == cart.Ordered && car.OrderId != "" {
-		return http.Render(c, 200, map[string]any{
-			"type": "order",
-			"order": map[string]any{
-				"id":               car.OrderId,
-				"cart_id":          car.Id(),
-				"currency_code":    dto.CurrencyCode,
-				"email":            dto.Email,
-				"shipping_address": dto.ShippingAddress,
-				"billing_address":  dto.BillingAddress,
-				"items":            dto.Items,
-				"total":            dto.Total,
-			},
-		})
-	}
-
-	if len(car.Items) == 0 {
-		return http.Render(c, 200, map[string]any{
-			"type": "cart",
-			"cart": dto,
-			"error": map[string]string{
-				"message": "Cart is empty.",
-				"name":    "InvalidCartError",
-				"type":    "invalid_data",
-			},
-		})
-	}
-
-	return http.Render(c, 200, map[string]any{
-		"type": "cart",
-		"cart": dto,
-		"error": map[string]string{
-			"message": "Payment authorization is required before completing this cart.",
-			"name":    "PaymentRequiredError",
-			"type":    "payment_required",
-		},
-	})
 }

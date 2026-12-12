@@ -390,6 +390,59 @@ func getStoreRegion(c *zip.Ctx) error {
 	return http.Render(c, 200, map[string]any{"region": *r})
 }
 
+func projectProductOptions(p *product.Product) ([]storeProductOptionDTO, map[string]string) {
+	if p == nil {
+		return []storeProductOptionDTO{}, nil
+	}
+	opts := make([]storeProductOptionDTO, 0, len(p.Options))
+	optIDByName := make(map[string]string, len(p.Options))
+	for i, o := range p.Options {
+		if o == nil {
+			continue
+		}
+		name := strings.TrimSpace(o.Name)
+		if name == "" {
+			continue
+		}
+		optID := fmt.Sprintf("%s_opt_%d", p.Id(), i)
+		optIDByName[strings.ToLower(name)] = optID
+		vals := make([]storeOptionValueDTO, 0, len(o.Values))
+		for j, v := range o.Values {
+			vals = append(vals, storeOptionValueDTO{
+				ID:       fmt.Sprintf("%s_val_%d", optID, j),
+				Value:    v,
+				OptionID: optID,
+			})
+		}
+		opts = append(opts, storeProductOptionDTO{
+			ID:     optID,
+			Title:  name,
+			Values: vals,
+		})
+	}
+	return opts, optIDByName
+}
+
+func projectVariantOptions(v *variant.Variant, optIDByName map[string]string) []storeOptionValueDTO {
+	if v == nil {
+		return []storeOptionValueDTO{}
+	}
+	vOpts := make([]storeOptionValueDTO, 0, len(v.Options))
+	for idx, vo := range v.Options {
+		name := strings.TrimSpace(vo.Name)
+		optID := optIDByName[strings.ToLower(name)]
+		if optID == "" {
+			optID = name
+		}
+		vOpts = append(vOpts, storeOptionValueDTO{
+			ID:       fmt.Sprintf("%s_vo_%d", v.Id(), idx),
+			Value:    vo.Value,
+			OptionID: optID,
+		})
+	}
+	return vOpts
+}
+
 func projectProduct(p *product.Product, variants []*variant.Variant, collectionID, fallbackCurrency string) storeProductDTO {
 	cur := strings.ToLower(strings.TrimSpace(string(p.Currency)))
 	if cur == "" {
@@ -425,26 +478,7 @@ func projectProduct(p *product.Product, variants []*variant.Variant, collectionI
 		thumb = imgs[0].URL
 	}
 
-	opts := make([]storeProductOptionDTO, 0, len(p.Options))
-	for i, o := range p.Options {
-		if o == nil || strings.TrimSpace(o.Name) == "" {
-			continue
-		}
-		optID := fmt.Sprintf("%s_opt_%d", p.Id(), i)
-		vals := make([]storeOptionValueDTO, 0, len(o.Values))
-		for j, v := range o.Values {
-			vals = append(vals, storeOptionValueDTO{
-				ID:       fmt.Sprintf("%s_val_%d", optID, j),
-				Value:    v,
-				OptionID: optID,
-			})
-		}
-		opts = append(opts, storeProductOptionDTO{
-			ID:     optID,
-			Title:  o.Name,
-			Values: vals,
-		})
-	}
+	opts, optIDByName := projectProductOptions(p)
 
 	makePrice := func(cents, msrp currency.Cents, vCur string) *storeCalculatedPrice {
 		cCode := strings.ToLower(strings.TrimSpace(vCur))
@@ -481,14 +515,7 @@ func projectProduct(p *product.Product, variants []*variant.Variant, collectionI
 		if msrp == 0 {
 			msrp = p.MSRP
 		}
-		vOpts := make([]storeOptionValueDTO, 0, len(v.Options))
-		for idx, vo := range v.Options {
-			vOpts = append(vOpts, storeOptionValueDTO{
-				ID:       fmt.Sprintf("%s_vo_%d", v.Id(), idx),
-				Value:    vo.Value,
-				OptionID: vo.Name,
-			})
-		}
+		vOpts := projectVariantOptions(v, optIDByName)
 		var vImgs []storeImageDTO
 		if u := strings.TrimSpace(v.Image.Url); u != "" {
 			vImgs = append(vImgs, storeImageDTO{ID: v.Id() + "_img_0", URL: u})

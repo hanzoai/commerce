@@ -17,6 +17,10 @@ type StripeConnectToken struct {
 	Livemode       bool   `json:"livemode,omitempty"`
 	Scope          string `json:"scope,omitempty"`
 	TokenType      string `json:"tokenType,omitempty"`
+
+	// WebhookSecret signs the endpoint's deliveries (whsec_...). Hydrated from
+	// the secret plane per request; never serialized.
+	WebhookSecret string `json:"-" datastore:"-"`
 }
 
 type Type string

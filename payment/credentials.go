@@ -58,6 +58,8 @@ var credentials = []credential{
 	{"stripe", "STRIPE_LIVE_REFRESH_TOKEN", func(o *organization.Organization, v string) { o.Stripe.Live.RefreshToken = v }},
 	{"stripe", "STRIPE_LIVE_USER_ID", func(o *organization.Organization, v string) { o.Stripe.Live.UserId = v }},
 	// Stripe — Test
+	{"stripe", "STRIPE_LIVE_WEBHOOK_SECRET", func(o *organization.Organization, v string) { o.Stripe.Live.WebhookSecret = v }},
+	{"stripe", "STRIPE_TEST_WEBHOOK_SECRET", func(o *organization.Organization, v string) { o.Stripe.Test.WebhookSecret = v }},
 	{"stripe", "STRIPE_TEST_ACCESS_TOKEN", func(o *organization.Organization, v string) { o.Stripe.Test.AccessToken = v }},
 	{"stripe", "STRIPE_TEST_PUBLISHABLE_KEY", func(o *organization.Organization, v string) { o.Stripe.Test.PublishableKey = v }},
 	{"stripe", "STRIPE_TEST_REFRESH_TOKEN", func(o *organization.Organization, v string) { o.Stripe.Test.RefreshToken = v }},

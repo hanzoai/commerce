@@ -122,6 +122,12 @@ type Organization struct {
 	// Whether we use live or test tokens, mostly applicable to stripe
 	Live bool `json:"live"`
 
+	// NativeCheckout says how this org's shoppers complete a storefront cart here
+	// (POST /store/carts/:id/complete): "" is not at all, the route answers 403
+	// and checkout stays where it runs; "test" charges the org's test-mode
+	// payment keys; "live" charges its live keys. Nothing else is read as on.
+	NativeCheckout string `json:"nativeCheckout"`
+
 	// TODO: Remain to PaymentWhitelist for clarity
 	// List of comma deliminated email globs that result in charges of 50 cents
 	EmailWhitelist string `json:"emailWhitelist" datastore:",noindex"`

@@ -60,6 +60,10 @@ type Product struct {
 	// Product Name
 	Name string `json:"name"`
 
+	// StockLedger is the stock held for checkouts in progress (package
+	// stockledger), kept with Inventory so one swap moves both.
+	StockLedger string `json:"-" datastore:",noindex"`
+
 	// Product headline
 	Headline string `json:"headline" datastore:",noindex"`
 
