@@ -605,10 +605,15 @@ func orderEnvelope(o *order.Order) map[string]any {
 	}}
 }
 
-// POST /store/carts/:cartid/complete
+// completeStoreCart handles POST /store/carts/:cartid/complete.
 //
-// Turns the owner's cart into a paid order through the org's payment provider.
-// Answers 403 unless the org has switched native checkout on.
+// Complete the owner's storefront cart into a paid order through the org's
+// configured payment provider. Re-quotes catalog prices and shipping, checks
+// expected_total_cents when supplied (409 price_changed on mismatch), holds
+// stock (409 out_of_stock on shortage), and charges the payment method or active
+// session idempotently. Answers 403 unless the org has enabled native checkout
+// (test or live), 404 when the cart is missing or unowned, 402 on card decline,
+// and 502 if the provider outcome is unknown.
 func completeStoreCart(c *zip.Ctx) error {
 	setCartNoStoreHeaders(c)
 	org := middleware.GetOrganization(c)
@@ -772,7 +777,15 @@ func nextAttempt(c *zip.Ctx, car *cart.Cart) error {
 
 var errAmountMismatch = errors.New("payment does not match the order")
 
-// POST /store/webhooks/stripe
+// stripeWebhook handles POST /store/webhooks/stripe.
+//
+// Receive a Stripe payment webhook for a storefront's native checkout and
+// reconcile the order. Resolves the owning org from the storefront host (404 if
+// unknown), authenticates the raw body with the org's Stripe-Signature webhook
+// secret (400 on invalid signature, 503 if payments are unconfigured), and
+// applies payment.completed, payment.failed, or payment.canceled events
+// idempotently per event id. Returns 200 for ignored or duplicate events and 500
+// if an effect fails so Stripe retries.
 func stripeWebhook(c *zip.Ctx) error {
 	org, ok := middleware.ResolveStorefrontOrg(c)
 	if !ok {
@@ -852,7 +865,14 @@ type trackingReq struct {
 	URL            string `json:"url"`
 }
 
-// POST /store/orders/:orderid/tracking
+// recordTracking handles POST /store/orders/:orderid/tracking.
+//
+// Record shipment tracking details on a confirmed storefront order and email the
+// customer once. Requires an admin or store-write token inside the caller org's
+// namespace, a non-empty tracking_number (400 if missing), and a confirmed order
+// (404 otherwise). Persists carrier, tracking_number, and url on the order and
+// dispatches the shipment email idempotently per tracking number, returning 502
+// if mail delivery fails so the caller can retry.
 func recordTracking(c *zip.Ctx) error {
 	org := middleware.GetOrganization(c)
 	if org == nil {

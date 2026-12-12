@@ -363,7 +363,13 @@ func findOwnedCartByPaymentCollection(c *zip.Ctx, org *organization.Organization
 	return car, db, pc, true
 }
 
-// POST /store/payment-collections
+// createStorePaymentCollection handles POST /store/payment-collections.
+//
+// Create or reuse the active payment collection for a storefront cart. Requires
+// cart_id in the body, verifies cart ownership inside the caller org's namespace
+// (404 otherwise), and refuses already-completed carts with 409. Idempotent:
+// returns the existing non-canceled, non-completed collection on the cart when
+// present, otherwise creates a new one in not_paid status.
 func createStorePaymentCollection(c *zip.Ctx) error {
 	setCartNoStoreHeaders(c)
 	org := middleware.GetOrganization(c)
@@ -424,7 +430,15 @@ func createStorePaymentCollection(c *zip.Ctx) error {
 	return http.Render(c, 200, map[string]any{"payment_collection": dto})
 }
 
-// POST /store/payment-collections/:paycolid/payment-sessions
+// createStorePaymentSession handles POST /store/payment-collections/:paycolid/payment-sessions.
+//
+// Initialize a payment session on a storefront payment collection for the chosen
+// provider. Supports Stripe (creating a PaymentIntent and returning its id and
+// client_secret) and the system-default manual provider in non-live stores,
+// rejecting empty carts, zero-total Stripe carts, unconfigured providers, or
+// unsupported provider_id values with 400 and upstream Stripe failures with 502.
+// Owner-checked through the owning cart in the org's namespace (404 otherwise)
+// and refuses completed carts with 409.
 func createStorePaymentSession(c *zip.Ctx) error {
 	setCartNoStoreHeaders(c)
 	org := middleware.GetOrganization(c)
