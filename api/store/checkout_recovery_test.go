@@ -260,3 +260,91 @@ func TestCustomerMail_DefaultSendsNothing(t *testing.T) {
 		t.Fatalf("mails=%v", f.mails)
 	}
 }
+
+func (f *fx) shopperAs(email string, qty int) string {
+	f.t.Helper()
+	w := doJSONReq(f.cl, http.MethodPost, "/store/carts", "carbon.hanzo.app",
+		fmt.Sprintf(`{"email":%q,"shipping_address":{"first_name":"Private","last_name":"Person","address_1":"7 Secret Quay","city":"Cork","country_code":"ie","postal_code":"T12"}}`, email), f.hdr())
+	expectStatus(f.t, "create", "POST carts", w, http.StatusOK)
+	var r struct {
+		Cart StoreCartDTO `json:"cart"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &r)
+	id := r.Cart.ID
+	expectStatus(f.t, "add", "line-items", doJSONReq(f.cl, http.MethodPost, "/store/carts/"+id+"/line-items", "carbon.hanzo.app",
+		fmt.Sprintf(`{"variant_id":"%s","quantity":%d}`, f.vari.Id(), qty), f.hdr()), http.StatusOK)
+	expectStatus(f.t, "ship", "shipping-methods", doJSONReq(f.cl, http.MethodPost, "/store/carts/"+id+"/shipping-methods", "carbon.hanzo.app",
+		`{"option_id":"`+f.env.freeShip.Id()+`"}`, f.hdr()), http.StatusOK)
+	return id
+}
+
+// Through the real router: a shopper's cart, order and address belong to the
+// holder of the cart's secret, in that tenant, and to no one else, before and
+// after the order is paid.
+func TestCheckout_CustomerDataIsolationThroughTheRouter(t *testing.T) {
+	f := checkoutEnv(t, 5)
+	ann, bob := "ann.private@example.ie", "bob.private@example.ie"
+	cartA, cartB := f.shopperAs(ann, 1), f.shopperAs(bob, 1)
+	tokA, _ := cartTokens.Load(cartA)
+	tokB, _ := cartTokens.Load(cartB)
+
+	ra := f.complete(cartA, `{"payment_method_id":"pm_card_visa"}`)
+	rb := f.complete(cartB, `{"payment_method_id":"pm_card_visa"}`)
+	if ra.code != 200 || rb.code != 200 || ra.orderID() == rb.orderID() {
+		t.Fatalf("both shoppers pay: %d %d", ra.code, rb.code)
+	}
+	for who, r := range map[string]*httpResp{"ann's order": ra, "bob's order": rb} {
+		other := bob
+		if who == "bob's order" {
+			other = ann
+		}
+		if strings.Contains(r.body, other) {
+			t.Fatalf("%s carries the other shopper's data: %s", who, r.body)
+		}
+	}
+
+	leaks := []string{ann, "Secret Quay", ra.orderID()}
+	probe := func(who, method, path, host, body string, h map[string]string) {
+		t.Helper()
+		w := doJSONReq(f.cl, method, path, host, body, h)
+		if w.Code == http.StatusOK || w.Code >= 500 {
+			t.Fatalf("%s %s %s: %d %s", who, method, path, w.Code, w.Body.String())
+		}
+		for _, s := range leaks {
+			if strings.Contains(w.Body.String(), s) {
+				t.Fatalf("%s %s %s leaked %q: %s", who, method, path, s, w.Body.String())
+			}
+		}
+	}
+	bobH := f.hdr(cartTokenHeader, tokB.(string))
+	for _, route := range []struct{ method, suffix, body string }{
+		{http.MethodGet, "", ""},
+		{http.MethodPost, "/complete", `{"payment_method_id":"pm_card_visa"}`},
+		{http.MethodPost, "/line-items", `{"variant_id":"` + f.vari.Id() + `","quantity":1}`},
+	} {
+		probe("bob on ann's cart", route.method, "/store/carts/"+cartA+route.suffix, "carbon.hanzo.app", route.body, bobH)
+		probe("nobody on ann's cart", route.method, "/store/carts/"+cartA+route.suffix, "carbon.hanzo.app", route.body, f.hdr(cartTokenHeader, ""))
+		// Ann's own secret in another tenant's storefront.
+		probe("ann in acme", route.method, "/store/carts/"+cartA+route.suffix, "acme.hanzo.app", route.body,
+			map[string]string{cartTokenHeader: tokA.(string)})
+	}
+	// Nobody but the merchant records tracking for an order, whatever cart they hold.
+	probe("bob on ann's order", http.MethodPost, "/store/orders/"+ra.orderID()+"/tracking", "carbon.hanzo.app", `{"tracking_number":"X"}`, bobH)
+	// A webhook is accepted only signed by the org's secret, in the org it names.
+	evt := piEvent("evt_cross", "payment_intent.payment_failed", ra.orderID(), 120000)
+	if w := f.webhook(evt, time.Now(), "whsec_not_this_orgs"); w.code == 200 {
+		t.Fatalf("a webhook signed with a foreign secret was accepted: %d", w.code)
+	}
+	sig := fmt.Sprintf("t=%d,v1=%s", time.Now().Unix(), "00")
+	// Another tenant has native checkout off: the event is ignored, not applied.
+	if w := doJSONReq(f.cl, http.MethodPost, "/store/webhooks/stripe", "acme.hanzo.app", evt, map[string]string{"Stripe-Signature": sig}); w.Code == 200 && !strings.Contains(w.Body.String(), "ignored") {
+		t.Fatalf("acme applied an event: %s", w.Body.String())
+	}
+	if o := f.order(ra.orderID()); stateOf(o) != stConfirmed || o.Email != ann {
+		t.Fatalf("ann's order changed: %s", stateOf(o))
+	}
+	// Each customer's mail went to that customer alone.
+	if len(f.mails) != 2 || !strings.HasPrefix(f.mails[0], ann) && !strings.HasPrefix(f.mails[1], ann) {
+		t.Fatalf("mails: %v", f.mails)
+	}
+}
