@@ -3,7 +3,7 @@
 # built via native Go `spa build` (zero Tailwind, zero PostCSS, zero npm esbuild)
 # and served from `ghcr.io/hanzoai/spa` on :3000 (zero Node runtime).
 
-ARG SPA_IMAGE=ghcr.io/hanzoai/spa:sha-957ce25@sha256:ab55798661b204872b84f679ffe6ef85d2840b4bf04151fa121b87f33de0aec9
+ARG SPA_IMAGE=ghcr.io/hanzoai/spa:sha-ba7e21c@sha256:c6c95dd0c19ccbfcb5d97e025a1f0b0047b519f836c5d7e580c9fc77d16f62b3
 
 FROM ${SPA_IMAGE} AS spa-bin
 
