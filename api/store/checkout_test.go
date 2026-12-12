@@ -120,15 +120,15 @@ func checkoutEnv(t *testing.T, stock int) *fx {
 	}
 	f.db = datastore.NewNamespaced(env.carbon.Namespaced(env.ctx))
 
-	prevPay, prevEmit, prevMail, prevOK := PaymentsFor, EmitOrderEvent, SendOrderMail, ApproveMessage
+	prevPay, prevEmit, prevMail, prevOK := PaymentsFor, EmitOrderEvent, SendOrderMail, Approvals
 	t.Cleanup(func() {
-		PaymentsFor, EmitOrderEvent, SendOrderMail, ApproveMessage = prevPay, prevEmit, prevMail, prevOK
+		PaymentsFor, EmitOrderEvent, SendOrderMail, Approvals = prevPay, prevEmit, prevMail, prevOK
 	})
 	// Most tests are about payment and stock: a human has approved every message.
 	// The gate's own tests withhold it.
-	ApproveMessage = func(context.Context, *organization.Organization, string, string, string) (bool, error) {
+	Approvals = fnApprover(func(context.Context, *organization.Organization, string, string, string) (bool, error) {
 		return true, nil
-	}
+	})
 	PaymentsFor = func(context.Context, *organization.Organization) (Payments, error) { return f.pay, nil }
 	EmitOrderEvent = func(_ context.Context, org, ev string, data map[string]any) error {
 		f.mu.Lock()
