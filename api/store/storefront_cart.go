@@ -922,7 +922,15 @@ func newCartSecret() (string, error) {
 	return "cart_" + hex.EncodeToString(b), nil
 }
 
-// POST /store/carts
+// createStoreCart handles POST /store/carts.
+//
+// Create a storefront cart bound to the caller in the org's own namespace.
+// Generates an unguessable 128-bit cart id and binds ownership to the signed-in
+// customer or, for a guest, issues a 256-bit secret once in the X-Cart-Token
+// response header and an HttpOnly cart_token cookie (storing only its SHA-256).
+// Accepts an optional region, currency, email, addresses, promo codes, metadata,
+// and initial line items (enforcing catalog stock limits), answering 400 on
+// invalid fields or 401 when no org is in context.
 func createStoreCart(c *zip.Ctx) error {
 	setCartNoStoreHeaders(c)
 	org := middleware.GetOrganization(c)
@@ -1011,7 +1019,12 @@ func createStoreCart(c *zip.Ctx) error {
 	return http.Render(c, 200, map[string]any{"cart": dto})
 }
 
-// GET /store/carts/:cartid
+// getStoreCart handles GET /store/carts/:cartid.
+//
+// Fetch the caller's storefront cart with its line items, shipping, payment
+// collection, and totals. Scoped to the caller org's namespaced datastore and
+// owner-checked against the signed-in customer or X-Cart-Token / cart_token
+// guest secret; unowned, foreign, or missing carts all answer 404.
 func getStoreCart(c *zip.Ctx) error {
 	setCartNoStoreHeaders(c)
 	org := middleware.GetOrganization(c)
@@ -1029,7 +1042,13 @@ func getStoreCart(c *zip.Ctx) error {
 	return http.Render(c, 200, map[string]any{"cart": dto})
 }
 
-// POST /store/carts/:cartid
+// updateStoreCart handles POST /store/carts/:cartid.
+//
+// Update a storefront cart's region, email, addresses, promo codes, locale, sales
+// channel, or metadata. Only fields present in the body are changed (sending an
+// empty promo_codes array clears applied codes), totals are recalculated, and
+// the updated cart is returned. Owner-checked in the org's namespace (404
+// otherwise) and refuses completed carts with 409.
 func updateStoreCart(c *zip.Ctx) error {
 	setCartNoStoreHeaders(c)
 	org := middleware.GetOrganization(c)
@@ -1106,7 +1125,13 @@ func updateStoreCart(c *zip.Ctx) error {
 	return http.Render(c, 200, map[string]any{"cart": dto})
 }
 
-// POST /store/carts/:cartid/line-items
+// addStoreCartLineItem handles POST /store/carts/:cartid/line-items.
+//
+// Add a catalog variant or product to a storefront cart, or increment its
+// existing line quantity. Resolves the item against the org's published catalog,
+// enforces stock availability and per-line quantity limits, recalculates totals,
+// and returns the updated cart. Owner-checked in the org's namespace (404
+// otherwise) and refuses completed carts with 409.
 func addStoreCartLineItem(c *zip.Ctx) error {
 	setCartNoStoreHeaders(c)
 	org := middleware.GetOrganization(c)
@@ -1141,7 +1166,14 @@ func addStoreCartLineItem(c *zip.Ctx) error {
 	return http.Render(c, 200, map[string]any{"cart": dto})
 }
 
-// POST /store/carts/:cartid/line-items/:lineid
+// updateStoreCartLineItem handles POST /store/carts/:cartid/line-items/:lineid.
+//
+// Set the quantity or metadata of one line item in a storefront cart. Quantity
+// is absolute rather than a delta: zero removes the line item and its metadata,
+// while positive quantities are validated against live catalog stock (409 if
+// insufficient) and the per-line cap (400 if out of range). Owner-checked in
+// the org's namespace (404 if the cart or line is absent) and refuses completed
+// carts with 409.
 func updateStoreCartLineItem(c *zip.Ctx) error {
 	setCartNoStoreHeaders(c)
 	org := middleware.GetOrganization(c)
@@ -1209,7 +1241,12 @@ func updateStoreCartLineItem(c *zip.Ctx) error {
 	return http.Render(c, 200, map[string]any{"cart": dto})
 }
 
-// DELETE /store/carts/:cartid/line-items/:lineid
+// deleteStoreCartLineItem handles DELETE /store/carts/:cartid/line-items/:lineid.
+//
+// Remove a line item and its metadata from a storefront cart. Recalculates cart
+// totals and returns the deletion confirmation alongside the updated cart.
+// Owner-checked in the org's namespace (404 if the cart or line item is absent)
+// and refuses completed carts with 409.
 func deleteStoreCartLineItem(c *zip.Ctx) error {
 	setCartNoStoreHeaders(c)
 	org := middleware.GetOrganization(c)
@@ -1257,7 +1294,13 @@ func deleteStoreCartLineItem(c *zip.Ctx) error {
 	})
 }
 
-// POST /store/carts/:cartid/shipping-methods
+// addStoreCartShippingMethod handles POST /store/carts/:cartid/shipping-methods.
+//
+// Attach a shipping option to a storefront cart and recalculate totals. Requires
+// option_id in the body, validates the non-deleted shipping option inside the
+// caller org's namespace (404 if missing), stores the selected method on the
+// cart, and returns the updated cart. Owner-checked (404 otherwise) and refuses
+// completed carts with 409.
 func addStoreCartShippingMethod(c *zip.Ctx) error {
 	setCartNoStoreHeaders(c)
 	org := middleware.GetOrganization(c)
