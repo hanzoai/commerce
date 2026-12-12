@@ -5,7 +5,7 @@
 # The two sibling UIs this binary embeds, named as the ARTIFACTS their own
 # repos publish. A `FROM` in the first stage needs the ARG in global scope, so
 # they live here; override either with --build-arg (or hanzo.yml `args:`).
-ARG SPA_IMAGE=ghcr.io/hanzoai/spa:sha-957ce25@sha256:ab55798661b204872b84f679ffe6ef85d2840b4bf04151fa121b87f33de0aec9
+ARG SPA_IMAGE=ghcr.io/hanzoai/spa:sha-ba7e21c@sha256:c6c95dd0c19ccbfcb5d97e025a1f0b0047b519f836c5d7e580c9fc77d16f62b3
 ARG PAY_IMAGE=ghcr.io/hanzoai/commerce:pay-0.1.13@sha256:b25c5b6525e7b2bd71062aa63b552357d6ad76e7b9015e8e345d30c93dd24020
 ARG BILLING_IMAGE=ghcr.io/hanzoai/billing:1.0.25
 
