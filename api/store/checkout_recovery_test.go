@@ -1,10 +1,15 @@
 package store
 
 import (
+	"encoding/json"
+	"fmt"
+	"net/http"
 	"sync"
 	"testing"
 	"time"
 
+	"hanzo.ai/commerce/models/stockledger"
+	"hanzo.ai/commerce/models/variant"
 	"hanzo.ai/commerce/payment/processor"
 )
 
@@ -45,5 +50,55 @@ func TestReleaseAllExpired_ManyWorkersReleaseOnce(t *testing.T) {
 	f.pay.mu.Unlock()
 	if stateOf(f.order(id)) != stReleased || f.inventory() != 2 || f.holds() != 0 || cancels != 1 {
 		t.Fatalf("recovery: %s inventory=%d holds=%d cancels=%d (counted %d)", stateOf(f.order(id)), f.inventory(), f.holds(), cancels, total)
+	}
+}
+
+func (f *fx) setPolicy(policy string, inventory int) {
+	f.t.Helper()
+	v := variant.New(f.db)
+	if err := v.GetById(f.vari.Id()); err != nil {
+		f.t.Fatal(err)
+	}
+	v.StockPolicy, v.Inventory, v.StockLedger = policy, inventory, ""
+	if err := v.Update(); err != nil {
+		f.t.Fatal(err)
+	}
+	InvalidateStoreCatalogCache("")
+}
+
+// An explicit policy, not a zero count, says what is for sale: a finite item that
+// sells out stays sold out; a made-to-order item stays orderable at zero stock.
+func TestStock_FiniteSellsOutMadeToOrderDoesNot(t *testing.T) {
+	f := checkoutEnv(t, 1)
+	f.setPolicy(stockledger.Finite, 1)
+	r := f.complete(f.shopper(1), `{"payment_method_id":"pm_card_visa"}`)
+	if r.code != 200 {
+		t.Fatalf("last unit: %d %s", r.code, r.body)
+	}
+	for i := 0; i < 2; i++ { // repeatedly: the sale is not undone by looking again
+		w := doJSONReq(f.cl, http.MethodPost, "/store/carts", "carbon.hanzo.app", `{}`, f.hdr())
+		var c struct {
+			Cart StoreCartDTO `json:"cart"`
+		}
+		_ = json.Unmarshal(w.Body.Bytes(), &c)
+		w = doJSONReq(f.cl, http.MethodPost, "/store/carts/"+c.Cart.ID+"/line-items", "carbon.hanzo.app",
+			fmt.Sprintf(`{"variant_id":"%s","quantity":1}`, f.vari.Id()), f.hdr())
+		if w.Code != http.StatusConflict {
+			t.Fatalf("sold-out finite item added: %d %s", w.Code, w.Body.String())
+		}
+	}
+	if f.inventory() != 0 {
+		t.Fatalf("inventory %d", f.inventory())
+	}
+
+	f.setPolicy(stockledger.MadeToOrder, 0)
+	for i := 0; i < 2; i++ {
+		r := f.complete(f.shopper(3), `{"payment_method_id":"pm_card_visa"}`)
+		if r.code != 200 {
+			t.Fatalf("made to order %d: %d %s", i, r.code, r.body)
+		}
+	}
+	if f.inventory() != 0 || f.holds() != 0 {
+		t.Fatalf("made to order moved stock: inventory=%d holds=%d", f.inventory(), f.holds())
 	}
 }
