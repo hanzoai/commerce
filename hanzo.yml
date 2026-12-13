@@ -119,35 +119,12 @@ test:
   - name: stripe-test-mode
     run: |
       set -euo pipefail
-      : "${HANZO_API_TOKEN:?the KMS login minted no HANZO_API_TOKEN, so the Stripe test keys cannot be read}"
-      KMS_ENDPOINT="${KMS_ENDPOINT:-https://api.hanzo.ai}"
-      ask() { # ask <url> -> body on 200; a lost answer or a 5xx/429 is asked again
-        local code=""
-        for wait in 0 5 15; do
-          [ "$wait" = 0 ] || sleep "$wait"
-          code=$(curl -s -o /tmp/kms.body -w '%{http_code}' --max-time 30 "$1" -H "Authorization: Bearer $HANZO_API_TOKEN") || code=000
-          case "$code" in 000|429|5*) continue ;; *) break ;; esac
-        done
-        echo "kms $1 -> HTTP $code" >&2
-        if [ "$code" = 401 ] || [ "$code" = 403 ]; then # name who asked; claims only, never the token
-          printf '%s' "${HANZO_API_TOKEN#*.}" | cut -d. -f1 | tr '_-' '/+' | { read -r p; printf '%s%s' "$p" "$(printf '%*s' $(( (4 - ${#p} % 4) % 4 )) '' | tr ' ' '=')"; } | base64 -d 2>/dev/null \
-            | jq -c '{sub, owner, azp, client_id, iss, aud}' >&2 || true
-        fi
-        [ "$code" = 200 ] && cat /tmp/kms.body || true
-      }
-      get() { # get NAME -> the value, "" when KMS holds none
-        local v
-        v=$(ask "$KMS_ENDPOINT/v1/kms/secrets/deploy/$1?env=prod" | jq -r '.value // empty')
-        if [ -z "$v" ]; then
-          v=$(ask "$KMS_ENDPOINT/v1/kms/orgs/${KMS_ORG:-hanzo}/secrets/deploy/$1?env=prod" | jq -r '.secret.value // empty')
-        fi
-        printf '%s' "$v"
-      }
+      # The keys arrive in the environment. A test job holds no KMS bearer (the
+      # shared lane gives gating jobs no deploy credential), so this gate no
+      # longer fetches them itself.
       for NAME in STRIPE_TEST_SECRET_KEY STRIPE_TEST_PUBLISHABLE_KEY; do
-        v=$(get "$NAME")
-        [ -n "$v" ] || { echo "::error::$NAME is not in KMS org hanzo /deploy env prod, or KMS did not answer; the Stripe test-mode gate cannot run"; exit 1; }
-        echo "::add-mask::$v"
-        export "$NAME=$v"
+        [ -n "${!NAME:-}" ] || { echo "::error::$NAME is not in the environment; the Stripe test-mode gate cannot run"; exit 1; }
+        echo "::add-mask::${!NAME}"
       done
       case "$STRIPE_TEST_SECRET_KEY" in sk_test_*|rk_test_*) ;; *) echo "::error::STRIPE_TEST_SECRET_KEY is not a test-mode key; refusing to run money tests against it"; exit 1 ;; esac
       export GOWORK=off CGO_ENABLED=1 GOFLAGS=-tags=sqlite_math_functions
