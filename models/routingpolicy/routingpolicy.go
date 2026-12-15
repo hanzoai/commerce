@@ -114,23 +114,37 @@ func Record(ctx context.Context, org, processor, country, reason string, version
 
 // Recent lists the latest decisions, newest first, at most n.
 func Recent(ctx context.Context, n int) ([]*Decision, error) {
+	d := db(ctx)
 	rows := make([]*Decision, 0)
-	if _, err := db(ctx).Query("routing-decision").GetAll(&rows); err != nil {
+	keys, err := d.Query("routing-decision").GetAll(&rows)
+	if err != nil {
 		return nil, err
 	}
-	sort.Slice(rows, func(i, j int) bool { return rows[i].CreatedAt.After(rows[j].CreatedAt) })
+	type entry struct {
+		row *Decision
+		key datastore.Key
+	}
+	items := make([]entry, len(rows))
+	for i := range rows {
+		items[i] = entry{row: rows[i], key: keys[i]}
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].row.CreatedAt.After(items[j].row.CreatedAt) })
 	// A decision older than two weeks has told the readout all it will: dropped as
 	// they are read, a few at a time, so the table holds a fortnight and no more.
 	dropped := 0
-	for i := len(rows) - 1; i >= 0 && dropped < 200 && time.Since(rows[i].CreatedAt) > 14*24*time.Hour; i-- {
-		_ = rows[i].Delete()
-		rows = rows[:i]
+	for i := len(items) - 1; i >= 0 && dropped < 200 && time.Since(items[i].row.CreatedAt) > 14*24*time.Hour; i-- {
+		_ = d.Delete(items[i].key)
+		items = items[:i]
 		dropped++
 	}
-	if len(rows) > n {
-		rows = rows[:n]
+	if len(items) > n {
+		items = items[:n]
 	}
-	return rows, nil
+	out := make([]*Decision, len(items))
+	for i := range items {
+		out[i] = items[i].row
+	}
+	return out, nil
 }
 
 // Assignment is the processor a payer was placed on, kept once so the split is a
@@ -230,13 +244,15 @@ func Forget(ctx context.Context, org, subject string) error {
 
 // ForgetOrg drops every placement in org and says how many.
 func ForgetOrg(ctx context.Context, org string) (int, error) {
+	d := db(ctx)
 	rows := make([]*Assignment, 0)
-	if _, err := db(ctx).Query("routing-assignment").Filter("Org=", strings.ToLower(strings.TrimSpace(org))).GetAll(&rows); err != nil {
+	keys, err := d.Query("routing-assignment").Filter("Org=", strings.ToLower(strings.TrimSpace(org))).GetAll(&rows)
+	if err != nil {
 		return 0, err
 	}
 	n := 0
-	for _, a := range rows {
-		if err := a.Delete(); err != nil {
+	for i := range rows {
+		if err := d.Delete(keys[i]); err != nil {
 			return n, err
 		}
 		n++
