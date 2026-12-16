@@ -200,13 +200,24 @@ func settlementProblems(ctx context.Context, pol routing.Policy) []string {
 		if !r.On || processor.DisabledByEnv(processor.ProcessorType(r.Processor)) {
 			continue
 		}
+		hasLiveDeployment := false
+		for _, a := range pol.Accounts {
+			if a.Processor == r.Processor && a.On && a.Network == "" && a.ID != "sandbox" && a.ID != "test" && routing.Get(a.Settings, "deployment") == "true" {
+				hasLiveDeployment = true
+				break
+			}
+		}
 		for _, a := range pol.Accounts {
 			if a.Processor != r.Processor || !a.On || a.Network != "" || len(accountReasons(ctx, a)) > 0 {
 				continue
 			}
+			ancillaryTest := hasLiveDeployment && (a.ID == "sandbox" || a.ID == "test") && routing.Get(a.Settings, "deployment") != "true"
 			for _, name := range settlementFields[a.Processor] {
 				ref := routing.Get(a.Secrets, name)
 				if ref == "" {
+					if ancillaryTest {
+						continue
+					}
 					out = append(out, settlementPrefix+a.Processor+" account "+a.ID+" has no KMS path for "+name+": charges are taken but credits cannot be confirmed")
 				} else if d := secrets.Diagnose(ctx, ref); d != "" {
 					out = append(out, settlementPrefix+a.Processor+" account "+a.ID+" "+name+" at "+ref+": "+d+": charges are taken but credits cannot be confirmed")
