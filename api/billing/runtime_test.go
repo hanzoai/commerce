@@ -1098,3 +1098,39 @@ func TestAProductionTestAccountHoldsNoLiveWebhookRef(t *testing.T) {
 		t.Fatalf("the sandbox account's own signature ref = %q", got)
 	}
 }
+
+// On production, an ancillary square/sandbox account without its own sandbox webhook
+// subscription (and therefore no KMS webhookSignature path) must not trigger a false
+// settlement ALARM while the live deployment account has a valid webhookSignature.
+func TestProductionAncillarySandboxWithoutWebhookDoesNotAlarm(t *testing.T) {
+	ctx := context.Background()
+	useSecrets(t, mapSecrets{
+		"/orgs/hanzo/commerce-secrets/SQUARE_ACCESS_TOKEN":          "prod-tok",
+		"/orgs/hanzo/commerce-secrets/SQUARE_WEBHOOK_SIGNATURE_KEY": "prod-sig",
+		"/orgs/hanzo/commerce-secrets/SQUARE_SANDBOX_ACCESS_TOKEN":  "sbx-tok",
+	})
+	pol := routing.Default()
+	for i := range pol.Processors {
+		pol.Processors[i].On = pol.Processors[i].Processor == "square"
+	}
+	seedProcessorAccounts(ctx, &pol, map[string]string{
+		"SQUARE_ENVIRONMENT":           "production",
+		"SQUARE_ACCESS_TOKEN":          "prod-tok",
+		"SQUARE_LOCATION_ID":           "LOC-LIVE",
+		"SQUARE_WEBHOOK_SIGNATURE_KEY": "prod-sig",
+		"SQUARE_SANDBOX_ACCESS_TOKEN":  "sbx-tok",
+		"SQUARE_SANDBOX_LOCATION_ID":   "LOC-SBX",
+	})
+	if sp := settlementProblems(ctx, pol); len(sp) != 0 {
+		t.Fatalf("ancillary production sandbox triggered settlement alarm: %v", sp)
+	}
+	// Removing the live webhook signature must still alarm.
+	for i := range pol.Accounts {
+		if pol.Accounts[i].Processor == "square" && pol.Accounts[i].ID == "live" {
+			pol.Accounts[i].Secrets = []routing.Named{{Name: "accessToken", Value: "/orgs/hanzo/commerce-secrets/SQUARE_ACCESS_TOKEN"}}
+		}
+	}
+	if sp := settlementProblems(ctx, pol); len(sp) != 1 || !strings.Contains(sp[0], "square account live has no KMS path for webhookSignature") {
+		t.Fatalf("expected live webhook settlement alarm, got: %v", sp)
+	}
+}
