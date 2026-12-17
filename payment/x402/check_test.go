@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/luxfi/crypto"
+	"github.com/luxfi/geth/crypto"
 )
 
 // The addresses below are test values with no meaning: a made-up token and

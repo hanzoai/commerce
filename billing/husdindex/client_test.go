@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	luxcrypto "github.com/luxfi/crypto"
+	luxcrypto "github.com/luxfi/geth/crypto"
 )
 
 // The Transfer topic constant MUST equal keccak256 of the event signature.

@@ -22,7 +22,6 @@ require (
 	github.com/hanzo-ds/go v1.0.1
 	github.com/hanzoai/goauthorizenet v1.0.0
 	github.com/hanzoai/gochimp3 v1.0.0
-	github.com/hanzoai/kms/sdk/go v1.1.7
 	github.com/hanzoai/pubsub-go v1.53.0
 	github.com/hanzoai/search-go v0.36.0
 	github.com/hanzoai/sendgrid-go v1.3.1
@@ -34,8 +33,7 @@ require (
 	github.com/jackc/pgx/v5 v5.11.0
 	github.com/keighl/mandrill v0.0.0-20170605120353-1775dd4b3b41
 	github.com/lib/pq v1.12.1
-	github.com/luxfi/crypto v1.20.5
-	github.com/luxfi/geth v1.20.2
+	github.com/luxfi/geth v1.20.5
 	github.com/luxfi/log v1.6.2
 	github.com/luxfi/zap v1.2.9
 	github.com/mholt/binding v0.3.0
@@ -61,6 +59,7 @@ require (
 	hanzo.ai/base v1.5.112
 	hanzo.ai/cek v0.2.12
 	hanzo.ai/decimal v0.1.3
+	hanzo.ai/kms/sdk/go v1.1.9
 	hanzo.ai/money v0.2.6
 	hanzo.ai/namespace v1.2.1
 	hanzo.ai/orm v0.6.46
@@ -136,6 +135,7 @@ require (
 	github.com/luxfi/constants v1.6.2 // indirect
 	github.com/luxfi/container v0.2.2 // indirect
 	github.com/luxfi/corona v0.10.4 // indirect
+	github.com/luxfi/crypto v1.20.15 // indirect
 	github.com/luxfi/crypto/ipa v1.2.4 // indirect
 	github.com/luxfi/dkg v0.3.5 // indirect
 	github.com/luxfi/go-bip32 v1.1.0 // indirect
@@ -146,8 +146,7 @@ require (
 	github.com/luxfi/lattice/v7 v7.1.4 // indirect
 	github.com/luxfi/lens v0.2.1 // indirect
 	github.com/luxfi/magnetar v1.2.3 // indirect
-	github.com/luxfi/math v1.5.1 // indirect
-	github.com/luxfi/math/big v0.1.0 // indirect
+	github.com/luxfi/math v1.5.4 // indirect
 	github.com/luxfi/mdns v0.2.1 // indirect
 	github.com/luxfi/metric v1.11.2 // indirect
 	github.com/luxfi/mlwe v0.3.0 // indirect

@@ -23,7 +23,7 @@ import (
 	"fmt"
 	"strings"
 
-	luxcrypto "github.com/luxfi/crypto"
+	luxcrypto "github.com/luxfi/geth/crypto"
 )
 
 // derivationInfoPrefix domain-separates HUSD org-address derivation from any

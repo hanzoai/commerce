@@ -18,7 +18,7 @@ import (
 	"github.com/btcsuite/btcd/chaincfg"
 	"github.com/btcsuite/btcd/txscript"
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
-	luxcrypto "github.com/luxfi/crypto"
+	luxcrypto "github.com/luxfi/geth/crypto"
 
 	"hanzo.ai/commerce/models/types/currency"
 

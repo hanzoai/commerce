@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/luxfi/crypto"
+	"github.com/luxfi/geth/crypto"
 )
 
 // Sign is the client half of the protocol and the mirror of Verify: it produces

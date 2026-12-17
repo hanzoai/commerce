@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	luxcrypto "github.com/luxfi/crypto"
+	luxcrypto "github.com/luxfi/geth/crypto"
 )
 
 func main() {

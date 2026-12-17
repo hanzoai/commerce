@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	luxcrypto "github.com/luxfi/crypto"
+	luxcrypto "github.com/luxfi/geth/crypto"
 )
 
 var addrShape = regexp.MustCompile(`^0x[0-9a-f]{40}$`)

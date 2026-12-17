@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/luxfi/crypto"
+	"github.com/luxfi/geth/crypto"
 
 	"hanzo.ai/commerce/billing/creditledger"
 	"hanzo.ai/commerce/models/organization"

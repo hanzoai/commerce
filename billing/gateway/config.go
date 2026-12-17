@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/luxfi/crypto"
+	"github.com/luxfi/geth/crypto"
 
 	"hanzo.ai/commerce/payment/x402"
 )

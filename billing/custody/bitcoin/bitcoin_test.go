@@ -16,7 +16,7 @@ import (
 	"github.com/btcsuite/btcd/chaincfg"
 	"github.com/btcsuite/btcd/txscript"
 	"github.com/btcsuite/btcd/wire"
-	"github.com/luxfi/crypto"
+	"github.com/luxfi/geth/crypto"
 
 	"hanzo.ai/commerce/billing/custody"
 )

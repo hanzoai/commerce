@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/luxfi/crypto"
+	"github.com/luxfi/geth/crypto"
 
 	"hanzo.ai/commerce/billing/custody"
 	"hanzo.ai/commerce/billing/custody/evm"

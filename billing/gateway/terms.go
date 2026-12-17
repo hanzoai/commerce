@@ -10,7 +10,7 @@ import (
 	"math/big"
 	"time"
 
-	"github.com/luxfi/crypto"
+	"github.com/luxfi/geth/crypto"
 
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/payment/x402"
