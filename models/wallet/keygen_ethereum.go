@@ -6,7 +6,7 @@ import (
 	"encoding/hex"
 	"strings"
 
-	luxcrypto "github.com/luxfi/geth/crypto"
+	luxcrypto "lux.network/geth/crypto"
 
 	"hanzo.ai/commerce/models/blockchains"
 )

@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 
 	"hanzo.ai/commerce/util/zapwire"
 )

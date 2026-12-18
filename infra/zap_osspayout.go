@@ -18,7 +18,7 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 )
 
 // OpSBOMIngest is the ZAP opcode for SBOM ingestion. It sits in a distinct

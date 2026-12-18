@@ -40,7 +40,7 @@ import (
 	"testing"
 	"time"
 
-	luxcrypto "github.com/luxfi/geth/crypto"
+	luxcrypto "lux.network/geth/crypto"
 
 	"hanzo.ai/commerce/billing/husdindex"
 	"hanzo.ai/commerce/treasury"

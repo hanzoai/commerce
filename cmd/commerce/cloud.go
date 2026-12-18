@@ -11,7 +11,7 @@ import (
 	"time"
 
 	commerce "hanzo.ai/commerce"
-	luxlog "github.com/luxfi/log"
+	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 	"zap-proto.io/zip/middleware"
 )
