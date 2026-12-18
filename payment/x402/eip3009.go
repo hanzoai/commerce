@@ -10,7 +10,7 @@ import (
 	"math/big"
 	"strings"
 
-	"github.com/luxfi/geth/crypto"
+	"lux.network/geth/crypto"
 )
 
 // EIP-3009 TransferWithAuthorization, signed as EIP-712 typed data under the

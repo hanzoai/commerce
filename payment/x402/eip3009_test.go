@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/luxfi/geth/crypto"
+	"lux.network/geth/crypto"
 )
 
 // The reference vector was produced by eth-account 0.13.7 (encode_typed_data +

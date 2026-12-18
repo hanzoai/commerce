@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/luxfi/geth/crypto"
-	"github.com/luxfi/geth/common"
-	"github.com/luxfi/geth/core/types"
+	"lux.network/geth/crypto"
+	"lux.network/geth/common"
+	"lux.network/geth/core/types"
 
 	"hanzo.ai/commerce/billing/custody"
 	"hanzo.ai/commerce/billing/husdindex"

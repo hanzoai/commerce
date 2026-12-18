@@ -28,7 +28,7 @@ package zapwire
 import (
 	"errors"
 
-	"github.com/luxfi/zap"
+	"lux.network/zap"
 )
 
 // Field offsets within the framed object.

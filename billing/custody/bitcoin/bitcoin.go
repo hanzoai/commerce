@@ -33,7 +33,7 @@ import (
 	"github.com/btcsuite/btcd/chaincfg/chainhash"
 	"github.com/btcsuite/btcd/txscript"
 	"github.com/btcsuite/btcd/wire"
-	"github.com/luxfi/geth/crypto"
+	"lux.network/geth/crypto"
 
 	"hanzo.ai/commerce/billing/bitcoinrpc"
 	"hanzo.ai/commerce/billing/custody"

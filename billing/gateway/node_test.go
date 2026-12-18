@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/luxfi/geth/crypto"
-	"github.com/luxfi/geth/core/types"
+	"lux.network/geth/crypto"
+	"lux.network/geth/core/types"
 
 	"hanzo.ai/commerce/billing/husdindex"
 	"hanzo.ai/commerce/payment/x402"
