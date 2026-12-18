@@ -30,7 +30,7 @@ func NewHTTPForwarder() *HTTPForwarder {
 		// Pin TLS 1.2+ — commerce never talks to a backend over
 		// plaintext, and old TLS versions are not acceptable on the
 		// inter-service path.
-		TLSClientConfig:     &tls.Config{MinVersion: tls.VersionTLS12},
+		TLSClientConfig:     &tls.Config{MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{tls.MLKEM1024, tls.X25519MLKEM768}},
 		ForceAttemptHTTP2:   true,
 		MaxIdleConns:        50,
 		MaxIdleConnsPerHost: 10,
