@@ -14,6 +14,7 @@ import (
 	"hanzo.ai/commerce/log"
 	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/thirdparty/egress"
 )
 
 // What Square can charge is a fact about the MERCHANT's location, not about a list
@@ -56,7 +57,11 @@ var (
 )
 
 func (p *Provider) siteKey() string {
-	h := sha256.Sum256([]byte(p.config.AccessToken + "\x00" + p.config.LocationID + "\x00" + p.base()))
+	cred := p.config.AccessToken
+	if p.usesEgress() {
+		cred = "egress"
+	}
+	h := sha256.Sum256([]byte(cred + "\x00" + p.config.LocationID + "\x00" + p.base()))
 	return hex.EncodeToString(h[:8])
 }
 
@@ -65,16 +70,32 @@ func (p *Provider) base() string {
 	if p.config.Endpoint != "" {
 		return strings.TrimRight(p.config.Endpoint, "/")
 	}
+	if p.usesEgress() {
+		routeID := "square"
+		if p.config.Environment == "sandbox" {
+			routeID = "square-sandbox"
+		}
+		if baseURL, ok := egress.RouteBaseURL(routeID); ok {
+			return baseURL
+		}
+	}
 	if p.config.Environment == "sandbox" {
 		return "https://connect.squareupsandbox.com"
 	}
 	return "https://connect.squareup.com"
 }
 
+func (p *Provider) locationHTTPClient() *http.Client {
+	if p.usesEgress() {
+		return egress.HTTPClient(6 * time.Second)
+	}
+	return http.DefaultClient
+}
+
 // Location answers the configured location, read from Square when the last answer
 // is old. ok is false when Square has never answered for these credentials.
 func (p *Provider) Location(ctx context.Context) (Site, bool) {
-	if p.config.AccessToken == "" || p.config.LocationID == "" {
+	if (p.config.AccessToken == "" && !p.usesEgress()) || p.config.LocationID == "" {
 		return Site{}, false
 	}
 	key := p.siteKey()
@@ -113,9 +134,11 @@ func (p *Provider) fetchSite(ctx context.Context) (Site, error) {
 	if err != nil {
 		return Site{}, err
 	}
-	req.Header.Set("Authorization", "Bearer "+p.config.AccessToken)
+	if !p.usesEgress() {
+		req.Header.Set("Authorization", "Bearer "+p.config.AccessToken)
+	}
 	req.Header.Set("Square-Version", "2024-10-17")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := p.locationHTTPClient().Do(req)
 	if err != nil {
 		return Site{}, err
 	}
@@ -219,7 +242,7 @@ func (p *Provider) MerchantLocations(ctx context.Context) ([]processor.MerchantA
 
 // Locations lists every location the account holds, read from Square now.
 func (p *Provider) Locations(ctx context.Context) ([]Place, error) {
-	if p.config.AccessToken == "" {
+	if p.config.AccessToken == "" && !p.usesEgress() {
 		return []Place{}, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
@@ -228,9 +251,11 @@ func (p *Provider) Locations(ctx context.Context) ([]Place, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", "Bearer "+p.config.AccessToken)
+	if !p.usesEgress() {
+		req.Header.Set("Authorization", "Bearer "+p.config.AccessToken)
+	}
 	req.Header.Set("Square-Version", "2024-10-17")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := p.locationHTTPClient().Do(req)
 	if err != nil {
 		return nil, err
 	}

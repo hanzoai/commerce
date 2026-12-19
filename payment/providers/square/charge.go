@@ -74,7 +74,7 @@ func (p *Provider) CancelAuthorization(ctx context.Context, paymentID string) er
 
 // checkAvailable refuses an API call on a provider with no API client.
 func (p *Provider) checkAvailable() error {
-	if p.inner == nil || p.config.AccessToken == "" || p.config.LocationID == "" {
+	if p.inner == nil || (p.config.AccessToken == "" && !p.usesEgress()) || p.config.LocationID == "" {
 		return processor.NewPaymentError(processor.Square, "NOT_CONFIGURED",
 			"square processor not configured", processor.ErrProcessorNotAvailable)
 	}
