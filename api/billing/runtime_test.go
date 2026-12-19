@@ -23,6 +23,7 @@ import (
 	"hanzo.ai/commerce/payment/providers/kraken"
 	"hanzo.ai/commerce/payment/routing"
 	"hanzo.ai/commerce/secrets"
+	"hanzo.ai/commerce/thirdparty/egress"
 	"hanzo.ai/commerce/thirdparty/mpc"
 	"hanzo.ai/commerce/util/test/ae"
 )
@@ -1132,5 +1133,33 @@ func TestProductionAncillarySandboxWithoutWebhookDoesNotAlarm(t *testing.T) {
 	}
 	if sp := settlementProblems(ctx, pol); len(sp) != 1 || !strings.Contains(sp[0], "square account live has no KMS path for webhookSignature") {
 		t.Fatalf("expected live webhook settlement alarm, got: %v", sp)
+	}
+}
+
+func TestAccountReasonsSquareAllowsEgressCustody(t *testing.T) {
+	t.Cleanup(func() { egress.ResetFromEnv() })
+	useSecrets(t, mapSecrets{})
+
+	acct := routing.Account{
+		Processor: "square",
+		ID:        "live",
+		On:        true,
+		Cards:     true,
+		Settings:  []routing.Named{{Name: "locationId", Value: "LOC_LIVE"}},
+	}
+
+	// Without HANZO_EGRESS_URL, missing accessToken must still be flagged.
+	t.Setenv("HANZO_EGRESS_URL", "")
+	t.Setenv("EGRESS_URL", "")
+	egress.ResetFromEnv()
+	if why := accountReasons(context.Background(), acct); len(why) == 0 {
+		t.Fatal("expected missing accessToken reason when HANZO_EGRESS_URL is unset")
+	}
+
+	// With HANZO_EGRESS_URL configured, accessToken is custodied by hanzo-egress.
+	t.Setenv("HANZO_EGRESS_URL", "zap+pq://hanzo-egress.hanzo.svc.cluster.local:9653")
+	egress.ResetFromEnv()
+	if why := accountReasons(context.Background(), acct); len(why) != 0 {
+		t.Fatalf("accountReasons with egress enabled = %v, want empty", why)
 	}
 }
