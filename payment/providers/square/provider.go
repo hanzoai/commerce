@@ -17,6 +17,7 @@ import (
 
 	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/thirdparty/egress"
 	thirdparty "hanzo.ai/commerce/thirdparty/square"
 )
 
@@ -95,12 +96,30 @@ func NewProvider(cfg Config) *Provider {
 	return p
 }
 
+// usesEgress reports whether this Square provider routes deployment-account
+// API traffic through hanzo-egress (/v1/route/square or /v1/route/square-sandbox).
+// Explicit test/override endpoints and per-tenant merchant accounts with their
+// own AccessToken always stay direct.
+func (p *Provider) usesEgress() bool {
+	if p.config.Endpoint != "" {
+		return false
+	}
+	if p.config.Org != "" && strings.TrimSpace(p.config.AccessToken) != "" {
+		return false
+	}
+	if p.config.Org != "" {
+		return false
+	}
+	return egress.Enforced() || (strings.TrimSpace(p.config.AccessToken) == "" && egress.Enabled())
+}
+
 // Configure replaces the provider's configuration. The webhook half is kept
 // whether or not charge credentials are present; the API client exists only
-// with an access token and a location.
+// with an access token (or hanzo-egress custody) and a location.
 func (p *Provider) Configure(cfg Config) {
 	p.config = cfg
-	if cfg.AccessToken == "" || cfg.LocationID == "" {
+	useEgress := p.usesEgress()
+	if (cfg.AccessToken == "" && !useEgress) || cfg.LocationID == "" {
 		p.inner = nil
 		p.SetConfigured(false)
 		return
@@ -109,6 +128,7 @@ func (p *Provider) Configure(cfg Config) {
 		AccessToken: cfg.AccessToken,
 		LocationID:  cfg.LocationID,
 		Environment: cfg.Environment,
+		UseEgress:   useEgress,
 	})
 	p.SetConfigured(true)
 }
@@ -120,7 +140,7 @@ func (p *Provider) Type() processor.ProcessorType {
 
 // IsAvailable reports whether the provider can charge: an API client exists.
 func (p *Provider) IsAvailable(ctx context.Context) bool {
-	return p.inner != nil && p.config.AccessToken != "" && p.config.LocationID != ""
+	return p.inner != nil && (p.config.AccessToken != "" || p.usesEgress()) && p.config.LocationID != ""
 }
 
 // SupportedCurrencies returns the currencies Square supports.

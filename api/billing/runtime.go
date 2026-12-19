@@ -18,6 +18,7 @@ import (
 	"hanzo.ai/commerce/payment/processor"
 	"hanzo.ai/commerce/payment/routing"
 	"hanzo.ai/commerce/secrets"
+	"hanzo.ai/commerce/thirdparty/egress"
 	"hanzo.ai/commerce/thirdparty/mpc"
 )
 
@@ -113,6 +114,9 @@ func accountReasons(ctx context.Context, a routing.Account) []string {
 	req := requiredFields[a.Processor]
 	var why []string
 	for _, name := range req.secrets {
+		if a.Processor == "square" && name == "accessToken" && egress.Enabled() {
+			continue
+		}
 		ref := routing.Get(a.Secrets, name)
 		if ref == "" {
 			why = append(why, "secret "+name+" has no KMS path")
@@ -575,7 +579,8 @@ func seedFromEnvironment(ctx context.Context, pol *routing.Policy, environ []str
 	case set:
 		allowed = processor.ChargeNames(raw)
 	case (env["STRIPE_SECRET_KEY"] != "" || env["STRIPE_TEST_SECRET_KEY"] != "") &&
-		(env["SQUARE_ACCESS_TOKEN"] != "" || env["SQUARE_SANDBOX_ACCESS_TOKEN"] != ""):
+		(env["SQUARE_ACCESS_TOKEN"] != "" || env["SQUARE_SANDBOX_ACCESS_TOKEN"] != "" ||
+			(egress.Enabled() && (env["SQUARE_LOCATION_ID"] != "" || env["SQUARE_SANDBOX_LOCATION_ID"] != ""))):
 		allowed = processor.ChargeNames("square,stripe")
 	case env["STRIPE_SECRET_KEY"] != "" || env["STRIPE_TEST_SECRET_KEY"] != "":
 		allowed = processor.ChargeNames("stripe")

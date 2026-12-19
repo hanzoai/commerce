@@ -20,6 +20,7 @@ import (
 
 	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/thirdparty/egress"
 )
 
 // SquareProcessor is the Square API client: payments, refunds, customers and
@@ -30,6 +31,7 @@ type SquareProcessor struct {
 	accessToken     string
 	locationID      string
 	environment     string // "sandbox" or "production"
+	useEgress       bool
 	paymentsClient  *payments.Client
 	refundsClient   *refunds.Client
 	customersClient *client.Client
@@ -41,18 +43,24 @@ type Config struct {
 	AccessToken string
 	LocationID  string
 	Environment string // "sandbox" or "production"
+	// UseEgress routes Square API requests through hanzo-egress
+	// (/v1/route/square or /v1/route/square-sandbox) using a Hanzo IAM JWT
+	// instead of a raw Square AccessToken.
+	UseEgress bool
 }
 
 // NewProcessor creates a new Square processor
 func NewProcessor(cfg Config) *SquareProcessor {
+	useEgress := cfg.UseEgress || (strings.TrimSpace(cfg.AccessToken) == "" && egress.Enabled())
 	sp := &SquareProcessor{
 		BaseProcessor: processor.NewBaseProcessor(processor.Square, nil),
 		accessToken:   cfg.AccessToken,
 		locationID:    cfg.LocationID,
 		environment:   cfg.Environment,
+		useEgress:     useEgress,
 	}
 
-	if cfg.AccessToken != "" {
+	if cfg.AccessToken != "" || useEgress {
 		sp.initClient()
 		sp.SetConfigured(true)
 	}
@@ -62,12 +70,27 @@ func NewProcessor(cfg Config) *SquareProcessor {
 
 // initClient initializes the Square client
 func (sp *SquareProcessor) initClient() {
-	opts := []option.RequestOption{
-		option.WithToken(sp.accessToken),
+	var opts []option.RequestOption
+	if sp.useEgress {
+		routeID := "square"
+		if sp.environment == "sandbox" {
+			routeID = "square-sandbox"
+		}
+		if baseURL, ok := egress.RouteBaseURL(routeID); ok {
+			opts = append(opts,
+				option.WithToken("egress"),
+				option.WithBaseURL(baseURL),
+				option.WithHTTPClient(egress.HTTPClient(30*time.Second)),
+			)
+		}
 	}
-
-	if sp.environment == "sandbox" {
-		opts = append(opts, option.WithBaseURL("https://connect.squareupsandbox.com"))
+	if len(opts) == 0 {
+		opts = []option.RequestOption{
+			option.WithToken(sp.accessToken),
+		}
+		if sp.environment == "sandbox" {
+			opts = append(opts, option.WithBaseURL("https://connect.squareupsandbox.com"))
+		}
 	}
 
 	reqOpts := core.NewRequestOptions(opts...)
@@ -485,7 +508,7 @@ func (sp *SquareProcessor) CancelAuthorization(ctx context.Context, paymentID st
 
 // IsAvailable checks if the processor is configured and available
 func (sp *SquareProcessor) IsAvailable(ctx context.Context) bool {
-	return sp.accessToken != "" && sp.locationID != "" && sp.paymentsClient != nil
+	return (sp.accessToken != "" || sp.useEgress) && sp.locationID != "" && sp.paymentsClient != nil
 }
 
 // squareCurrency converts currency.Type to Square currency pointer.
