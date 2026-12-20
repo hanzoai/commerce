@@ -68,6 +68,12 @@ import (
 	"hanzo.ai/commerce/util/husd"
 )
 
+// ReadBufferSize is the per-connection HTTP header read buffer of every server
+// commerce stands up. An ML-DSA-65 bearer is about 5.5 KiB (its signature alone is
+// 4,412 base64url characters), past fasthttp's 4 KiB default, which answers a request
+// carrying one with 431.
+const ReadBufferSize = 16 * 1024
+
 // Version, GitCommit, and BuildTime are set via -ldflags at build time.
 // Version's default is the source-of-record release; CI overrides it with
 // the immutable image tag (-X github.com/hanzoai/commerce.Version=<tag>) so
@@ -814,7 +820,7 @@ func (app *App) Bootstrap() error {
 	if app.config.SharedApp != nil {
 		app.Router = app.config.SharedApp
 	} else {
-		app.Router = zip.New(zip.Config{AppName: "commerce", DisableStartupMessage: true})
+		app.Router = zip.New(zip.Config{AppName: "commerce", DisableStartupMessage: true, ReadBufferSize: ReadBufferSize})
 		app.Router.Use(zipmw.Recover())
 		if app.config.Dev {
 			app.Router.Use(middleware.Logger())

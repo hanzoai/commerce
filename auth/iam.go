@@ -3,6 +3,7 @@ package auth
 
 import (
 	"context"
+	"crypto/mldsa"
 	"crypto/rsa"
 	"encoding/base64"
 	"encoding/json"
@@ -106,10 +107,11 @@ type JWKS struct {
 
 // JWK represents a JSON Web Key.
 type JWK struct {
-	Kty string `json:"kty"` // Key type (RSA, EC)
+	Kty string `json:"kty"` // Key type (AKP, RSA, EC)
 	Kid string `json:"kid"` // Key ID
 	Use string `json:"use"` // Key use (sig, enc)
 	Alg string `json:"alg"` // Algorithm
+	Pub string `json:"pub"` // AKP public key (ML-DSA-65), base64url
 	N   string `json:"n"`   // RSA modulus
 	E   string `json:"e"`   // RSA exponent
 	X   string `json:"x"`   // EC X coordinate
@@ -527,6 +529,15 @@ func (c *IAMClient) ValidateToken(ctx context.Context, tokenString string) (*IAM
 		return nil, fmt.Errorf("%w: JWKS unavailable: %v", ErrInvalidToken, err)
 	}
 	kid, _ := token.Header["kid"].(string)
+	if alg, _ := token.Header["alg"].(string); alg == authz.AlgMLDSA65 {
+		if err := c.verifyMLDSA(tokenString, kid, jwks); err != nil {
+			return nil, err
+		}
+		if err := claims.Valid(); err != nil {
+			return nil, err
+		}
+		return claims, nil
+	}
 	key := c.findKey(jwks, kid)
 	if key == nil {
 		return nil, fmt.Errorf("%w: no signing key for kid %q", ErrInvalidToken, kid)
@@ -805,6 +816,37 @@ func (c *IAMClient) getJWKS(ctx context.Context) (*JWKS, error) {
 	jwks.FetchedAt = time.Now()
 	c.jwks = &jwks
 	return c.jwks, nil
+}
+
+// verifyMLDSA checks an ML-DSA-65 token's signature against the AKP key IAM
+// publishes under the token's `kid`. A token that names no `kid` is refused rather
+// than tried against every key.
+func (c *IAMClient) verifyMLDSA(tokenString, kid string, jwks *JWKS) error {
+	if kid == "" {
+		return fmt.Errorf("%w: token names no key id", ErrInvalidToken)
+	}
+	var pk *mldsa.PublicKey
+	for _, k := range jwks.Keys {
+		if k.Kid != kid {
+			continue
+		}
+		if pub, err := (authz.JWK{Kty: k.Kty, Alg: k.Alg, Use: k.Use, Kid: k.Kid, Pub: k.Pub}).PublicKey(); err == nil {
+			pk = pub
+			break
+		}
+	}
+	if pk == nil {
+		return fmt.Errorf("%w: no signing key for kid %q", ErrInvalidToken, kid)
+	}
+	i := strings.LastIndex(tokenString, ".")
+	sig, err := base64.RawURLEncoding.DecodeString(tokenString[i+1:])
+	if err != nil {
+		return fmt.Errorf("%w: signature verification failed: %v", ErrInvalidToken, err)
+	}
+	if err := authz.SigningMethodMLDSA65.Verify(tokenString[:i], sig, pk); err != nil {
+		return fmt.Errorf("%w: signature verification failed: %v", ErrInvalidToken, err)
+	}
+	return nil
 }
 
 // findKey finds a public key in the JWKS by key ID.
