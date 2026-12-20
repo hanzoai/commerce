@@ -234,6 +234,11 @@ type IAMClaims struct {
 	// one SuperAdmin predicate, authz.Claims.Sudo, is asked of — see Authz.
 	Orgs []authz.Membership `json:"orgs,omitempty"`
 	Type string             `json:"type,omitempty"`
+	// Runner is IAM's signed marker on the token it mints for an organization's CI
+	// runner. Where it is present the subject is a program whatever its `orgs` say:
+	// a runner names its org with the role admin, which is also the shape of a person
+	// who administers it, and the marker is what tells them apart.
+	Runner *authz.RunnerMark `json:"hanzo_runner,omitempty"`
 	// Sudo is the identity edge's SuperAdmin verdict: authz.Claims.Sudo, a PERSON
 	// whose own org is the reserved "admin" org, compared verbatim. The edge decides
 	// it — cloud's SanitizeIdentity or authz/edge in front of commerce, EdgeAuth at a
@@ -256,7 +261,7 @@ func (c *IAMClaims) Authz() *authz.Claims {
 	if c == nil {
 		return nil
 	}
-	return &authz.Claims{Owner: c.Owner, Orgs: c.Orgs, Type: c.Type}
+	return &authz.Claims{Owner: c.Owner, Orgs: c.Orgs, Type: c.Type, Runner: c.Runner}
 }
 
 // IsSuperAdmin reports whether these claims belong to a Hanzo PLATFORM SuperAdmin —

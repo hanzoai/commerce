@@ -222,3 +222,38 @@ func TestAClassicalOnlySetVerifiesNothing(t *testing.T) {
 		t.Fatal("an ML-DSA-65 token verified against an RSA entry")
 	}
 }
+
+// The runner marker IAM signs reaches the one predicate: a runner names its org
+// with the role admin, so without the marker it reads as the org's administrator
+// and, in the admin org, as a SuperAdmin.
+func TestARunnerMarkReachesTheOnePredicate(t *testing.T) {
+	key := authtest.Key(t)
+	c := publishing(t, authtest.AKP("k1", key))
+	claims := func(withMark bool) jwt.MapClaims {
+		m := claimsFor(time.Now().Add(time.Hour))
+		m["orgs"] = []map[string]string{{"org": "admin", "role": "owner"}}
+		if withMark {
+			m["hanzo_runner"] = map[string]string{"for": "acme", "kind": "org", "id": "r-1"}
+		}
+		return m
+	}
+
+	person, err := c.ValidateToken(context.Background(), authtest.Sign(t, key, "k1", claims(false)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if person.Runner != nil || person.Authz().Machine() || !person.Authz().Sudo() {
+		t.Fatalf("a person of the admin org reads as runner=%v machine=%v sudo=%v", person.Runner, person.Authz().Machine(), person.Authz().Sudo())
+	}
+
+	runner, err := c.ValidateToken(context.Background(), authtest.Sign(t, key, "k1", claims(true)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := runner.Authz().Runner; got == nil || got.For != "acme" || got.Kind != "org" || got.ID != "r-1" {
+		t.Fatalf("the marker reached the predicate as %+v", got)
+	}
+	if !runner.Authz().Machine() || runner.Authz().Sudo() {
+		t.Fatalf("a runner reads as machine=%v sudo=%v", runner.Authz().Machine(), runner.Authz().Sudo())
+	}
+}
