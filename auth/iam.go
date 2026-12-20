@@ -548,9 +548,10 @@ func (c *IAMClient) ValidateToken(ctx context.Context, tokenString string) (*IAM
 		return nil, fmt.Errorf("%w: no signing key for kid %q", ErrInvalidToken, kid)
 	}
 	verifiedToken, err := jwt.ParseWithClaims(tokenString, &IAMClaims{}, func(t *jwt.Token) (interface{}, error) {
-		// Pin RSA — never let a token pick HS256/none and turn the public
-		// key into a shared HMAC secret (alg-confusion).
-		if _, ok := t.Method.(*jwt.SigningMethodRSA); !ok {
+		// Pin RS256, the one classical algorithm a live person's token still
+		// carries — never let a token pick HS256/none and turn the public key
+		// into a shared HMAC secret (alg-confusion), nor RS384/RS512.
+		if t.Method != jwt.SigningMethodRS256 {
 			return nil, fmt.Errorf("unexpected signing method %q", t.Header["alg"])
 		}
 		return key, nil

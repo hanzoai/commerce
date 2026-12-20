@@ -188,6 +188,31 @@ func TestRS256StillAccepted(t *testing.T) {
 	}
 }
 
+// RS256 is the one classical algorithm read at this stage: the RSA key signs
+// RS384 and RS512 too, and neither is accepted.
+func TestOnlyRS256IsClassical(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := publishing(t, map[string]any{
+		"kty": "RSA", "kid": "r1", "use": "sig", "alg": "RS256",
+		"n": b64.EncodeToString(key.N.Bytes()),
+		"e": b64.EncodeToString(big.NewInt(int64(key.E)).Bytes()),
+	})
+	for _, m := range []jwt.SigningMethod{jwt.SigningMethodRS384, jwt.SigningMethodRS512, jwt.SigningMethodPS256} {
+		tok := jwt.NewWithClaims(m, claimsFor(time.Now().Add(time.Hour)))
+		tok.Header["kid"] = "r1"
+		signed, err := tok.SignedString(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.ValidateToken(context.Background(), signed); err == nil {
+			t.Fatalf("a %s token was accepted", m.Alg())
+		}
+	}
+}
+
 // retiredJWK is the entry IAM first published a key as: kty MLDSA, alg MLDSA65, the
 // raw public key in x.
 func retiredJWK(kid string, pk *mldsa.PublicKey) map[string]any {
