@@ -10,6 +10,7 @@ import (
 	"crypto/rsa"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -279,10 +280,10 @@ func TestTheRetiredSpellingIsStillRead(t *testing.T) {
 	}
 }
 
-// The runner marker IAM signs reaches the one predicate: a runner names its org
-// with the role admin, so without the marker it reads as the org's administrator
-// and, in the admin org, as a SuperAdmin.
-func TestARunnerMarkReachesTheOnePredicate(t *testing.T) {
+// A runner names its org with the role admin, so without its marker it reads as
+// the org's administrator and, in the admin org, as a SuperAdmin. The person is
+// that SuperAdmin; the same claims with the marker are refused.
+func TestARunnerIsNotThePersonOfTheAdminOrg(t *testing.T) {
 	key := newKey(t)
 	c := publishing(t, akp("k1", key.PublicKey()))
 	claims := func(withMark bool) jwt.MapClaims {
@@ -302,14 +303,7 @@ func TestARunnerMarkReachesTheOnePredicate(t *testing.T) {
 		t.Fatalf("a person of the admin org reads as runner=%v machine=%v sudo=%v", person.Runner, person.Authz().Machine(), person.Authz().Sudo())
 	}
 
-	runner, err := c.ValidateToken(context.Background(), signedMLDSA(t, key, "k1", claims(true)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := runner.Authz().Runner; got == nil || got.For != "acme" || got.Kind != "org" || got.ID != "r-1" {
-		t.Fatalf("the marker reached the predicate as %+v", got)
-	}
-	if !runner.Authz().Machine() || runner.Authz().Sudo() {
-		t.Fatalf("a runner reads as machine=%v sudo=%v", runner.Authz().Machine(), runner.Authz().Sudo())
+	if _, err := c.ValidateToken(context.Background(), signedMLDSA(t, key, "k1", claims(true))); !errors.Is(err, ErrRunnerToken) {
+		t.Fatalf("a runner's token was served: %v", err)
 	}
 }
