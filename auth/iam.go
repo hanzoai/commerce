@@ -3,20 +3,20 @@ package auth
 
 import (
 	"context"
-	"crypto/mldsa"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/golang-jwt/jwt"
 	"hanzo.ai/authz"
+	"hanzo.ai/authz/edge"
 )
 
 // Standard OAuth2/OIDC errors
@@ -79,7 +79,7 @@ func DefaultScopes() []string {
 type IAMClient struct {
 	config    *IAMConfig
 	discovery *OIDCDiscovery
-	jwks      *JWKS
+	keys      *edge.Keys
 	mu        sync.RWMutex
 }
 
@@ -102,21 +102,6 @@ type OIDCDiscovery struct {
 // 4,412 base64url characters), past fasthttp's 4 KiB default, which answers a request
 // carrying one with 431.
 const ReadBufferSize = 16 * 1024
-
-// JWKS holds the JSON Web Key Set for token validation.
-type JWKS struct {
-	Keys      []JWK     `json:"keys"`
-	FetchedAt time.Time `json:"-"`
-}
-
-// JWK represents a JSON Web Key: an AKP key carrying an ML-DSA-65 public key.
-type JWK struct {
-	Kty string `json:"kty"` // Key type (AKP)
-	Kid string `json:"kid"` // Key ID
-	Use string `json:"use"` // Key use (sig)
-	Alg string `json:"alg"` // Algorithm (ML-DSA-65)
-	Pub string `json:"pub"` // ML-DSA-65 public key, base64url
-}
 
 // TokenResponse represents the OAuth2 token response.
 type TokenResponse struct {
@@ -482,21 +467,11 @@ func (c *IAMClient) ValidateToken(ctx context.Context, tokenString string) (*IAM
 		return nil, ErrInvalidToken
 	}
 
-	// Validate issuer — accept primary Issuer and any AcceptedIssuers.
-	if claims.Issuer != "" {
-		issuerOK := false
-		allIssuers := append([]string{c.config.Issuer}, c.config.AcceptedIssuers...)
-		actualHost := strings.TrimPrefix(strings.TrimPrefix(claims.Issuer, "https://"), "http://")
-		for _, iss := range allIssuers {
-			expectedHost := strings.TrimPrefix(strings.TrimPrefix(iss, "https://"), "http://")
-			if expectedHost == actualHost {
-				issuerOK = true
-				break
-			}
-		}
-		if !issuerOK {
-			return nil, fmt.Errorf("%w: expected %s, got %s", ErrInvalidIssuer, c.config.Issuer, claims.Issuer)
-		}
+	// The issuer is the configured one or one of AcceptedIssuers, compared exactly.
+	// A token that names no issuer is refused: an absent claim is not a match.
+	issuers := c.issuers()
+	if !slices.Contains(issuers, claims.Issuer) {
+		return nil, fmt.Errorf("%w: expected %s, got %q", ErrInvalidIssuer, c.config.Issuer, claims.Issuer)
 	}
 
 	// Validate audience (client ID).
@@ -523,23 +498,17 @@ func (c *IAMClient) ValidateToken(ctx context.Context, tokenString string) (*IAM
 		return nil, fmt.Errorf("%w: token not issued for this client", ErrInvalidAudience)
 	}
 
-	// Verify the token signature against the IAM JWKS. REQUIRED — fail
-	// closed. Commerce serves a directly-exposed edge, not one behind
-	// hanzoai/gateway, so it is the boundary: a token whose ML-DSA-65 signature
-	// cannot be verified is rejected. An unreachable JWKS and an unknown kid
-	// are both failures to verify, and neither yields claims. Any other
-	// algorithm — none, a symmetric one, a classical one — is refused before a
-	// key is looked up, so a token never picks how it is verified.
-	jwks, err := c.getJWKS(ctx)
-	if err != nil || jwks == nil {
-		return nil, fmt.Errorf("%w: JWKS unavailable: %v", ErrInvalidToken, err)
-	}
-	if alg, _ := token.Header["alg"].(string); alg != authz.AlgMLDSA65 {
-		return nil, fmt.Errorf("%w: unsupported signing method %q", ErrInvalidToken, alg)
-	}
-	kid, _ := token.Header["kid"].(string)
-	if err := c.verifyMLDSA(tokenString, kid, jwks); err != nil {
-		return nil, err
+	// Verify the token against the keys IAM publishes. REQUIRED — fail closed.
+	// Commerce serves a directly-exposed edge, not one behind hanzoai/gateway, so
+	// it is the boundary: a token whose ML-DSA-65 signature cannot be verified is
+	// rejected. The keys are authz's cache (edge.Keys): a kid it does not hold
+	// asks IAM again, at most once per ten seconds, and a set older than the bound
+	// is not served, so a key IAM removed stops verifying. The algorithm, the key
+	// the token names and the issuer are authz.Verify's: any other algorithm — none,
+	// a symmetric one, a classical one — is refused before a key is looked up, so a
+	// token never picks how it is verified.
+	if _, err := authz.Verify(tokenString, c.signingKeys(ctx).Resolve, issuers); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrInvalidToken, err)
 	}
 
 	// Validate time claims
@@ -741,96 +710,42 @@ func (c *IAMClient) getDiscovery(ctx context.Context) (*OIDCDiscovery, error) {
 	return c.discovery, nil
 }
 
-// getJWKS fetches the JSON Web Key Set for token validation.
-func (c *IAMClient) getJWKS(ctx context.Context) (*JWKS, error) {
-	c.mu.RLock()
-	// Cache JWKS for 1 hour
-	if c.jwks != nil && time.Since(c.jwks.FetchedAt) < time.Hour {
-		c.mu.RUnlock()
-		return c.jwks, nil
-	}
-	c.mu.RUnlock()
-
-	// Resolve JWKS URI. Priority:
-	// 1. Explicit JwksURI config override (avoids discovery round-trip and
-	//    HTTPS mismatch when the IAM service is behind an internal HTTP-only endpoint).
-	// 2. OIDC discovery document's jwks_uri field.
-	// 3. Fallback: Issuer + "/v1/iam/.well-known/jwks".
-	jwksURI := c.config.JwksURI
-	if jwksURI == "" {
-		jwksURI = c.config.Issuer + "/v1/iam/.well-known/jwks"
-		if discovery, err := c.getDiscovery(ctx); err == nil && discovery.JwksURI != "" {
-			jwksURI = discovery.JwksURI
+// issuers are the issuers this client trusts: the configured one and each of
+// AcceptedIssuers, without a trailing slash and never empty.
+func (c *IAMClient) issuers() []string {
+	out := make([]string, 0, 1+len(c.config.AcceptedIssuers))
+	for _, iss := range append([]string{c.config.Issuer}, c.config.AcceptedIssuers...) {
+		if iss = strings.TrimRight(iss, "/"); iss != "" {
+			out = append(out, iss)
 		}
 	}
-
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	// Double-check after acquiring write lock
-	if c.jwks != nil && time.Since(c.jwks.FetchedAt) < time.Hour {
-		return c.jwks, nil
-	}
-
-	req, err := http.NewRequestWithContext(ctx, "GET", jwksURI, nil)
-	if err != nil {
-		return nil, err
-	}
-
-	resp, err := c.config.HTTPClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("JWKS fetch failed: status %d", resp.StatusCode)
-	}
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-
-	var jwks JWKS
-	if err := json.Unmarshal(body, &jwks); err != nil {
-		return nil, err
-	}
-
-	jwks.FetchedAt = time.Now()
-	c.jwks = &jwks
-	return c.jwks, nil
+	return out
 }
 
-// verifyMLDSA checks an ML-DSA-65 token's signature against the AKP key IAM
-// publishes under the token's `kid`. A token that names no `kid` is refused rather
-// than tried against every key.
-func (c *IAMClient) verifyMLDSA(tokenString, kid string, jwks *JWKS) error {
-	if kid == "" {
-		return fmt.Errorf("%w: token names no key id", ErrInvalidToken)
+// signingKeys is the cache of the keys IAM publishes. The URL is resolved once, in
+// this order: the JwksURI override (which avoids a discovery round-trip and the
+// HTTPS mismatch when IAM sits behind an internal HTTP-only endpoint), the OIDC
+// discovery document's jwks_uri, and IAM's own path under the issuer.
+func (c *IAMClient) signingKeys(ctx context.Context) *edge.Keys {
+	c.mu.RLock()
+	k := c.keys
+	c.mu.RUnlock()
+	if k != nil {
+		return k
 	}
-	var pk *mldsa.PublicKey
-	for _, k := range jwks.Keys {
-		if k.Kid != kid {
-			continue
+	uri := c.config.JwksURI
+	if uri == "" {
+		uri = c.config.Issuer + "/v1/iam/.well-known/jwks"
+		if discovery, err := c.getDiscovery(ctx); err == nil && discovery.JwksURI != "" {
+			uri = discovery.JwksURI
 		}
-		if pub, err := (authz.JWK{Kty: k.Kty, Alg: k.Alg, Use: k.Use, Kid: k.Kid, Pub: k.Pub}).PublicKey(); err == nil {
-			pk = pub
-			break
-		}
 	}
-	if pk == nil {
-		return fmt.Errorf("%w: no signing key for kid %q", ErrInvalidToken, kid)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.keys == nil {
+		c.keys = edge.NewKeys(uri, 0)
 	}
-	i := strings.LastIndex(tokenString, ".")
-	sig, err := base64.RawURLEncoding.DecodeString(tokenString[i+1:])
-	if err != nil {
-		return fmt.Errorf("%w: signature verification failed: %v", ErrInvalidToken, err)
-	}
-	if err := authz.SigningMethodMLDSA65.Verify(tokenString[:i], sig, pk); err != nil {
-		return fmt.Errorf("%w: signature verification failed: %v", ErrInvalidToken, err)
-	}
-	return nil
+	return c.keys
 }
 
 // Convenience functions for common operations
