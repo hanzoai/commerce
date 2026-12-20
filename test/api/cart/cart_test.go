@@ -1,10 +1,10 @@
 package test
 
 import (
+	"github.com/icrowley/fake"
 	"hanzo.ai/commerce/models/cart"
 	"hanzo.ai/commerce/models/coupon"
 	"hanzo.ai/commerce/models/user"
-	"github.com/icrowley/fake"
 
 	. "hanzo.ai/commerce/util/test/ginkgo"
 )

@@ -411,11 +411,13 @@ type ReconResultRecord struct {
 	Payload  string    `json:"-" datastore:",noindex"`
 }
 
-func (r *ReconResultRecord) Kind() string                               { return "recon-result" }
-func (r *ReconResultRecord) Load(ps []datastore.Property) error         { return datastore.LoadStruct(r, ps) }
-func (r *ReconResultRecord) Save() (ps []datastore.Property, err error) { return datastore.SaveStruct(r) }
-func (r *ReconResultRecord) Validator() *val.Validator                  { return nil }
-func (r *ReconResultRecord) MintRequiresAuthorization() bool            { return false }
+func (r *ReconResultRecord) Kind() string                       { return "recon-result" }
+func (r *ReconResultRecord) Load(ps []datastore.Property) error { return datastore.LoadStruct(r, ps) }
+func (r *ReconResultRecord) Save() (ps []datastore.Property, err error) {
+	return datastore.SaveStruct(r)
+}
+func (r *ReconResultRecord) Validator() *val.Validator       { return nil }
+func (r *ReconResultRecord) MintRequiresAuthorization() bool { return false }
 
 var _ mintauth.Guarded = (*ReconResultRecord)(nil)
 

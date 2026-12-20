@@ -25,18 +25,18 @@ import (
 // credentials), even when all platform env vars are set.
 func TestCheckoutProviders_NeverFallBackToPlatformCredentials(t *testing.T) {
 	t.Cleanup(processor.EnvSeed{
-		"SQUARE_ENVIRONMENT":            "production",
-		"SQUARE_ACCESS_TOKEN":           "EAAA_PLATFORM_PROD",
-		"SQUARE_LOCATION_ID":            "LOC_PLATFORM_PROD",
-		"SQUARE_SANDBOX_ACCESS_TOKEN":   "EAAA_PLATFORM_SBX",
-		"SQUARE_SANDBOX_LOCATION_ID":    "LOC_PLATFORM_SBX",
-		"PAYPAL_ENVIRONMENT":            "live",
-		"PAYPAL_CLIENT_ID":              "pp_cid_PLATFORM_LIVE",
-		"PAYPAL_CLIENT_SECRET":          "pp_sec_PLATFORM_LIVE",
-		"PAYPAL_SANDBOX_CLIENT_ID":      "pp_cid_PLATFORM_SBX",
-		"PAYPAL_SANDBOX_CLIENT_SECRET":  "pp_sec_PLATFORM_SBX",
-		"STRIPE_SECRET_KEY":             "sk_live_PLATFORM",
-		"STRIPE_TEST_SECRET_KEY":        "sk_test_PLATFORM",
+		"SQUARE_ENVIRONMENT":           "production",
+		"SQUARE_ACCESS_TOKEN":          "EAAA_PLATFORM_PROD",
+		"SQUARE_LOCATION_ID":           "LOC_PLATFORM_PROD",
+		"SQUARE_SANDBOX_ACCESS_TOKEN":  "EAAA_PLATFORM_SBX",
+		"SQUARE_SANDBOX_LOCATION_ID":   "LOC_PLATFORM_SBX",
+		"PAYPAL_ENVIRONMENT":           "live",
+		"PAYPAL_CLIENT_ID":             "pp_cid_PLATFORM_LIVE",
+		"PAYPAL_CLIENT_SECRET":         "pp_sec_PLATFORM_LIVE",
+		"PAYPAL_SANDBOX_CLIENT_ID":     "pp_cid_PLATFORM_SBX",
+		"PAYPAL_SANDBOX_CLIENT_SECRET": "pp_sec_PLATFORM_SBX",
+		"STRIPE_SECRET_KEY":            "sk_live_PLATFORM",
+		"STRIPE_TEST_SECRET_KEY":       "sk_test_PLATFORM",
 	}.Apply())
 
 	unconfiguredSandbox := &organization.Organization{Name: "merchant-sandbox", Live: false}

@@ -281,19 +281,25 @@ func (s *Service) applyTopic(c *zip.Ctx, src *hub.StoreSource, topic, delivery s
 		return done(map[string]any{"ok": true, "ingested": ingested, "echoes": echoes})
 
 	case "product.deleted":
-		var d struct{ ID any `json:"id"` }
+		var d struct {
+			ID any `json:"id"`
+		}
 		_ = json.Unmarshal(rawBody, &d)
 		_ = s.Engine.DeleteExternalEntity(ctx, src.OrgId, src.SourceId, hub.EntityProduct, stringifyAny(d.ID))
 		return done(map[string]any{"ok": true})
 
 	case "order.deleted":
-		var d struct{ ID any `json:"id"` }
+		var d struct {
+			ID any `json:"id"`
+		}
 		_ = json.Unmarshal(rawBody, &d)
 		_ = s.Engine.DeleteExternalEntity(ctx, src.OrgId, src.SourceId, hub.EntityOrder, stringifyAny(d.ID))
 		return done(map[string]any{"ok": true})
 
 	case "customer.deleted":
-		var d struct{ ID any `json:"id"` }
+		var d struct {
+			ID any `json:"id"`
+		}
 		_ = json.Unmarshal(rawBody, &d)
 		_ = s.Engine.DeleteExternalEntity(ctx, src.OrgId, src.SourceId, hub.EntityCustomer, stringifyAny(d.ID))
 		return done(map[string]any{"ok": true})

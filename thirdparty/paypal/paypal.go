@@ -17,8 +17,8 @@ import (
 	"hanzo.ai/commerce/models/order"
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/models/payment"
-	"hanzo.ai/commerce/types/integration"
 	"hanzo.ai/commerce/thirdparty/paypal/responses"
+	"hanzo.ai/commerce/types/integration"
 )
 
 type Client struct {

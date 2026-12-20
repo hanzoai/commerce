@@ -62,7 +62,7 @@ func BuildEnvelope(src *hub.StoreSource, job *hub.OutboundJob) OutboundEnvelope 
 					"regular_price":  shopify.FormatMoneyDecimal(v.PriceCents, cur),
 					"manage_stock":   v.ManageStock,
 					"stock_quantity": v.Inventory,
-					"status":          map[bool]string{true: "publish", false: "private"}[v.Available],
+					"status":         map[bool]string{true: "publish", false: "private"}[v.Available],
 				})
 			}
 			pType := "simple"

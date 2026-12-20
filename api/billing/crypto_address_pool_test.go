@@ -101,8 +101,8 @@ func (f *fakePoolCustody) ConfigureAccount(_ context.Context, _, secretRef strin
 	f.SetConfigured(ok)
 	return ok
 }
-func (f *fakePoolCustody) ClearAccount()                                     { f.SetConfigured(false) }
-func (f *fakePoolCustody) SeedSecretEnvNames() []string                      { return nil }
+func (f *fakePoolCustody) ClearAccount()                { f.SetConfigured(false) }
+func (f *fakePoolCustody) SeedSecretEnvNames() []string { return nil }
 func (f *fakePoolCustody) SeedAccountFromEnv(map[string]string, func(string) string) (processor.SeededAccount, bool, bool) {
 	return processor.SeededAccount{}, false, false
 }

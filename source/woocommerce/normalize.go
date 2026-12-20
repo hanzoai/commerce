@@ -282,14 +282,14 @@ func NormalizeCustomers(raw []byte) ([]hub.CanonicalCustomer, error) {
 }
 
 type wcOrderRow struct {
-	ID             int    `json:"id"`
-	Number         string `json:"number"`
-	Status         string `json:"status"`
-	Currency       string `json:"currency"`
-	Total          string `json:"total"`
-	DiscountTotal  string `json:"discount_total"`
-	CustomerID     int    `json:"customer_id"`
-	Billing        struct {
+	ID            int    `json:"id"`
+	Number        string `json:"number"`
+	Status        string `json:"status"`
+	Currency      string `json:"currency"`
+	Total         string `json:"total"`
+	DiscountTotal string `json:"discount_total"`
+	CustomerID    int    `json:"customer_id"`
+	Billing       struct {
 		Email string `json:"email"`
 	} `json:"billing"`
 	DateCreatedGMT  string `json:"date_created_gmt"`

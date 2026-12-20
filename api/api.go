@@ -5,6 +5,7 @@ import (
 
 	"zap-proto.io/zip"
 
+	"hanzo.ai/commerce/api/admin"
 	"hanzo.ai/commerce/api/resources"
 	"hanzo.ai/commerce/billing/paywall"
 	"hanzo.ai/commerce/config"
@@ -12,7 +13,6 @@ import (
 	"hanzo.ai/commerce/models/payment"
 	"hanzo.ai/commerce/models/site"
 	"hanzo.ai/commerce/models/token"
-	"hanzo.ai/commerce/api/admin"
 
 	// "hanzo.ai/commerce/models/transaction"
 
@@ -54,9 +54,9 @@ import (
 	orderApi "hanzo.ai/commerce/api/order"
 	organizationApi "hanzo.ai/commerce/api/organization"
 	payablesApi "hanzo.ai/commerce/api/payables"
-	productionApi "hanzo.ai/commerce/api/production"
 	planApi "hanzo.ai/commerce/api/plan"
 	pricingApi "hanzo.ai/commerce/api/pricing"
+	productionApi "hanzo.ai/commerce/api/production"
 	producttaxonomyApi "hanzo.ai/commerce/api/producttaxonomy"
 	promoApi "hanzo.ai/commerce/api/promo"
 	promotionApi "hanzo.ai/commerce/api/promotion"
@@ -66,12 +66,12 @@ import (
 	searchApi "hanzo.ai/commerce/api/search"
 	storeApi "hanzo.ai/commerce/api/store"
 	subscriptionApi "hanzo.ai/commerce/api/subscription"
-	"hanzo.ai/commerce/source"
 	taxApi "hanzo.ai/commerce/api/tax"
 	transactionApi "hanzo.ai/commerce/api/transaction"
 	uploadApi "hanzo.ai/commerce/api/upload"
 	userApi "hanzo.ai/commerce/api/user"
 	xdApi "hanzo.ai/commerce/api/xd"
+	"hanzo.ai/commerce/source"
 
 	dashv2Api "hanzo.ai/commerce/api/dashv2"
 	bitcoinApi "hanzo.ai/commerce/thirdparty/bitcoin/api"

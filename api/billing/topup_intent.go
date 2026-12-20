@@ -333,13 +333,17 @@ func OpenTopupIntent(ctx context.Context, org *organization.Organization, in Top
 		sess.Line, sess.Plan, sess.Level, sess.Quantity, sess.Interval, sess.Coupon, sess.TotalCents, sess.Intent =
 			checkoutsession.Plan, planSlug, in.Level, in.Quantity, string(planInterval), strings.TrimSpace(in.Coupon), in.AmountCents, out.ID
 		if serr := checkoutsession.Put(sess); serr != nil {
-			if c, ok := sp.(interface{ CancelIntent(context.Context, string) error }); ok {
+			if c, ok := sp.(interface {
+				CancelIntent(context.Context, string) error
+			}); ok {
 				_ = c.CancelIntent(ctx, out.ID)
 			}
 			return nil, fault(503, "billing is temporarily unavailable; please retry", serr)
 		}
 		if perr := pendingintent.PutRef(out.ID, org.Name, strings.ToLower(in.Subject), pendingintent.Plan, sess.Id(), in.AmountCents, "usd", org.TestMode()); perr != nil {
-			if c, ok := sp.(interface{ CancelIntent(context.Context, string) error }); ok {
+			if c, ok := sp.(interface {
+				CancelIntent(context.Context, string) error
+			}); ok {
 				_ = c.CancelIntent(ctx, out.ID)
 			}
 			return nil, fault(503, "billing is temporarily unavailable; please retry", perr)

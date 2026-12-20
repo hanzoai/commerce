@@ -625,4 +625,3 @@ func TestSyncOnce_KrakenCreditsAndWarmsPoolEvenWhenChainRPCErrors(t *testing.T) 
 		t.Fatalf("balance = %d cents, want 1500", split.Balance)
 	}
 }
-

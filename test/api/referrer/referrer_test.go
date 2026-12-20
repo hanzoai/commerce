@@ -4,10 +4,10 @@ import (
 	"math/rand"
 	"time"
 
+	"github.com/icrowley/fake"
 	"hanzo.ai/commerce/models/affiliate"
 	"hanzo.ai/commerce/models/referrer"
 	"hanzo.ai/commerce/models/user"
-	"github.com/icrowley/fake"
 
 	. "hanzo.ai/commerce/util/test/ginkgo"
 )

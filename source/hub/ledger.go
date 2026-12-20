@@ -17,17 +17,17 @@ import (
 
 // CanonicalVariant is the provider-neutral variant representation hashed by SyncLedger.
 type CanonicalVariant struct {
-	ExternalId string            `json:"externalId,omitempty"`
-	SKU        string            `json:"sku"`
-	Name       string            `json:"name"`
-	PriceCents currency.Cents    `json:"priceCents"`
-	MSRPCents  currency.Cents    `json:"msrpCents,omitempty"`
-	Available  bool              `json:"available"`
-	ManageStock bool             `json:"manageStock"`
-	Inventory  int               `json:"inventory"`
-	ImageURL   string            `json:"imageUrl,omitempty"`
-	Barcode    string            `json:"barcode,omitempty"`
-	Options    map[string]string `json:"options,omitempty"`
+	ExternalId  string            `json:"externalId,omitempty"`
+	SKU         string            `json:"sku"`
+	Name        string            `json:"name"`
+	PriceCents  currency.Cents    `json:"priceCents"`
+	MSRPCents   currency.Cents    `json:"msrpCents,omitempty"`
+	Available   bool              `json:"available"`
+	ManageStock bool              `json:"manageStock"`
+	Inventory   int               `json:"inventory"`
+	ImageURL    string            `json:"imageUrl,omitempty"`
+	Barcode     string            `json:"barcode,omitempty"`
+	Options     map[string]string `json:"options,omitempty"`
 }
 
 // CanonicalProduct is the provider-neutral product representation.

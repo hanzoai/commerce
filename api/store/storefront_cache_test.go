@@ -24,14 +24,14 @@ import (
 )
 
 type storefrontCacheFixture struct {
-	ctx        ae.Context
-	cl         *zipclient.Client
-	carbonOrg  *organization.Organization
-	carbonPub  string
-	carbonKey  string
-	acmeOrg    *organization.Organization
-	acmePub    string
-	acmeKey    string
+	ctx       ae.Context
+	cl        *zipclient.Client
+	carbonOrg *organization.Organization
+	carbonPub string
+	carbonKey string
+	acmeOrg   *organization.Organization
+	acmePub   string
+	acmeKey   string
 }
 
 func newStorefrontCacheFixture(t *testing.T) *storefrontCacheFixture {

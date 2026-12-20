@@ -1,8 +1,8 @@
 package test
 
 import (
-	"hanzo.ai/commerce/models/product"
 	"github.com/icrowley/fake"
+	"hanzo.ai/commerce/models/product"
 
 	. "hanzo.ai/commerce/util/test/ginkgo"
 )

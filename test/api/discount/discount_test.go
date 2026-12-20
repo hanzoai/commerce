@@ -4,8 +4,8 @@ import (
 	"math/rand"
 	"time"
 
-	"hanzo.ai/commerce/models/discount"
 	"github.com/icrowley/fake"
+	"hanzo.ai/commerce/models/discount"
 
 	. "hanzo.ai/commerce/util/test/ginkgo"
 )

@@ -149,7 +149,7 @@ func (d *Driver) ActivatePixel(ctx context.Context, src *hub.StoreSource, creds 
 		}`
 		var res struct {
 			WebPixelUpdate struct {
-				WebPixel   struct{ ID string } `json:"webPixel"`
+				WebPixel   struct{ ID string }        `json:"webPixel"`
 				UserErrors []struct{ Message string } `json:"userErrors"`
 			} `json:"webPixelUpdate"`
 		}
@@ -173,7 +173,7 @@ func (d *Driver) ActivatePixel(ctx context.Context, src *hub.StoreSource, creds 
 	}`
 	var res struct {
 		WebPixelCreate struct {
-			WebPixel   struct{ ID string } `json:"webPixel"`
+			WebPixel   struct{ ID string }        `json:"webPixel"`
 			UserErrors []struct{ Message string } `json:"userErrors"`
 		} `json:"webPixelCreate"`
 	}
@@ -209,9 +209,9 @@ func (d *Driver) FetchCustomer(ctx context.Context, src *hub.StoreSource, creds 
 	}`
 	var res struct {
 		Customer *struct {
-			ID                 string `json:"id"`
-			FirstName          string `json:"firstName"`
-			LastName           string `json:"lastName"`
+			ID                  string `json:"id"`
+			FirstName           string `json:"firstName"`
+			LastName            string `json:"lastName"`
 			DefaultEmailAddress *struct {
 				EmailAddress       string `json:"emailAddress"`
 				MarketingState     string `json:"marketingState"`
@@ -313,8 +313,8 @@ func (d *Driver) pushProduct(ctx context.Context, src *hub.StoreSource, token st
 	variants := make([]map[string]any, 0, max(1, len(cp.Variants)))
 	if len(cp.Variants) == 0 {
 		variants = append(variants, map[string]any{
-			"sku":         cp.SKU,
-			"price":       FormatMoneyDecimal(cp.PriceCents, cur),
+			"sku":          cp.SKU,
+			"price":        FormatMoneyDecimal(cp.PriceCents, cur),
 			"optionValues": []map[string]string{{"optionName": "Title", "name": "Default Title"}},
 		})
 	} else {
@@ -421,7 +421,7 @@ func (d *Driver) pushCoupon(ctx context.Context, src *hub.StoreSource, token str
 		}
 		value = map[string]any{
 			"discountAmount": map[string]any{
-				"amount":            FormatMoneyDecimal( ParseMoneyCents(fmt.Sprintf("%.2f", float64(cc.Amount)/100.0), cur), cur),
+				"amount":            FormatMoneyDecimal(ParseMoneyCents(fmt.Sprintf("%.2f", float64(cc.Amount)/100.0), cur), cur),
 				"appliesOnEachItem": false,
 			},
 		}
@@ -429,11 +429,11 @@ func (d *Driver) pushCoupon(ctx context.Context, src *hub.StoreSource, token str
 		value = map[string]any{"percentage": float64(cc.Amount) / 100.0}
 	}
 	basic := map[string]any{
-		"title":                cc.Name,
-		"code":                 cc.Code,
-		"startsAt":             time.Now().UTC().Format(time.RFC3339),
-		"customerSelection":    map[string]any{"all": true},
-		"customerGets":         map[string]any{"value": value, "items": map[string]any{"all": true}},
+		"title":                  cc.Name,
+		"code":                   cc.Code,
+		"startsAt":               time.Now().UTC().Format(time.RFC3339),
+		"customerSelection":      map[string]any{"all": true},
+		"customerGets":           map[string]any{"value": value, "items": map[string]any{"all": true}},
 		"appliesOncePerCustomer": cc.Once,
 	}
 	if cc.Limit > 0 {
@@ -584,10 +584,10 @@ func (d *Driver) pushCampaign(ctx context.Context, src *hub.StoreSource, token s
 	}
 	err := d.GraphQL(ctx, src, token, mut, map[string]any{
 		"input": map[string]any{
-			"remoteId":        act.CampaignId,
-			"title":           act.Title,
-			"remoteUrl":       act.URL,
-			"tactic":          "NEWSLETTER",
+			"remoteId":             act.CampaignId,
+			"title":                act.Title,
+			"remoteUrl":            act.URL,
+			"tactic":               "NEWSLETTER",
 			"marketingChannelType": "EMAIL",
 		},
 	}, &res)

@@ -18,8 +18,8 @@ import (
 	"fmt"
 	"time"
 
-	"hanzo.ai/commerce/store"
 	kv "github.com/hanzokv/go/v9"
+	"hanzo.ai/commerce/store"
 )
 
 // KVConfig holds the base-backed KV configuration. Base needs only a data

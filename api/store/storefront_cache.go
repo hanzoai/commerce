@@ -78,10 +78,11 @@ func InvalidateStoreCatalogCache(orgKey string) {
 }
 
 // setStorefrontCacheHeaders enforces tenant-safe HTTP caching:
-// - Authenticated requests (Authorization header or session cookie) receive Cache-Control: no-store.
-// - Publishable-key storefront catalog reads receive private caching + Vary over all tenant/locale dimensions
-//   so a shared CDN can never serve one tenant response to another tenant.
-// - Emits a strong ETag derived from org_id + catalog_version + host + query + currency + locale.
+//   - Authenticated requests (Authorization header or session cookie) receive Cache-Control: no-store.
+//   - Publishable-key storefront catalog reads receive private caching + Vary over all tenant/locale dimensions
+//     so a shared CDN can never serve one tenant response to another tenant.
+//   - Emits a strong ETag derived from org_id + catalog_version + host + query + currency + locale.
+//
 // Returns true if the client already has the current ETag (304 Not Modified written).
 // StorefrontCatalogETag derives the strong ETag for a storefront catalog response
 // from tenant identity, catalog version, and request dimensions.

@@ -719,56 +719,56 @@ func subscribe(ctx context.Context, org *organization.Organization, in Subscribe
 	// subscription conflict guards because they never touch or replace subscriptions.
 	starts := time.Time{}
 	if !testModeCoupon {
-	if waiting := scheduledFor(db, in.Subject, org.TestMode()); waiting != nil {
-		abandon()
-		return nil, saleRefusal{saleHeld, fmt.Sprintf(
-			"this account's %q plan already starts by card on %s (subscription %s); cancel it to buy another",
-			subscriptionSlug(waiting), waiting.PeriodStart.UTC().Format(time.DateOnly), waiting.Id())}
-	}
-	// A plan paid outside checkout, or one the balance used to renew, does not renew
-	// by card. Bought by card while it runs, the card plan starts when it ends, so
-	// nothing is paid twice: the card is kept now and charged at that start.
-	if held != nil && followed(held) {
-		starts = held.PeriodEnd
-	}
-	switch {
-	case starts.IsZero():
-	case in.Wallet:
-		abandon()
-		return nil, saleRefusal{saleRefused, fmt.Sprintf(
-			"this account's plan runs to %s, and a plan that starts then is charged to a card on file: a wallet keeps none, so pay with a card",
-			starts.UTC().Format(time.DateOnly))}
-	case bal > 0:
-		abandon()
-		return nil, coded(saleRefused, "balance_out_of_range", fmt.Sprintf(
-			"this account's plan runs to %s and the card plan starts then, charging nothing today, so it takes no starting balance",
-			starts.UTC().Format(time.DateOnly)))
-	case couponCode != "":
-		abandon()
-		return nil, saleRefusal{saleRefused, fmt.Sprintf(
-			"this account's plan runs to %s and the card plan starts then, charging nothing today; a coupon is redeemed on a charge made today",
-			starts.UTC().Format(time.DateOnly))}
-	}
-	if held != nil && starts.IsZero() {
-		heldSlug := held.Plan.Slug
-		if heldSlug == "" {
-			heldSlug = held.PlanId
-		}
-		isYear := in.Interval == types.Yearly
-		heldYear := held.Plan.Interval == types.Yearly || string(held.Plan.Interval) == "year"
-		samePlan := (heldSlug == planID || held.PlanId == planID) && held.Plan.Price == p.Price
-		sameInterval := (isYear == heldYear)
-		sameQty := in.Quantity <= 1 || held.Quantity == in.Quantity
-		// A trial opened before commerce stopped selling them converts to nothing, so
-		// its holder buys the plan like anyone else: the sale replaces the trial once
-		// its payment settles.
-		if held.Status != subscription.Trialing && samePlan && sameInterval && sameQty {
+		if waiting := scheduledFor(db, in.Subject, org.TestMode()); waiting != nil {
 			abandon()
 			return nil, saleRefusal{saleHeld, fmt.Sprintf(
-				"this account already pays for the %q plan (subscription %s); change that subscription instead of buying a second one",
-				heldSlug, held.Id())}
+				"this account's %q plan already starts by card on %s (subscription %s); cancel it to buy another",
+				subscriptionSlug(waiting), waiting.PeriodStart.UTC().Format(time.DateOnly), waiting.Id())}
 		}
-	}
+		// A plan paid outside checkout, or one the balance used to renew, does not renew
+		// by card. Bought by card while it runs, the card plan starts when it ends, so
+		// nothing is paid twice: the card is kept now and charged at that start.
+		if held != nil && followed(held) {
+			starts = held.PeriodEnd
+		}
+		switch {
+		case starts.IsZero():
+		case in.Wallet:
+			abandon()
+			return nil, saleRefusal{saleRefused, fmt.Sprintf(
+				"this account's plan runs to %s, and a plan that starts then is charged to a card on file: a wallet keeps none, so pay with a card",
+				starts.UTC().Format(time.DateOnly))}
+		case bal > 0:
+			abandon()
+			return nil, coded(saleRefused, "balance_out_of_range", fmt.Sprintf(
+				"this account's plan runs to %s and the card plan starts then, charging nothing today, so it takes no starting balance",
+				starts.UTC().Format(time.DateOnly)))
+		case couponCode != "":
+			abandon()
+			return nil, saleRefusal{saleRefused, fmt.Sprintf(
+				"this account's plan runs to %s and the card plan starts then, charging nothing today; a coupon is redeemed on a charge made today",
+				starts.UTC().Format(time.DateOnly))}
+		}
+		if held != nil && starts.IsZero() {
+			heldSlug := held.Plan.Slug
+			if heldSlug == "" {
+				heldSlug = held.PlanId
+			}
+			isYear := in.Interval == types.Yearly
+			heldYear := held.Plan.Interval == types.Yearly || string(held.Plan.Interval) == "year"
+			samePlan := (heldSlug == planID || held.PlanId == planID) && held.Plan.Price == p.Price
+			sameInterval := (isYear == heldYear)
+			sameQty := in.Quantity <= 1 || held.Quantity == in.Quantity
+			// A trial opened before commerce stopped selling them converts to nothing, so
+			// its holder buys the plan like anyone else: the sale replaces the trial once
+			// its payment settles.
+			if held.Status != subscription.Trialing && samePlan && sameInterval && sameQty {
+				abandon()
+				return nil, saleRefusal{saleHeld, fmt.Sprintf(
+					"this account already pays for the %q plan (subscription %s); change that subscription instead of buying a second one",
+					heldSlug, held.Id())}
+			}
+		}
 	}
 
 	slug := p.Slug

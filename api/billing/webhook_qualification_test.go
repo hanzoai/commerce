@@ -121,8 +121,8 @@ func stripeSign(secret string, ts int64, body []byte) string {
 }
 
 type hostRewriteTransport struct {
-	base      http.RoundTripper
-	hostMap   map[string]string // remote host -> httptest server URL
+	base    http.RoundTripper
+	hostMap map[string]string // remote host -> httptest server URL
 }
 
 func (rt *hostRewriteTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -402,11 +402,11 @@ func TestWebhookQualification_Square(t *testing.T) {
 	defer ctx.Close()
 
 	const (
-		secret  = "whsec_qual_square_secret"
-		orgA    = "qual-square-a"
-		payerA  = "qual-square-a/alice"
-		orgB    = "qual-square-b"
-		payerB  = "qual-square-b/bob"
+		secret = "whsec_qual_square_secret"
+		orgA   = "qual-square-a"
+		payerA = "qual-square-a/alice"
+		orgB   = "qual-square-b"
+		payerB = "qual-square-b/bob"
 	)
 
 	led := newQualLedger(t)
