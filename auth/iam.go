@@ -32,6 +32,9 @@ var (
 	ErrUserInfoFetch    = errors.New("iam: failed to fetch user info")
 	ErrOIDCDiscovery    = errors.New("iam: OIDC discovery failed")
 	ErrInvalidConfig    = errors.New("iam: invalid configuration")
+	// ErrRunnerToken is the refusal of a token IAM signed for an organization's CI
+	// runner: the Factory's credential, and no session on this API.
+	ErrRunnerToken = errors.New("iam: a runner token is not a session")
 )
 
 // IAMConfig holds the OAuth2/OIDC configuration for Hanzo IAM (hanzo.ai).
@@ -233,6 +236,12 @@ type IAMClaims struct {
 	// one SuperAdmin predicate, authz.Claims.Sudo, is asked of — see Authz.
 	Orgs []authz.Membership `json:"orgs,omitempty"`
 	Type string             `json:"type,omitempty"`
+	// Runner is IAM's signed marker on the token it mints for an organization's CI
+	// runner. Such a token names its org with the role admin, the shape of a person
+	// who administers it, and the marker is what tells them apart: ValidateToken
+	// refuses it, and Authz carries it so that no reader of OrgAdmin takes the
+	// runner for the org's administrator.
+	Runner *authz.RunnerMark `json:"hanzo_runner,omitempty"`
 	// Sudo is the identity edge's SuperAdmin verdict: authz.Claims.Sudo, a PERSON
 	// whose own org is the reserved "admin" org, compared verbatim. The edge decides
 	// it — cloud's SanitizeIdentity or authz/edge in front of commerce, EdgeAuth at a
@@ -255,7 +264,7 @@ func (c *IAMClaims) Authz() *authz.Claims {
 	if c == nil {
 		return nil
 	}
-	return &authz.Claims{Owner: c.Owner, Orgs: c.Orgs, Type: c.Type}
+	return &authz.Claims{Owner: c.Owner, Orgs: c.Orgs, Type: c.Type, Runner: c.Runner}
 }
 
 // IsSuperAdmin reports whether these claims belong to a Hanzo PLATFORM SuperAdmin —
@@ -499,7 +508,7 @@ func (c *IAMClient) ValidateToken(ctx context.Context, tokenString string) (*IAM
 	// from multiple IAM client apps (e.g., billing portal, playground).
 	aud := string(claims.Audience)
 	validAudience := false
-	if aud == c.config.ClientID || strings.HasPrefix(aud, c.config.ClientID) {
+	if aud == c.config.ClientID {
 		validAudience = true
 	}
 	if !validAudience && claims.Azp == c.config.ClientID {
@@ -550,6 +559,12 @@ func (c *IAMClient) ValidateToken(ctx context.Context, tokenString string) (*IAM
 	// Validate time claims
 	if err := claims.Valid(); err != nil {
 		return nil, err
+	}
+
+	// The runner's token is refused as an invalid one is, so no reader below it
+	// ever sees one.
+	if claims.Runner != nil {
+		return nil, ErrRunnerToken
 	}
 
 	return claims, nil

@@ -47,7 +47,9 @@ func signer(t *testing.T) func(jwt.MapClaims) string {
 	t.Cleanup(func() { _ = iammiddleware.Init(nil) })
 	return func(c jwt.MapClaims) string {
 		c["iss"] = "https://hanzo.ai"
-		c["aud"] = "hanzo-commerce"
+		if _, ok := c["aud"]; !ok {
+			c["aud"] = "hanzo-commerce"
+		}
 		c["exp"] = time.Now().Add(time.Hour).Unix()
 		tok := jwt.NewWithClaims(jwt.SigningMethodRS256, c)
 		tok.Header["kid"] = "k"
