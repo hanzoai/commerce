@@ -10,6 +10,8 @@ import (
 
 	"github.com/golang-jwt/jwt"
 	"zap-proto.io/zip"
+
+	"hanzo.ai/commerce/auth"
 )
 
 // edgeRunnerClaims is the claim set IAM signs for acme's runner, field for field:
@@ -27,7 +29,7 @@ func edgeRunnerClaims(aud string) jwt.MapClaims {
 func edgeStatus(t *testing.T, req *http.Request) (status int, reached bool, headers map[string]string) {
 	t.Helper()
 	headers = map[string]string{}
-	app := zip.New(zip.Config{DisableStartupMessage: true})
+	app := zip.New(zip.Config{DisableStartupMessage: true, ReadBufferSize: auth.ReadBufferSize})
 	app.Use(EdgeAuth())
 	app.Raw(zip.MethodAll, "/*", func(c *zip.Ctx) error {
 		reached = true
