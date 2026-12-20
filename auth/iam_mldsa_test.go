@@ -130,8 +130,9 @@ func TestMLDSARefusals(t *testing.T) {
 	}
 }
 
-// A JWK that is not the contract's AKP form resolves to no key: the retired
-// MLDSA names and a wrong parameter set never verify.
+// A JWK that is neither the contract's AKP form nor the first spelling whole (kty
+// MLDSA, alg MLDSA65, the key in x) resolves to no key: a half-converted entry and
+// a wrong parameter set never verify.
 func TestMLDSAKeysOutsideTheContractResolveToNoKey(t *testing.T) {
 	key := newKey(t)
 	good := akp("k1", key.PublicKey())
@@ -184,5 +185,102 @@ func TestRS256StillAccepted(t *testing.T) {
 	}
 	if _, err := c.ValidateToken(context.Background(), signed); err != nil {
 		t.Fatalf("an RS256 token was refused at stage 1: %v", err)
+	}
+}
+
+// retiredJWK is the entry IAM first published a key as: kty MLDSA, alg MLDSA65, the
+// raw public key in x.
+func retiredJWK(kid string, pk *mldsa.PublicKey) map[string]any {
+	return map[string]any{"kty": "MLDSA", "alg": "MLDSA65", "kid": kid, "x": b64.EncodeToString(pk.Bytes())}
+}
+
+// signedRetired signs the first way: header alg MLDSA65, the same ML-DSA-65 over
+// the same signing input.
+func signedRetired(t *testing.T, key *mldsa.PrivateKey, kid string, c jwt.MapClaims) string {
+	t.Helper()
+	hdr := map[string]any{"alg": "MLDSA65", "typ": "JWT"}
+	if kid != "" {
+		hdr["kid"] = kid
+	}
+	h, _ := json.Marshal(hdr)
+	p, _ := json.Marshal(c)
+	in := b64.EncodeToString(h) + "." + b64.EncodeToString(p)
+	sig, err := key.Sign(nil, []byte(in), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return in + "." + b64.EncodeToString(sig)
+}
+
+// A token IAM signed under the first spelling stays good for its lifetime, so it
+// is read against a key published the first way.
+func TestTheRetiredSpellingIsStillRead(t *testing.T) {
+	ours, theirs := newKey(t), newKey(t)
+	c := publishing(t, retiredJWK("k1", ours.PublicKey()))
+	fresh := func() jwt.MapClaims { return claimsFor(time.Now().Add(time.Hour)) }
+	got, err := c.ValidateToken(context.Background(), signedRetired(t, ours, "k1", fresh()))
+	if err != nil {
+		t.Fatalf("a retired-spelling token IAM signed was refused: %v", err)
+	}
+	if got.Owner != "acme" || len(got.Orgs) != 1 {
+		t.Fatalf("claims came back as %+v", got)
+	}
+
+	good := signedRetired(t, ours, "k1", fresh())
+	parts := strings.Split(good, ".")
+	sig, _ := b64.DecodeString(parts[2])
+	forged := b64.EncodeToString([]byte(`{"iss":"https://hanzo.ai","aud":"hanzo-commerce","owner":"admin","exp":99999999999}`))
+	relabelled := b64.EncodeToString([]byte(`{"alg":"MLDSA65","kid":"k1","typ":"JWT"}`))
+	cases := map[string]string{
+		"another key":                   signedRetired(t, theirs, "k1", fresh()),
+		"an unpublished kid":            signedRetired(t, ours, "nobody", fresh()),
+		"no kid":                        signedRetired(t, ours, "", fresh()),
+		"a swapped payload":             parts[0] + "." + forged + "." + parts[2],
+		"a short signature":             parts[0] + "." + parts[1] + "." + b64.EncodeToString(sig[:len(sig)-1]),
+		"an empty signature":            parts[0] + "." + parts[1] + ".",
+		"an expired token":              signedRetired(t, ours, "k1", claimsFor(time.Now().Add(-time.Hour))),
+		"a registered token relabelled": relabelled + "." + strings.Split(signedMLDSA(t, ours, "k1", fresh()), ".")[1] + "." + parts[2],
+		"another client's token":        signedRetired(t, ours, "k1", jwt.MapClaims{"iss": testIssuer, "aud": "other-app", "exp": time.Now().Add(time.Hour).Unix()}),
+		"an issuer that is not ours":    signedRetired(t, ours, "k1", jwt.MapClaims{"iss": "https://evil.example", "aud": "hanzo-commerce", "exp": time.Now().Add(time.Hour).Unix()}),
+	}
+	for name, tok := range cases {
+		if _, err := c.ValidateToken(context.Background(), tok); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+}
+
+// The runner marker IAM signs reaches the one predicate: a runner names its org
+// with the role admin, so without the marker it reads as the org's administrator
+// and, in the admin org, as a SuperAdmin.
+func TestARunnerMarkReachesTheOnePredicate(t *testing.T) {
+	key := newKey(t)
+	c := publishing(t, akp("k1", key.PublicKey()))
+	claims := func(withMark bool) jwt.MapClaims {
+		m := claimsFor(time.Now().Add(time.Hour))
+		m["orgs"] = []map[string]string{{"org": "admin", "role": "owner"}}
+		if withMark {
+			m["hanzo_runner"] = map[string]string{"for": "acme", "kind": "org", "id": "r-1"}
+		}
+		return m
+	}
+
+	person, err := c.ValidateToken(context.Background(), signedMLDSA(t, key, "k1", claims(false)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if person.Runner != nil || person.Authz().Machine() || !person.Authz().Sudo() {
+		t.Fatalf("a person of the admin org reads as runner=%v machine=%v sudo=%v", person.Runner, person.Authz().Machine(), person.Authz().Sudo())
+	}
+
+	runner, err := c.ValidateToken(context.Background(), signedMLDSA(t, key, "k1", claims(true)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := runner.Authz().Runner; got == nil || got.For != "acme" || got.Kind != "org" || got.ID != "r-1" {
+		t.Fatalf("the marker reached the predicate as %+v", got)
+	}
+	if !runner.Authz().Machine() || runner.Authz().Sudo() {
+		t.Fatalf("a runner reads as machine=%v sudo=%v", runner.Authz().Machine(), runner.Authz().Sudo())
 	}
 }

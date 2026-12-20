@@ -235,6 +235,11 @@ type IAMClaims struct {
 	// one SuperAdmin predicate, authz.Claims.Sudo, is asked of — see Authz.
 	Orgs []authz.Membership `json:"orgs,omitempty"`
 	Type string             `json:"type,omitempty"`
+	// Runner is IAM's signed marker on the token it mints for an organization's CI
+	// runner. Where it is present the subject is a program whatever its `orgs` say:
+	// a runner names its org with the role admin, which is also the shape of a person
+	// who administers it, and the marker is what tells them apart.
+	Runner *authz.RunnerMark `json:"hanzo_runner,omitempty"`
 	// Sudo is the identity edge's SuperAdmin verdict: authz.Claims.Sudo, a PERSON
 	// whose own org is the reserved "admin" org, compared verbatim. The edge decides
 	// it — cloud's SanitizeIdentity or authz/edge in front of commerce, EdgeAuth at a
@@ -257,7 +262,7 @@ func (c *IAMClaims) Authz() *authz.Claims {
 	if c == nil {
 		return nil
 	}
-	return &authz.Claims{Owner: c.Owner, Orgs: c.Orgs, Type: c.Type}
+	return &authz.Claims{Owner: c.Owner, Orgs: c.Orgs, Type: c.Type, Runner: c.Runner}
 }
 
 // IsSuperAdmin reports whether these claims belong to a Hanzo PLATFORM SuperAdmin —
@@ -529,7 +534,7 @@ func (c *IAMClient) ValidateToken(ctx context.Context, tokenString string) (*IAM
 		return nil, fmt.Errorf("%w: JWKS unavailable: %v", ErrInvalidToken, err)
 	}
 	kid, _ := token.Header["kid"].(string)
-	if alg, _ := token.Header["alg"].(string); alg == authz.AlgMLDSA65 {
+	if alg, _ := token.Header["alg"].(string); alg == authz.AlgMLDSA65 || alg == retiredAlg {
 		if err := c.verifyMLDSA(tokenString, kid, jwks); err != nil {
 			return nil, err
 		}
@@ -818,9 +823,19 @@ func (c *IAMClient) getJWKS(ctx context.Context) (*JWKS, error) {
 	return c.jwks, nil
 }
 
-// verifyMLDSA checks an ML-DSA-65 token's signature against the AKP key IAM
-// publishes under the token's `kid`. A token that names no `kid` is refused rather
-// than tried against every key.
+// mldsa reads the ML-DSA-65 public key an entry publishes: the AKP form, or the
+// first spelling IAM published (kty MLDSA, the key in x). Any other entry is an
+// error, so it resolves to no key.
+func (k JWK) mldsa() (*mldsa.PublicKey, error) {
+	if k.Kty == authz.KtyRetired {
+		return authz.RetiredPublicKey(k.Alg, k.X)
+	}
+	return authz.JWK{Kty: k.Kty, Alg: k.Alg, Use: k.Use, Kid: k.Kid, Pub: k.Pub}.PublicKey()
+}
+
+// verifyMLDSA checks an ML-DSA-65 token's signature against the key IAM
+// publishes under the token's `kid`, in either spelling. A token that names no
+// `kid` is refused rather than tried against every key.
 func (c *IAMClient) verifyMLDSA(tokenString, kid string, jwks *JWKS) error {
 	if kid == "" {
 		return fmt.Errorf("%w: token names no key id", ErrInvalidToken)
@@ -830,7 +845,7 @@ func (c *IAMClient) verifyMLDSA(tokenString, kid string, jwks *JWKS) error {
 		if k.Kid != kid {
 			continue
 		}
-		if pub, err := (authz.JWK{Kty: k.Kty, Alg: k.Alg, Use: k.Use, Kid: k.Kid, Pub: k.Pub}).PublicKey(); err == nil {
+		if pub, err := k.mldsa(); err == nil {
 			pk = pub
 			break
 		}
