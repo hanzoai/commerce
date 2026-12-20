@@ -256,6 +256,10 @@ func TestTheRetiredSpellingIsStillRead(t *testing.T) {
 	sig, _ := b64.DecodeString(parts[2])
 	forged := b64.EncodeToString([]byte(`{"iss":"https://hanzo.ai","aud":"hanzo-commerce","owner":"admin","exp":99999999999}`))
 	relabelled := b64.EncodeToString([]byte(`{"alg":"MLDSA65","kid":"k1","typ":"JWT"}`))
+	// The registered token's own claims differ from good's, so the payload the
+	// relabelled token carries is not the one good's signature covers.
+	elsewhere := fresh()
+	elsewhere["sub"] = "mallory"
 	cases := map[string]string{
 		"another key":                   signedRetired(t, theirs, "k1", fresh()),
 		"an unpublished kid":            signedRetired(t, ours, "nobody", fresh()),
@@ -264,7 +268,7 @@ func TestTheRetiredSpellingIsStillRead(t *testing.T) {
 		"a short signature":             parts[0] + "." + parts[1] + "." + b64.EncodeToString(sig[:len(sig)-1]),
 		"an empty signature":            parts[0] + "." + parts[1] + ".",
 		"an expired token":              signedRetired(t, ours, "k1", claimsFor(time.Now().Add(-time.Hour))),
-		"a registered token relabelled": relabelled + "." + strings.Split(signedMLDSA(t, ours, "k1", fresh()), ".")[1] + "." + parts[2],
+		"a registered token relabelled": relabelled + "." + strings.Split(signedMLDSA(t, ours, "k1", elsewhere), ".")[1] + "." + parts[2],
 		"another client's token":        signedRetired(t, ours, "k1", jwt.MapClaims{"iss": testIssuer, "aud": "other-app", "exp": time.Now().Add(time.Hour).Unix()}),
 		"an issuer that is not ours":    signedRetired(t, ours, "k1", jwt.MapClaims{"iss": "https://evil.example", "aud": "hanzo-commerce", "exp": time.Now().Add(time.Hour).Unix()}),
 	}
