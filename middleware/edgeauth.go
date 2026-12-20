@@ -7,7 +7,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"hanzo.ai/authz"
+	"net/http"
 	"net/url"
 	"os"
 	"strconv"
@@ -101,6 +103,12 @@ func EdgeAuth() zip.Handler {
 			claims, err := iam.ValidateToken(ctx, tok)
 			cancel()
 			switch {
+			case errors.Is(err, auth.ErrRunnerToken):
+				// A runner's token is the Factory's credential, refused outright:
+				// continuing without identity would pass it on in Authorization to
+				// whatever below this edge reads the org from the token itself.
+				return zip.Errorf(http.StatusUnauthorized,
+					"this is a runner token, the Factory's credential for CI; it is no session on this API")
 			case err != nil:
 				// Invalid JWT → leave identity unset; downstream
 				// TokenRequired returns a clean 401. Do NOT 401 here so
