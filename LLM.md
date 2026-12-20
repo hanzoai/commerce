@@ -203,6 +203,15 @@ Tests: `auth/superadmin_test.go`, `auth/sudo_test.go`,
 `middleware/iammiddleware/sudo_test.go`, `middleware/platformonly_test.go`,
 `middleware/edgeauth_test.go`.
 
+**Token algorithm.** `auth.IAMClient.ValidateToken` accepts ML-DSA-65 and nothing
+else: the header must say `alg: ML-DSA-65` and name a `kid` that IAM's JWKS
+(`/v1/iam/.well-known/jwks`) publishes as an AKP key (`kty AKP`, `alg ML-DSA-65`,
+`pub` 1952 bytes). Any other alg (RS/ES/PS/EdDSA/HS/none, the retired `MLDSA65`), no
+`kid`, and an RSA/EC/OKP JWK verify nothing. A bearer is about 5.5 KB, so every server
+that receives one, and every test harness driving one, sets
+`zip.Config.ReadBufferSize = auth.ReadBufferSize` (16 KiB); zip's default is 4096 and
+answers 431. Tests sign with `util/test/authtest`.
+
 ### EdgeAuth tenancy (middleware/edgeauth.go)
 
 At the standalone edge (COMMERCE_EDGE_AUTH=true) `tenancy` resolves a verified

@@ -28,7 +28,7 @@ import (
 func runEdgeAuth(t *testing.T, req *http.Request, captureHeaders ...string) (reached bool, headers map[string]string) {
 	t.Helper()
 	headers = map[string]string{}
-	app := zip.New(zip.Config{DisableStartupMessage: true})
+	app := zip.New(zip.Config{DisableStartupMessage: true, ReadBufferSize: auth.ReadBufferSize})
 	app.Use(EdgeAuth())
 	app.Raw(zip.MethodAll, "/*", func(c *zip.Ctx) error {
 		reached = true

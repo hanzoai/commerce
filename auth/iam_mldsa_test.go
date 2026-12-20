@@ -5,20 +5,21 @@ package auth
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/base64"
-	"encoding/json"
 	"math/big"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/golang-jwt/jwt"
-	"hanzo.ai/authz"
+
+	"hanzo.ai/commerce/util/test/authtest"
 )
 
 const testIssuer = "https://hanzo.ai"
@@ -29,20 +30,11 @@ var b64 = base64.RawURLEncoding
 // against it as a resource server for hanzo-commerce.
 func publishing(t *testing.T, keys ...map[string]any) *IAMClient {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{"keys": keys})
-	}))
-	t.Cleanup(srv.Close)
-	c, err := NewIAMClient(&IAMConfig{Issuer: testIssuer, ClientID: "hanzo-commerce", JwksURI: srv.URL})
+	c, err := NewIAMClient(&IAMConfig{Issuer: testIssuer, ClientID: "hanzo-commerce", JwksURI: authtest.Publish(t, keys...)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return c
-}
-
-func akp(kid string, pk *mldsa.PublicKey) map[string]any {
-	j := authz.PublicJWK(kid, pk)
-	return map[string]any{"kty": j.Kty, "alg": j.Alg, "use": j.Use, "kid": j.Kid, "pub": j.Pub}
 }
 
 func claimsFor(exp time.Time) jwt.MapClaims {
@@ -53,38 +45,10 @@ func claimsFor(exp time.Time) jwt.MapClaims {
 	}
 }
 
-// signedMLDSA signs claims the way IAM does: alg ML-DSA-65, the key named by kid.
-func signedMLDSA(t *testing.T, key *mldsa.PrivateKey, kid string, c jwt.MapClaims) string {
-	t.Helper()
-	// authz registers ML-DSA-65 with golang-jwt/v5, not this module's v3, so the
-	// compact serialization is assembled by hand: header, payload, signature over both.
-	hdr := map[string]any{"alg": authz.AlgMLDSA65, "typ": "JWT"}
-	if kid != "" {
-		hdr["kid"] = kid
-	}
-	h, _ := json.Marshal(hdr)
-	p, _ := json.Marshal(c)
-	in := b64.EncodeToString(h) + "." + b64.EncodeToString(p)
-	sig, err := key.Sign(nil, []byte(in), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return in + "." + b64.EncodeToString(sig)
-}
-
-func newKey(t *testing.T) *mldsa.PrivateKey {
-	t.Helper()
-	k, err := authz.GenerateKey()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return k
-}
-
 func TestMLDSAAcceptedThroughAPublishedAKPKey(t *testing.T) {
-	key := newKey(t)
-	c := publishing(t, akp("k1", key.PublicKey()))
-	got, err := c.ValidateToken(context.Background(), signedMLDSA(t, key, "k1", claimsFor(time.Now().Add(time.Hour))))
+	key := authtest.Key(t)
+	c := publishing(t, authtest.AKP("k1", key))
+	got, err := c.ValidateToken(context.Background(), authtest.Sign(t, key, "k1", claimsFor(time.Now().Add(time.Hour))))
 	if err != nil {
 		t.Fatalf("a token IAM signed was refused: %v", err)
 	}
@@ -94,10 +58,10 @@ func TestMLDSAAcceptedThroughAPublishedAKPKey(t *testing.T) {
 }
 
 func TestMLDSARefusals(t *testing.T) {
-	ours, theirs := newKey(t), newKey(t)
-	c := publishing(t, akp("k1", ours.PublicKey()))
+	ours, theirs := authtest.Key(t), authtest.Key(t)
+	c := publishing(t, authtest.AKP("k1", ours))
 	fresh := func() jwt.MapClaims { return claimsFor(time.Now().Add(time.Hour)) }
-	good := signedMLDSA(t, ours, "k1", fresh())
+	good := authtest.Sign(t, ours, "k1", fresh())
 	parts := strings.Split(good, ".")
 	sig, _ := b64.DecodeString(parts[2])
 	if len(sig) != mldsa.MLDSA65SignatureSize {
@@ -106,22 +70,20 @@ func TestMLDSARefusals(t *testing.T) {
 	forged := b64.EncodeToString([]byte(`{"iss":"https://hanzo.ai","aud":"hanzo-commerce","owner":"admin","exp":99999999999}`))
 	retired := b64.EncodeToString([]byte(`{"alg":"MLDSA65","kid":"k1","typ":"JWT"}`))
 	none := b64.EncodeToString([]byte(`{"alg":"none","kid":"k1","typ":"JWT"}`))
-	hs := b64.EncodeToString([]byte(`{"alg":"HS256","kid":"k1","typ":"JWT"}`))
 
 	cases := map[string]string{
-		"a key IAM does not publish": signedMLDSA(t, theirs, "k1", fresh()),
-		"a kid IAM does not publish": signedMLDSA(t, ours, "nobody", fresh()),
-		"no kid":                     signedMLDSA(t, ours, "", fresh()),
+		"a key IAM does not publish": authtest.Sign(t, theirs, "k1", fresh()),
+		"a kid IAM does not publish": authtest.Sign(t, ours, "nobody", fresh()),
+		"no kid":                     authtest.Sign(t, ours, "", fresh()),
 		"a swapped payload":          parts[0] + "." + forged + "." + parts[2],
 		"a short signature":          parts[0] + "." + parts[1] + "." + b64.EncodeToString(sig[:len(sig)-1]),
 		"a long signature":           parts[0] + "." + parts[1] + "." + b64.EncodeToString(append(append([]byte{}, sig...), 0)),
 		"an empty signature":         parts[0] + "." + parts[1] + ".",
 		"the retired alg name":       retired + "." + parts[1] + "." + parts[2],
 		"alg none":                   none + "." + parts[1] + ".",
-		"alg HS256 keyed by the pub": hs + "." + parts[1] + "." + b64.EncodeToString([]byte("x")),
-		"an expired token":           signedMLDSA(t, ours, "k1", claimsFor(time.Now().Add(-time.Hour))),
-		"a token for another client": signedMLDSA(t, ours, "k1", jwt.MapClaims{"iss": testIssuer, "aud": "other-app", "exp": time.Now().Add(time.Hour).Unix()}),
-		"an issuer that is not ours": signedMLDSA(t, ours, "k1", jwt.MapClaims{"iss": "https://evil.example", "aud": "hanzo-commerce", "exp": time.Now().Add(time.Hour).Unix()}),
+		"an expired token":           authtest.Sign(t, ours, "k1", claimsFor(time.Now().Add(-time.Hour))),
+		"a token for another client": authtest.Sign(t, ours, "k1", jwt.MapClaims{"iss": testIssuer, "aud": "other-app", "exp": time.Now().Add(time.Hour).Unix()}),
+		"an issuer that is not ours": authtest.Sign(t, ours, "k1", jwt.MapClaims{"iss": "https://evil.example", "aud": "hanzo-commerce", "exp": time.Now().Add(time.Hour).Unix()}),
 	}
 	for name, tok := range cases {
 		if _, err := c.ValidateToken(context.Background(), tok); err == nil {
@@ -133,8 +95,8 @@ func TestMLDSARefusals(t *testing.T) {
 // A JWK that is not the contract's AKP form resolves to no key: the retired
 // MLDSA names and a wrong parameter set never verify.
 func TestMLDSAKeysOutsideTheContractResolveToNoKey(t *testing.T) {
-	key := newKey(t)
-	good := akp("k1", key.PublicKey())
+	key := authtest.Key(t)
+	good := authtest.AKP("k1", key)
 	for name, mutate := range map[string]func(map[string]any){
 		"kty MLDSA":       func(j map[string]any) { j["kty"] = "MLDSA" },
 		"alg MLDSA65":     func(j map[string]any) { j["alg"] = "MLDSA65" },
@@ -149,7 +111,7 @@ func TestMLDSAKeysOutsideTheContractResolveToNoKey(t *testing.T) {
 		}
 		mutate(j)
 		c := publishing(t, j)
-		if _, err := c.ValidateToken(context.Background(), signedMLDSA(t, key, "k1", claimsFor(time.Now().Add(time.Hour)))); err == nil {
+		if _, err := c.ValidateToken(context.Background(), authtest.Sign(t, key, "k1", claimsFor(time.Now().Add(time.Hour)))); err == nil {
 			t.Errorf("a key with %s verified a token", name)
 		}
 	}
@@ -158,31 +120,105 @@ func TestMLDSAKeysOutsideTheContractResolveToNoKey(t *testing.T) {
 // A malformed entry does not take the set down: the token's own kid resolves to a
 // usable key or it does not verify.
 func TestMLDSAOneBadEntryDoesNotDenyTheSet(t *testing.T) {
-	key := newKey(t)
-	c := publishing(t, map[string]any{"kty": "AKP", "alg": "ML-DSA-65", "kid": "bad", "pub": "!!"}, akp("k1", key.PublicKey()))
-	if _, err := c.ValidateToken(context.Background(), signedMLDSA(t, key, "k1", claimsFor(time.Now().Add(time.Hour)))); err != nil {
+	key := authtest.Key(t)
+	c := publishing(t, map[string]any{"kty": "AKP", "alg": "ML-DSA-65", "kid": "bad", "pub": "!!"}, authtest.AKP("k1", key))
+	if _, err := c.ValidateToken(context.Background(), authtest.Sign(t, key, "k1", claimsFor(time.Now().Add(time.Hour)))); err != nil {
 		t.Fatalf("a good key beside a bad one was refused: %v", err)
 	}
 }
 
-// Classical RS256 stays accepted at this stage, through the RSA key IAM still publishes.
-func TestRS256StillAccepted(t *testing.T) {
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+// A classical signature verifies nothing, whichever key IAM's set holds and
+// whichever kid the token names. The set carries a valid RSA, EC and OKP key
+// beside the AKP key, so a refusal is the verifier's, not the set's.
+func TestClassicalSignaturesAreRefused(t *testing.T) {
+	pq := authtest.Key(t)
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ecKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edPub, edKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := []map[string]any{
+		authtest.AKP("pq", pq),
+		{"kty": "RSA", "kid": "rsa", "use": "sig", "alg": "RS256",
+			"n": b64.EncodeToString(rsaKey.N.Bytes()),
+			"e": b64.EncodeToString(big.NewInt(int64(rsaKey.E)).Bytes())},
+		{"kty": "EC", "kid": "ec", "use": "sig", "alg": "ES256", "crv": "P-256",
+			"x": b64.EncodeToString(ecKey.X.Bytes()), "y": b64.EncodeToString(ecKey.Y.Bytes())},
+		{"kty": "OKP", "kid": "ed", "use": "sig", "alg": "EdDSA", "crv": "Ed25519",
+			"x": b64.EncodeToString(edPub)},
+	}
+	c := publishing(t, set...)
+	claims := func() jwt.MapClaims { return claimsFor(time.Now().Add(time.Hour)) }
+	jws := func(m jwt.SigningMethod, kid string, key any) string {
+		tok := jwt.NewWithClaims(m, claims())
+		tok.Header["kid"] = kid
+		s, err := tok.SignedString(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	eddsa := func(kid string) string {
+		return authtest.Compact(t, map[string]any{"alg": "EdDSA", "kid": kid, "typ": "JWT"}, claims(),
+			func(in []byte) []byte { return ed25519.Sign(edKey, in) })
+	}
+
+	for kid, byAlg := range map[string]map[string]string{
+		"its own kid": {
+			"RS256": jws(jwt.SigningMethodRS256, "rsa", rsaKey),
+			"RS512": jws(jwt.SigningMethodRS512, "rsa", rsaKey),
+			"PS256": jws(jwt.SigningMethodPS256, "rsa", rsaKey),
+			"ES256": jws(jwt.SigningMethodES256, "ec", ecKey),
+			"EdDSA": eddsa("ed"),
+		},
+		"the AKP kid": {
+			"RS256": jws(jwt.SigningMethodRS256, "pq", rsaKey),
+			"ES256": jws(jwt.SigningMethodES256, "pq", ecKey),
+			"EdDSA": eddsa("pq"),
+			"HS256": jws(jwt.SigningMethodHS256, "pq", pq.PublicKey().Bytes()),
+		},
+	} {
+		for alg, tok := range byAlg {
+			if _, err := c.ValidateToken(context.Background(), tok); err == nil {
+				t.Errorf("%s naming %s was accepted", alg, kid)
+			}
+		}
+	}
+
+	if _, err := c.ValidateToken(context.Background(), authtest.Sign(t, pq, "pq", claims())); err != nil {
+		t.Fatalf("an ML-DSA-65 token beside classical keys was refused: %v", err)
+	}
+}
+
+// A set holding only classical keys verifies nothing, so an IAM that still
+// publishes them cannot make a classical signature good.
+func TestAClassicalOnlySetVerifiesNothing(t *testing.T) {
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
 	}
 	c := publishing(t, map[string]any{
-		"kty": "RSA", "kid": "r1", "use": "sig", "alg": "RS256",
-		"n": b64.EncodeToString(key.N.Bytes()),
-		"e": b64.EncodeToString(big.NewInt(int64(key.E)).Bytes()),
+		"kty": "RSA", "kid": "rsa", "use": "sig", "alg": "RS256",
+		"n": b64.EncodeToString(rsaKey.N.Bytes()),
+		"e": b64.EncodeToString(big.NewInt(int64(rsaKey.E)).Bytes()),
 	})
 	tok := jwt.NewWithClaims(jwt.SigningMethodRS256, claimsFor(time.Now().Add(time.Hour)))
-	tok.Header["kid"] = "r1"
-	signed, err := tok.SignedString(key)
+	tok.Header["kid"] = "rsa"
+	signed, err := tok.SignedString(rsaKey)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.ValidateToken(context.Background(), signed); err != nil {
-		t.Fatalf("an RS256 token was refused at stage 1: %v", err)
+	if _, err := c.ValidateToken(context.Background(), signed); err == nil {
+		t.Fatal("an RS256 token verified against an RSA key")
+	}
+	if _, err := c.ValidateToken(context.Background(), authtest.Sign(t, authtest.Key(t), "rsa", claimsFor(time.Now().Add(time.Hour)))); err == nil {
+		t.Fatal("an ML-DSA-65 token verified against an RSA entry")
 	}
 }

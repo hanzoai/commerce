@@ -4,13 +4,11 @@ package auth
 import (
 	"context"
 	"crypto/mldsa"
-	"crypto/rsa"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"math/big"
 	"net/http"
 	"net/url"
 	"strings"
@@ -99,24 +97,25 @@ type OIDCDiscovery struct {
 	GrantTypesSupported    []string `json:"grant_types_supported"`
 }
 
+// ReadBufferSize is the per-connection HTTP header read buffer of every server that
+// receives an IAM bearer. An ML-DSA-65 bearer is about 5.5 KiB (its signature alone is
+// 4,412 base64url characters), past fasthttp's 4 KiB default, which answers a request
+// carrying one with 431.
+const ReadBufferSize = 16 * 1024
+
 // JWKS holds the JSON Web Key Set for token validation.
 type JWKS struct {
 	Keys      []JWK     `json:"keys"`
 	FetchedAt time.Time `json:"-"`
 }
 
-// JWK represents a JSON Web Key.
+// JWK represents a JSON Web Key: an AKP key carrying an ML-DSA-65 public key.
 type JWK struct {
-	Kty string `json:"kty"` // Key type (AKP, RSA, EC)
+	Kty string `json:"kty"` // Key type (AKP)
 	Kid string `json:"kid"` // Key ID
-	Use string `json:"use"` // Key use (sig, enc)
-	Alg string `json:"alg"` // Algorithm
-	Pub string `json:"pub"` // AKP public key (ML-DSA-65), base64url
-	N   string `json:"n"`   // RSA modulus
-	E   string `json:"e"`   // RSA exponent
-	X   string `json:"x"`   // EC X coordinate
-	Y   string `json:"y"`   // EC Y coordinate
-	Crv string `json:"crv"` // EC curve
+	Use string `json:"use"` // Key use (sig)
+	Alg string `json:"alg"` // Algorithm (ML-DSA-65)
+	Pub string `json:"pub"` // ML-DSA-65 public key, base64url
 }
 
 // TokenResponse represents the OAuth2 token response.
@@ -521,41 +520,21 @@ func (c *IAMClient) ValidateToken(ctx context.Context, tokenString string) (*IAM
 
 	// Verify the token signature against the IAM JWKS. REQUIRED — fail
 	// closed. Commerce serves a directly-exposed edge, not one behind
-	// hanzoai/gateway, so it is the boundary: a token whose RS256 signature
+	// hanzoai/gateway, so it is the boundary: a token whose ML-DSA-65 signature
 	// cannot be verified is rejected. An unreachable JWKS and an unknown kid
-	// are both failures to verify, and neither yields claims.
+	// are both failures to verify, and neither yields claims. Any other
+	// algorithm — none, a symmetric one, a classical one — is refused before a
+	// key is looked up, so a token never picks how it is verified.
 	jwks, err := c.getJWKS(ctx)
 	if err != nil || jwks == nil {
 		return nil, fmt.Errorf("%w: JWKS unavailable: %v", ErrInvalidToken, err)
 	}
+	if alg, _ := token.Header["alg"].(string); alg != authz.AlgMLDSA65 {
+		return nil, fmt.Errorf("%w: unsupported signing method %q", ErrInvalidToken, alg)
+	}
 	kid, _ := token.Header["kid"].(string)
-	if alg, _ := token.Header["alg"].(string); alg == authz.AlgMLDSA65 {
-		if err := c.verifyMLDSA(tokenString, kid, jwks); err != nil {
-			return nil, err
-		}
-		if err := claims.Valid(); err != nil {
-			return nil, err
-		}
-		return claims, nil
-	}
-	key := c.findKey(jwks, kid)
-	if key == nil {
-		return nil, fmt.Errorf("%w: no signing key for kid %q", ErrInvalidToken, kid)
-	}
-	verifiedToken, err := jwt.ParseWithClaims(tokenString, &IAMClaims{}, func(t *jwt.Token) (interface{}, error) {
-		// Pin RSA — never let a token pick HS256/none and turn the public
-		// key into a shared HMAC secret (alg-confusion).
-		if _, ok := t.Method.(*jwt.SigningMethodRSA); !ok {
-			return nil, fmt.Errorf("unexpected signing method %q", t.Header["alg"])
-		}
-		return key, nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("%w: signature verification failed: %v", ErrInvalidToken, err)
-	}
-	claims, ok = verifiedToken.Claims.(*IAMClaims)
-	if !ok || !verifiedToken.Valid {
-		return nil, ErrInvalidToken
+	if err := c.verifyMLDSA(tokenString, kid, jwks); err != nil {
+		return nil, err
 	}
 
 	// Validate time claims
@@ -847,74 +826,6 @@ func (c *IAMClient) verifyMLDSA(tokenString, kid string, jwks *JWKS) error {
 		return fmt.Errorf("%w: signature verification failed: %v", ErrInvalidToken, err)
 	}
 	return nil
-}
-
-// findKey finds a public key in the JWKS by key ID.
-func (c *IAMClient) findKey(jwks *JWKS, kid string) *rsa.PublicKey {
-	for _, key := range jwks.Keys {
-		if kid != "" && key.Kid != kid {
-			continue
-		}
-		if key.Kty != "RSA" {
-			continue
-		}
-
-		// Parse RSA public key from JWK
-		pubKey, err := parseRSAPublicKey(key)
-		if err != nil {
-			continue
-		}
-		return pubKey
-	}
-	return nil
-}
-
-// parseRSAPublicKey parses an RSA public key from a JWK.
-func parseRSAPublicKey(jwk JWK) (*rsa.PublicKey, error) {
-	// Decode base64url-encoded modulus
-	nBytes, err := base64.RawURLEncoding.DecodeString(jwk.N)
-	if err != nil {
-		// Try with padding
-		nBytes, err = base64.URLEncoding.DecodeString(padBase64(jwk.N))
-		if err != nil {
-			return nil, fmt.Errorf("failed to decode modulus: %v", err)
-		}
-	}
-
-	// Decode base64url-encoded exponent
-	eBytes, err := base64.RawURLEncoding.DecodeString(jwk.E)
-	if err != nil {
-		// Try with padding
-		eBytes, err = base64.URLEncoding.DecodeString(padBase64(jwk.E))
-		if err != nil {
-			return nil, fmt.Errorf("failed to decode exponent: %v", err)
-		}
-	}
-
-	// Convert exponent bytes to int
-	var e int
-	for _, b := range eBytes {
-		e = e<<8 + int(b)
-	}
-
-	// Convert modulus bytes to big.Int
-	n := new(big.Int).SetBytes(nBytes)
-
-	return &rsa.PublicKey{
-		N: n,
-		E: e,
-	}, nil
-}
-
-// padBase64 adds padding to a base64 string if needed.
-func padBase64(s string) string {
-	switch len(s) % 4 {
-	case 2:
-		return s + "=="
-	case 3:
-		return s + "="
-	}
-	return s
 }
 
 // Convenience functions for common operations

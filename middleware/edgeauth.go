@@ -44,7 +44,7 @@ var identityHeaders = append(append([]string{}, authz.Headers...), authz.Retired
 //     it — but commerce-api is not behind the gateway).
 //
 //  2. If a Bearer IAM JWT is present, verifies it against the IAM JWKS
-//     (fail-closed, RSA-pinned) and mints X-Org-Id / X-User-Owner / X-User-Id /
+//     (fail-closed, ML-DSA-65 only) and mints X-Org-Id / X-User-Owner / X-User-Id /
 //     X-User-Email / X-User-IsAdmin / X-User-IsOrgAdmin / X-User-Permissions
 //     from the validated claims, by the rule cloud's identity boundary applies
 //     (tenancy), so IAMTokenRequired and the handlers resolve the caller's org

@@ -4,11 +4,7 @@
 package middleware
 
 import (
-	"crypto/rand"
-	"crypto/rsa"
-	"encoding/base64"
 	"encoding/json"
-	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -21,27 +17,17 @@ import (
 
 	"hanzo.ai/commerce/auth"
 	"hanzo.ai/commerce/middleware/iammiddleware"
+	"hanzo.ai/commerce/util/test/authtest"
 )
 
-// signer stands up a JWKS for one RSA key and installs the IAM client EdgeAuth
+// signer publishes an ML-DSA-65 key at a JWKS and installs the IAM client EdgeAuth
 // verifies against, so the verified-token branch runs as it does at a standalone
 // edge. It returns a function that signs claims as IAM would.
 func signer(t *testing.T) func(jwt.MapClaims) string {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
-	jwks := map[string]any{"keys": []map[string]string{{
-		"kty": "RSA", "kid": "k", "use": "sig", "alg": "RS256",
-		"n": base64.RawURLEncoding.EncodeToString(key.N.Bytes()),
-		"e": base64.RawURLEncoding.EncodeToString(big.NewInt(int64(key.E)).Bytes()),
-	}}}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(jwks)
-	}))
-	t.Cleanup(srv.Close)
-	if err := iammiddleware.Init(&auth.IAMConfig{Issuer: "https://hanzo.ai", AcceptedIssuers: []string{"https://hanzo.id"}, ClientID: "hanzo-commerce", JwksURI: srv.URL}); err != nil {
+	key := authtest.Key(t)
+	jwks := authtest.Publish(t, authtest.AKP("k", key))
+	if err := iammiddleware.Init(&auth.IAMConfig{Issuer: "https://hanzo.ai", AcceptedIssuers: []string{"https://hanzo.id"}, ClientID: "hanzo-commerce", JwksURI: jwks}); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = iammiddleware.Init(nil) })
@@ -49,13 +35,7 @@ func signer(t *testing.T) func(jwt.MapClaims) string {
 		c["iss"] = "https://hanzo.ai"
 		c["aud"] = "hanzo-commerce"
 		c["exp"] = time.Now().Add(time.Hour).Unix()
-		tok := jwt.NewWithClaims(jwt.SigningMethodRS256, c)
-		tok.Header["kid"] = "k"
-		s, err := tok.SignedString(key)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return s
+		return authtest.Sign(t, key, "k", c)
 	}
 }
 
@@ -200,7 +180,7 @@ func runEdgeAuthWith(t *testing.T, req *http.Request, see func(query, body strin
 	t.Helper()
 	headers := map[string]string{}
 	reached := false
-	app := zip.New(zip.Config{DisableStartupMessage: true})
+	app := zip.New(zip.Config{DisableStartupMessage: true, ReadBufferSize: auth.ReadBufferSize})
 	app.Use(EdgeAuth())
 	app.Raw(zip.MethodAll, "/*", func(c *zip.Ctx) error {
 		reached = true

@@ -52,7 +52,7 @@ require (
 	golang.org/x/image v0.46.0
 	golang.org/x/sync v0.23.0
 	hanzo.ai/account v0.3.4
-	hanzo.ai/authz v1.10.51-0.20261220101423-a40996970c84
+	hanzo.ai/authz v1.10.51-0.20261220101626-53a7034f7202
 	hanzo.ai/base v1.5.113
 	hanzo.ai/cek v0.2.12
 	hanzo.ai/decimal v0.1.3

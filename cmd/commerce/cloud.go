@@ -11,6 +11,7 @@ import (
 	"time"
 
 	commerce "hanzo.ai/commerce"
+	"hanzo.ai/commerce/auth"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 	"zap-proto.io/zip/middleware"
@@ -36,7 +37,7 @@ func bootCloud(dataDir, httpAddr string, dev, requireIdentity bool) error {
 	//   build, outermost, so it sees the requests no route matched and the ones a
 	//   later middleware refused. Auth/Telemetry are gateway-owned
 	//   per the HIP-0026 trust boundary.
-	app := zip.New(zip.Config{Logger: logger, ReadBufferSize: commerce.ReadBufferSize})
+	app := zip.New(zip.Config{Logger: logger, ReadBufferSize: auth.ReadBufferSize})
 	app.Use(middleware.Recover())
 	app.Use(middleware.RequestID())
 
