@@ -323,6 +323,8 @@ type App struct {
 	// Shutdown handling
 	shutdownOnce sync.Once
 	shutdownCh   chan struct{}
+	seedCancel   context.CancelFunc
+	seedWG       sync.WaitGroup
 
 	// State
 	bootstrapped bool
@@ -839,52 +841,11 @@ func (app *App) Bootstrap() error {
 		app.config.IAM.Enabled = false
 	}
 
-	// Platform product catalog seed — populate the CMS source-of-truth for
-	// Hanzo's own products (the list docs/console/pricing derive from) on first
-	// boot. SeedIfEmpty is a cheap count-gated no-op once populated, so CMS
-	// edits are authoritative thereafter. Set COMMERCE_CATALOG_SEED=false to skip.
-	// The address on each of those rows is corrected on EVERY boot, because it is
-	// the one field on them the fleet owns rather than a human — see
-	// catalogentry.Correct. Same gate: the seed and its correction are one
-	// decision about where the catalog's contents come from.
-	if getEnv("COMMERCE_CATALOG_SEED", "true") != "false" {
-		app.runCatalogSeed()
-		app.runInfraCatalogSeed()
-		app.runEnsoCatalogSeed()
-	}
-
-	// Currency reference seed — populate the global (default-namespace) currency
-	// table the store/settings + product/price pickers read. SeedIfEmpty is a
-	// cheap count-gated no-op once populated, so admin edits stay authoritative.
-	// COMMERCE_CURRENCY_SEED=false to skip.
-	if getEnv("COMMERCE_CURRENCY_SEED", "true") != "false" {
-		app.runCurrencySeed()
-	}
-
-	// Subscription/DNS plan authority seed — reconcile models/plan (the editable
-	// pricing source of truth that GET /v1/billing/plans and resolveSubscriptionPlan
-	// read) to the embedded @hanzo/plans catalog on EVERY boot.
-	//
-	// THIS CAN CHANGE WHAT A PLAN CHARGES. That is the point, and it is a reversal
-	// of what this comment used to claim ("seed values EQUAL the embed, so it
-	// changes NO charge"), which stopped being true the moment the seed could
-	// correct rows it had written itself. Shipping a new @hanzo/plans reprices the
-	// live catalog on the next boot, and retires what the catalog stopped
-	// publishing by archiving it. An admin edit (plan.AdminEdited) is left as the
-	// admin set it until the catalog publishes the same values, when the row is
-	// the catalog's again; no row is ever deleted.
-	//
-	// So a catalog change is a DEPLOY, with the same review a deploy gets — not a
-	// script someone runs against production holding a SuperAdmin bearer.
-	// COMMERCE_PLANS_SEED=false to skip.
-	if getEnv("COMMERCE_PLANS_SEED", "true") != "false" {
-		app.runPlansSeed()
-		// The meter authority the same way, under the SAME decision: seeding an
-		// authority at boot is one policy, not two, and a second env var would
-		// let a deployment hold half of it. What it seeds is the platform's own
-		// metered work — storage, translation, screening — each of which is
-		// otherwise a compiled constant with an env override and no history.
-		rateapi.LogSeed(context.Background())
+	// Co-resident embedded hosts run catalog/currency/plan/rate seeds and the
+	// O(N_orgs) retired-plan migration asynchronously after Embed returns so
+	// listener bind never blocks on boot maintenance (embed.go calls startBootSeeds).
+	if app.config.SharedApp == nil {
+		app.runBootSeeds(context.Background())
 	}
 
 	// Anti-spoofing boundary — MUST be installed before any route group so it
@@ -913,6 +874,52 @@ func (app *App) Bootstrap() error {
 
 	app.bootstrapped = true
 	return nil
+}
+
+func (app *App) startBootSeeds() {
+	if app == nil || app.config.SharedApp == nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	app.seedCancel = cancel
+	app.seedWG.Add(1)
+	go func() {
+		defer app.seedWG.Done()
+		app.runBootSeeds(ctx)
+	}()
+}
+
+func (app *App) runBootSeeds(ctx context.Context) {
+	if ctx.Err() != nil {
+		return
+	}
+	if getEnv("COMMERCE_CATALOG_SEED", "true") != "false" {
+		app.runCatalogSeed()
+		if ctx.Err() != nil {
+			return
+		}
+		app.runInfraCatalogSeed()
+		if ctx.Err() != nil {
+			return
+		}
+		app.runEnsoCatalogSeed()
+	}
+	if ctx.Err() != nil {
+		return
+	}
+	if getEnv("COMMERCE_CURRENCY_SEED", "true") != "false" {
+		app.runCurrencySeed()
+	}
+	if ctx.Err() != nil {
+		return
+	}
+	if getEnv("COMMERCE_PLANS_SEED", "true") != "false" {
+		app.runPlansSeed(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		rateapi.LogSeed(ctx)
+	}
 }
 
 func (app *App) runCatalogSeed() {
@@ -1031,8 +1038,8 @@ func (app *App) runCurrencySeed() {
 // holds no row, once. A store that holds rows is never reconciled to the
 // vendored copy: its rows are what is sold and only a SuperAdmin's edit changes
 // one (billing.SeedPlans). It logs what it wrote.
-func (app *App) runPlansSeed() {
-	created, corrected, err := billingPkg.SeedPlans(context.Background())
+func (app *App) runPlansSeed(ctx context.Context) {
+	created, corrected, err := billingPkg.SeedPlans(ctx)
 	if err != nil {
 		slog.Error("plan authority seed failed", "err", err)
 		return
@@ -1330,6 +1337,11 @@ func (app *App) Shutdown() error {
 			slog.Warn("background tasks still running at shutdown", "err", drainErr)
 		}
 		cancelDrain()
+
+		if app.seedCancel != nil {
+			app.seedCancel()
+		}
+		app.seedWG.Wait()
 
 		// Stop the crypto deposit watcher before the database closes: a pass in
 		// flight is holding the ledger open, and a half-written credit is the one

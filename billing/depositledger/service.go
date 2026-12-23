@@ -46,6 +46,7 @@ type Service struct {
 	mu                sync.Mutex
 	cancel            context.CancelFunc
 	done              chan struct{}
+	warmWG            sync.WaitGroup
 	lastPoolSyncNano  atomic.Int64
 	lastExpireNano    atomic.Int64
 	lastReplenishNano atomic.Int64
@@ -1121,7 +1122,11 @@ func (s *Service) hydrate(ctx context.Context, st *state, startup bool) {
 		rec.safetyNetSweeps.Add(1)
 	}
 	if len(st.pools) > 0 && !st.poolsWarmed.Load() {
-		warmDepositPools(ctx, st)
+		s.warmWG.Add(1)
+		go func() {
+			defer s.warmWG.Done()
+			warmDepositPools(ctx, st)
+		}()
 	}
 
 	allWatched, err := s.prefetchUnresolved(ctx, st)
@@ -1292,6 +1297,7 @@ func (s *Service) loop(ctx context.Context, done chan struct{}) {
 	defer func() {
 		close(dispatchCh)
 		workerWG.Wait()
+		s.warmWG.Wait()
 	}()
 
 	dispatchReady := func() {

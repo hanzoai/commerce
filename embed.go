@@ -252,6 +252,11 @@ func Embed(ctx context.Context, cfg EmbedConfig) (*Embedded, error) {
 		return nil, fmt.Errorf("commerce.Embed: bootstrap: %w", err)
 	}
 
+	// Start async boot seeds (catalog, currency, plan authority, retired-plan
+	// migration, meter rates) only after Bootstrap has wired routes and DBs so
+	// co-resident hosts never block :8000 bind on O(N_orgs) startup scans.
+	app.startBootSeeds()
+
 	// Start the crypto deposit schedule. This is the PRODUCTION entry point — no
 	// standalone commerce backend is deployed, so Embed is the only path by
 	// which the rail ever runs — and it is the right owner because this is the

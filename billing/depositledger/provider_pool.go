@@ -18,7 +18,11 @@ import (
 	"hanzo.ai/commerce/secrets"
 )
 
-const poolContractPrefix = "pool:"
+const (
+	poolContractPrefix  = "pool:"
+	pairDiscoverTimeout = 20 * time.Second
+	poolWarmTimeout     = 30 * time.Second
+)
 
 // poolProcessorsFromAccounts configures any registered DepositPoolProcessor whose
 // policy account is enabled and returns the active pool processors alongside the
@@ -45,15 +49,10 @@ func poolProcessorsFromAccounts(ctx context.Context, accounts []routing.Account)
 			continue
 		}
 
-		var pairs []processor.CryptoAssetPair
-		var ep string
-		if dyn, ok := dp.(processor.DynamicWatchedPairsProcessor); ok {
-			dctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-			pairs, ep = dyn.DiscoverWatchedPairs(dctx)
-			cancel()
-		} else {
-			pairs, ep = dp.WatchedPairs()
-		}
+		// Use cached or static pairs synchronously so InstallRuntime/Apply never
+		// blocks boot on live exchange HTTP calls; warmDepositPools refreshes
+		// dynamic pair discovery asynchronously in the reconciler loop.
+		pairs, ep := dp.WatchedPairs()
 		if strings.TrimSpace(a.Endpoint) != "" {
 			ep = strings.TrimSpace(a.Endpoint)
 		}
@@ -78,21 +77,33 @@ func poolProcessorsFromAccounts(ctx context.Context, accounts []routing.Account)
 }
 
 func warmDepositPools(ctx context.Context, st *state) {
-	if st == nil || len(st.pools) == 0 || !st.poolsWarmed.CompareAndSwap(false, true) {
+	if st == nil || len(st.pools) == 0 || ctx.Err() != nil || !st.poolsWarmed.CompareAndSwap(false, true) {
 		return
 	}
 	for _, dp := range st.pools {
-		prefix := fmt.Sprintf("%s%s:", poolContractPrefix, dp.Type())
+		if ctx.Err() != nil {
+			return
+		}
 		var pairs []processor.CryptoAssetPair
-		for _, a := range st.assets {
-			if strings.HasPrefix(a.Contract, prefix) {
-				pairs = append(pairs, processor.CryptoAssetPair{Chain: a.Chain, Token: a.Token})
+		if dyn, ok := dp.(processor.DynamicWatchedPairsProcessor); ok {
+			dctx, cancel := context.WithTimeout(ctx, pairDiscoverTimeout)
+			pairs, _ = dyn.DiscoverWatchedPairs(dctx)
+			cancel()
+		}
+		if len(pairs) == 0 {
+			prefix := fmt.Sprintf("%s%s:", poolContractPrefix, dp.Type())
+			for _, a := range st.assets {
+				if strings.HasPrefix(a.Contract, prefix) {
+					pairs = append(pairs, processor.CryptoAssetPair{Chain: a.Chain, Token: a.Token})
+				}
 			}
 		}
 		if len(pairs) == 0 {
 			pairs, _ = dp.WatchedPairs()
 		}
-		_ = dp.WarmPools(ctx, pairs)
+		wctx, cancel := context.WithTimeout(ctx, poolWarmTimeout)
+		_ = dp.WarmPools(wctx, pairs)
+		cancel()
 	}
 }
 

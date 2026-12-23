@@ -281,6 +281,10 @@ func MigrateRetired(ctx context.Context) (*Migration, error) {
 	now := time.Now()
 	r := newRows(ctx)
 	for _, org := range orgs {
+		if err := ctx.Err(); err != nil {
+			out.Errors = append(out.Errors, err.Error())
+			return out, nil
+		}
 		// Only the live rows: the statuses a move applies to, read one at a time.
 		subs := make([]*subscription.Subscription, 0)
 		failed := false
