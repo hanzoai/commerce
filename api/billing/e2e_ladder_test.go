@@ -127,7 +127,7 @@ func TestE2E_TheLadderIsSoldReloadedAndMigrated(t *testing.T) {
 			m.chargeCalls-charges, walletOf(t, ctx, goOrg, goOrg.Name))
 	}
 
-	// A holder of a retired rung — Pro at $20, archived — is moved by the next boot
+	// A holder of a retired rung — Pro at $20, archived — is moved by MigrateRetired
 	// onto the dearest rung listed at or below what it pays, pro-3x at $15, with an
 	// audit record, and its renewal charges the new price.
 	held := payerOrg(t, ctx, "e2e-retired")
@@ -135,8 +135,8 @@ func TestE2E_TheLadderIsSoldReloadedAndMigrated(t *testing.T) {
 	withFakeSquare(t, hm)
 	hdb := datastore.New(held.Namespaced(ctx))
 	old := seedCardBackedSub(t, hdb, held.Name, "dev", "ccof_ret", "cust_ret")
-	if _, _, err := SeedPlans(ctx); err != nil {
-		t.Fatalf("the next boot: %v", err)
+	if _, err := MigrateRetired(ctx); err != nil {
+		t.Fatalf("MigrateRetired: %v", err)
 	}
 	moved := reload(t, hdb, old.Id())
 	if subscriptionSlug(moved) != "pro-3x" || moved.Plan.Price != 1500 {

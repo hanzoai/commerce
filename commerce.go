@@ -38,7 +38,6 @@ import (
 	billingPkg "hanzo.ai/commerce/api/billing"
 	catalogapi "hanzo.ai/commerce/api/catalog"
 	currencyapi "hanzo.ai/commerce/api/currency"
-	rateapi "hanzo.ai/commerce/api/rate"
 	uploadApi "hanzo.ai/commerce/api/upload"
 	"hanzo.ai/commerce/auth"
 	billingUI "hanzo.ai/commerce/billing"
@@ -55,8 +54,6 @@ import (
 	"hanzo.ai/commerce/infra"
 	"hanzo.ai/commerce/middleware"
 	"hanzo.ai/commerce/middleware/iammiddleware"
-	"hanzo.ai/commerce/models/catalogentry"
-	currencymodel "hanzo.ai/commerce/models/currency"
 	orgModel "hanzo.ai/commerce/models/organization"
 	planModel "hanzo.ai/commerce/models/plan"
 	"hanzo.ai/commerce/models/sbomrecord"
@@ -323,8 +320,6 @@ type App struct {
 	// Shutdown handling
 	shutdownOnce sync.Once
 	shutdownCh   chan struct{}
-	seedCancel   context.CancelFunc
-	seedWG       sync.WaitGroup
 
 	// State
 	bootstrapped bool
@@ -841,12 +836,9 @@ func (app *App) Bootstrap() error {
 		app.config.IAM.Enabled = false
 	}
 
-	// Co-resident embedded hosts run catalog/currency/plan/rate seeds and the
-	// O(N_orgs) retired-plan migration asynchronously after Embed returns so
-	// listener bind never blocks on boot maintenance (embed.go calls startBootSeeds).
-	if app.config.SharedApp == nil {
-		app.runBootSeeds(context.Background())
-	}
+	// Boot is strictly stateless and mutation-free: catalog, currency, plan, and
+	// rate authorities are managed dynamically via admin.hanzo.ai APIs or
+	// explicit CLI migrate/seed commands, never mutated or scanned on replica startup.
 
 	// Anti-spoofing boundary — MUST be installed before any route group so it
 	// wraps EVERY route. zip applies Use() middleware only to routes
@@ -874,179 +866,6 @@ func (app *App) Bootstrap() error {
 
 	app.bootstrapped = true
 	return nil
-}
-
-func (app *App) startBootSeeds() {
-	if app == nil || app.config.SharedApp == nil {
-		return
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	app.seedCancel = cancel
-	app.seedWG.Add(1)
-	go func() {
-		defer app.seedWG.Done()
-		app.runBootSeeds(ctx)
-	}()
-}
-
-func (app *App) runBootSeeds(ctx context.Context) {
-	if ctx.Err() != nil {
-		return
-	}
-	if getEnv("COMMERCE_CATALOG_SEED", "true") != "false" {
-		app.runCatalogSeed()
-		if ctx.Err() != nil {
-			return
-		}
-		app.runInfraCatalogSeed()
-		if ctx.Err() != nil {
-			return
-		}
-		app.runEnsoCatalogSeed()
-	}
-	if ctx.Err() != nil {
-		return
-	}
-	if getEnv("COMMERCE_CURRENCY_SEED", "true") != "false" {
-		app.runCurrencySeed()
-	}
-	if ctx.Err() != nil {
-		return
-	}
-	if getEnv("COMMERCE_PLANS_SEED", "true") != "false" {
-		app.runPlansSeed(ctx)
-		if ctx.Err() != nil {
-			return
-		}
-		rateapi.LogSeed(ctx)
-	}
-}
-
-func (app *App) runCatalogSeed() {
-	db := catalogentry.SystemDB(context.Background())
-	created, err := catalogentry.SeedIfEmpty(db)
-	if err != nil {
-		slog.Error("catalog seed failed", "err", err)
-		return
-	}
-	if created > 0 {
-		slog.Info("catalog seeded", "products", created)
-	}
-
-	// A row left in a category the taxonomy has retired is not projected at all,
-	// so this runs on every boot and ahead of everything that reads the catalog.
-	// It moves such rows to the category that replaced the old one — the only
-	// home they can have — and touches nothing that already sits in a canonical
-	// category, so an admin's choice of category is never overwritten.
-	moved, err := catalogentry.Rename(db)
-	if err != nil {
-		slog.Error("catalog category rename failed", "err", err)
-		return
-	}
-	if moved > 0 {
-		slog.Info("catalog categories renamed", "products", moved)
-	}
-
-	// A product's API address is the fleet's fact, not the CMS's, so it is read
-	// back from the snapshot on every boot instead of only at birth. Logged
-	// because a boot that quietly moves where a customer is told to call is a
-	// boot nobody can audit afterwards.
-	corrected, err := catalogentry.Correct(db)
-	if err != nil {
-		slog.Error("catalog address correction failed", "err", err)
-		return
-	}
-	if corrected > 0 {
-		slog.Info("catalog addresses corrected", "products", corrected)
-	}
-}
-
-// runInfraCatalogSeed populates the infra-tier catalog rows (cloud/gpu/datastore
-// pricing tiers) on first boot from the embedded snapshot. Gated SEPARATELY from
-// runCatalogSeed (SeedInfraIfEmpty counts only infra-category rows), so the tiers
-// seed independently of the hanzo product snapshot. Cheap count-gated no-op once
-// populated; failures are logged, never fatal.
-func (app *App) runInfraCatalogSeed() {
-	db := catalogentry.SystemDB(context.Background())
-	created, err := catalogentry.SeedInfraIfEmpty(db)
-	if err != nil {
-		slog.Error("infra catalog seed failed", "err", err)
-		return
-	}
-	if created > 0 {
-		slog.Info("infra catalog seeded", "tiers", created)
-	}
-}
-
-// runEnsoCatalogSeed populates the Enso family's model rows on first boot from
-// the embedded snapshot, at the price the model API bills. Gated SEPARATELY
-// (SeedEnsoModelsIfEmpty counts only enso-category rows) so the family seeds
-// independently of the product and infra snapshots — per-family isolation, the
-// same rule sync.go applies so one family's failure cannot touch another's.
-// Cheap count-gated no-op once populated; failures are logged, never fatal.
-//
-// Every boot then reads the snapshot's prices back over the rows it names
-// (catalogentry.Reprice): an Enso price is set in the model API's code and billed
-// from there, so a row stating another is a price nobody is charged. Logged,
-// because a boot that moves a published price is a boot someone has to be able
-// to audit.
-func (app *App) runEnsoCatalogSeed() {
-	db := catalogentry.SystemDB(context.Background())
-	created, err := catalogentry.SeedEnsoModelsIfEmpty(db)
-	if err != nil {
-		slog.Error("enso catalog seed failed", "err", err)
-		return
-	}
-	if created > 0 {
-		slog.Info("enso catalog seeded", "models", created)
-	}
-	repriced, err := catalogentry.Reprice(db)
-	if err != nil {
-		slog.Error("enso catalog reprice failed", "err", err)
-		return
-	}
-	if repriced > 0 {
-		slog.Info("enso catalog repriced", "models", repriced)
-	}
-	retired, err := catalogentry.Retire(db)
-	if err != nil {
-		slog.Error("enso catalog retire failed", "err", err)
-		return
-	}
-	if retired > 0 {
-		slog.Info("enso catalog retired", "models", retired)
-	}
-}
-
-// runCurrencySeed populates the global currency reference table (DEFAULT
-// namespace, like token/user/organization) on first boot from the embedded
-// common-currency list. Cheap count-gated no-op once populated; failures are
-// logged, never fatal — the currency list simply returns empty until seeded.
-func (app *App) runCurrencySeed() {
-	db := commerceDatastore.New(context.Background())
-	created, err := currencymodel.SeedIfEmpty(db)
-	if err != nil {
-		slog.Error("currency seed failed", "err", err)
-		return
-	}
-	if created > 0 {
-		slog.Info("currency seeded", "currencies", created)
-	}
-}
-
-// runPlansSeed imports the vendored plan catalog into a plan authority that
-// holds no row, once. A store that holds rows is never reconciled to the
-// vendored copy: its rows are what is sold and only a SuperAdmin's edit changes
-// one (billing.SeedPlans). It logs what it wrote.
-func (app *App) runPlansSeed(ctx context.Context) {
-	created, corrected, err := billingPkg.SeedPlans(ctx)
-	if err != nil {
-		slog.Error("plan authority seed failed", "err", err)
-		return
-	}
-	if created > 0 || corrected > 0 {
-		slog.Info("plan authority seeded", "created", created, "corrected", corrected)
-	}
 }
 
 // setupRoutes configures HTTP routes
@@ -1337,11 +1156,6 @@ func (app *App) Shutdown() error {
 			slog.Warn("background tasks still running at shutdown", "err", drainErr)
 		}
 		cancelDrain()
-
-		if app.seedCancel != nil {
-			app.seedCancel()
-		}
-		app.seedWG.Wait()
 
 		// Stop the crypto deposit watcher before the database closes: a pass in
 		// flight is holding the ledger open, and a half-written credit is the one

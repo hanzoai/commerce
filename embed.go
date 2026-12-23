@@ -18,8 +18,6 @@ import (
 	"fmt"
 	"hanzo.ai/commerce/billing/paywall"
 	"log/slog"
-	"strings"
-	"time"
 
 	"hanzo.ai/commerce/secrets"
 
@@ -32,30 +30,8 @@ import (
 	"hanzo.ai/commerce/db"
 	"hanzo.ai/commerce/mail"
 	"hanzo.ai/commerce/models/organization"
-	"hanzo.ai/commerce/models/webhook/census"
 	commercestore "hanzo.ai/commerce/store"
 )
-
-// legacyWebhooks logs the census of commerce's legacy webhook rows: one line per
-// row (store, org, host, a digest of the URL, the events it takes — never a
-// credential) and one line with the totals. See models/webhook/census.
-func legacyWebhooks(l Log) {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	subs, err := census.Subscribers(ctx)
-	if err != nil {
-		l.Warn("commerce: legacy webhook census failed", "err", err.Error(), "read", len(subs))
-		return
-	}
-	stores := map[string]int{}
-	for _, s := range subs {
-		stores[s.Store]++
-		l.Warn("commerce: legacy webhook subscriber", "store", s.Store, "org", s.Org, "id", s.ID,
-			"name", s.Name, "host", s.Host, "url_hash", s.URLHash, "all", s.All,
-			"events", strings.Join(s.Events, ","), "enabled", s.Enabled, "live", s.Live)
-	}
-	l.Info("commerce: legacy webhook census", "rows", len(subs), "system", stores["system"], "org", stores["org"])
-}
 
 // EmbedConfig configures the in-process Commerce server. Empty values
 // fall through to commerce.DefaultConfig (env-based) so commerced binds
@@ -252,11 +228,6 @@ func Embed(ctx context.Context, cfg EmbedConfig) (*Embedded, error) {
 		return nil, fmt.Errorf("commerce.Embed: bootstrap: %w", err)
 	}
 
-	// Start async boot seeds (catalog, currency, plan authority, retired-plan
-	// migration, meter rates) only after Bootstrap has wired routes and DBs so
-	// co-resident hosts never block :8000 bind on O(N_orgs) startup scans.
-	app.startBootSeeds()
-
 	// Start the crypto deposit schedule. This is the PRODUCTION entry point — no
 	// standalone commerce backend is deployed, so Embed is the only path by
 	// which the rail ever runs — and it is the right owner because this is the
@@ -275,11 +246,6 @@ func Embed(ctx context.Context, cfg EmbedConfig) (*Embedded, error) {
 	// The USDC authorization reconciler: follows every relayed payment to its
 	// confirmation and credit. A no-op unless USDC_TREASURY armed the rail.
 	gateway.Default().Start()
-
-	// Who commerce's legacy webhook rows deliver to, logged once per boot so the
-	// move to /v1/webhook names every subscriber before the rows are deleted.
-	// Detached and bounded: it reads every org's store, and a boot waits for none.
-	go legacyWebhooks(cfg.Logger)
 
 	cfg.Logger.Info("commerce.Embed ready",
 		"http", appCfg.HTTPAddr,

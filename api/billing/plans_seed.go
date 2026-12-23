@@ -182,7 +182,8 @@ func annualOf(p *plan.Plan) *int64 {
 //
 // Returns (created, corrected); corrected counts the rows Fill wrote and the
 // licensing backfilled onto rows retired before the row carried a licensing
-// block. It then moves holders of retired rungs onto the published ladder.
+// block. Retired-rung subscription migration is run explicitly via MigrateRetired,
+// never during pod boot.
 func SeedPlans(ctx context.Context) (created, corrected int, err error) {
 	db := plan.AuthorityDB(ctx)
 	held, err := plan.Held(db)
@@ -207,7 +208,6 @@ func SeedPlans(ctx context.Context) (created, corrected int, err error) {
 		if err != nil {
 			return added, corrected + filled, err
 		}
-		migrate(ctx)
 		return added, corrected + filled, nil
 	}
 	created, corrected, err = plan.Seed(db, SeedRows())
@@ -218,7 +218,6 @@ func SeedPlans(ctx context.Context) (created, corrected int, err error) {
 	if err != nil {
 		return created, corrected + filled, err
 	}
-	migrate(ctx)
 	return created, corrected + filled, nil
 }
 
@@ -264,18 +263,6 @@ func ensureMissingPublishedSKUs(db *datastore.Datastore, rows []*plan.Plan) (int
 	// Use CreateMissing (not plan.Seed) so inserting a missing one-time SKU never
 	// archives existing non-AdminEdited rows in the production authority.
 	return plan.CreateMissing(db, missing)
-}
-
-// migrate moves the holders of a retired rung onto the ladder and logs the outcome.
-func migrate(ctx context.Context) {
-	m, merr := MigrateRetired(ctx)
-	switch {
-	case merr != nil:
-		log.Error("plan migration did not run: %v", merr)
-	case len(m.Moved) > 0 || m.Left > 0 || m.Busy > 0 || len(m.Errors) > 0:
-		log.Info("plan migration: %d moved onto the ladder, %d left (no rung fits), %d busy, %d failed: %v",
-			len(m.Moved), m.Left, m.Busy, len(m.Errors), m.Errors)
-	}
 }
 
 // planAuthorityRows reads the plan authority for the read edge (ListPlans/

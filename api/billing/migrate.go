@@ -29,11 +29,11 @@ package billing
 // paying less than the cheapest rung, or nothing, is left as they are. A coupon
 // the holder was granted keeps applying on the rung moved onto.
 //
-// It runs on every boot, with the seed (SeedPlans), and is idempotent: a holder
-// moved is on a rung on sale and is not moved again. Each move is written under
-// the subject's sale lease and recorded as a subscription.migrated billing event,
-// the audit record, with the plan and the price before and after. It switches no
-// reload on and sends nobody anything.
+// It is invoked explicitly via MigrateRetired (never on pod boot) and is
+// idempotent: a holder moved is on a rung on sale and is not moved again. Each
+// move is written under the subject's sale lease and recorded as a
+// subscription.migrated billing event, the audit record, with the plan and the
+// price before and after. It switches no reload on and sends nobody anything.
 
 import (
 	"cmp"
