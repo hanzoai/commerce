@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"hanzo.ai/commerce/billing/depositledger"
 	"hanzo.ai/commerce/datastore"
@@ -52,7 +53,12 @@ func installRuntime(t *testing.T, ctx context.Context) {
 	if err := InstallRuntime(ctx); err != nil {
 		t.Fatalf("InstallRuntime: %v", err)
 	}
-	t.Cleanup(func() { applied.Store(nil); processor.SetChargePolicy(nil) })
+	t.Cleanup(func() {
+		_ = WaitRuntimeReady(context.Background())
+		runtimeReady.Store(nil)
+		applied.Store(nil)
+		processor.SetChargePolicy(nil)
+	})
 }
 
 // Switching a processor off in the policy refuses the next attempt on a registry built
@@ -190,7 +196,7 @@ func TestTheEnvironmentSeedsThePolicyOnceAndIsNeverReadAgain(t *testing.T) {
 	// A restart with different environment changes nothing: it is read once.
 	t.Setenv("COMMERCE_CHARGE_PROCESSORS", "*")
 	t.Setenv("MPC_ENDPOINT", "https://other.example")
-	if err := seedRuntime(ctx); err != nil {
+	if _, _, err := seedRuntime(ctx); err != nil {
 		t.Fatal(err)
 	}
 	again, v2, _ := ReadRoutingVersioned(ctx, "")
@@ -203,7 +209,7 @@ func TestTheEnvironmentSeedsThePolicyOnceAndIsNeverReadAgain(t *testing.T) {
 	if _, f := WriteRouting(ctx, "", changed, "z@hanzo.ai", "square on"); f != nil {
 		t.Fatal(f.Err)
 	}
-	if err := seedRuntime(ctx); err != nil {
+	if _, _, err := seedRuntime(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if final, _, _ := ReadRoutingVersioned(ctx, ""); !final.On(processor.Square) {
@@ -569,7 +575,7 @@ func TestACryptoOnlySeededPolicyIsToppedUpWithTheChargeAccounts(t *testing.T) {
 		t.Fatalf("the crypto-only policy reports %v; want square and paypal holding no account", got)
 	}
 
-	if err := seedRuntime(ctx); err != nil {
+	if _, _, err := seedRuntime(ctx); err != nil {
 		t.Fatal(err)
 	}
 	after, v, _ := ReadRoutingVersioned(ctx, "")
@@ -594,7 +600,7 @@ func TestACryptoOnlySeededPolicyIsToppedUpWithTheChargeAccounts(t *testing.T) {
 		t.Fatalf("after the top-up: %v", got)
 	}
 	// Idempotent: a second boot adds nothing and moves no version.
-	if err := seedRuntime(ctx); err != nil {
+	if _, _, err := seedRuntime(ctx); err != nil {
 		t.Fatal(err)
 	}
 	again, v2, _ := ReadRoutingVersioned(ctx, "")
@@ -911,7 +917,7 @@ func TestTheTopUpRunsOnTheAdminWrittenPoliciesLiveOnProdAndTestnet(t *testing.T)
 					t.Fatal("the fixture can already charge; it is not the live shape")
 				}
 
-				if err := seedRuntime(ctx); err != nil {
+				if _, _, err := seedRuntime(ctx); err != nil {
 					t.Fatal(err)
 				}
 				after, v, _ := ReadRoutingVersioned(ctx, "")
@@ -947,7 +953,7 @@ func TestTheTopUpRunsOnTheAdminWrittenPoliciesLiveOnProdAndTestnet(t *testing.T)
 				if strings.Join(after.Fallback, ",") != strings.Join(wantFallback, ",") {
 					t.Fatalf("the admin's fallback was overwritten: %v -> %v", wantFallback, after.Fallback)
 				}
-				if err := seedRuntime(ctx); err != nil {
+				if _, _, err := seedRuntime(ctx); err != nil {
 					t.Fatal(err)
 				}
 				if _, v2, _ := ReadRoutingVersioned(ctx, ""); v2 != v {
@@ -1161,5 +1167,255 @@ func TestAccountReasonsSquareAllowsEgressCustody(t *testing.T) {
 	egress.ResetFromEnv()
 	if why := accountReasons(context.Background(), acct); len(why) != 0 {
 		t.Fatalf("accountReasons with egress enabled = %v, want empty", why)
+	}
+}
+
+// seedRuntime returns (pol, version, err) directly so InstallRuntime performs a single
+// routingpolicy.Get read instead of re-reading via ReadRoutingVersioned.
+func TestSeedRuntimeAndInstallRuntimeSingleRead(t *testing.T) {
+	ctx := heldStore(t)
+	useSecrets(t, mapSecrets{"/commerce-secrets/STRIPE_SECRET_KEY": "sk_live_1"})
+
+	pol := routing.Default()
+	for i := range pol.Processors {
+		pol.Processors[i].On = pol.Processors[i].Processor == "stripe"
+	}
+	pol.Accounts = []routing.Account{{
+		Processor: "stripe",
+		ID:        "live",
+		On:        true,
+		Cards:     true,
+		Secrets:   []routing.Named{{Name: "secretKey", Value: "/commerce-secrets/STRIPE_SECRET_KEY"}},
+	}}
+	if err := routingpolicy.Put(ctx, routingpolicy.Platform, policyRow(pol.Normal(), "z@hanzo.ai", 7)); err != nil {
+		t.Fatalf("seed platform row: %v", err)
+	}
+
+	var reads atomic.Int32
+	origGet := getRoutingPolicy
+	getRoutingPolicy = func(ctx context.Context, id string) (*routingpolicy.Row, bool, error) {
+		reads.Add(1)
+		return origGet(ctx, id)
+	}
+	t.Cleanup(func() {
+		_ = WaitRuntimeReady(context.Background())
+		getRoutingPolicy = origGet
+		runtimeReady.Store(nil)
+		applied.Store(nil)
+		processor.SetChargePolicy(nil)
+	})
+
+	gotPol, gotVer, err := seedRuntime(ctx)
+	if err != nil {
+		t.Fatalf("seedRuntime: %v", err)
+	}
+	if gotVer != 7 || !gotPol.On(processor.Stripe) || len(gotPol.Accounts) != 1 {
+		t.Fatalf("seedRuntime returned v%d %+v, want v7 with 1 stripe account", gotVer, gotPol)
+	}
+	if n := reads.Load(); n != 1 {
+		t.Fatalf("seedRuntime performed %d reads, want 1", n)
+	}
+
+	reads.Store(0)
+	if err := InstallRuntime(ctx); err != nil {
+		t.Fatalf("InstallRuntime: %v", err)
+	}
+	if n := reads.Load(); n != 1 {
+		t.Fatalf("InstallRuntime performed %d policy reads, want 1 (no redundant ReadRoutingVersioned)", n)
+	}
+	if err := WaitRuntimeReady(context.Background()); err != nil {
+		t.Fatalf("WaitRuntimeReady: %v", err)
+	}
+}
+
+type blockingSecrets struct {
+	startedOnce sync.Once
+	started     chan struct{}
+	unblock     chan struct{}
+	values      map[string]string
+}
+
+func (b *blockingSecrets) GetSecret(ctx context.Context, ref string) ([]byte, error) {
+	b.startedOnce.Do(func() { close(b.started) })
+	select {
+	case <-b.unblock:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	if v, ok := b.values[ref]; ok {
+		return []byte(v), nil
+	}
+	return nil, secrets.ErrNotFound
+}
+
+// InstallRuntime publishes applied + ChargePolicy immediately without blocking on KMS
+// secret hydration, while WaitRuntimeReady blocks charge/deposit callers until hydration finishes.
+func TestInstallRuntimeNonBlockingWithReadinessBarrier(t *testing.T) {
+	ctx := heldStore(t)
+	pol := routing.Default()
+	for i := range pol.Processors {
+		pol.Processors[i].On = pol.Processors[i].Processor == "stripe"
+	}
+	pol.Accounts = []routing.Account{{
+		Processor: "stripe",
+		ID:        "live",
+		On:        true,
+		Cards:     true,
+		Secrets:   []routing.Named{{Name: "secretKey", Value: "/commerce-secrets/STRIPE_SECRET_KEY"}},
+	}}
+	if err := routingpolicy.Put(ctx, routingpolicy.Platform, policyRow(pol.Normal(), "z@hanzo.ai", 3)); err != nil {
+		t.Fatalf("seed platform row: %v", err)
+	}
+
+	bs := &blockingSecrets{
+		started: make(chan struct{}),
+		unblock: make(chan struct{}),
+		values:  map[string]string{"/commerce-secrets/STRIPE_SECRET_KEY": "sk_live_hydrated"},
+	}
+	oldSecrets := secrets.Get()
+	secrets.Set(bs)
+	var unblocked sync.Once
+	release := func() { unblocked.Do(func() { close(bs.unblock) }) }
+	t.Cleanup(func() {
+		release()
+		_ = WaitRuntimeReady(context.Background())
+		runtimeReady.Store(nil)
+		applied.Store(nil)
+		processor.SetChargePolicy(nil)
+		processor.SetAccounts(processor.Stripe, nil)
+		secrets.Set(oldSecrets)
+	})
+
+	start := time.Now()
+	if err := InstallRuntime(ctx); err != nil {
+		t.Fatalf("InstallRuntime: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed > 200*time.Millisecond {
+		t.Fatalf("InstallRuntime blocked for %v while KMS was paused", elapsed)
+	}
+
+	// Policy and charge policy are already live immediately after InstallRuntime returns.
+	if p := applied.Load(); p == nil || !p.On(processor.Stripe) || p.On(processor.Square) {
+		t.Fatalf("applied policy not set immediately: %+v", p)
+	}
+	reg := processor.NewRegistry(processor.DefaultConfig())
+	reg.Register(newRail(processor.Stripe, true))
+	reg.Register(newRail(processor.Square, true))
+	if _, err := reg.Get(processor.Stripe); err != nil {
+		t.Fatalf("Stripe should already be allowed by charge policy: %v", err)
+	}
+	if _, err := reg.Get(processor.Square); err == nil {
+		t.Fatal("Square should already be disallowed by charge policy")
+	}
+
+	// Background hydration starts and blocks on KMS.
+	select {
+	case <-bs.started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("background KMS hydration did not start")
+	}
+
+	// Readiness barrier blocks callers until hydration completes (and respects ctx cancellation).
+	shortCtx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if err := WaitRuntimeReady(shortCtx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("WaitRuntimeReady while KMS blocked = %v, want context.DeadlineExceeded", err)
+	}
+
+	waited := make(chan error, 1)
+	go func() {
+		waited <- WaitRuntimeReady(context.Background())
+	}()
+
+	release()
+
+	select {
+	case err := <-waited:
+		if err != nil {
+			t.Fatalf("WaitRuntimeReady after unblock: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("WaitRuntimeReady did not unblock after KMS completed")
+	}
+
+	acct, ok := processor.FirstAccount(processor.Stripe)
+	if !ok || acct.Secret("secretKey") != "sk_live_hydrated" {
+		t.Fatalf("Stripe account not hydrated after WaitRuntimeReady: ok=%v secret=%q", ok, acct.Secret("secretKey"))
+	}
+}
+
+type countingSecrets struct {
+	mu     sync.Mutex
+	counts map[string]int
+	values map[string]string
+}
+
+func (c *countingSecrets) GetSecret(_ context.Context, ref string) ([]byte, error) {
+	c.mu.Lock()
+	if c.counts == nil {
+		c.counts = map[string]int{}
+	}
+	c.counts[ref]++
+	c.mu.Unlock()
+	if v, ok := c.values[ref]; ok {
+		return []byte(v), nil
+	}
+	return nil, secrets.ErrNotFound
+}
+
+func (c *countingSecrets) count(ref string) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.counts[ref]
+}
+
+// reportUnchargeableOnChange diagnoses each secret ref at most once per pass and passes
+// already-computed problems/sp into reportUnchargeable instead of calling secrets.Diagnose twice.
+func TestReportUnchargeableOnChangeDoesNotDuplicateDiagnose(t *testing.T) {
+	ctx := heldStore(t)
+	prevProblems, _ := lastProblems.Load().(string)
+	lastProblems.Store("")
+	t.Cleanup(func() { lastProblems.Store(prevProblems) })
+
+	pol := routing.Default()
+	for i := range pol.Processors {
+		pol.Processors[i].On = pol.Processors[i].Processor == "stripe"
+	}
+	pol.Accounts = []routing.Account{{
+		Processor: "stripe",
+		ID:        "live",
+		On:        true,
+		Cards:     true,
+		Secrets: []routing.Named{
+			{Name: "secretKey", Value: "/commerce-secrets/STRIPE_SECRET_KEY"},
+			{Name: "webhook", Value: "/commerce-secrets/STRIPE_WEBHOOK_SECRET"},
+		},
+	}}
+
+	// Case 1: secretKey missing -> triggers routing.unchargeable; secretKey must be diagnosed once.
+	cs1 := &countingSecrets{values: map[string]string{}}
+	oldSecrets := secrets.Get()
+	secrets.Set(cs1)
+	t.Cleanup(func() { secrets.Set(oldSecrets) })
+
+	if hasProblems := reportUnchargeableOnChange(ctx, pol); !hasProblems {
+		t.Fatal("expected charge problems when secretKey is missing")
+	}
+	if n := cs1.count("/commerce-secrets/STRIPE_SECRET_KEY"); n != 1 {
+		t.Fatalf("secretKey diagnosed %d times on unchargeable transition, want 1", n)
+	}
+
+	// Case 2: secretKey resolves, webhook missing -> triggers routing.unsettleable; each ref diagnosed once.
+	cs2 := &countingSecrets{values: map[string]string{"/commerce-secrets/STRIPE_SECRET_KEY": "sk_live_ok"}}
+	secrets.Set(cs2)
+
+	if hasProblems := reportUnchargeableOnChange(ctx, pol); hasProblems {
+		t.Fatal("expected no charge problems when secretKey resolves")
+	}
+	if n := cs2.count("/commerce-secrets/STRIPE_SECRET_KEY"); n != 1 {
+		t.Fatalf("secretKey diagnosed %d times on settlement transition, want 1", n)
+	}
+	if n := cs2.count("/commerce-secrets/STRIPE_WEBHOOK_SECRET"); n != 1 {
+		t.Fatalf("webhook diagnosed %d times on settlement transition, want 1", n)
 	}
 }

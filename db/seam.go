@@ -5,10 +5,29 @@ import (
 	"database/sql"
 	"fmt"
 	"io"
+	"os"
+	"strings"
 	"time"
 
 	"hanzo.ai/namespace"
 )
+
+func skipBootMigrateEnv() bool {
+	v := strings.TrimSpace(os.Getenv("CLOUD_SKIP_BOOT_MIGRATE"))
+	return v == "1" || strings.EqualFold(v, "true")
+}
+
+// SharedPostgresOption configures OpenSharedPostgres.
+type SharedPostgresOption func(*PostgresDBConfig)
+
+// WithSkipMigrate controls whether OpenSharedPostgres skips the advisory-locked
+// schema migration transaction. When omitted, OpenSharedPostgres defaults to
+// skipping migration when CLOUD_SKIP_BOOT_MIGRATE is "1" or "true".
+func WithSkipMigrate(skip bool) SharedPostgresOption {
+	return func(cfg *PostgresDBConfig) {
+		cfg.SkipMigrate = skip
+	}
+}
 
 // Seam is how a host that keeps every store in one place gives commerce its tenants'
 // databases. The host opens the store of a tenant's namespace wherever it lives —
@@ -38,7 +57,12 @@ func (m *Manager) openSeam(typ, id string) (DB, error) {
 	}
 	store, err := m.config.Seam(ns, func(h *sql.DB, postgres bool) (io.Closer, error) {
 		if postgres {
-			return NewPostgresDBOn(h, &PostgresDBConfig{TenantID: id, TenantType: typ, TenantColumn: seamTenantColumn})
+			return NewPostgresDBOn(h, &PostgresDBConfig{
+				TenantID:     id,
+				TenantType:   typ,
+				TenantColumn: seamTenantColumn,
+				SkipMigrate:  skipBootMigrateEnv(),
+			})
 		}
 		return NewSQLiteDBOn(h, &SQLiteDBConfig{TenantID: id, TenantType: typ, Config: m.config.SQLite})
 	})
@@ -115,10 +139,12 @@ func NewPostgresDBOn(h *sql.DB, cfg *PostgresDBConfig) (*PostgresDB, error) {
 	}
 	pdb.initQuerySQL()
 
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	if err := pdb.migrate(ctx); err != nil {
-		return nil, fmt.Errorf("db: failed to initialize schema: %w", err)
+	if !cfg.SkipMigrate {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		if err := pdb.migrate(ctx); err != nil {
+			return nil, fmt.Errorf("db: failed to initialize schema: %w", err)
+		}
 	}
 	// In shared-pool mode we execute parameterized schema-qualified queries
 	// directly on the shared *sql.DB rather than allocating 3 per-tenant
@@ -135,20 +161,31 @@ func NewPostgresDBOn(h *sql.DB, cfg *PostgresDBConfig) (*PostgresDB, error) {
 // *sql.DB pool, scoped exclusively to schema via explicit schema qualification
 // and transaction-local migration DDL. Closing the returned store releases only
 // per-tenant state and never closes h.
-func OpenSharedPostgres(h *sql.DB, ns namespace.Namespace, schema string) (io.Closer, error) {
+//
+// When CLOUD_SKIP_BOOT_MIGRATE=1 (or WithSkipMigrate(true) is passed), the
+// advisory-locked migration transaction is skipped because the caller knows
+// the schema is already populated.
+func OpenSharedPostgres(h *sql.DB, ns namespace.Namespace, schema string, opts ...SharedPostgresOption) (io.Closer, error) {
 	if h == nil {
 		return nil, fmt.Errorf("db: OpenSharedPostgres requires a non-nil *sql.DB")
 	}
 	if ns.IsZero() || ns.ID() == "" {
 		return nil, fmt.Errorf("db: OpenSharedPostgres requires a non-empty namespace")
 	}
-	return NewPostgresDBOn(h, &PostgresDBConfig{
+	cfg := &PostgresDBConfig{
 		TenantID:     ns.ID(),
 		TenantType:   tenantOrg,
 		TenantColumn: seamTenantColumn,
 		Schema:       schema,
 		SharedPool:   true,
-	})
+		SkipMigrate:  skipBootMigrateEnv(),
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(cfg)
+		}
+	}
+	return NewPostgresDBOn(h, cfg)
 }
 
 // migrate makes the tenant's schema once. It runs in one transaction under an advisory

@@ -819,6 +819,11 @@ func subscribe(ctx context.Context, org *organization.Organization, in Subscribe
 		replaced = held.Id()
 	}
 
+	if err := WaitRuntimeReady(ctx); err != nil {
+		abandon()
+		return nil, saleRefusal{saleUnchargeable, "payment processors are still initializing; please retry"}
+	}
+
 	if in.Wallet {
 		return walletSale(ctx, db, org, in, walletTerms{
 			plan: p, planID: planID, slug: slug, qty: qty, seats: seatMult, lines: lines,

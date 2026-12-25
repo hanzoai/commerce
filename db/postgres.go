@@ -65,6 +65,11 @@ type PostgresDBConfig struct {
 
 	// VectorDimensions for embeddings
 	VectorDimensions int
+
+	// SkipMigrate skips the schema initialization / advisory-locked migration
+	// transaction on open when the caller knows the schema and credential guard
+	// trigger are already populated (e.g. CLOUD_SKIP_BOOT_MIGRATE=1).
+	SkipMigrate bool
 }
 
 const maxPGIdentLen = 63
@@ -274,9 +279,11 @@ func NewPostgresDB(cfg *PostgresDBConfig) (*PostgresDB, error) {
 	pdb.initQuerySQL()
 
 	// Initialize schema
-	if err := pdb.initSchema(); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("db: failed to initialize schema: %w", err)
+	if !cfg.SkipMigrate {
+		if err := pdb.initSchema(); err != nil {
+			db.Close()
+			return nil, fmt.Errorf("db: failed to initialize schema: %w", err)
+		}
 	}
 
 	// Initialize pgvector if enabled

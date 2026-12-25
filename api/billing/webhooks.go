@@ -77,6 +77,10 @@ func HandleProviderWebhook(c *zip.Ctx) error {
 	ctx, cancel := context.WithTimeout(c.Context(), 15*time.Second)
 	defer cancel()
 
+	if err := WaitRuntimeReady(ctx); err != nil {
+		return jsonhttp.Fail(c, nethttp.StatusServiceUnavailable, "billing runtime is still initializing; please retry", err)
+	}
+
 	event, err := tryValidateWebhook(ctx, providerHint, payload, signature)
 	if err != nil || event == nil {
 		log.Warn("webhook signature validation failed (provider hint=%s): %v", providerHint, err)

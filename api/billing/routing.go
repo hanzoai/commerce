@@ -147,7 +147,7 @@ func ReadRoutingVersioned(ctx context.Context, org string) (routing.Policy, int,
 		if id == "" {
 			continue
 		}
-		r, found, err := routingpolicy.Get(ctx, id)
+		r, found, err := getRoutingPolicy(ctx, id)
 		if err != nil {
 			return routing.Policy{}, 0, err
 		}
@@ -721,6 +721,9 @@ func place(ctx context.Context, org *organization.Organization, in RouteIn, live
 	pol, polVersion, err := ReadRoutingVersioned(ctx, org.Name)
 	if err != nil {
 		return nil, fault(503, "routing is temporarily unavailable; please retry", err)
+	}
+	if err := WaitRuntimeReady(ctx); err != nil {
+		return nil, fault(503, "payment processors are still initializing; please retry", err)
 	}
 	reg := processorsForOrg(org)
 	cur := currency.Type(strings.ToLower(strings.TrimSpace(in.Currency)))

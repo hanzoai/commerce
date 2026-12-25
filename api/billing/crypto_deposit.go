@@ -278,6 +278,9 @@ func cryptoProcessor(ctx context.Context, asset string) (processor.CryptoProcess
 // asks here rather than keeping a list of its own, since a second list is how a
 // buyer comes to be shown an asset the mint path refuses.
 func GetCryptoOptions(ctx context.Context) (CryptoOptions, error) {
+	if err := WaitRuntimeReady(ctx); err != nil {
+		return CryptoOptions{}, err
+	}
 	// The custody signer must still be reachable — an asset nobody can mint an
 	// address for is no more useful than one nobody can credit.
 	cp, err := cryptoProcessor(ctx, "")
@@ -617,6 +620,9 @@ func destinationIsComplete(in *cryptopaymentintent.CryptoPaymentIntent) bool {
 func CreateCryptoDeposit(ctx context.Context, org *organization.Organization, payer, chain, token string, amountCents int64) (CryptoDeposit, error) {
 	if org == nil {
 		return CryptoDeposit{}, errors.New("crypto deposit: no organization")
+	}
+	if err := WaitRuntimeReady(ctx); err != nil {
+		return CryptoDeposit{}, err
 	}
 	if payer == "" {
 		return CryptoDeposit{}, errors.New("crypto deposit: no payer")

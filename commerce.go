@@ -1155,6 +1155,9 @@ func (app *App) Shutdown() error {
 		if drainErr := delay.Drain(drain); drainErr != nil {
 			slog.Warn("background tasks still running at shutdown", "err", drainErr)
 		}
+		if waitErr := billingPkg.WaitRuntimeReady(drain); waitErr != nil {
+			slog.Warn("runtime hydration still running at shutdown", "err", waitErr)
+		}
 		cancelDrain()
 
 		// Stop the crypto deposit watcher before the database closes: a pass in

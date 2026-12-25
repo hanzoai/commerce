@@ -37,14 +37,58 @@ import (
 // another replica made.
 const runtimeRefresh = 15 * time.Second
 
+type runtimeBarrier struct {
+	once sync.Once
+	done chan struct{}
+}
+
+func newRuntimeBarrier() *runtimeBarrier {
+	return &runtimeBarrier{done: make(chan struct{})}
+}
+
+func (b *runtimeBarrier) markReady() {
+	b.once.Do(func() { close(b.done) })
+}
+
+func (b *runtimeBarrier) wait(ctx context.Context) error {
+	select {
+	case <-b.done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 var (
 	// applied is the policy the processors are charging under now.
 	applied atomic.Pointer[routing.Policy]
 	// appliedVersion is the version of the platform policy last applied, so an unchanged
 	// policy is not reapplied on every refresh.
 	appliedVersion atomic.Int64
-	runtimeMu      sync.Mutex
+	// runtimeGen orders synchronous applyRuntime calls against async boot hydration so
+	// a slow boot goroutine can never clobber a newer admin policy write.
+	runtimeGen atomic.Uint64
+	// runtimeReady is closed once the initial background KMS hydration + deposit-watcher
+	// apply kicked off by InstallRuntime completes. Charge and deposit requests await it
+	// via WaitRuntimeReady so Embed() never blocks on KMS round-trips.
+	runtimeReady atomic.Pointer[runtimeBarrier]
+	runtimeMu    sync.Mutex
+
+	// getRoutingPolicy is the policy lookup seam (default routingpolicy.Get) so tests
+	// can verify single-read boot behavior without mocking the store.
+	getRoutingPolicy = routingpolicy.Get
 )
+
+// WaitRuntimeReady blocks until the background KMS secret hydration and deposit-watcher
+// setup launched by InstallRuntime finishes, or until ctx is canceled. Returns nil
+// immediately when InstallRuntime has not been called or hydration has already finished.
+func WaitRuntimeReady(ctx context.Context) error {
+	b := runtimeReady.Load()
+	if b == nil {
+		return nil
+	}
+	return b.wait(ctx)
+}
 
 func init() {
 	processor.SetHardDisabledPolicy(envDisabledProcessors)
@@ -75,23 +119,39 @@ func chargeFromPolicy(p routing.Policy) map[processor.ProcessorType]bool {
 // deposit watcher watches, and is called once at boot after the store is up. A store that
 // has never held the policy is seeded once from the environment it was configured with
 // (seedRuntime), and the environment is not read again.
+//
+// The policy and processor charge policy are published immediately so Embed() does not
+// block on KMS round-trips; KMS secret hydration, deposit-watcher setup, and startup
+// problem reporting run in an immediate background goroutine behind WaitRuntimeReady.
 func InstallRuntime(ctx context.Context) error {
-	if err := seedRuntime(ctx); err != nil {
-		return err
-	}
-	pol, version, err := ReadRoutingVersioned(ctx, "")
+	pol, version, err := seedRuntime(ctx)
 	if err != nil {
 		return err
 	}
+
+	b := newRuntimeBarrier()
+	runtimeMu.Lock()
+	applied.Store(&pol)
+	appliedVersion.Store(int64(version))
+	gen := runtimeGen.Add(1)
+	runtimeReady.Store(b)
+	runtimeMu.Unlock()
+
 	processor.SetChargePolicy(func() map[processor.ProcessorType]bool {
 		if p := applied.Load(); p != nil {
 			return chargeFromPolicy(*p)
 		}
 		return map[processor.ProcessorType]bool{}
 	})
-	err = applyRuntime(ctx, pol, version)
-	reportUnchargeableOnChange(ctx, pol)
-	return err
+
+	bgCtx := context.WithoutCancel(ctx)
+	go func() {
+		defer b.markReady()
+		if applyRuntimeForGen(bgCtx, pol, version, gen) && runtimeGen.Load() == gen {
+			reportUnchargeableOnChange(bgCtx, pol)
+		}
+	}()
+	return nil
 }
 
 // requiredFields are what an account must hold, resolved, for its processor to charge: the
@@ -111,6 +171,10 @@ var requiredFields = map[string]struct{ secrets, settings []string }{
 // resolve (named by its path and why, never its value) and per setting that is empty;
 // empty when it can.
 func accountReasons(ctx context.Context, a routing.Account) []string {
+	return accountReasonsWith(func(ref string) string { return secrets.Diagnose(ctx, ref) }, a)
+}
+
+func accountReasonsWith(diagnose func(string) string, a routing.Account) []string {
 	req := requiredFields[a.Processor]
 	var why []string
 	for _, name := range req.secrets {
@@ -122,7 +186,7 @@ func accountReasons(ctx context.Context, a routing.Account) []string {
 			why = append(why, "secret "+name+" has no KMS path")
 			continue
 		}
-		if d := secrets.Diagnose(ctx, ref); d != "" {
+		if d := diagnose(ref); d != "" {
 			why = append(why, "secret "+name+" at "+ref+": "+d)
 		}
 	}
@@ -140,6 +204,10 @@ func accountReasons(ctx context.Context, a routing.Account) []string {
 // whose required settings are set, with each reason; and, when that is true of every one of
 // them, that nothing can charge a card.
 func chargeProblems(ctx context.Context, pol routing.Policy) []string {
+	return chargeProblemsWith(func(ref string) string { return secrets.Diagnose(ctx, ref) }, pol)
+}
+
+func chargeProblemsWith(diagnose func(string) string, pol routing.Policy) []string {
 	var problems []string
 	on, ready := 0, 0
 	for _, r := range pol.Processors {
@@ -158,7 +226,7 @@ func chargeProblems(ctx context.Context, pol routing.Policy) []string {
 				continue
 			}
 			any = true
-			why := accountReasons(ctx, a)
+			why := accountReasonsWith(diagnose, a)
 			if takesCardsAccount(a.Processor) && !a.Cards {
 				why = append(why, "takes no cards")
 			}
@@ -199,6 +267,10 @@ const settlementPrefix = "settlement: "
 // not resolve, with the ref and why. It never makes the processor unavailable: charging still
 // works, so these do not count in canCharge and do not raise routing.unchargeable.
 func settlementProblems(ctx context.Context, pol routing.Policy) []string {
+	return settlementProblemsWith(func(ref string) string { return secrets.Diagnose(ctx, ref) }, pol)
+}
+
+func settlementProblemsWith(diagnose func(string) string, pol routing.Policy) []string {
 	var out []string
 	for _, r := range pol.Processors {
 		if !r.On || processor.DisabledByEnv(processor.ProcessorType(r.Processor)) {
@@ -212,7 +284,7 @@ func settlementProblems(ctx context.Context, pol routing.Policy) []string {
 			}
 		}
 		for _, a := range pol.Accounts {
-			if a.Processor != r.Processor || !a.On || a.Network != "" || len(accountReasons(ctx, a)) > 0 {
+			if a.Processor != r.Processor || !a.On || a.Network != "" || len(accountReasonsWith(diagnose, a)) > 0 {
 				continue
 			}
 			ancillaryTest := hasLiveDeployment && (a.ID == "sandbox" || a.ID == "test") && routing.Get(a.Settings, "deployment") != "true"
@@ -223,7 +295,7 @@ func settlementProblems(ctx context.Context, pol routing.Policy) []string {
 						continue
 					}
 					out = append(out, settlementPrefix+a.Processor+" account "+a.ID+" has no KMS path for "+name+": charges are taken but credits cannot be confirmed")
-				} else if d := secrets.Diagnose(ctx, ref); d != "" {
+				} else if d := diagnose(ref); d != "" {
 					out = append(out, settlementPrefix+a.Processor+" account "+a.ID+" "+name+" at "+ref+": "+d+": charges are taken but credits cannot be confirmed")
 				}
 			}
@@ -247,27 +319,41 @@ func canCharge(ctx context.Context, pol routing.Policy) bool {
 var lastProblems atomic.Value // string
 
 // reportUnchargeableOnChange reports when the set of problems differs from the last one
-// reported, and says so once it clears.
-func reportUnchargeableOnChange(ctx context.Context, pol routing.Policy) {
-	now := strings.Join(append(chargeProblems(ctx, pol), settlementProblems(ctx, pol)...), "\n")
+// reported, and says so once it clears. Returns true when any charge problem is active.
+func reportUnchargeableOnChange(ctx context.Context, pol routing.Policy) bool {
+	cache := map[string]string{}
+	diagnose := func(ref string) string {
+		if d, ok := cache[ref]; ok {
+			return d
+		}
+		d := secrets.Diagnose(ctx, ref)
+		cache[ref] = d
+		return d
+	}
+	problems := chargeProblemsWith(diagnose, pol)
+	sp := settlementProblemsWith(diagnose, pol)
+	all := make([]string, 0, len(problems)+len(sp))
+	all = append(all, problems...)
+	all = append(all, sp...)
+	now := strings.Join(all, "\n")
 	if prev, _ := lastProblems.Load().(string); prev == now {
-		return
+		return len(problems) > 0
 	}
 	lastProblems.Store(now)
 	if now == "" {
 		log.Info("routing: the platform policy can charge as configured again")
-		return
+		return false
 	}
-	reportUnchargeable(ctx, pol)
+	reportUnchargeable(ctx, problems, sp)
+	return len(problems) > 0
 }
 
-func reportUnchargeable(ctx context.Context, pol routing.Policy) {
-	if sp := settlementProblems(ctx, pol); len(sp) > 0 {
+func reportUnchargeable(ctx context.Context, problems, sp []string) {
+	if len(sp) > 0 {
 		log.Error("ALARM: the platform routing policy cannot confirm what it charges: %s", strings.Join(sp, "; "))
 		_, _ = engine.EmitBillingEvent(webhookGuardDB(ctx), "routing.unsettleable", "routing", routingpolicy.Platform, "",
 			map[string]interface{}{"problems": sp}, nil)
 	}
-	problems := chargeProblems(ctx, pol)
 	if len(problems) == 0 {
 		return
 	}
@@ -282,6 +368,23 @@ func reportUnchargeable(ctx context.Context, pol routing.Policy) {
 func applyRuntime(ctx context.Context, pol routing.Policy, version int) error {
 	runtimeMu.Lock()
 	defer runtimeMu.Unlock()
+	runtimeGen.Add(1)
+	return applyRuntimeLocked(ctx, pol, version)
+}
+
+// applyRuntimeForGen applies pol only if no newer InstallRuntime or applyRuntime has
+// superseded gen, preventing stale async boot hydration from clobbering a live policy write.
+func applyRuntimeForGen(ctx context.Context, pol routing.Policy, version int, gen uint64) bool {
+	runtimeMu.Lock()
+	defer runtimeMu.Unlock()
+	if runtimeGen.Load() != gen {
+		return false
+	}
+	_ = applyRuntimeLocked(ctx, pol, version)
+	return true
+}
+
+func applyRuntimeLocked(ctx context.Context, pol routing.Policy, version int) error {
 	applied.Store(&pol)
 	appliedVersion.Store(int64(version))
 	var first error
@@ -411,8 +514,7 @@ func StartRuntimeRefresh() (stop func()) {
 					configureManagedAccounts(ctx, pol)
 					runtimeMu.Unlock()
 				}
-				reportUnchargeableOnChange(ctx, pol)
-				if len(chargeProblems(ctx, pol)) > 0 {
+				if reportUnchargeableOnChange(ctx, pol) {
 					if wait *= 2; wait > runtimeRefresh {
 						wait = runtimeRefresh
 					}
@@ -447,20 +549,23 @@ const currentSeedLevel = 2
 // crypto deposit accounts CRYPTO_DEPOSIT_* described, the MPC endpoint, any managed
 // exchange/custody account whose credentials were set, and every processor's own account.
 // Secrets are never copied: an account holds the KMS path they live at.
-// holdsAccounts says the stored policy has at least one account: a policy with none, however
-// it came to be, is topped up from the environment, since nothing can charge without one.
-func holdsAccounts(row *routingpolicy.Row) bool {
-	pol, _ := policyOf(row)
-	return len(pol.Accounts) > 0
-}
-
-func seedRuntime(ctx context.Context) error {
-	row, found, err := routingpolicy.Get(ctx, routingpolicy.Platform)
+func seedRuntime(ctx context.Context) (routing.Policy, int, error) {
+	row, found, err := getRoutingPolicy(ctx, routingpolicy.Platform)
 	if err != nil {
-		return err
+		return routing.Policy{}, 0, err
 	}
-	if found && seeded(row.Rules) && seedLevel(row.Rules) >= currentSeedLevel && holdsAccounts(row) {
-		return nil
+	if found && seeded(row.Rules) && seedLevel(row.Rules) >= currentSeedLevel {
+		pol, migrated := policyOf(row)
+		if len(pol.Accounts) > 0 {
+			if migrated {
+				rewritten := policyRow(pol, row.By, row.Version)
+				rewritten.Rules = unmarkSeeded(rewritten.Rules)
+				if perr := routingpolicy.Put(ctx, routingpolicy.Platform, rewritten); perr != nil {
+					log.Warn("routing: the policy of %q was read in its old shape and not rewritten: %v", routingpolicy.Platform, perr)
+				}
+			}
+			return applyEnvDisabledProcessors(pol), row.Version, nil
+		}
 	}
 	pol := routing.Default()
 	var version int
@@ -488,7 +593,10 @@ func seedRuntime(ctx context.Context) error {
 				// Nothing to add: record the level so the environment is not read again, and
 				// change no version.
 				rows := policyRow(pol, by, version)
-				return routingpolicy.Put(ctx, routingpolicy.Platform, rows)
+				if err := routingpolicy.Put(ctx, routingpolicy.Platform, rows); err != nil {
+					return routing.Policy{}, 0, err
+				}
+				return applyEnvDisabledProcessors(pol.Normal()), version, nil
 			}
 		}
 	} else {
@@ -498,7 +606,7 @@ func seedRuntime(ctx context.Context) error {
 	rows := policyRow(pol, by, version)
 	all, err := routingpolicy.Versions(ctx, routingpolicy.Platform)
 	if err != nil {
-		return err
+		return routing.Policy{}, 0, err
 	}
 	next := 1
 	if len(all) > 0 {
@@ -506,15 +614,15 @@ func seedRuntime(ctx context.Context) error {
 	}
 	pj, _ := json.Marshal(pol)
 	if err := routingpolicy.PutVersion(ctx, routingpolicy.Version{Scope: routingpolicy.Platform, N: next, Policy: string(pj), By: "system:env-seed", Note: note}); err != nil {
-		return err
+		return routing.Policy{}, 0, err
 	}
 	rows.Version = next
 	if err := routingpolicy.Put(ctx, routingpolicy.Platform, rows); err != nil {
-		return err
+		return routing.Policy{}, 0, err
 	}
 	_, _ = engine.EmitBillingEvent(webhookGuardDB(ctx), "routing.seeded", "routing", routingpolicy.Platform, "",
 		map[string]interface{}{"policy": pol, "version": next, "note": note}, nil)
-	return nil
+	return applyEnvDisabledProcessors(pol), next, nil
 }
 
 // hasAccount says pol already holds an account the same as a: the same processor and id

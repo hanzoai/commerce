@@ -178,6 +178,9 @@ func TakePayment(ctx context.Context, org *organization.Organization, in TakePay
 	if in.Subject == "" {
 		return nil, fault(401, "missing identity headers", nil)
 	}
+	if err := WaitRuntimeReady(ctx); err != nil {
+		return nil, fault(503, "payment processors are still initializing; please retry", err)
+	}
 
 	db := datastore.New(org.Namespaced(ctx))
 

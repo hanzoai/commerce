@@ -168,6 +168,11 @@ func chargeAndCredit(ctx context.Context, ev *events.Client, org *organization.O
 		}
 	}
 
+	if err := WaitRuntimeReady(ctx); err != nil {
+		abandon()
+		return receipt{}, err
+	}
+
 	// The org-scoped registry (processorsForOrg, the seam SubscribeWithCard and
 	// TopupWithToken share): the global one holds empty singletons. The charge is
 	// the card's own processor's (chargeSavedCard), whatever the deployment's

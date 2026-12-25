@@ -62,6 +62,9 @@ func expiryDays(requested int) int {
 // Used by internal services to add funds to a user's account (payment
 // processor settlement, manual credit, promotional grants, etc.).
 func Deposit(c *zip.Ctx) error {
+	if err := WaitRuntimeReady(c.Context()); err != nil {
+		return http.Fail(c, 503, "billing runtime is still initializing; please retry", err)
+	}
 	org := middleware.GetOrganization(c)
 	// ONE central commerce ledger, org-scoped by the namespace column (New binds
 	// the namespace from org.Namespaced(c.Context()) — the same store+scoping the LLM

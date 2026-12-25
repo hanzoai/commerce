@@ -13,7 +13,7 @@
 //
 // The Store is the single construction point for collection-backed
 // repositories. New() runs Bootstrap (DB connections, settings load, system
-// migrations) and then RunAllMigrations (commerce-defined collections).
+// migrations) and then RunAppMigrations (commerce-defined collections).
 // Callers hold the resulting *Store for the process lifetime.
 package store
 
@@ -23,6 +23,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
+	"strings"
 	"time"
 
 	"hanzo.ai/base/core"
@@ -77,19 +79,45 @@ type Config struct {
 	// QueryTimeout is applied to all store-issued queries. Defaults to 30s
 	// when zero; never unlimited — a hung query is a DoS vector.
 	QueryTimeout time.Duration
+
+	// SkipMigrations skips Base system and commerce app migrations during New()
+	// when the caller knows the backing database schema is already populated
+	// (e.g. CLOUD_SKIP_BOOT_MIGRATE=1). ReloadCachedCollections and
+	// ReloadSettings still run during Bootstrap().
+	SkipMigrations bool
+}
+
+func skipBootMigrateEnv() bool {
+	v := strings.TrimSpace(os.Getenv("CLOUD_SKIP_BOOT_MIGRATE"))
+	return v == "1" || strings.EqualFold(v, "true")
+}
+
+// setSkipMigrations wires cfg.SkipMigrations into core.BaseAppConfig when the
+// linked hanzo.ai/base version defines SkipMigrations, keeping commerce
+// compilable both standalone against older base releases and after bumping base.
+func setSkipMigrations(appCfg *core.BaseAppConfig, skip bool) {
+	if !skip {
+		return
+	}
+	v := reflect.ValueOf(appCfg).Elem()
+	if f := v.FieldByName("SkipMigrations"); f.IsValid() && f.CanSet() && f.Kind() == reflect.Bool {
+		f.SetBool(true)
+	}
 }
 
 // FromEnv builds a Config from conventional environment variables.
 // Precedence matches hanzo/base: DSN set → Postgres; otherwise SQLite.
 //
-//	COMMERCE_DATA_DIR   data dir (default "./commerce_data")
-//	COMMERCE_BASE_URL   main data DSN (Postgres) — takes precedence
-//	COMMERCE_BASE_AUX   aux DSN (Postgres)
+//	COMMERCE_DATA_DIR       data dir (default "./commerce_data")
+//	COMMERCE_BASE_URL       main data DSN (Postgres) — takes precedence
+//	COMMERCE_BASE_AUX       aux DSN (Postgres)
+//	CLOUD_SKIP_BOOT_MIGRATE "1"/"true" skips boot-time migrations
 func FromEnv() Config {
 	cfg := Config{
-		DataDir: os.Getenv("COMMERCE_DATA_DIR"),
-		DataDSN: os.Getenv("COMMERCE_BASE_URL"),
-		AuxDSN:  os.Getenv("COMMERCE_BASE_AUX"),
+		DataDir:        os.Getenv("COMMERCE_DATA_DIR"),
+		DataDSN:        os.Getenv("COMMERCE_BASE_URL"),
+		AuxDSN:         os.Getenv("COMMERCE_BASE_AUX"),
+		SkipMigrations: skipBootMigrateEnv(),
 	}
 	if cfg.DataDir == "" {
 		cfg.DataDir = "./commerce_data"
@@ -133,18 +161,19 @@ func New(cfg Config) (*Store, error) {
 	if cfg.Host.Aux != nil {
 		appCfg.AuxMaxOpenConns, appCfg.AuxMaxIdleConns = 2, 1
 	}
+	setSkipMigrations(&appCfg, cfg.SkipMigrations)
 	app := core.NewBaseApp(appCfg)
 
 	if err := app.Bootstrap(); err != nil {
 		return nil, fmt.Errorf("store: bootstrap: %w", err)
 	}
 
-	// Run the commerce-registered migrations (and any base system migrations
-	// that are still pending). RunAllMigrations executes SystemMigrations
-	// first, then AppMigrations — the commerce/store/migrations package
-	// registers into AppMigrations via init().
-	if err := app.RunAllMigrations(); err != nil {
-		return nil, fmt.Errorf("store: migrate up: %w", err)
+	// Bootstrap() already ran SystemMigrations (unless SkipMigrations was set).
+	// Run only commerce-owned AppMigrations registered via commerce/store/migrations.
+	if !cfg.SkipMigrations {
+		if err := app.RunAppMigrations(); err != nil {
+			return nil, fmt.Errorf("store: migrate up: %w", err)
+		}
 	}
 
 	return &Store{
