@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 )
 
 // The reference vector was produced by eth-account 0.13.7 (encode_typed_data +
@@ -73,11 +73,11 @@ func TestDomainSeparatorMatches(t *testing.T) {
 	contract, _ := Address(refDomain.VerifyingContract)
 	var dom []byte
 	dom = append(dom, typeHash("EIP712Domain")...)
-	dom = append(dom, crypto.Keccak256([]byte(refDomain.Name))...)
-	dom = append(dom, crypto.Keccak256([]byte(refDomain.Version))...)
+	dom = append(dom, evm.Keccak256([]byte(refDomain.Name))...)
+	dom = append(dom, evm.Keccak256([]byte(refDomain.Version))...)
 	dom = append(dom, word(big.NewInt(refDomain.ChainID))...)
 	dom = append(dom, pad(contract[:])...)
-	if got := hex.EncodeToString(crypto.Keccak256(dom)); got != refDomainSep {
+	if got := hex.EncodeToString(evm.Keccak256(dom)); got != refDomainSep {
 		t.Fatalf("domain separator = %s, eth-account computed %s", got, refDomainSep)
 	}
 }
@@ -117,10 +117,10 @@ func TestEveryFieldIsSigned(t *testing.T) {
 }
 
 func TestRecoverAcceptsBothRecoveryIDSpellings(t *testing.T) {
-	key, _ := crypto.HexToECDSA(refKey)
+	key, _ := evm.HexToECDSA(refKey)
 	p, _ := refAuth.Parse()
 	d, _ := refDomain.Digest(p)
-	sig, err := crypto.Sign(d[:], key)
+	sig, err := evm.Sign(d[:], key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func TestRecoverAcceptsBothRecoveryIDSpellings(t *testing.T) {
 // verifier refuses it, so this does too.
 func TestRecoverRefusesHighS(t *testing.T) {
 	sig, _ := hexBytes(refSignature)
-	n := crypto.S256().Params().N
+	n := evm.S256().Params().N
 	s := new(big.Int).SetBytes(sig[32:64])
 	high := new(big.Int).Sub(n, s)
 	flipped := make([]byte, 65)
@@ -153,8 +153,8 @@ func TestRecoverRefusesHighS(t *testing.T) {
 
 	// The twin really is a valid signature by the same key — so the refusal
 	// below can only be the low-s rule, not a malformed input.
-	pub, err := crypto.SigToPub(digest[:], flipped)
-	if err != nil || Hex(crypto.PubkeyToAddress(*pub).Bytes()) != refAddress {
+	pub, err := evm.SigToPub(digest[:], flipped)
+	if err != nil || Hex(evm.PubkeyToAddress(*pub).Bytes()) != refAddress {
 		t.Fatalf("the high-s twin does not recover to the signer (err %v); the test is not testing low-s", err)
 	}
 	if _, err := Recover(digest, Hex(flipped)); err == nil {

@@ -9,12 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	luxcrypto "lux.network/geth/crypto"
+	luxevm "lux.network/crypto/evm"
 )
 
 // The Transfer topic constant MUST equal keccak256 of the event signature.
 func TestTransferTopic0_Matches(t *testing.T) {
-	got := "0x" + strings.ToLower(hexBytes(luxcrypto.Keccak256([]byte("Transfer(address,address,uint256)"))))
+	got := "0x" + strings.ToLower(hexBytes(luxevm.Keccak256([]byte("Transfer(address,address,uint256)"))))
 	if got != TransferTopic0 {
 		t.Fatalf("TransferTopic0=%s, keccak=%s", TransferTopic0, got)
 	}
@@ -156,7 +156,7 @@ func TestERC20Selectors_MatchKeccak(t *testing.T) {
 		{"symbol()", symbolSelector},
 		{"balanceOf(address)", balanceOfSelector},
 	} {
-		got := "0x" + strings.ToLower(hexBytes(luxcrypto.Keccak256([]byte(tc.sig))[:4]))
+		got := "0x" + strings.ToLower(hexBytes(luxevm.Keccak256([]byte(tc.sig))[:4]))
 		if got != tc.want {
 			t.Errorf("selector for %s = %s, want %s", tc.sig, tc.want, got)
 		}

@@ -63,7 +63,7 @@ require (
 	hanzo.ai/outbound v1.0.1
 	hanzo.ai/sqlite v0.5.12
 	hanzo.ai/tasks v1.53.20
-	lux.network/geth v1.20.7
+	lux.network/crypto v1.20.19-0.20261227084607-c7391f20e4e2
 	lux.network/log v1.6.5
 	lux.network/zap v1.2.13
 	zap-proto.io/fiber/v3 v3.4.2
@@ -79,20 +79,16 @@ require (
 	github.com/andybalholm/brotli v1.2.1 // indirect
 	github.com/asaskevich/govalidator v0.0.0-20230301143203-a9d515a09cc2 // indirect
 	github.com/aymerick/douceur v0.2.0 // indirect
-	github.com/bits-and-blooms/bitset v1.24.4 // indirect
 	github.com/btcsuite/btclog v1.0.0 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/cloudflare/circl v1.6.3 // indirect
-	github.com/consensys/gnark-crypto v0.20.1 // indirect
 	github.com/corpix/uarand v0.2.0 // indirect
-	github.com/crate-crypto/go-eth-kzg v1.5.0 // indirect
 	github.com/cronokirby/saferith v0.33.0 // indirect
 	github.com/decred/dcrd/crypto/blake256 v1.1.0 // indirect
 	github.com/dgryski/go-rendezvous v0.0.0-20200823014737-9f7001d12a5f // indirect
 	github.com/disintegration/imaging v1.6.2 // indirect
 	github.com/domodwyer/mailyak/v3 v3.6.2 // indirect
 	github.com/dunglas/httpsfv v1.1.1 // indirect
-	github.com/ethereum/c-kzg-4844/v2 v2.1.7 // indirect
 	github.com/fasthttp/websocket v1.5.12 // indirect
 	github.com/fatih/color v1.19.0 // indirect
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
@@ -193,9 +189,8 @@ require (
 	lux.network/constants v1.6.7 // indirect
 	lux.network/container v0.2.8 // indirect
 	lux.network/corona v0.10.8 // indirect
-	lux.network/crypto v1.20.18 // indirect
-	lux.network/crypto/ipa v1.2.5 // indirect
 	lux.network/dkg v0.5.2 // indirect
+	lux.network/geth v1.20.7 // indirect
 	lux.network/go-bip32 v1.1.3 // indirect
 	lux.network/go-bip39 v1.2.2 // indirect
 	lux.network/ids v1.3.6 // indirect
@@ -209,7 +204,6 @@ require (
 	lux.network/metric v1.11.5 // indirect
 	lux.network/mlwe v0.3.1 // indirect
 	lux.network/mock v0.2.1 // indirect
-	lux.network/pq v1.1.3 // indirect
 	lux.network/pulsar v1.9.8 // indirect
 	lux.network/sampler v1.2.1 // indirect
 	lux.network/threshold v1.12.19 // indirect

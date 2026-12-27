@@ -13,8 +13,9 @@ import (
 	"sync"
 	"time"
 
-	"lux.network/geth/core/types"
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
+
+	custodyevm "hanzo.ai/commerce/billing/custody/evm"
 
 	"hanzo.ai/commerce/billing/husdindex"
 	"hanzo.ai/commerce/payment/x402"
@@ -238,7 +239,7 @@ func (n *node) use(sub Submission) string {
 	if a.v < 27 {
 		a.v += 27
 	}
-	hash := x402.Hex(crypto.Keccak256([]byte(fmt.Sprintf("outside-%d", len(n.mined)))))
+	hash := x402.Hex(evm.Keccak256([]byte(fmt.Sprintf("outside-%d", len(n.mined)))))
 	n.execute(hash, a)
 	return hash
 }
@@ -414,14 +415,14 @@ func (n *node) send(raw string) (any, string) {
 	if err != nil {
 		return nil, "invalid raw transaction"
 	}
-	tx := new(types.Transaction)
-	if err := tx.UnmarshalBinary(b); err != nil {
+	tx, err := custodyevm.UnmarshalBinary(b)
+	if err != nil {
 		return nil, "rlp: " + err.Error()
 	}
 	if tx.ChainId().Int64() != n.chainID {
 		return nil, "invalid chain id"
 	}
-	sender, err := types.Sender(types.LatestSignerForChainID(tx.ChainId()), tx)
+	sender, err := custodyevm.Sender(evm.LatestSignerForChainID(tx.ChainId()), tx)
 	if err != nil {
 		return nil, "invalid sender"
 	}
@@ -441,7 +442,7 @@ func (n *node) send(raw string) (any, string) {
 		return nil, err.Error()
 	}
 	hash := strings.ToLower(tx.Hash().Hex())
-	if x402.Hex(crypto.Keccak256(b)) != hash {
+	if x402.Hex(evm.Keccak256(b)) != hash {
 		return nil, "hash mismatch"
 	}
 	n.nonceOf[from]++

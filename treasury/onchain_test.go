@@ -40,7 +40,7 @@ import (
 	"testing"
 	"time"
 
-	luxcrypto "lux.network/geth/crypto"
+	luxevm "lux.network/crypto/evm"
 
 	"hanzo.ai/commerce/billing/husdindex"
 	"hanzo.ai/commerce/treasury"
@@ -61,11 +61,11 @@ var erc20TransferSelector = []byte{0xa9, 0x05, 0x9c, 0xbb} // transfer(address,u
 
 // husdTransfer signs + submits an EIP-155 ERC-20 transfer with the treasury key.
 func husdTransfer(ctx context.Context, t blockchain.TokenTransfer) (string, error) {
-	priv, err := luxcrypto.HexToECDSA(strings.TrimPrefix(t.TreasuryKey, "0x"))
+	priv, err := luxevm.HexToECDSA(strings.TrimPrefix(t.TreasuryKey, "0x"))
 	if err != nil {
 		return "", fmt.Errorf("decode treasury key: %w", err)
 	}
-	from := luxcrypto.PubkeyToAddress(priv.PublicKey).Hex()
+	from := luxevm.PubkeyToAddress(priv.PublicKey).Hex()
 
 	nonce, err := rpcHexUint(ctx, t.RPCURL, "eth_getTransactionCount", from, "pending")
 	if err != nil {
@@ -93,8 +93,8 @@ func husdTransfer(ctx context.Context, t blockchain.TokenTransfer) (string, erro
 		rlpStr(tokenBytes), rlpStr(nil), rlpStr(data),
 		rlpUint(uint64(t.ChainID)), rlpStr(nil), rlpStr(nil),
 	)
-	sigHash := luxcrypto.Keccak256(sigPayload)
-	sig, err := luxcrypto.Sign(sigHash, priv)
+	sigHash := luxevm.Keccak256(sigPayload)
+	sig, err := luxevm.Sign(sigHash, priv)
 	if err != nil {
 		return "", fmt.Errorf("sign: %w", err)
 	}
@@ -500,11 +500,11 @@ func TestOnChain_Step4_ProjectTx(t *testing.T) {
 // sendNative signs+submits an EIP-155 native-value tx (to fund an org address
 // with gas so it can sign its own settlement sweep). 21000 gas, no data.
 func sendNative(ctx context.Context, rpc, keyHex, to string, value *big.Int) (string, error) {
-	priv, err := luxcrypto.HexToECDSA(strings.TrimPrefix(keyHex, "0x"))
+	priv, err := luxevm.HexToECDSA(strings.TrimPrefix(keyHex, "0x"))
 	if err != nil {
 		return "", err
 	}
-	from := luxcrypto.PubkeyToAddress(priv.PublicKey).Hex()
+	from := luxevm.PubkeyToAddress(priv.PublicKey).Hex()
 	nonce, err := rpcHexUint(ctx, rpc, "eth_getTransactionCount", from, "pending")
 	if err != nil {
 		return "", err
@@ -515,7 +515,7 @@ func sendNative(ctx context.Context, rpc, keyHex, to string, value *big.Int) (st
 	}
 	sigPayload := rlpList(rlpUint(nonce), rlpBig(gp), rlpUint(21000), rlpStr(mustHex(to)), rlpBig(value), rlpStr(nil),
 		rlpUint(uint64(husdTestnetChain)), rlpStr(nil), rlpStr(nil))
-	sig, err := luxcrypto.Sign(luxcrypto.Keccak256(sigPayload), priv)
+	sig, err := luxevm.Sign(luxevm.Keccak256(sigPayload), priv)
 	if err != nil {
 		return "", err
 	}

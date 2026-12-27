@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"time"
 
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 )
 
 // Sign is the client half of the protocol and the mirror of Verify: it produces
@@ -38,7 +38,7 @@ func Sign(offered PaymentRequirements, key *ecdsa.PrivateKey, nonce [32]byte, va
 		return PaymentPayload{}, err
 	}
 	auth := Authorization{
-		From:        crypto.PubkeyToAddress(key.PublicKey).Hex(),
+		From:        evm.PubkeyToAddress(key.PublicKey).Hex(),
 		To:          offered.PayTo,
 		Value:       offered.Amount,
 		ValidAfter:  strconv.FormatUint(validAfter, 10),
@@ -53,7 +53,7 @@ func Sign(offered PaymentRequirements, key *ecdsa.PrivateKey, nonce [32]byte, va
 	if err != nil {
 		return PaymentPayload{}, refuse(ReasonInvalidRequirements, "%v", err)
 	}
-	sig, err := crypto.Sign(digest[:], key)
+	sig, err := evm.Sign(digest[:], key)
 	if err != nil {
 		return PaymentPayload{}, fmt.Errorf("x402: sign: %w", err)
 	}

@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"strings"
 
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 
 	"hanzo.ai/commerce/payment/x402"
 )
@@ -93,7 +93,7 @@ func (c Config) RelayerAddress() string {
 	if c.Relayer == nil {
 		return ""
 	}
-	return x402.Hex(crypto.PubkeyToAddress(c.Relayer.PublicKey).Bytes())
+	return x402.Hex(evm.PubkeyToAddress(c.Relayer.PublicKey).Bytes())
 }
 
 // FromEnv reads the rail's configuration from environ (as os.Environ returns
@@ -130,7 +130,7 @@ func FromEnv(environ []string) (Config, error) {
 	default:
 		return Config{}, fmt.Errorf("%s is set, so %s must be \"mainnet\" or \"testnet\", not %q", EnvTreasury, EnvNetwork, env[EnvNetwork])
 	}
-	key, err := crypto.HexToECDSA(strings.TrimPrefix(env[EnvRelayer], "0x"))
+	key, err := evm.HexToECDSA(strings.TrimPrefix(env[EnvRelayer], "0x"))
 	if err != nil {
 		// The value is a secret: the error names the variable, never its content.
 		return Config{}, fmt.Errorf("%s is set, so %s must be a secp256k1 key in hex", EnvTreasury, EnvRelayer)

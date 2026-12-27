@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	luxcrypto "lux.network/geth/crypto"
+	luxevm "lux.network/crypto/evm"
 )
 
 var addrShape = regexp.MustCompile(`^0x[0-9a-f]{40}$`)
@@ -82,11 +82,11 @@ func TestDeriveAccount_KeyControlsAddress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sk, err := luxcrypto.HexToECDSA(a.PrivateKeyHex())
+	sk, err := luxevm.HexToECDSA(a.PrivateKeyHex())
 	if err != nil {
 		t.Fatalf("derived key not a valid secp256k1 key: %v", err)
 	}
-	recovered := strings.ToLower(luxcrypto.PubkeyToAddress(sk.PublicKey).Hex())
+	recovered := strings.ToLower(luxevm.PubkeyToAddress(sk.PublicKey).Hex())
 	if recovered != a.Address {
 		t.Fatalf("key does not control address: key->%s but Address=%s", recovered, a.Address)
 	}

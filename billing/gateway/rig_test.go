@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 
 	"hanzo.ai/commerce/billing/bucket"
 	"hanzo.ai/commerce/billing/creditledger"
@@ -129,9 +129,9 @@ func newRig(t *testing.T, live bool) *rig {
 
 	r := &rig{t: t, book: b, org: org, payer: name, now: time.Unix(time.Now().Unix(), 0)}
 	r.key = mustKey(t)
-	r.from = x402.Hex(crypto.PubkeyToAddress(r.key.PublicKey).Bytes())
+	r.from = x402.Hex(evm.PubkeyToAddress(r.key.PublicKey).Bytes())
 	relayer := mustKey(t)
-	r.relayer = x402.Hex(crypto.PubkeyToAddress(relayer.PublicKey).Bytes())
+	r.relayer = x402.Hex(evm.PubkeyToAddress(relayer.PublicKey).Bytes())
 
 	r.chain = testnet[0]
 	if live {
@@ -151,7 +151,7 @@ func newRig(t *testing.T, live bool) *rig {
 
 func mustKey(t *testing.T) *ecdsa.PrivateKey {
 	t.Helper()
-	k, err := crypto.GenerateKey()
+	k, err := evm.GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +202,7 @@ func signWith(t *testing.T, key *ecdsa.PrivateKey, d x402.Domain, a x402.Authori
 	if err != nil {
 		t.Fatalf("digest: %v", err)
 	}
-	sig, err := crypto.Sign(digest[:], key)
+	sig, err := evm.Sign(digest[:], key)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -10,7 +10,7 @@ import (
 	"math/big"
 	"strings"
 
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 )
 
 // EIP-3009 TransferWithAuthorization, signed as EIP-712 typed data under the
@@ -142,11 +142,11 @@ func (d Domain) Separator() ([32]byte, error) {
 	}
 	var dom []byte
 	dom = append(dom, typeHash("EIP712Domain")...)
-	dom = append(dom, crypto.Keccak256([]byte(d.Name))...)
-	dom = append(dom, crypto.Keccak256([]byte(d.Version))...)
+	dom = append(dom, evm.Keccak256([]byte(d.Name))...)
+	dom = append(dom, evm.Keccak256([]byte(d.Version))...)
 	dom = append(dom, word(new(big.Int).SetInt64(d.ChainID))...)
 	dom = append(dom, pad(contract[:])...)
-	copy(out[:], crypto.Keccak256(dom))
+	copy(out[:], evm.Keccak256(dom))
 	return out, nil
 }
 
@@ -167,7 +167,7 @@ func (d Domain) Digest(p Parsed) ([32]byte, error) {
 	msg = append(msg, p.Nonce[:]...)
 
 	var out [32]byte
-	copy(out[:], crypto.Keccak256([]byte{0x19, 0x01}, sep[:], crypto.Keccak256(msg)))
+	copy(out[:], evm.Keccak256([]byte{0x19, 0x01}, sep[:], evm.Keccak256(msg)))
 	return out, nil
 }
 
@@ -181,7 +181,7 @@ func encoding(name string) string {
 	return name + "(" + strings.Join(parts, ",") + ")"
 }
 
-func typeHash(name string) []byte { return crypto.Keccak256([]byte(encoding(name))) }
+func typeHash(name string) []byte { return evm.Keccak256([]byte(encoding(name))) }
 
 // Recover returns the address that produced sig over digest.
 //
@@ -203,18 +203,27 @@ func Recover(digest [32]byte, sig string) ([20]byte, error) {
 		v -= 27
 	}
 	r, s := new(big.Int).SetBytes(b[:32]), new(big.Int).SetBytes(b[32:64])
-	if !crypto.ValidateSignatureValues(v, r, s, true) {
+	if !validateLowSSig(v, r, s) {
 		return out, errors.New("signature values out of range (r, s, v, or high s)")
 	}
 	norm := make([]byte, 65)
 	copy(norm, b)
 	norm[64] = v
-	pub, err := crypto.SigToPub(digest[:], norm)
+	pub, err := evm.SigToPub(digest[:], norm)
 	if err != nil {
 		return out, fmt.Errorf("recover: %w", err)
 	}
-	copy(out[:], crypto.PubkeyToAddress(*pub).Bytes())
+	copy(out[:], evm.PubkeyToAddress(*pub).Bytes())
 	return out, nil
+}
+
+func validateLowSSig(v byte, r, s *big.Int) bool {
+	if v > 1 || r.Sign() <= 0 || s.Sign() <= 0 {
+		return false
+	}
+	n := evm.S256().Params().N
+	half := new(big.Int).Rsh(n, 1)
+	return r.Cmp(n) < 0 && s.Cmp(half) <= 0
 }
 
 // Canonical is sig's one spelling: lowercase 0x hex, v as 27 or 28 — the form

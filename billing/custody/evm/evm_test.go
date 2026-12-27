@@ -11,9 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"lux.network/geth/common"
-	"lux.network/geth/core/types"
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 
 	"hanzo.ai/commerce/billing/custody"
 	"hanzo.ai/commerce/billing/husdindex"
@@ -72,7 +70,7 @@ func unhex(t *testing.T, s string) []byte {
 }
 
 // vector1559Tx rebuilds the external transaction through OUR construction path.
-func vector1559Tx(t *testing.T) (*types.Transaction, common.Address) {
+func vector1559Tx(t *testing.T) (*evm.Transaction, evm.Address) {
 	t.Helper()
 	to, err := parseAddr(vector1559To)
 	if err != nil {
@@ -92,7 +90,7 @@ func vector1559Tx(t *testing.T) (*types.Transaction, common.Address) {
 	if got := hex.EncodeToString(data); got != vector1559Data {
 		t.Fatalf("transferCall encoded\n got %s\nwant %s", got, vector1559Data)
 	}
-	return types.NewTx(&types.DynamicFeeTx{
+	return evm.NewTx(&evm.DynamicFeeTx{
 		ChainID:   big.NewInt(1),
 		Nonce:     7,
 		GasTipCap: big.NewInt(2_000_000_000),
@@ -109,7 +107,7 @@ func vector1559Tx(t *testing.T) (*types.Transaction, common.Address) {
 // constant, because a wrong selector does not fail loudly — on many contracts
 // it lands in the fallback and the call succeeds having moved nothing.
 func TestSelectorIsKeccak(t *testing.T) {
-	want := hex.EncodeToString(crypto.Keccak256([]byte("transfer(address,uint256)"))[:4])
+	want := hex.EncodeToString(evm.Keccak256([]byte("transfer(address,uint256)"))[:4])
 	if want != transferSelector {
 		t.Fatalf("transferSelector is %s but keccak256(\"transfer(address,uint256)\")[:4] is %s", transferSelector, want)
 	}
@@ -166,8 +164,8 @@ func TestSealMatchesExternal(t *testing.T) {
 	}
 
 	// And the transaction hash the chain will know it by.
-	var decoded types.Transaction
-	if err := decoded.UnmarshalBinary(raw); err != nil {
+	decoded, err := UnmarshalBinary(raw)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.TrimPrefix(decoded.Hash().Hex(), "0x"); got != vector1559Hash {
@@ -222,11 +220,11 @@ func TestSealRefusesForeignSignature(t *testing.T) {
 	}
 
 	// A real signature over the right digest, by the wrong key.
-	other, err := crypto.HexToECDSA("1111111111111111111111111111111111111111111111111111111111111111")
+	other, err := evm.HexToECDSA("1111111111111111111111111111111111111111111111111111111111111111")
 	if err != nil {
 		t.Fatal(err)
 	}
-	foreign, err := crypto.Sign(d.Digests[0], other)
+	foreign, err := evm.Sign(d.Digests[0], other)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,15 +251,15 @@ func TestSealRefusesForeignSignature(t *testing.T) {
 // transaction printed in EIP-155 itself — a vector older and more widely
 // replicated than any library.
 func TestEIP155VectorRecovers(t *testing.T) {
-	var tx types.Transaction
-	if err := tx.UnmarshalBinary(unhex(t, vectorLegacyRaw)); err != nil {
-		t.Fatal(err)
-	}
-	got, err := types.Sender(types.LatestSignerForChainID(big.NewInt(1)), &tx)
+	tx, err := UnmarshalBinary(unhex(t, vectorLegacyRaw))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != common.HexToAddress(vectorAddr) {
+	got, err := Sender(evm.LatestSignerForChainID(big.NewInt(1)), tx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != evm.HexToAddress(vectorAddr) {
 		t.Fatalf("EIP-155 vector recovers to %s, want %s", got.Hex(), vectorAddr)
 	}
 }
@@ -469,8 +467,8 @@ func TestDraftNativeLeavesTheFee(t *testing.T) {
 
 	// The value is not directly observable from the Draft, so assert through
 	// the encoding: seal with a real key and decode the result.
-	key, _ := crypto.HexToECDSA(vectorKey)
-	sig, err := crypto.Sign(d.Digests[0], key)
+	key, _ := evm.HexToECDSA(vectorKey)
+	sig, err := evm.Sign(d.Digests[0], key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -478,8 +476,8 @@ func TestDraftNativeLeavesTheFee(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var tx types.Transaction
-	if err := tx.UnmarshalBinary(raw); err != nil {
+	tx, err := UnmarshalBinary(raw)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if tx.Value().Cmp(want) != 0 {
@@ -560,18 +558,18 @@ func TestSweepEndToEnd(t *testing.T) {
 	if hash == "" {
 		t.Fatal("Sweep returned no transaction hash")
 	}
-	var tx types.Transaction
-	if err := tx.UnmarshalBinary(unhex(t, n.sent)); err != nil {
+	tx, err := UnmarshalBinary(unhex(t, n.sent))
+	if err != nil {
 		t.Fatalf("broadcast bytes do not decode as a transaction: %v", err)
 	}
-	sender, err := types.Sender(types.LatestSignerForChainID(big.NewInt(1)), &tx)
+	sender, err := Sender(evm.LatestSignerForChainID(big.NewInt(1)), tx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sender != common.HexToAddress(vectorAddr) {
+	if sender != evm.HexToAddress(vectorAddr) {
 		t.Fatalf("broadcast a transaction from %s, not the custody address %s", sender.Hex(), vectorAddr)
 	}
-	if tx.To().Hex() != common.HexToAddress(vector1559To).Hex() {
+	if tx.To().Hex() != evm.HexToAddress(vector1559To).Hex() {
 		t.Fatalf("token transfer went to %s, want the token contract %s", tx.To().Hex(), vector1559To)
 	}
 }
@@ -591,11 +589,11 @@ func (k keySigner) Sign(_ context.Context, org, wallet string, n custody.Network
 	if len(digest) != 32 {
 		k.t.Fatalf("EVM digest should be 32 bytes, got %d", len(digest))
 	}
-	key, err := crypto.HexToECDSA(vectorKey)
+	key, err := evm.HexToECDSA(vectorKey)
 	if err != nil {
 		return nil, err
 	}
-	sig, err := crypto.Sign(digest, key)
+	sig, err := evm.Sign(digest, key)
 	if err != nil {
 		return nil, err
 	}

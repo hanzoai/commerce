@@ -33,7 +33,7 @@ import (
 	"github.com/btcsuite/btcd/chaincfg/chainhash"
 	"github.com/btcsuite/btcd/txscript"
 	"github.com/btcsuite/btcd/wire"
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 
 	"hanzo.ai/commerce/billing/bitcoinrpc"
 	"hanzo.ai/commerce/billing/custody"
@@ -308,7 +308,7 @@ func scriptSig(digest, sig, hash160 []byte) ([]byte, error) {
 		return nil, fmt.Errorf("signature s is in the upper half of the curve order; Bitcoin will not relay it")
 	}
 
-	pub, err := crypto.Ecrecover(digest, sig)
+	pub, err := evm.Ecrecover(digest, sig)
 	if err != nil {
 		return nil, fmt.Errorf("signature does not recover to any public key: %w", err)
 	}

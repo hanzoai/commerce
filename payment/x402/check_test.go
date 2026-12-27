@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 )
 
 // The addresses below are test values with no meaning: a made-up token and
@@ -23,7 +23,7 @@ const (
 
 func testKey(t *testing.T) *ecdsa.PrivateKey {
 	t.Helper()
-	k, err := crypto.HexToECDSA(refKey)
+	k, err := evm.HexToECDSA(refKey)
 	if err != nil {
 		t.Fatal(err)
 	}

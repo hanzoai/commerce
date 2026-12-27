@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	luxcrypto "lux.network/geth/crypto"
+	luxevm "lux.network/crypto/evm"
 )
 
 func main() {
@@ -17,10 +17,10 @@ func main() {
 		fmt.Fprintln(os.Stderr, "set HUSD_TREASURY_KEY")
 		os.Exit(1)
 	}
-	priv, err := luxcrypto.HexToECDSA(key)
+	priv, err := luxevm.HexToECDSA(key)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "bad key:", err)
 		os.Exit(1)
 	}
-	fmt.Println(strings.ToLower(luxcrypto.PubkeyToAddress(priv.PublicKey).Hex()))
+	fmt.Println(strings.ToLower(luxevm.PubkeyToAddress(priv.PublicKey).Hex()))
 }

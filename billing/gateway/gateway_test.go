@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 
 	"hanzo.ai/commerce/billing/husdindex"
 	"hanzo.ai/commerce/models/remittance"
@@ -30,14 +30,14 @@ func TestSelectorsAreTheTokensOwn(t *testing.T) {
 		"decimals()":                          decimalsSelector,
 		"balanceOf(address)":                  balanceSelector,
 	} {
-		if got := hex.EncodeToString(crypto.Keccak256([]byte(sig))[:4]); got != want {
+		if got := hex.EncodeToString(evm.Keccak256([]byte(sig))[:4]); got != want {
 			t.Errorf("%s = %s, want %s", sig, got, want)
 		}
 	}
-	if got := x402.Hex(crypto.Keccak256([]byte("AuthorizationUsed(address,bytes32)"))); got != usedTopic {
+	if got := x402.Hex(evm.Keccak256([]byte("AuthorizationUsed(address,bytes32)"))); got != usedTopic {
 		t.Errorf("AuthorizationUsed topic = %s, want %s", got, usedTopic)
 	}
-	if got := x402.Hex(crypto.Keccak256([]byte("Transfer(address,address,uint256)"))); got != husdindex.TransferTopic0 {
+	if got := x402.Hex(evm.Keccak256([]byte("Transfer(address,address,uint256)"))); got != husdindex.TransferTopic0 {
 		t.Errorf("Transfer topic = %s", got)
 	}
 }
@@ -181,7 +181,7 @@ func TestAPaymentTheRailCannotTakeIsRefusedUpFront(t *testing.T) {
 		},
 		"high s": func(s Submission) string {
 			b, _ := hex.DecodeString(strings.TrimPrefix(s.Signature, "0x"))
-			n := crypto.S256().Params().N
+			n := evm.S256().Params().N
 			hi := new(big.Int).Sub(n, new(big.Int).SetBytes(b[32:64]))
 			hi.FillBytes(b[32:64])
 			b[64] ^= 1
@@ -516,8 +516,8 @@ func TestFromEnv(t *testing.T) {
 	if err != nil || !test.Testnet || test.Chains[0].ChainID != 84532 {
 		t.Fatalf("testnet: %+v %v", test, err)
 	}
-	relayer, _ := crypto.HexToECDSA(key)
-	same := x402.Hex(crypto.PubkeyToAddress(relayer.PublicKey).Bytes())
+	relayer, _ := evm.HexToECDSA(key)
+	same := x402.Hex(evm.PubkeyToAddress(relayer.PublicKey).Bytes())
 	for name, env := range map[string][]string{
 		"no network":       {EnvTreasury + "=" + treasury, EnvRelayer + "=" + key, "CRYPTO_DEPOSIT_RPC_BASE=x"},
 		"no relayer":       {EnvTreasury + "=" + treasury, EnvNetwork + "=mainnet", "CRYPTO_DEPOSIT_RPC_BASE=x"},

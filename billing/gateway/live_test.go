@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 
 	"hanzo.ai/commerce/billing/creditledger"
 	"hanzo.ai/commerce/models/organization"
@@ -37,20 +37,20 @@ func TestLiveBaseSepolia(t *testing.T) {
 	if os.Getenv("USDC_LIVE") != "1" {
 		t.Skip("USDC_LIVE=1 runs this against Base Sepolia")
 	}
-	payer, err := crypto.HexToECDSA(strings.TrimPrefix(os.Getenv("USDC_LIVE_PAYER_KEY"), "0x"))
+	payer, err := evm.HexToECDSA(strings.TrimPrefix(os.Getenv("USDC_LIVE_PAYER_KEY"), "0x"))
 	if err != nil {
 		t.Fatal("USDC_LIVE_PAYER_KEY must be a hex secp256k1 key")
 	}
 	derive := func(label string) (*ecdsa.PrivateKey, string) {
-		k, err := crypto.ToECDSA(crypto.Keccak256([]byte("hanzo/usdc-live/"+label), crypto.FromECDSA(payer)))
+		k, err := evm.ToECDSA(evm.Keccak256([]byte("hanzo/usdc-live/"+label), evm.FromECDSA(payer)))
 		if err != nil {
 			t.Fatal(err)
 		}
-		return k, x402.Hex(crypto.PubkeyToAddress(k.PublicKey).Bytes())
+		return k, x402.Hex(evm.PubkeyToAddress(k.PublicKey).Bytes())
 	}
 	relayer, relayerAddr := derive("relayer")
 	_, treasuryAddr := derive("treasury")
-	from := x402.Hex(crypto.PubkeyToAddress(payer.PublicKey).Bytes())
+	from := x402.Hex(evm.PubkeyToAddress(payer.PublicKey).Bytes())
 	rpc := os.Getenv("USDC_LIVE_RPC")
 	if rpc == "" {
 		rpc = "https://sepolia.base.org"
@@ -143,13 +143,13 @@ func TestLiveTheTokenTakesTheSignedCall(t *testing.T) {
 	if os.Getenv("USDC_LIVE") != "1" {
 		t.Skip("USDC_LIVE=1 runs this against Base Sepolia")
 	}
-	payer, err := crypto.HexToECDSA(strings.TrimPrefix(os.Getenv("USDC_LIVE_PAYER_KEY"), "0x"))
+	payer, err := evm.HexToECDSA(strings.TrimPrefix(os.Getenv("USDC_LIVE_PAYER_KEY"), "0x"))
 	if err != nil {
 		t.Fatal("USDC_LIVE_PAYER_KEY must be a hex secp256k1 key")
 	}
-	from := x402.Hex(crypto.PubkeyToAddress(payer.PublicKey).Bytes())
-	relayer, _ := crypto.ToECDSA(crypto.Keccak256([]byte("hanzo/usdc-live/relayer"), crypto.FromECDSA(payer)))
-	relayerAddr := x402.Hex(crypto.PubkeyToAddress(relayer.PublicKey).Bytes())
+	from := x402.Hex(evm.PubkeyToAddress(payer.PublicKey).Bytes())
+	relayer, _ := evm.ToECDSA(evm.Keccak256([]byte("hanzo/usdc-live/relayer"), evm.FromECDSA(payer)))
+	relayerAddr := x402.Hex(evm.PubkeyToAddress(relayer.PublicKey).Bytes())
 	chain := testnet[0]
 	chain.RPC = "https://sepolia.base.org"
 	if v := os.Getenv("USDC_LIVE_RPC"); v != "" {

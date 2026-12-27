@@ -10,7 +10,7 @@ import (
 	"math/big"
 	"time"
 
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/payment/x402"
@@ -142,7 +142,7 @@ func centUnit(decimals int) *big.Int {
 // and billing subjects carry no NUL byte, so the separators are unambiguous.
 func bind(org, payer string, salt [32]byte) [32]byte {
 	var out [32]byte
-	copy(out[:], crypto.Keccak256(
+	copy(out[:], evm.Keccak256(
 		[]byte("hanzo/gateway/remittance\x00"), []byte(org), []byte{0},
 		[]byte(payer), []byte{0}, salt[:],
 	))

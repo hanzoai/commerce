@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"lux.network/geth/crypto"
+	luxevm "lux.network/crypto/evm"
 
 	"hanzo.ai/commerce/billing/custody"
 	"hanzo.ai/commerce/billing/custody/evm"
@@ -213,7 +213,7 @@ func (s *Service) sign(ctx context.Context, l *link, r *remittance.Remittance) (
 	if len(d.Digests) != 1 {
 		return nil, "", fmt.Errorf("draft wants %d signatures, want 1", len(d.Digests))
 	}
-	sig, err := crypto.Sign(d.Digests[0], s.cfg.Relayer)
+	sig, err := luxevm.Sign(d.Digests[0], s.cfg.Relayer)
 	if err != nil {
 		return nil, "", err
 	}
@@ -221,7 +221,7 @@ func (s *Service) sign(ctx context.Context, l *link, r *remittance.Remittance) (
 	if err != nil {
 		return nil, "", err
 	}
-	return raw, x402.Hex(crypto.Keccak256(raw)), nil
+	return raw, x402.Hex(luxevm.Keccak256(raw)), nil
 }
 
 // use is the transaction that spent a remittance's authorization, as the chain

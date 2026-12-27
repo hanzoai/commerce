@@ -18,7 +18,7 @@ import (
 	"github.com/btcsuite/btcd/chaincfg"
 	"github.com/btcsuite/btcd/txscript"
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
-	luxcrypto "lux.network/geth/crypto"
+	luxevm "lux.network/crypto/evm"
 
 	"hanzo.ai/commerce/models/types/currency"
 
@@ -137,7 +137,7 @@ func GetRawTransactionSignature(rawTransaction []byte, pk string) ([]byte, error
 		return nil, err
 	}
 
-	privateKey, err := luxcrypto.ToECDSA(pkBytes)
+	privateKey, err := luxevm.ToECDSA(pkBytes)
 	if err != nil {
 		log.Error("GetRawTransactionSignature: Could not crypto decode '%s': %v", pkBytes, err)
 		return nil, err
@@ -146,7 +146,7 @@ func GetRawTransactionSignature(rawTransaction []byte, pk string) ([]byte, error
 	log.Debug("GetRawTransactionSignature: Private key decoding successful.")
 	publicKey := privateKey.PublicKey
 	log.Debug("GetRawTransactionSignature: Public key derived: %v", publicKey)
-	publicKeyBytes := luxcrypto.FromECDSAPub(&publicKey)
+	publicKeyBytes := luxevm.FromECDSAPub(&publicKey)
 	log.Debug("GetRawTransactionSignature: Public key bytes: %s", publicKeyBytes)
 
 	//Hash the raw transaction twice before the signing

@@ -20,9 +20,7 @@ import (
 	"math/big"
 	"strings"
 
-	"lux.network/geth/common"
-	"lux.network/geth/core/types"
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 
 	"hanzo.ai/commerce/billing/custody"
 	"hanzo.ai/commerce/billing/husdindex"
@@ -124,7 +122,7 @@ func (c *Chain) Draft(ctx context.Context, t custody.Transfer) (*custody.Draft, 
 	// contract with the recipient in the calldata; for the native coin, value
 	// straight to the recipient.
 	var (
-		target common.Address
+		target evm.Address
 		value  *big.Int
 		data   []byte
 	)
@@ -171,7 +169,7 @@ func (c *Chain) DraftCall(ctx context.Context, from, to string, data []byte) (*c
 // transaction's Draft. A call (or a token transfer) pays its gas out of a coin
 // it does not carry; a native transfer pays for itself, and a nil value there
 // means everything less the fee.
-func (c *Chain) build(ctx context.Context, from, target common.Address, value *big.Int, data []byte, call bool) (*custody.Draft, error) {
+func (c *Chain) build(ctx context.Context, from, target evm.Address, value *big.Int, data []byte, call bool) (*custody.Draft, error) {
 	nonce, err := c.rpc.Nonce(ctx, from.Hex())
 	if err != nil {
 		return nil, fmt.Errorf("evm: reading nonce of %s: %w", from.Hex(), err)
@@ -224,7 +222,7 @@ func (c *Chain) build(ctx context.Context, from, target common.Address, value *b
 		}
 	}
 
-	tx := types.NewTx(&types.DynamicFeeTx{
+	tx := evm.NewTx(&evm.DynamicFeeTx{
 		ChainID:   c.chainID,
 		Nonce:     nonce,
 		GasTipCap: tip,
@@ -240,8 +238,8 @@ func (c *Chain) build(ctx context.Context, from, target common.Address, value *b
 // draft turns a built transaction into the Draft that Sweep drives, and it is
 // separate from Draft so the tests can reach it with a transaction of their own
 // and check the encoding against an outside implementation without a live node.
-func (c *Chain) draft(tx *types.Transaction, from common.Address) (*custody.Draft, error) {
-	signer := types.LatestSignerForChainID(c.chainID)
+func (c *Chain) draft(tx *evm.Transaction, from evm.Address) (*custody.Draft, error) {
+	signer := evm.LatestSignerForChainID(c.chainID)
 	digest := signer.Hash(tx)
 
 	return &custody.Draft{
@@ -262,7 +260,7 @@ func (c *Chain) draft(tx *types.Transaction, from common.Address) (*custody.Draf
 			// through the same path a node will. The recovery above proves the
 			// signature matches the key; this proves the assembled TRANSACTION
 			// does, which is what the chain will check.
-			sender, err := types.Sender(signer, signed)
+			sender, err := Sender(signer, signed)
 			if err != nil {
 				return nil, fmt.Errorf("evm: assembled transaction has no recoverable sender: %w", err)
 			}
@@ -295,7 +293,7 @@ func (c *Chain) Broadcast(ctx context.Context, raw []byte) (string, error) {
 // make this check circular: it would confirm the signer agrees with itself,
 // when the question is whether the signer agrees with the address commerce
 // recorded and told a customer to pay into.
-func recoverable(digest, sig []byte, from common.Address) ([]byte, error) {
+func recoverable(digest, sig []byte, from evm.Address) ([]byte, error) {
 	if len(sig) != 64 && len(sig) != 65 {
 		return nil, fmt.Errorf("evm: signature should be 64 or 65 bytes, got %d", len(sig))
 	}
@@ -308,12 +306,12 @@ func recoverable(digest, sig []byte, from common.Address) ([]byte, error) {
 		// it. This is byte for byte what luxfi/geth's own recoverPlain does, so
 		// this check and the node's check cannot disagree about what "from"
 		// means.
-		pub, err := crypto.Ecrecover(digest, out)
+		pub, err := evm.Ecrecover(digest, out)
 		if err != nil || len(pub) != 65 {
 			continue
 		}
-		var addr common.Address
-		copy(addr[:], crypto.Keccak256(pub[1:])[12:])
+		var addr evm.Address
+		copy(addr[:], evm.Keccak256(pub[1:])[12:])
 		if addr == from {
 			return out, nil
 		}
@@ -325,12 +323,12 @@ func recoverable(digest, sig []byte, from common.Address) ([]byte, error) {
 
 // transferCall is the calldata for ERC-20 transfer(to, amount): the selector
 // followed by two 32-byte words.
-func transferCall(to common.Address, amount *big.Int) []byte {
+func transferCall(to evm.Address, amount *big.Int) []byte {
 	sel, _ := hex.DecodeString(transferSelector)
 	out := make([]byte, 0, 4+64)
 	out = append(out, sel...)
-	out = append(out, common.LeftPadBytes(to.Bytes(), 32)...)
-	out = append(out, common.LeftPadBytes(amount.Bytes(), 32)...)
+	out = append(out, evm.LeftPadBytes(to.Bytes(), 32)...)
+	out = append(out, evm.LeftPadBytes(amount.Bytes(), 32)...)
 	return out
 }
 
@@ -341,19 +339,19 @@ func transferCall(to common.Address, amount *big.Int) []byte {
 // address, and an empty string becomes the zero address — which on an EVM chain
 // is a burn. A destination is where money goes; it is parsed strictly or not at
 // all.
-func parseAddr(s string) (common.Address, error) {
+func parseAddr(s string) (evm.Address, error) {
 	h := strings.TrimPrefix(strings.TrimPrefix(s, "0x"), "0X")
 	if len(h) != 40 {
-		return common.Address{}, fmt.Errorf("%q is not a 20-byte address", s)
+		return evm.Address{}, fmt.Errorf("%q is not a 20-byte address", s)
 	}
 	b, err := hex.DecodeString(h)
 	if err != nil {
-		return common.Address{}, fmt.Errorf("%q is not hex: %w", s, err)
+		return evm.Address{}, fmt.Errorf("%q is not hex: %w", s, err)
 	}
-	var a common.Address
+	var a evm.Address
 	copy(a[:], b)
-	if a == (common.Address{}) {
-		return common.Address{}, fmt.Errorf("refusing the zero address")
+	if a == (evm.Address{}) {
+		return evm.Address{}, fmt.Errorf("refusing the zero address")
 	}
 	return a, nil
 }

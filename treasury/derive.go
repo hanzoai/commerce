@@ -23,7 +23,7 @@ import (
 	"fmt"
 	"strings"
 
-	luxcrypto "lux.network/geth/crypto"
+	luxevm "lux.network/crypto/evm"
 )
 
 // derivationInfoPrefix domain-separates HUSD org-address derivation from any
@@ -81,14 +81,14 @@ func DeriveAccount(masterSeed []byte, orgID string) (Account, error) {
 		mac.Write([]byte{byte(ctr)})
 		I := mac.Sum(nil)
 
-		sk, err := luxcrypto.ToECDSA(I[:32]) // validates 1 <= scalar < N
+		sk, err := luxevm.ToECDSA(I[:32]) // validates 1 <= scalar < N
 		if err != nil {
 			continue // invalid scalar (~2^-128), advance the counter deterministically
 		}
 		return Account{
 			OrgID:         orgID,
-			Address:       normalizeAddr(luxcrypto.PubkeyToAddress(sk.PublicKey).Hex()),
-			privateKeyHex: hex.EncodeToString(luxcrypto.FromECDSA(sk)),
+			Address:       normalizeAddr(luxevm.PubkeyToAddress(sk.PublicKey).Hex()),
+			privateKeyHex: hex.EncodeToString(luxevm.FromECDSA(sk)),
 		}, nil
 	}
 	// 256 consecutive invalid scalars is impossible for secp256k1 (P ≈ 2^-32768).
@@ -113,11 +113,11 @@ func AddressForOrg(masterSeed []byte, orgID string) (string, error) {
 // address against the key that will sign its settlement transfers.
 func AddressForKey(privHex string) (string, error) {
 	privHex = strings.TrimPrefix(strings.TrimPrefix(privHex, "0x"), "0X")
-	sk, err := luxcrypto.HexToECDSA(privHex)
+	sk, err := luxevm.HexToECDSA(privHex)
 	if err != nil {
 		return "", fmt.Errorf("treasury: decode signing key: %w", err)
 	}
-	return normalizeAddr(luxcrypto.PubkeyToAddress(sk.PublicKey).Hex()), nil
+	return normalizeAddr(luxevm.PubkeyToAddress(sk.PublicKey).Hex()), nil
 }
 
 // SeedFromHex decodes a hex master seed (with or without 0x) sourced from KMS

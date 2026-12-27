@@ -16,7 +16,7 @@ import (
 	"github.com/btcsuite/btcd/chaincfg"
 	"github.com/btcsuite/btcd/txscript"
 	"github.com/btcsuite/btcd/wire"
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 
 	"hanzo.ai/commerce/billing/custody"
 )
@@ -218,11 +218,11 @@ func TestScriptSigRefusesForeignSignature(t *testing.T) {
 	prev := unhex(t, vectorPrevScript)
 	digest, _ := txscript.CalcSignatureHash(prev, txscript.SigHashAll, tx, 0)
 
-	other, err := crypto.HexToECDSA("2222222222222222222222222222222222222222222222222222222222222222")
+	other, err := evm.HexToECDSA("2222222222222222222222222222222222222222222222222222222222222222")
 	if err != nil {
 		t.Fatal(err)
 	}
-	foreign, err := crypto.Sign(digest, other)
+	foreign, err := evm.Sign(digest, other)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,8 +246,8 @@ func TestScriptSigRefusesHighS(t *testing.T) {
 	digest, _ := txscript.CalcSignatureHash(prev, txscript.SigHashAll, tx, 0)
 
 	const highSKey = "3333333333333333333333333333333333333333333333333333333333333333"
-	key, _ := crypto.HexToECDSA(highSKey)
-	sig, _ := crypto.Sign(digest, key)
+	key, _ := evm.HexToECDSA(highSKey)
+	sig, _ := evm.Sign(digest, key)
 
 	// s := n - s, which is the other valid form of the same signature.
 	n, _ := new(big.Int).SetString("fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141", 16)
@@ -277,11 +277,11 @@ func leftPad(b []byte, n int) []byte {
 // mpcd uses: RIPEMD160(SHA256(compressed pubkey)).
 func hash160Of(t *testing.T, hexKey string) []byte {
 	t.Helper()
-	k, err := crypto.HexToECDSA(hexKey)
+	k, err := evm.HexToECDSA(hexKey)
 	if err != nil {
 		t.Fatal(err)
 	}
-	pub, err := btcec.ParsePubKey(crypto.FromECDSAPub(&k.PublicKey))
+	pub, err := btcec.ParsePubKey(evm.FromECDSAPub(&k.PublicKey))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -323,11 +323,11 @@ const testKey = "464646464646464646464646464646464646464646464646464646464646464
 
 func testAddr(t *testing.T) string {
 	t.Helper()
-	k, err := crypto.HexToECDSA(testKey)
+	k, err := evm.HexToECDSA(testKey)
 	if err != nil {
 		t.Fatal(err)
 	}
-	pub, err := btcec.ParsePubKey(crypto.FromECDSAPub(&k.PublicKey))
+	pub, err := btcec.ParsePubKey(evm.FromECDSAPub(&k.PublicKey))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -538,11 +538,11 @@ func (k keySigner) Sign(_ context.Context, org, wallet string, n custody.Network
 	if len(digest) != 32 {
 		k.t.Fatalf("Bitcoin digest should be 32 bytes, got %d", len(digest))
 	}
-	key, err := crypto.HexToECDSA(testKey)
+	key, err := evm.HexToECDSA(testKey)
 	if err != nil {
 		return nil, err
 	}
-	return crypto.Sign(digest, key)
+	return evm.Sign(digest, key)
 }
 
 func asNoFee(err error, out **custody.ErrNoFee) bool {
