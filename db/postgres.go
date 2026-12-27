@@ -1122,7 +1122,7 @@ func (k *postgresKey) Encode() string {
 		return k.stringID
 	}
 	if k.intID != 0 {
-		return fmt.Sprintf("%d", k.intID)
+		return strconv.FormatInt(k.intID, 10)
 	}
 	if k.incomplete {
 		k.stringID = generateID()
@@ -1322,7 +1322,21 @@ func (q *postgresQuery) GetAll(ctx context.Context, dst interface{}) ([]Key, err
 		elemType = elemType.Elem()
 	}
 
+	initCap := 0
+	if q.limit > 0 {
+		initCap = min(q.limit, 256)
+		if sliceVal.Cap()-sliceVal.Len() < initCap {
+			grown := reflect.MakeSlice(sliceVal.Type(), sliceVal.Len(), sliceVal.Len()+initCap)
+			reflect.Copy(grown, sliceVal)
+			sliceVal = grown
+		}
+	}
+	postLoad := getPostLoadInvoker(reflect.PointerTo(elemType))
+
 	var keys []Key
+	if initCap > 0 {
+		keys = make([]Key, 0, initCap)
+	}
 	for rows.Next() {
 		var id string
 		var data []byte
@@ -1335,7 +1349,10 @@ func (q *postgresQuery) GetAll(ctx context.Context, dst interface{}) ([]Key, err
 		if err := unmarshalForDB(data, elem.Interface()); err != nil {
 			return nil, err
 		}
-		callPostLoad(elem)
+		if postLoad != nil {
+			args := [2]reflect.Value{elem, postLoad.zeroArg}
+			postLoad.fn.Call(args[:])
+		}
 
 		if isPointer {
 			sliceVal = reflect.Append(sliceVal, elem)
@@ -1387,16 +1404,20 @@ func (q *postgresQuery) entitiesTable() string {
 }
 
 func (q *postgresQuery) Count(ctx context.Context) (int, error) {
-	where, args := q.buildWhere(q.db.tenantFor(ctx))
-
-	query := fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE kind = $1 AND deleted = FALSE%s`, q.entitiesTable(), where)
-	args = append([]interface{}{q.kind}, args...)
+	var sb strings.Builder
+	sb.Grow(96 + len(q.filters)*48)
+	sb.WriteString(`SELECT COUNT(*) FROM `)
+	sb.WriteString(q.entitiesTable())
+	sb.WriteString(` WHERE kind = $1 AND deleted = FALSE`)
+	args := make([]interface{}, 1, 2+len(q.filters)+1)
+	args[0] = q.kind
+	args = q.appendWhere(&sb, q.db.tenantFor(ctx), args)
 
 	var row *sql.Row
 	if q.tx != nil {
-		row = q.tx.QueryRowContext(ctx, query, args...)
+		row = q.tx.QueryRowContext(ctx, sb.String(), args...)
 	} else {
-		row = q.db.db.QueryRowContext(ctx, query, args...)
+		row = q.db.db.QueryRowContext(ctx, sb.String(), args...)
 	}
 
 	var count int
@@ -1405,21 +1426,24 @@ func (q *postgresQuery) Count(ctx context.Context) (int, error) {
 }
 
 func (q *postgresQuery) Keys(ctx context.Context) ([]Key, error) {
-	where, args := q.buildWhere(q.db.tenantFor(ctx))
-
-	query := fmt.Sprintf(`SELECT id FROM %s WHERE kind = $1 AND deleted = FALSE%s`, q.entitiesTable(), where)
-	args = append([]interface{}{q.kind}, args...)
-
-	query += q.buildOrderBy()
-	query += q.buildLimitOffset()
+	var sb strings.Builder
+	sb.Grow(128 + len(q.filters)*48 + len(q.orders)*32)
+	sb.WriteString(`SELECT id FROM `)
+	sb.WriteString(q.entitiesTable())
+	sb.WriteString(` WHERE kind = $1 AND deleted = FALSE`)
+	args := make([]interface{}, 1, 2+len(q.filters)+1)
+	args[0] = q.kind
+	args = q.appendWhere(&sb, q.db.tenantFor(ctx), args)
+	q.appendOrderBy(&sb)
+	q.appendLimitOffset(&sb)
 
 	var rows *sql.Rows
 	var err error
 
 	if q.tx != nil {
-		rows, err = q.tx.QueryContext(ctx, query, args...)
+		rows, err = q.tx.QueryContext(ctx, sb.String(), args...)
 	} else {
-		rows, err = q.db.db.QueryContext(ctx, query, args...)
+		rows, err = q.db.db.QueryContext(ctx, sb.String(), args...)
 	}
 
 	if err != nil {
@@ -1460,20 +1484,22 @@ func (q *postgresQuery) Run(ctx context.Context) Iterator {
 }
 
 func (q *postgresQuery) buildSQL(tenant string) (string, []interface{}) {
-	where, args := q.buildWhere(tenant)
-
-	selectClause := "id, data"
+	var sb strings.Builder
+	sb.Grow(128 + len(q.filters)*48 + len(q.orders)*32)
 	if q.distinct {
-		selectClause = "DISTINCT " + selectClause
+		sb.WriteString(`SELECT DISTINCT id, data FROM `)
+	} else {
+		sb.WriteString(`SELECT id, data FROM `)
 	}
+	sb.WriteString(q.entitiesTable())
+	sb.WriteString(` WHERE kind = $1 AND deleted = FALSE`)
 
-	query := fmt.Sprintf(`SELECT %s FROM %s WHERE kind = $1 AND deleted = FALSE%s`, selectClause, q.entitiesTable(), where)
-	args = append([]interface{}{q.kind}, args...)
-
-	query += q.buildOrderBy()
-	query += q.buildLimitOffset()
-
-	return query, args
+	args := make([]interface{}, 1, 2+len(q.filters)+1)
+	args[0] = q.kind
+	args = q.appendWhere(&sb, tenant, args)
+	q.appendOrderBy(&sb)
+	q.appendLimitOffset(&sb)
+	return sb.String(), args
 }
 
 // buildWhere scopes the query to `tenant` — the caller org (per-org isolation),
@@ -1481,18 +1507,28 @@ func (q *postgresQuery) buildSQL(tenant string) (string, []interface{}) {
 // applied (even for the empty/default tenant, which matches tenant_id = ”), so
 // a list/count/keys scan can never enumerate another tenant's rows (Red CRIT-2).
 func (q *postgresQuery) buildWhere(tenant string) (string, []interface{}) {
-	var conditions []string
-	var args []interface{}
+	var sb strings.Builder
+	args := make([]interface{}, 0, 1+len(q.filters)+1)
+	args = q.appendWhere(&sb, tenant, args)
+	return sb.String(), args
+}
+
+func (q *postgresQuery) appendWhere(sb *strings.Builder, tenant string, args []interface{}) []interface{} {
+	var numBuf [24]byte
 	argNum := 2 // $1 is kind
 
 	// Tenant filter — always present.
-	conditions = append(conditions, fmt.Sprintf("%s = $%d", q.tenantColumn(), argNum))
+	sb.WriteString(" AND ")
+	sb.WriteString(q.tenantColumn())
+	sb.WriteString(" = $")
+	sb.Write(strconv.AppendInt(numBuf[:0], int64(argNum), 10))
 	args = append(args, tenant)
 	argNum++
 
 	// Ancestor filter
 	if q.ancestor != nil {
-		conditions = append(conditions, fmt.Sprintf("parent_id = $%d", argNum))
+		sb.WriteString(" AND parent_id = $")
+		sb.Write(strconv.AppendInt(numBuf[:0], int64(argNum), 10))
 		args = append(args, q.ancestor.Encode())
 		argNum++
 	}
@@ -1504,14 +1540,10 @@ func (q *postgresQuery) buildWhere(tenant string) (string, []interface{}) {
 		// A filter that cannot be expressed matches nothing. Dropping it would
 		// WIDEN the result set, so an unrepresentable field fails closed.
 		if !validFieldPath(f.field) {
-			conditions = append(conditions, "1 = 0")
+			sb.WriteString(" AND 1 = 0")
 			continue
 		}
-		jsonField := f.field
-		if len(jsonField) > 0 {
-			jsonField = strings.ToLower(jsonField[:1]) + jsonField[1:]
-		}
-		jsonPath := fmt.Sprintf("data->>'%s'", jsonField)
+		jsonField := lowercaseFirst(f.field)
 		// A false or a 0 matches a row that does not state the field, as SQLite's
 		// does (sqliteQuery.buildWhere): a row written before this codec left a zero
 		// out (omitempty).
@@ -1519,27 +1551,57 @@ func (q *postgresQuery) buildWhere(tenant string) (string, []interface{}) {
 			switch v := f.value.(type) {
 			case bool:
 				if !v {
-					conditions = append(conditions, fmt.Sprintf("COALESCE(%s, 'false') = 'false'", jsonPath))
+					sb.WriteString(" AND COALESCE(data->>'")
+					sb.WriteString(jsonField)
+					sb.WriteString("', 'false') = 'false'")
 					continue
 				}
 			case int:
 				if v == 0 {
-					conditions = append(conditions, fmt.Sprintf("COALESCE(%s, '0') = '0'", jsonPath))
+					sb.WriteString(" AND COALESCE(data->>'")
+					sb.WriteString(jsonField)
+					sb.WriteString("', '0') = '0'")
 					continue
 				}
 			}
 		}
-		cond, arg := compare(jsonField, jsonPath, f.op, f.value, argNum)
-		conditions = append(conditions, cond)
+		arg := appendCompare(sb, jsonField, f.op, f.value, argNum)
 		args = append(args, arg)
 		argNum++
 	}
 
-	if len(conditions) == 0 {
-		return "", args
-	}
+	return args
+}
 
-	return " AND " + strings.Join(conditions, " AND "), args
+func appendCompare(sb *strings.Builder, field, op string, v any, n int) any {
+	var numBuf [24]byte
+	if b, ok := v.(bool); ok {
+		sb.WriteString(" AND data->>'")
+		sb.WriteString(field)
+		sb.WriteString("' ")
+		sb.WriteString(op)
+		sb.WriteString(" $")
+		sb.Write(strconv.AppendInt(numBuf[:0], int64(n), 10))
+		return strconv.FormatBool(b)
+	}
+	if num, ok := number(v); ok {
+		sb.WriteString(" AND CASE WHEN jsonb_typeof(data->'")
+		sb.WriteString(field)
+		sb.WriteString("') = 'number' THEN (data->>'")
+		sb.WriteString(field)
+		sb.WriteString("')::numeric END ")
+		sb.WriteString(op)
+		sb.WriteString(" $")
+		sb.Write(strconv.AppendInt(numBuf[:0], int64(n), 10))
+		return num
+	}
+	sb.WriteString(" AND data->>'")
+	sb.WriteString(field)
+	sb.WriteString("' ")
+	sb.WriteString(op)
+	sb.WriteString(" $")
+	sb.Write(strconv.AppendInt(numBuf[:0], int64(n), 10))
+	return v
 }
 
 // compare is the condition that holds field against v, and the argument that carries
@@ -1558,6 +1620,40 @@ func compare(field, text, op string, v any, n int) (string, any) {
 
 // number is v as int64 or float64 when it is a Go number, else false.
 func number(v any) (any, bool) {
+	switch x := v.(type) {
+	case string, bool, nil:
+		return nil, false
+	case int:
+		return int64(x), true
+	case int64:
+		return x, true
+	case int32:
+		return int64(x), true
+	case int16:
+		return int64(x), true
+	case int8:
+		return int64(x), true
+	case uint:
+		if uint64(x) <= math.MaxInt64 {
+			return int64(x), true
+		}
+		return strconv.FormatUint(uint64(x), 10), true
+	case uint64:
+		if x <= math.MaxInt64 {
+			return int64(x), true
+		}
+		return strconv.FormatUint(x, 10), true
+	case uint32:
+		return int64(x), true
+	case uint16:
+		return int64(x), true
+	case uint8:
+		return int64(x), true
+	case float64:
+		return x, true
+	case float32:
+		return float64(x), true
+	}
 	r := reflect.ValueOf(v)
 	switch r.Kind() {
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
@@ -1574,52 +1670,68 @@ func number(v any) (any, bool) {
 }
 
 func (q *postgresQuery) buildOrderBy() string {
+	var sb strings.Builder
+	q.appendOrderBy(&sb)
+	return sb.String()
+}
+
+func (q *postgresQuery) appendOrderBy(sb *strings.Builder) {
 	if len(q.orders) == 0 {
-		return ""
+		return
 	}
 
-	var parts []string
+	wrote := 0
 	for _, o := range q.orders {
 		// A rejected sort field is dropped rather than erroring; see the SQLite
 		// buildOrderBy for why the sort order is safe to fall back on.
 		if !validFieldPath(o.field) {
 			continue
 		}
-		orderField := o.field
-		if len(orderField) > 0 {
-			orderField = strings.ToLower(orderField[:1]) + orderField[1:]
-		}
-		jsonPath := fmt.Sprintf("data->>'%s'", orderField)
-		if o.desc {
-			parts = append(parts, jsonPath+" DESC")
+		if wrote == 0 {
+			sb.WriteString(" ORDER BY ")
 		} else {
-			parts = append(parts, jsonPath+" ASC")
+			sb.WriteString(", ")
 		}
+		sb.WriteString("data->>'")
+		sb.WriteString(lowercaseFirst(o.field))
+		if o.desc {
+			sb.WriteString("' DESC")
+		} else {
+			sb.WriteString("' ASC")
+		}
+		wrote++
 	}
-
-	if len(parts) == 0 {
-		return ""
-	}
-
-	return " ORDER BY " + strings.Join(parts, ", ")
 }
 
 func (q *postgresQuery) buildLimitOffset() string {
-	var result string
+	var sb strings.Builder
+	q.appendLimitOffset(&sb)
+	return sb.String()
+}
+
+func (q *postgresQuery) appendLimitOffset(sb *strings.Builder) {
+	var buf [24]byte
 	if q.limit > 0 {
-		result += fmt.Sprintf(" LIMIT %d", q.limit)
+		sb.WriteString(" LIMIT ")
+		sb.Write(strconv.AppendInt(buf[:0], int64(q.limit), 10))
 	}
 	if q.offset > 0 {
-		result += fmt.Sprintf(" OFFSET %d", q.offset)
+		sb.WriteString(" OFFSET ")
+		sb.Write(strconv.AppendInt(buf[:0], int64(q.offset), 10))
 	}
-	return result
 }
 
 func (q *postgresQuery) clone() *postgresQuery {
 	newQ := *q
-	newQ.filters = append([]queryFilter{}, q.filters...)
-	newQ.orders = append([]queryOrder{}, q.orders...)
-	newQ.projections = append([]string{}, q.projections...)
+	if len(q.filters) > 0 {
+		newQ.filters = append(make([]queryFilter, 0, len(q.filters)+1), q.filters...)
+	}
+	if len(q.orders) > 0 {
+		newQ.orders = append(make([]queryOrder, 0, len(q.orders)+1), q.orders...)
+	}
+	if len(q.projections) > 0 {
+		newQ.projections = append(make([]string, 0, len(q.projections)+1), q.projections...)
+	}
 	return &newQ
 }
 
@@ -1665,7 +1777,7 @@ func (it *postgresIterator) Next(dst interface{}) (Key, error) {
 
 func (it *postgresIterator) Cursor() (Cursor, error) {
 	return &sqliteCursor{
-		id:     fmt.Sprintf("%d", it.offset),
+		id:     strconv.Itoa(it.offset),
 		offset: it.offset,
 	}, nil
 }

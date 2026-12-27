@@ -244,3 +244,56 @@ func TestSplit_Empty(t *testing.T) {
 		t.Errorf("empty ledger not zero: %+v", s)
 	}
 }
+
+func BenchmarkCompute(b *testing.B) {
+	now := time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)
+	transs := make([]*transaction.Transaction, 0, 100)
+	transs = append(transs,
+		dep(10000, "starter-credit", now.AddDate(1, 0, 0)),
+		dep(2000, "included-credit:2026-12", now.AddDate(0, 1, 0)),
+		dep(5000, "credit:promo", now.Add(-time.Hour)),
+		dep(50000, "topup", time.Time{}),
+		dep(25000, "husd", time.Time{}),
+	)
+	for i := 0; i < 60; i++ {
+		transs = append(transs, wd(150, "api-usage"))
+	}
+	for i := 0; i < 30; i++ {
+		transs = append(transs, wd(400, "gpu:h100"))
+	}
+	for i := 0; i < 5; i++ {
+		transs = append(transs, &transaction.Transaction{
+			Type: transaction.Hold, DestinationId: subject, SourceId: "svc",
+			Amount: 500, Currency: currency.USD,
+		})
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	var sink Split
+	for i := 0; i < b.N; i++ {
+		sink = Compute(transs, subject, now)
+	}
+	_ = sink
+}
+
+func BenchmarkDepositKind(b *testing.B) {
+	tags := []string{"starter-credit", "included-credit:2026-12", "credit:promo", "grant:onboarding", "topup", "husd", "", "STARTER-CREDIT"}
+	b.ReportAllocs()
+	b.ResetTimer()
+	var sink Kind
+	for i := 0; i < b.N; i++ {
+		sink = DepositKind(tags[i%len(tags)])
+	}
+	_ = sink
+}
+
+func BenchmarkIsGPUWithdrawal(b *testing.B) {
+	tags := []string{"gpu", "gpu-hour", "gpu:h100", "GPU", "api-usage", "", "compute"}
+	b.ReportAllocs()
+	b.ResetTimer()
+	var sink bool
+	for i := 0; i < b.N; i++ {
+		sink = IsGPUWithdrawal(tags[i%len(tags)])
+	}
+	_ = sink
+}

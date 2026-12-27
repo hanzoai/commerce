@@ -51,12 +51,16 @@ const (
 // Prepaid. Only the grant tags map to Credit; everything else (topup, husd,
 // bare deposit, settlement) is real-money Prepaid.
 func DepositKind(tags string) Kind {
-	t := strings.TrimSpace(strings.ToLower(tags))
+	t := strings.TrimSpace(tags)
+	n := len(t)
 	switch {
-	case t == "starter-credit",
-		strings.HasPrefix(t, "included-credit:"),
-		strings.HasPrefix(t, "credit:"),
-		strings.HasPrefix(t, "grant:"):
+	case n == len("starter-credit") && strings.EqualFold(t, "starter-credit"):
+		return Credit
+	case n >= len("included-credit:") && strings.EqualFold(t[:len("included-credit:")], "included-credit:"):
+		return Credit
+	case n >= len("credit:") && strings.EqualFold(t[:len("credit:")], "credit:"):
+		return Credit
+	case n >= len("grant:") && strings.EqualFold(t[:len("grant:")], "grant:"):
 		return Credit
 	default:
 		return Prepaid
@@ -67,8 +71,14 @@ func DepositKind(tags string) Kind {
 // is barred from credits and must come ONLY from prepaid real money. GPU debits
 // are tagged "gpu" / "gpu-<...>" / "gpu:<...>" by the GPU charge path.
 func IsGPUWithdrawal(tags string) bool {
-	t := strings.TrimSpace(strings.ToLower(tags))
-	return t == "gpu" || strings.HasPrefix(t, "gpu-") || strings.HasPrefix(t, "gpu:")
+	t := strings.TrimSpace(tags)
+	if len(t) < 3 {
+		return false
+	}
+	if !((t[0] == 'g' || t[0] == 'G') && (t[1] == 'p' || t[1] == 'P') && (t[2] == 'u' || t[2] == 'U')) {
+		return false
+	}
+	return len(t) == 3 || t[3] == '-' || t[3] == ':'
 }
 
 // Split is the per-currency bucket projection derived from the real ledger.

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -59,6 +60,12 @@ type SQLiteDB struct {
 
 	// Serial connection for writes (prevents SQLITE_BUSY)
 	writeDB *sql.DB
+
+	// Prepared hot-path statements
+	stmtGet       *sql.Stmt
+	stmtGetNoKind *sql.Stmt
+	stmtPut       *sql.Stmt
+	stmtDel       *sql.Stmt
 
 	// Mutex for write operations
 	writeMu sync.Mutex
@@ -151,6 +158,9 @@ func NewSQLiteDB(cfg *SQLiteDBConfig) (*SQLiteDB, error) {
 		db.Close()
 		return nil, fmt.Errorf("db: failed to initialize schema: %w", err)
 	}
+
+	// Prepare hot-path statements (non-fatal fallback to ad-hoc exec if prepare fails)
+	db.prepareStatements()
 
 	// Load sqlite-vec if enabled
 	if cfg.EnableVectorSearch {
@@ -275,6 +285,31 @@ func (db *SQLiteDB) Encrypted() bool {
 	return db.encrypted
 }
 
+// prepareStatements prepares frequently-executed SQLite statements once at open.
+func (db *SQLiteDB) prepareStatements() {
+	if s, err := db.readDB.Prepare(`SELECT data FROM _entities WHERE id = ? AND kind = ? AND namespace = ? AND deleted = 0`); err == nil {
+		db.stmtGet = s
+	}
+	if s, err := db.readDB.Prepare(`SELECT data FROM _entities WHERE id = ? AND namespace = ? AND deleted = 0 LIMIT 1`); err == nil {
+		db.stmtGetNoKind = s
+	}
+	if s, err := db.writeDB.Prepare(`
+		INSERT INTO _entities (id, kind, namespace, parent_id, data, updated_at)
+		VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+		ON CONFLICT(id, kind, namespace) DO UPDATE SET
+			parent_id = excluded.parent_id,
+			data = excluded.data, updated_at = CURRENT_TIMESTAMP
+	`); err == nil {
+		db.stmtPut = s
+	}
+	if s, err := db.writeDB.Prepare(`
+		UPDATE _entities SET deleted = 1, updated_at = CURRENT_TIMESTAMP
+		WHERE id = ? AND kind = ? AND namespace = ?
+	`); err == nil {
+		db.stmtDel = s
+	}
+}
+
 // Close closes the database connections
 func (db *SQLiteDB) Close() error {
 	db.mu.Lock()
@@ -284,6 +319,12 @@ func (db *SQLiteDB) Close() error {
 		return nil
 	}
 	db.closed = true
+
+	for _, s := range []*sql.Stmt{db.stmtGet, db.stmtGetNoKind, db.stmtPut, db.stmtDel} {
+		if s != nil {
+			s.Close()
+		}
+	}
 
 	var errs []error
 	if err := db.readDB.Close(); err != nil {
@@ -310,13 +351,21 @@ func (db *SQLiteDB) Get(ctx context.Context, key Key, dst any) error {
 	var row *sql.Row
 	if key.Kind() == "" {
 		// Kind-less fallback: search by just ID and namespace
-		row = db.readDB.QueryRowContext(ctx,
-			`SELECT data FROM _entities WHERE id = ? AND namespace = ? AND deleted = 0 LIMIT 1`,
-			key.Encode(), ns)
+		if db.stmtGetNoKind != nil {
+			row = db.stmtGetNoKind.QueryRowContext(ctx, key.Encode(), ns)
+		} else {
+			row = db.readDB.QueryRowContext(ctx,
+				`SELECT data FROM _entities WHERE id = ? AND namespace = ? AND deleted = 0 LIMIT 1`,
+				key.Encode(), ns)
+		}
 	} else {
-		row = db.readDB.QueryRowContext(ctx,
-			`SELECT data FROM _entities WHERE id = ? AND kind = ? AND namespace = ? AND deleted = 0`,
-			key.Encode(), key.Kind(), ns)
+		if db.stmtGet != nil {
+			row = db.stmtGet.QueryRowContext(ctx, key.Encode(), key.Kind(), ns)
+		} else {
+			row = db.readDB.QueryRowContext(ctx,
+				`SELECT data FROM _entities WHERE id = ? AND kind = ? AND namespace = ? AND deleted = 0`,
+				key.Encode(), key.Kind(), ns)
+		}
 	}
 
 	var data []byte
@@ -356,13 +405,17 @@ func (db *SQLiteDB) Put(ctx context.Context, key Key, src any) (Key, error) {
 	db.writeMu.Lock()
 	defer db.writeMu.Unlock()
 
-	_, err = db.writeDB.ExecContext(ctx, `
-		INSERT INTO _entities (id, kind, namespace, parent_id, data, updated_at)
-		VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-		ON CONFLICT(id, kind, namespace) DO UPDATE SET
-			parent_id = excluded.parent_id,
-			data = excluded.data, updated_at = CURRENT_TIMESTAMP
-	`, key.Encode(), key.Kind(), ns, parentID, data)
+	if db.stmtPut != nil {
+		_, err = db.stmtPut.ExecContext(ctx, key.Encode(), key.Kind(), ns, parentID, data)
+	} else {
+		_, err = db.writeDB.ExecContext(ctx, `
+			INSERT INTO _entities (id, kind, namespace, parent_id, data, updated_at)
+			VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+			ON CONFLICT(id, kind, namespace) DO UPDATE SET
+				parent_id = excluded.parent_id,
+				data = excluded.data, updated_at = CURRENT_TIMESTAMP
+		`, key.Encode(), key.Kind(), ns, parentID, data)
+	}
 
 	if err != nil {
 		return nil, err
@@ -427,10 +480,15 @@ func (db *SQLiteDB) Delete(ctx context.Context, key Key) error {
 	db.writeMu.Lock()
 	defer db.writeMu.Unlock()
 
-	_, err := db.writeDB.ExecContext(ctx, `
-		UPDATE _entities SET deleted = 1, updated_at = CURRENT_TIMESTAMP
-		WHERE id = ? AND kind = ? AND namespace = ?
-	`, key.Encode(), key.Kind(), ns)
+	var err error
+	if db.stmtDel != nil {
+		_, err = db.stmtDel.ExecContext(ctx, key.Encode(), key.Kind(), ns)
+	} else {
+		_, err = db.writeDB.ExecContext(ctx, `
+			UPDATE _entities SET deleted = 1, updated_at = CURRENT_TIMESTAMP
+			WHERE id = ? AND kind = ? AND namespace = ?
+		`, key.Encode(), key.Kind(), ns)
+	}
 
 	return err
 }
@@ -868,7 +926,7 @@ func (k *sqliteKey) Encode() string {
 		return k.stringID
 	}
 	if k.intID != 0 {
-		return fmt.Sprintf("%d", k.intID)
+		return strconv.FormatInt(k.intID, 10)
 	}
 	// Generate new ID for incomplete keys
 	if k.incomplete {
@@ -887,7 +945,7 @@ func (k *sqliteKey) Equal(other Key) bool {
 
 // generateID creates a unique ID
 func generateID() string {
-	return fmt.Sprintf("%d", time.Now().UnixNano())
+	return strconv.FormatInt(time.Now().UnixNano(), 10)
 }
 
 // sqliteTransaction implements Transaction

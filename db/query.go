@@ -4,11 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"reflect"
-	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode"
 
 	"hanzo.ai/commerce/util/nscontext"
@@ -50,6 +50,32 @@ func getNamespace(ctx context.Context) string {
 	return nscontext.GetNamespace(ctx)
 }
 
+type postLoadInvoker struct {
+	fn      reflect.Value
+	zeroArg reflect.Value
+}
+
+var postLoadCache sync.Map // map[reflect.Type]*postLoadInvoker (nil entry = no Load method)
+
+func getPostLoadInvoker(t reflect.Type) *postLoadInvoker {
+	if cached, ok := postLoadCache.Load(t); ok {
+		return cached.(*postLoadInvoker)
+	}
+	var inv *postLoadInvoker
+	if m, ok := t.MethodByName("Load"); ok {
+		mt := m.Type
+		// Method expression receiver is In(0), parameter is In(1).
+		if mt.NumIn() == 2 && mt.NumOut() == 1 {
+			inv = &postLoadInvoker{
+				fn:      m.Func,
+				zeroArg: reflect.Zero(mt.In(1)),
+			}
+		}
+	}
+	actual, _ := postLoadCache.LoadOrStore(t, inv)
+	return actual.(*postLoadInvoker)
+}
+
 // callPostLoad calls Load(nil) on the entity if it implements a Load method.
 // This is needed because unmarshalForDB populates raw storage fields (e.g. State_,
 // Metadata_) but does not call the model's Load() deserialization hook which
@@ -65,18 +91,14 @@ func callPostLoad(v reflect.Value) {
 			return
 		}
 	}
-	m := v.MethodByName("Load")
-	if !m.IsValid() {
-		return
-	}
-	mt := m.Type()
-	if mt.NumIn() != 1 || mt.NumOut() != 1 {
+	inv := getPostLoadInvoker(v.Type())
+	if inv == nil {
 		return
 	}
 	// Call Load with a nil/zero value for the parameter type.
 	// Commerce's PropertyLoadSaver.Load([]Property) handles nil gracefully.
-	nilArg := reflect.Zero(mt.In(0))
-	m.Call([]reflect.Value{nilArg})
+	args := [2]reflect.Value{v, inv.zeroArg}
+	inv.fn.Call(args[:])
 }
 
 // Filter adds a filter condition (format: "field=", "field>", etc.)
@@ -214,7 +236,21 @@ func (q *sqliteQuery) GetAll(ctx context.Context, dst any) ([]Key, error) {
 		elemType = elemType.Elem()
 	}
 
+	initCap := 0
+	if q.limit > 0 {
+		initCap = min(q.limit, 256)
+		if sliceVal.Cap()-sliceVal.Len() < initCap {
+			grown := reflect.MakeSlice(sliceVal.Type(), sliceVal.Len(), sliceVal.Len()+initCap)
+			reflect.Copy(grown, sliceVal)
+			sliceVal = grown
+		}
+	}
+	postLoad := getPostLoadInvoker(reflect.PointerTo(elemType))
+
 	var keys []Key
+	if initCap > 0 {
+		keys = make([]Key, 0, initCap)
+	}
 	for rows.Next() {
 		var id string
 		var data []byte
@@ -227,7 +263,10 @@ func (q *sqliteQuery) GetAll(ctx context.Context, dst any) ([]Key, error) {
 		if err := unmarshalForDB(data, elem.Interface()); err != nil {
 			return nil, err
 		}
-		callPostLoad(elem)
+		if postLoad != nil {
+			args := [2]reflect.Value{elem, postLoad.zeroArg}
+			postLoad.fn.Call(args[:])
+		}
 
 		if isPointer {
 			sliceVal = reflect.Append(sliceVal, elem)
@@ -285,16 +324,19 @@ func (q *sqliteQuery) First(ctx context.Context, dst any) (Key, error) {
 func (q *sqliteQuery) Count(ctx context.Context) (int, error) {
 	q.ns = getNamespace(ctx)
 
-	where, args := q.buildWhere()
-
-	query := fmt.Sprintf(`SELECT COUNT(*) FROM _entities WHERE kind = ? AND namespace = ? AND deleted = 0%s`, where)
-	args = append([]any{q.kind, q.ns}, args...)
+	var sb strings.Builder
+	sb.Grow(96 + len(q.filters)*48)
+	sb.WriteString(`SELECT COUNT(*) FROM _entities WHERE kind = ? AND namespace = ? AND deleted = 0`)
+	args := make([]any, 2, 2+len(q.filters)+3)
+	args[0] = q.kind
+	args[1] = q.ns
+	args = q.appendWhere(&sb, args)
 
 	var row *sql.Row
 	if q.tx != nil {
-		row = q.tx.QueryRowContext(ctx, query, args...)
+		row = q.tx.QueryRowContext(ctx, sb.String(), args...)
 	} else {
-		row = q.db.readDB.QueryRowContext(ctx, query, args...)
+		row = q.db.readDB.QueryRowContext(ctx, sb.String(), args...)
 	}
 
 	var count int
@@ -306,21 +348,23 @@ func (q *sqliteQuery) Count(ctx context.Context) (int, error) {
 func (q *sqliteQuery) Keys(ctx context.Context) ([]Key, error) {
 	q.ns = getNamespace(ctx)
 
-	where, args := q.buildWhere()
-
-	query := fmt.Sprintf(`SELECT id FROM _entities WHERE kind = ? AND namespace = ? AND deleted = 0%s`, where)
-	args = append([]any{q.kind, q.ns}, args...)
-
-	query += q.buildOrderBy()
-	query += q.buildLimitOffset()
+	var sb strings.Builder
+	sb.Grow(128 + len(q.filters)*48 + len(q.orders)*40)
+	sb.WriteString(`SELECT id FROM _entities WHERE kind = ? AND namespace = ? AND deleted = 0`)
+	args := make([]any, 2, 2+len(q.filters)+3)
+	args[0] = q.kind
+	args[1] = q.ns
+	args = q.appendWhere(&sb, args)
+	q.appendOrderBy(&sb)
+	q.appendLimitOffset(&sb)
 
 	var rows *sql.Rows
 	var err error
 
 	if q.tx != nil {
-		rows, err = q.tx.QueryContext(ctx, query, args...)
+		rows, err = q.tx.QueryContext(ctx, sb.String(), args...)
 	} else {
-		rows, err = q.db.readDB.QueryContext(ctx, query, args...)
+		rows, err = q.db.readDB.QueryContext(ctx, sb.String(), args...)
 	}
 
 	if err != nil {
@@ -370,30 +414,35 @@ func (q *sqliteQuery) Run(ctx context.Context) Iterator {
 
 // buildSQL constructs the SQL query
 func (q *sqliteQuery) buildSQL() (string, []any) {
-	where, args := q.buildWhere()
-
-	selectClause := "id, data"
+	var sb strings.Builder
+	sb.Grow(128 + len(q.filters)*48 + len(q.orders)*40)
 	if q.distinct {
-		selectClause = "DISTINCT " + selectClause
+		sb.WriteString(`SELECT DISTINCT id, data FROM _entities WHERE kind = ? AND namespace = ? AND deleted = 0`)
+	} else {
+		sb.WriteString(`SELECT id, data FROM _entities WHERE kind = ? AND namespace = ? AND deleted = 0`)
 	}
 
-	query := fmt.Sprintf(`SELECT %s FROM _entities WHERE kind = ? AND namespace = ? AND deleted = 0%s`, selectClause, where)
-	args = append([]any{q.kind, q.ns}, args...)
-
-	query += q.buildOrderBy()
-	query += q.buildLimitOffset()
-
-	return query, args
+	args := make([]any, 2, 2+len(q.filters)+3)
+	args[0] = q.kind
+	args[1] = q.ns
+	args = q.appendWhere(&sb, args)
+	q.appendOrderBy(&sb)
+	q.appendLimitOffset(&sb)
+	return sb.String(), args
 }
 
 // buildWhere constructs the WHERE clause
 func (q *sqliteQuery) buildWhere() (string, []any) {
-	var conditions []string
-	var args []any
+	var sb strings.Builder
+	args := make([]any, 0, len(q.filters)+3)
+	args = q.appendWhere(&sb, args)
+	return sb.String(), args
+}
 
+func (q *sqliteQuery) appendWhere(sb *strings.Builder, args []any) []any {
 	// Ancestor filter
 	if q.ancestor != nil {
-		conditions = append(conditions, "parent_id = ?")
+		sb.WriteString(" AND parent_id = ?")
 		args = append(args, q.ancestor.Encode())
 	}
 
@@ -403,13 +452,9 @@ func (q *sqliteQuery) buildWhere() (string, []any) {
 		// WIDEN the result set — the opposite of what a filter is for — so an
 		// unrepresentable field fails closed instead.
 		if !validFieldPath(f.field) {
-			conditions = append(conditions, "1 = 0")
+			sb.WriteString(" AND 1 = 0")
 			continue
 		}
-		// Convert Go struct field name (PascalCase) to JSON field name (camelCase).
-		// Go's json.Marshal uses the json tag name, which is typically camelCase.
-		fieldName := toJSONFieldName(f.field)
-		jsonPath := fmt.Sprintf("json_extract(data, '$.%s')", fieldName)
 
 		// Handle boolean false: omitempty fields may be absent (NULL in JSON),
 		// so treat NULL as equivalent to false/0 for equality checks.
@@ -417,47 +462,58 @@ func (q *sqliteQuery) buildWhere() (string, []any) {
 			switch v := f.value.(type) {
 			case bool:
 				if !v {
-					conditions = append(conditions, fmt.Sprintf("COALESCE(%s, 0) = ?", jsonPath))
+					sb.WriteString(" AND COALESCE(json_extract(data, '$.")
+					writeJSONFieldName(sb, f.field)
+					sb.WriteString("'), 0) = ?")
 					args = append(args, 0)
 					continue
 				}
 			case int:
 				if v == 0 {
-					conditions = append(conditions, fmt.Sprintf("COALESCE(%s, 0) = ?", jsonPath))
+					sb.WriteString(" AND COALESCE(json_extract(data, '$.")
+					writeJSONFieldName(sb, f.field)
+					sb.WriteString("'), 0) = ?")
 					args = append(args, 0)
 					continue
 				}
 			}
 		}
 
-		conditions = append(conditions, fmt.Sprintf("%s %s ?", jsonPath, f.op))
+		sb.WriteString(" AND json_extract(data, '$.")
+		writeJSONFieldName(sb, f.field)
+		sb.WriteString("') ")
+		sb.WriteString(f.op)
+		sb.WriteString(" ?")
 		args = append(args, f.value)
 	}
 
 	// Cursor filters
 	if q.startCursor != nil {
-		conditions = append(conditions, "id >= ?")
+		sb.WriteString(" AND id >= ?")
 		args = append(args, q.startCursor.id)
 	}
 	if q.endCursor != nil {
-		conditions = append(conditions, "id < ?")
+		sb.WriteString(" AND id < ?")
 		args = append(args, q.endCursor.id)
 	}
 
-	if len(conditions) == 0 {
-		return "", args
-	}
-
-	return " AND " + strings.Join(conditions, " AND "), args
+	return args
 }
 
 // buildOrderBy constructs the ORDER BY clause
 func (q *sqliteQuery) buildOrderBy() string {
+	var sb strings.Builder
+	q.appendOrderBy(&sb)
+	return sb.String()
+}
+
+func (q *sqliteQuery) appendOrderBy(sb *strings.Builder) {
 	if len(q.orders) == 0 {
-		return " ORDER BY rowid ASC"
+		sb.WriteString(" ORDER BY rowid ASC")
+		return
 	}
 
-	var parts []string
+	wrote := 0
 	for _, o := range q.orders {
 		// A rejected sort field is dropped rather than erroring: the sort order
 		// is presentation, and no caller sending a real field is affected —
@@ -465,41 +521,87 @@ func (q *sqliteQuery) buildOrderBy() string {
 		if !validFieldPath(o.field) {
 			continue
 		}
-		// Use JSON extraction for ordering (convert PascalCase to camelCase)
-		jsonPath := fmt.Sprintf("json_extract(data, '$.%s')", toJSONFieldName(o.field))
-		if o.desc {
-			parts = append(parts, jsonPath+" DESC")
+		if wrote == 0 {
+			sb.WriteString(" ORDER BY ")
 		} else {
-			parts = append(parts, jsonPath+" ASC")
+			sb.WriteString(", ")
 		}
+		sb.WriteString("json_extract(data, '$.")
+		writeJSONFieldName(sb, o.field)
+		if o.desc {
+			sb.WriteString("') DESC")
+		} else {
+			sb.WriteString("') ASC")
+		}
+		wrote++
 	}
 
-	if len(parts) == 0 {
-		return " ORDER BY rowid ASC"
+	if wrote == 0 {
+		sb.WriteString(" ORDER BY rowid ASC")
 	}
-
-	return " ORDER BY " + strings.Join(parts, ", ")
 }
 
 // buildLimitOffset constructs the LIMIT/OFFSET clause
 func (q *sqliteQuery) buildLimitOffset() string {
-	var result string
+	var sb strings.Builder
+	q.appendLimitOffset(&sb)
+	return sb.String()
+}
+
+func (q *sqliteQuery) appendLimitOffset(sb *strings.Builder) {
+	var buf [24]byte
 	if q.limit > 0 {
-		result += fmt.Sprintf(" LIMIT %d", q.limit)
+		sb.WriteString(" LIMIT ")
+		sb.Write(strconv.AppendInt(buf[:0], int64(q.limit), 10))
 	}
 	if q.offset > 0 {
-		result += fmt.Sprintf(" OFFSET %d", q.offset)
+		sb.WriteString(" OFFSET ")
+		sb.Write(strconv.AppendInt(buf[:0], int64(q.offset), 10))
 	}
-	return result
 }
 
 // clone creates a copy of the query
 func (q *sqliteQuery) clone() *sqliteQuery {
 	newQ := *q
-	newQ.filters = append([]queryFilter{}, q.filters...)
-	newQ.orders = append([]queryOrder{}, q.orders...)
-	newQ.projections = append([]string{}, q.projections...)
+	if len(q.filters) > 0 {
+		newQ.filters = slices.Clone(q.filters)
+	}
+	if len(q.orders) > 0 {
+		newQ.orders = slices.Clone(q.orders)
+	}
+	if len(q.projections) > 0 {
+		newQ.projections = slices.Clone(q.projections)
+	}
 	return &newQ
+}
+
+func writeJSONFieldName(sb *strings.Builder, field string) {
+	start := 0
+	for start < len(field) {
+		end := strings.IndexByte(field[start:], '.')
+		var seg string
+		if end == -1 {
+			seg = field[start:]
+			start = len(field)
+		} else {
+			seg = field[start : start+end]
+			start += end + 1
+		}
+		if len(seg) > 0 {
+			b := seg[0]
+			if b >= 'A' && b <= 'Z' {
+				sb.WriteByte(b + ('a' - 'A'))
+				sb.WriteString(seg[1:])
+			} else if b < 0x80 {
+				sb.WriteString(seg)
+			} else {
+				sb.WriteString(lowercaseFirst(seg))
+			}
+		}
+		if end != -1 {
+			sb.WriteByte('.')
+		}
+	}
 }
 
 // toJSONFieldName converts a Go struct field name (PascalCase) to its JSON
@@ -511,19 +613,25 @@ func toJSONFieldName(field string) string {
 	if field == "" {
 		return field
 	}
-	// Handle nested paths (e.g., "Account.TransactionHash" -> "account.transactionHash")
-	if strings.Contains(field, ".") {
-		parts := strings.Split(field, ".")
-		for i, p := range parts {
-			parts[i] = lowercaseFirst(p)
-		}
-		return strings.Join(parts, ".")
+	if strings.IndexByte(field, '.') == -1 {
+		return lowercaseFirst(field)
 	}
-	return lowercaseFirst(field)
+	var sb strings.Builder
+	sb.Grow(len(field))
+	writeJSONFieldName(&sb, field)
+	return sb.String()
 }
 
 func lowercaseFirst(s string) string {
 	if s == "" {
+		return s
+	}
+	if b := s[0]; b < 0x80 {
+		if b >= 'A' && b <= 'Z' {
+			buf := []byte(s)
+			buf[0] = b + ('a' - 'A')
+			return string(buf)
+		}
 		return s
 	}
 	runes := []rune(s)
@@ -533,14 +641,19 @@ func lowercaseFirst(s string) string {
 
 // parseFilterString parses "Field=" or "Field =" into field and operator
 func parseFilterString(s string) (field, op string) {
-	// Find the operator at the end
-	operators := []string{">=", "<=", "!=", "=", ">", "<"}
-	for _, opStr := range operators {
-		if strings.HasSuffix(s, opStr) {
-			return strings.TrimSpace(strings.TrimSuffix(s, opStr)), opStr
+	n := len(s)
+	if n >= 2 {
+		switch s[n-2:] {
+		case ">=", "<=", "!=":
+			return strings.TrimSpace(s[:n-2]), s[n-2:]
 		}
 	}
-	// Default to equality
+	if n >= 1 {
+		switch s[n-1] {
+		case '=', '>', '<':
+			return strings.TrimSpace(s[:n-1]), s[n-1:]
+		}
+	}
 	return strings.TrimSpace(s), "="
 }
 
@@ -559,13 +672,33 @@ func parseFilterString(s string) (field, op string) {
 // The shape accepted is a Go struct field path, which is what every caller
 // actually sends: an identifier, optionally dotted ("Account.TransactionHash"),
 // plus the leading-underscore form the datastore key filter uses ("__key__").
-var fieldPathRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*$`)
-
-// validFieldPath reports whether s may be concatenated into a JSON path.
-// Shared by both backends for the same reason normalizeOp is: one rule, one
-// place, so the two cannot drift apart.
+//
+// Equivalent to `^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*$` and len(s) <= 128.
 func validFieldPath(s string) bool {
-	return len(s) <= 128 && fieldPathRE.MatchString(s)
+	n := len(s)
+	if n == 0 || n > 128 {
+		return false
+	}
+	c := s[0]
+	if !((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_') {
+		return false
+	}
+	prevDot := false
+	for i := 1; i < n; i++ {
+		c = s[i]
+		if c == '.' {
+			if prevDot || i == n-1 {
+				return false
+			}
+			prevDot = true
+			continue
+		}
+		if !((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_') {
+			return false
+		}
+		prevDot = false
+	}
+	return true
 }
 
 // normalizeOp converts operators to SQL
@@ -632,7 +765,7 @@ func (it *sqliteIterator) Cursor() (Cursor, error) {
 		return nil, errors.New("db: iterator not initialized")
 	}
 	return &sqliteCursor{
-		id:     fmt.Sprintf("%d", it.offset),
+		id:     strconv.Itoa(it.offset),
 		offset: it.offset,
 	}, nil
 }

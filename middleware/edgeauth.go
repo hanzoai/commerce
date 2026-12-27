@@ -10,7 +10,6 @@ import (
 	"errors"
 	"hanzo.ai/authz"
 	"net/http"
-	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -127,7 +126,7 @@ func EdgeAuth() zip.Handler {
 				claims.Sudo = ac.Sudo()
 				// A billing view selects its org with ?org=<slug>, which is consumed
 				// here whoever sends it and is then a selection like any other.
-				billing := strings.Contains(string(req.URI().Path()), "/billing/")
+				billing := bytes.Contains(req.URI().Path(), billingPathBytes)
 				if billing {
 					if o := consumeOrgOverride(req); o != "" {
 						sel = o
@@ -235,7 +234,16 @@ func permsHeader(claims *auth.IAMClaims) string {
 // silently orphaned payment methods (write under the body value, reads forced
 // to the slug). Per-org billing keys on the org slug (== namespace), so the
 // caller's own slug is the canonical, only writable key.
-var billingSubjectKeys = []string{"user", "userId", "customerId"}
+var (
+	billingPathBytes   = []byte("/billing/")
+	billingSubjectKeys = []string{"user", "userId", "customerId"}
+	keyUserBytes       = []byte(`"user"`)
+	keyUserIDBytes     = []byte(`"userId"`)
+	keyCustomerIDBytes = []byte(`"customerId"`)
+	qsOrgBytes         = []byte("org")
+	qsUserBytes        = []byte("user")
+	qsCustomerIDBytes  = []byte("customerId")
+)
 
 // lockBillingSubject rewrites any billing-subject query param to the caller's
 // own org slug so a browser-issued read can never target another subject.
@@ -246,16 +254,25 @@ func lockBillingSubject(r *fasthttp.Request, orgSlug string) {
 	if orgSlug == "" {
 		return
 	}
-	q, _ := url.ParseQuery(string(r.URI().QueryString()))
+	qs := r.URI().QueryString()
+	if len(qs) == 0 {
+		return
+	}
+	if bytes.IndexByte(qs, '%') == -1 &&
+		!bytes.Contains(qs, qsUserBytes) &&
+		!bytes.Contains(qs, qsCustomerIDBytes) {
+		return
+	}
+	args := r.URI().QueryArgs()
 	changed := false
 	for _, k := range billingSubjectKeys {
-		if q.Has(k) {
-			q.Set(k, orgSlug)
+		if args.Has(k) {
+			args.Set(k, orgSlug)
 			changed = true
 		}
 	}
 	if changed {
-		r.URI().SetQueryString(q.Encode())
+		r.URI().SetQueryStringBytes(args.QueryString())
 	}
 }
 
@@ -316,19 +333,38 @@ func lockBillingSubjectBody(r *fasthttp.Request, subject string) {
 // float64; HTML escaping is disabled so the re-encoded body stays byte-faithful
 // apart from the pinned keys (and Go's canonical map-key ordering).
 func pinJSONSubjectFields(raw []byte, subject string) ([]byte, bool) {
-	if t := bytes.TrimLeft(raw, " \t\r\n"); len(t) == 0 || t[0] != '{' {
+	t := bytes.TrimLeft(raw, " \t\r\n")
+	if len(t) == 0 || t[0] != '{' {
 		return nil, false
 	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
-	var obj map[string]any
-	if err := dec.Decode(&obj); err != nil {
+	// Fast path: if the raw JSON has no backslash escapes and none of the three
+	// subject key literals appear anywhere in the payload, none can be a top-level
+	// key, so skip JSON parsing entirely.
+	if bytes.IndexByte(t, '\\') == -1 &&
+		!bytes.Contains(t, keyUserBytes) &&
+		!bytes.Contains(t, keyUserIDBytes) &&
+		!bytes.Contains(t, keyCustomerIDBytes) {
 		return nil, false
 	}
+
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(t, &obj); err != nil || obj == nil {
+		return nil, false
+	}
+	var encodedSubject json.RawMessage
 	changed := false
 	for _, k := range billingSubjectKeys {
 		if _, ok := obj[k]; ok {
-			obj[k] = subject
+			if encodedSubject == nil {
+				var sb bytes.Buffer
+				enc := json.NewEncoder(&sb)
+				enc.SetEscapeHTML(false)
+				if err := enc.Encode(subject); err != nil {
+					return nil, false
+				}
+				encodedSubject = bytes.TrimRight(sb.Bytes(), "\n")
+			}
+			obj[k] = encodedSubject
 			changed = true
 		}
 	}
@@ -336,6 +372,7 @@ func pinJSONSubjectFields(raw []byte, subject string) ([]byte, bool) {
 		return nil, false
 	}
 	var b bytes.Buffer
+	b.Grow(len(t) + len(subject))
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)
 	if err := enc.Encode(obj); err != nil {
@@ -380,13 +417,20 @@ func tenancy(ac *authz.Claims, sel string) (home, org string) {
 // param is absent or not an org slug. The slug is taken verbatim: folding case or
 // space would make one org's name select another.
 func consumeOrgOverride(r *fasthttp.Request) string {
-	q, _ := url.ParseQuery(string(r.URI().QueryString()))
-	if !q.Has("org") {
+	qs := r.URI().QueryString()
+	if len(qs) == 0 {
 		return ""
 	}
-	raw := q.Get("org")
-	q.Del("org")
-	r.URI().SetQueryString(q.Encode())
+	if bytes.IndexByte(qs, '%') == -1 && !bytes.Contains(qs, qsOrgBytes) {
+		return ""
+	}
+	args := r.URI().QueryArgs()
+	if !args.Has("org") {
+		return ""
+	}
+	raw := string(args.Peek("org"))
+	args.Del("org")
+	r.URI().SetQueryStringBytes(args.QueryString())
 	if !validOrgSlug(raw) {
 		return ""
 	}

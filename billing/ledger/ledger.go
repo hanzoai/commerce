@@ -183,16 +183,30 @@ type Ledger interface {
 // In-Memory Implementation
 // ---------------------------------------------------------------------------
 
+type balMapKey struct {
+	accountID string
+	currency  string
+}
+
+type idempMapKey struct {
+	tenantID string
+	key      string
+}
+
+type acctNameMapKey struct {
+	tenantID string
+	name     string
+}
+
 // MemLedger is an in-memory Ledger for testing and development.
 type MemLedger struct {
 	mu       sync.RWMutex
-	accounts map[string]*Account  // id -> account
-	entries  map[string]*Entry    // id -> entry
-	holds    map[string]*Hold     // id -> hold
-	balances map[string]*Balance  // "accountID:currency" -> balance
-	idemp    map[string]string    // "tenantID:idempotencyKey" -> entryID
-	postings map[string][]Posting // entryID -> postings
-	acctName map[string]string    // "tenantID:name" -> accountID
+	accounts map[string]*Account       // id -> account
+	entries  map[string]*Entry         // id -> entry
+	holds    map[string]*Hold          // id -> hold
+	balances map[balMapKey]*Balance    // (accountID, currency) -> balance
+	idemp    map[idempMapKey]string    // (tenantID, idempotencyKey) -> entryID
+	acctName map[acctNameMapKey]string // (tenantID, name) -> accountID
 }
 
 // NewMemLedger creates a new in-memory ledger.
@@ -201,27 +215,14 @@ func NewMemLedger() *MemLedger {
 		accounts: make(map[string]*Account),
 		entries:  make(map[string]*Entry),
 		holds:    make(map[string]*Hold),
-		balances: make(map[string]*Balance),
-		idemp:    make(map[string]string),
-		postings: make(map[string][]Posting),
-		acctName: make(map[string]string),
+		balances: make(map[balMapKey]*Balance),
+		idemp:    make(map[idempMapKey]string),
+		acctName: make(map[acctNameMapKey]string),
 	}
 }
 
 func newID() string {
 	return uuid.New().String()
-}
-
-func balKey(accountID, currency string) string {
-	return accountID + ":" + currency
-}
-
-func idempKey(tenantID, key string) string {
-	return tenantID + ":" + key
-}
-
-func acctNameKey(tenantID, name string) string {
-	return tenantID + ":" + name
 }
 
 func cloneMetadata(src map[string]interface{}) map[string]interface{} {
@@ -284,7 +285,7 @@ func (m *MemLedger) CreateAccount(_ context.Context, a *Account) error {
 	}
 	a.CreatedAt = time.Now()
 
-	nk := acctNameKey(a.TenantID, a.Name)
+	nk := acctNameMapKey{tenantID: a.TenantID, name: a.Name}
 	if _, exists := m.acctName[nk]; exists {
 		return fmt.Errorf("ledger: account %q already exists for tenant %s", a.Name, a.TenantID)
 	}
@@ -307,11 +308,32 @@ func (m *MemLedger) GetAccount(_ context.Context, id string) (*Account, error) {
 
 // getAccountByName is a helper to find an account by tenant+name (lock must be held).
 func (m *MemLedger) getAccountByName(tenantID, name string) (*Account, error) {
-	id, ok := m.acctName[acctNameKey(tenantID, name)]
+	id, ok := m.acctName[acctNameMapKey{tenantID: tenantID, name: name}]
 	if !ok {
 		return nil, ErrAccountNotFound
 	}
 	return m.accounts[id], nil
+}
+
+// ensureAccountIDLocked finds or creates a named account within a tenant and
+// returns its ID without allocating a cloned Account copy. Caller must hold m.mu.Lock().
+func (m *MemLedger) ensureAccountIDLocked(tenantID, name string, acctType AccountType, currency string) string {
+	nk := acctNameMapKey{tenantID: tenantID, name: name}
+	if id, ok := m.acctName[nk]; ok {
+		return id
+	}
+	a := &Account{
+		ID:            newID(),
+		TenantID:      tenantID,
+		Name:          name,
+		Type:          acctType,
+		Currency:      currency,
+		NormalBalance: acctType.NormalBalance(),
+		CreatedAt:     time.Now(),
+	}
+	m.accounts[a.ID] = a
+	m.acctName[nk] = a.ID
+	return a.ID
 }
 
 // EnsureAccount finds or creates a named account within a tenant.
@@ -319,7 +341,7 @@ func (m *MemLedger) EnsureAccount(ctx context.Context, tenantID, name string, ac
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	nk := acctNameKey(tenantID, name)
+	nk := acctNameMapKey{tenantID: tenantID, name: name}
 	if id, ok := m.acctName[nk]; ok {
 		return cloneAccount(m.accounts[id]), nil
 	}
@@ -347,10 +369,10 @@ func (m *MemLedger) PostEntry(_ context.Context, e *Entry) error {
 		return ErrEmptyPostings
 	}
 
-	// Validate zero-sum
+	// Validate zero-sum before acquiring lock
 	var sum int64
-	for _, p := range e.Postings {
-		sum += p.Amount
+	for i := range e.Postings {
+		sum += e.Postings[i].Amount
 	}
 	if sum != 0 {
 		return fmt.Errorf("%w: sum=%d", ErrPostingsNotBalanced, sum)
@@ -359,24 +381,28 @@ func (m *MemLedger) PostEntry(_ context.Context, e *Entry) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	return m.postEntryLocked(e)
+	return m.postValidatedEntryLocked(e)
 }
 
-// postEntryLocked validates accounts and idempotency, records e, and updates
-// balances. Caller must hold m.mu.Lock().
+// postEntryLocked validates postings, accounts and idempotency, records e, and
+// updates balances. Caller must hold m.mu.Lock().
 func (m *MemLedger) postEntryLocked(e *Entry) error {
 	if len(e.Postings) < 2 {
 		return ErrEmptyPostings
 	}
 
 	var sum int64
-	for _, p := range e.Postings {
-		sum += p.Amount
+	for i := range e.Postings {
+		sum += e.Postings[i].Amount
 	}
 	if sum != 0 {
 		return fmt.Errorf("%w: sum=%d", ErrPostingsNotBalanced, sum)
 	}
 
+	return m.postValidatedEntryLocked(e)
+}
+
+func (m *MemLedger) postValidatedEntryLocked(e *Entry) error {
 	// Validate accounts exist
 	for i := range e.Postings {
 		if _, ok := m.accounts[e.Postings[i].AccountID]; !ok {
@@ -385,9 +411,10 @@ func (m *MemLedger) postEntryLocked(e *Entry) error {
 	}
 
 	// Idempotency check
-	var ik string
-	if e.IdempotencyKey != "" {
-		ik = idempKey(e.TenantID, e.IdempotencyKey)
+	hasIdemp := e.IdempotencyKey != ""
+	var ik idempMapKey
+	if hasIdemp {
+		ik = idempMapKey{tenantID: e.TenantID, key: e.IdempotencyKey}
 		if existingID, ok := m.idemp[ik]; ok {
 			// Return a deep copy of the existing entry (idempotent replay)
 			existing := m.entries[existingID]
@@ -414,22 +441,21 @@ func (m *MemLedger) postEntryLocked(e *Entry) error {
 
 	stored := cloneEntry(e)
 	m.entries[stored.ID] = stored
-	if ik != "" {
+	if hasIdemp {
 		m.idemp[ik] = stored.ID
 	}
-	m.postings[stored.ID] = append([]Posting(nil), stored.Postings...)
 
 	// Update balances
-	for _, p := range stored.Postings {
-		m.applyPosting(p)
+	for i := range stored.Postings {
+		m.applyPosting(stored.Postings[i], now)
 	}
 
 	return nil
 }
 
 // applyPosting updates the materialized balance for a posting (lock must be held).
-func (m *MemLedger) applyPosting(p Posting) {
-	bk := balKey(p.AccountID, p.Currency)
+func (m *MemLedger) applyPosting(p Posting, now time.Time) {
+	bk := balMapKey{accountID: p.AccountID, currency: p.Currency}
 	b, ok := m.balances[bk]
 	if !ok {
 		b = &Balance{
@@ -440,7 +466,7 @@ func (m *MemLedger) applyPosting(p Posting) {
 	}
 	b.PostedBalance += p.Amount
 	b.AvailableBalance = b.PostedBalance - b.HeldBalance
-	b.UpdatedAt = time.Now()
+	b.UpdatedAt = now
 }
 
 func (m *MemLedger) GetEntry(_ context.Context, id string) (*Entry, error) {
@@ -516,7 +542,7 @@ func (m *MemLedger) CreateHold(_ context.Context, h *Hold) error {
 	m.holds[h.ID] = h
 
 	// Increase held balance
-	bk := balKey(h.AccountID, h.Currency)
+	bk := balMapKey{accountID: h.AccountID, currency: h.Currency}
 	b, ok := m.balances[bk]
 	if !ok {
 		b = &Balance{
@@ -577,7 +603,7 @@ func (m *MemLedger) CaptureHold(_ context.Context, holdID string, amount int64) 
 	h.UpdatedAt = now
 	h.CapturedEntryID = entry.ID
 
-	bk := balKey(h.AccountID, h.Currency)
+	bk := balMapKey{accountID: h.AccountID, currency: h.Currency}
 	if b, ok := m.balances[bk]; ok {
 		b.HeldBalance -= h.Amount
 		b.AvailableBalance = b.PostedBalance - b.HeldBalance
@@ -599,15 +625,16 @@ func (m *MemLedger) VoidHold(_ context.Context, holdID string) error {
 		return ErrHoldNotPending
 	}
 
+	now := time.Now()
 	h.Status = HoldVoided
-	h.UpdatedAt = time.Now()
+	h.UpdatedAt = now
 
 	// Release held balance
-	bk := balKey(h.AccountID, h.Currency)
+	bk := balMapKey{accountID: h.AccountID, currency: h.Currency}
 	if b, ok := m.balances[bk]; ok {
 		b.HeldBalance -= h.Amount
 		b.AvailableBalance = b.PostedBalance - b.HeldBalance
-		b.UpdatedAt = time.Now()
+		b.UpdatedAt = now
 	}
 
 	return nil
@@ -636,7 +663,7 @@ func (m *MemLedger) GetBalance(_ context.Context, accountID string, currency str
 		return nil, ErrAccountNotFound
 	}
 
-	bk := balKey(accountID, currency)
+	bk := balMapKey{accountID: accountID, currency: currency}
 	b, ok := m.balances[bk]
 	if !ok {
 		return &Balance{
@@ -660,7 +687,7 @@ func (m *MemLedger) GetBalance(_ context.Context, accountID string, currency str
 //	Credit platform:fees              (fees)
 //
 // If fees == 0, the full amount credits the customer balance account.
-func (m *MemLedger) RecordPayment(ctx context.Context, tenantID, paymentIntentID string, amount int64, cur string, customerID string, fees int64) (*Entry, error) {
+func (m *MemLedger) RecordPayment(_ context.Context, tenantID, paymentIntentID string, amount int64, cur string, customerID string, fees int64) (*Entry, error) {
 	if amount <= 0 {
 		return nil, ErrInvalidAmount
 	}
@@ -668,29 +695,25 @@ func (m *MemLedger) RecordPayment(ctx context.Context, tenantID, paymentIntentID
 		cur = "usd"
 	}
 
-	cashAcct, err := m.EnsureAccount(ctx, tenantID, "platform:cash", Asset, cur)
-	if err != nil {
-		return nil, err
-	}
-	custAcct, err := m.EnsureAccount(ctx, tenantID, "customer_balance:"+customerID, Liability, cur)
-	if err != nil {
-		return nil, err
-	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
 
-	postings := []Posting{
-		{AccountID: cashAcct.ID, Amount: amount, Currency: cur},           // debit cash
-		{AccountID: custAcct.ID, Amount: -(amount - fees), Currency: cur}, // credit customer
-	}
+	cashID := m.ensureAccountIDLocked(tenantID, "platform:cash", Asset, cur)
+	custID := m.ensureAccountIDLocked(tenantID, "customer_balance:"+customerID, Liability, cur)
 
+	var postings []Posting
 	if fees > 0 {
-		feeAcct, err := m.EnsureAccount(ctx, tenantID, "platform:fees", Revenue, cur)
-		if err != nil {
-			return nil, err
+		feeID := m.ensureAccountIDLocked(tenantID, "platform:fees", Revenue, cur)
+		postings = []Posting{
+			{AccountID: cashID, Amount: amount, Currency: cur},
+			{AccountID: custID, Amount: -(amount - fees), Currency: cur},
+			{AccountID: feeID, Amount: -fees, Currency: cur},
 		}
-		postings[1].Amount = -(amount - fees)
-		postings = append(postings, Posting{
-			AccountID: feeAcct.ID, Amount: -fees, Currency: cur, // credit fees
-		})
+	} else {
+		postings = []Posting{
+			{AccountID: cashID, Amount: amount, Currency: cur},
+			{AccountID: custID, Amount: -amount, Currency: cur},
+		}
 	}
 
 	entry := &Entry{
@@ -701,7 +724,7 @@ func (m *MemLedger) RecordPayment(ctx context.Context, tenantID, paymentIntentID
 		Postings:        postings,
 	}
 
-	if err := m.PostEntry(ctx, entry); err != nil && !errors.Is(err, ErrDuplicateEntry) {
+	if err := m.postValidatedEntryLocked(entry); err != nil && !errors.Is(err, ErrDuplicateEntry) {
 		return nil, err
 	}
 	return entry, nil
@@ -711,7 +734,7 @@ func (m *MemLedger) RecordPayment(ctx context.Context, tenantID, paymentIntentID
 //
 //	Debit  customer_balance:{cust}    (amount)
 //	Credit platform:cash              (amount)
-func (m *MemLedger) RecordRefund(ctx context.Context, tenantID, refundID string, amount int64, cur string, customerID string) (*Entry, error) {
+func (m *MemLedger) RecordRefund(_ context.Context, tenantID, refundID string, amount int64, cur string, customerID string) (*Entry, error) {
 	if amount <= 0 {
 		return nil, ErrInvalidAmount
 	}
@@ -719,14 +742,11 @@ func (m *MemLedger) RecordRefund(ctx context.Context, tenantID, refundID string,
 		cur = "usd"
 	}
 
-	cashAcct, err := m.EnsureAccount(ctx, tenantID, "platform:cash", Asset, cur)
-	if err != nil {
-		return nil, err
-	}
-	custAcct, err := m.EnsureAccount(ctx, tenantID, "customer_balance:"+customerID, Liability, cur)
-	if err != nil {
-		return nil, err
-	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	cashID := m.ensureAccountIDLocked(tenantID, "platform:cash", Asset, cur)
+	custID := m.ensureAccountIDLocked(tenantID, "customer_balance:"+customerID, Liability, cur)
 
 	entry := &Entry{
 		TenantID:       tenantID,
@@ -734,12 +754,12 @@ func (m *MemLedger) RecordRefund(ctx context.Context, tenantID, refundID string,
 		Description:    fmt.Sprintf("Refund %s: %d %s to customer %s", refundID, amount, cur, customerID),
 		RefundID:       refundID,
 		Postings: []Posting{
-			{AccountID: custAcct.ID, Amount: amount, Currency: cur},  // debit customer (reduce liability)
-			{AccountID: cashAcct.ID, Amount: -amount, Currency: cur}, // credit cash (reduce asset)
+			{AccountID: custID, Amount: amount, Currency: cur},  // debit customer (reduce liability)
+			{AccountID: cashID, Amount: -amount, Currency: cur}, // credit cash (reduce asset)
 		},
 	}
 
-	if err := m.PostEntry(ctx, entry); err != nil && !errors.Is(err, ErrDuplicateEntry) {
+	if err := m.postValidatedEntryLocked(entry); err != nil && !errors.Is(err, ErrDuplicateEntry) {
 		return nil, err
 	}
 	return entry, nil
@@ -749,7 +769,7 @@ func (m *MemLedger) RecordRefund(ctx context.Context, tenantID, refundID string,
 //
 //	Debit  merchant_settlement:{merchant}    (amount)
 //	Credit platform:cash                     (amount)
-func (m *MemLedger) RecordPayout(ctx context.Context, tenantID, payoutID string, amount int64, cur string, merchantID string) (*Entry, error) {
+func (m *MemLedger) RecordPayout(_ context.Context, tenantID, payoutID string, amount int64, cur string, merchantID string) (*Entry, error) {
 	if amount <= 0 {
 		return nil, ErrInvalidAmount
 	}
@@ -757,14 +777,11 @@ func (m *MemLedger) RecordPayout(ctx context.Context, tenantID, payoutID string,
 		cur = "usd"
 	}
 
-	cashAcct, err := m.EnsureAccount(ctx, tenantID, "platform:cash", Asset, cur)
-	if err != nil {
-		return nil, err
-	}
-	merchAcct, err := m.EnsureAccount(ctx, tenantID, "merchant_settlement:"+merchantID, Liability, cur)
-	if err != nil {
-		return nil, err
-	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	cashID := m.ensureAccountIDLocked(tenantID, "platform:cash", Asset, cur)
+	merchID := m.ensureAccountIDLocked(tenantID, "merchant_settlement:"+merchantID, Liability, cur)
 
 	entry := &Entry{
 		TenantID:       tenantID,
@@ -772,12 +789,12 @@ func (m *MemLedger) RecordPayout(ctx context.Context, tenantID, payoutID string,
 		Description:    fmt.Sprintf("Payout %s: %d %s to merchant %s", payoutID, amount, cur, merchantID),
 		PayoutID:       payoutID,
 		Postings: []Posting{
-			{AccountID: merchAcct.ID, Amount: amount, Currency: cur}, // debit merchant (reduce liability)
-			{AccountID: cashAcct.ID, Amount: -amount, Currency: cur}, // credit cash (reduce asset)
+			{AccountID: merchID, Amount: amount, Currency: cur}, // debit merchant (reduce liability)
+			{AccountID: cashID, Amount: -amount, Currency: cur}, // credit cash (reduce asset)
 		},
 	}
 
-	if err := m.PostEntry(ctx, entry); err != nil && !errors.Is(err, ErrDuplicateEntry) {
+	if err := m.postValidatedEntryLocked(entry); err != nil && !errors.Is(err, ErrDuplicateEntry) {
 		return nil, err
 	}
 	return entry, nil
@@ -787,7 +804,7 @@ func (m *MemLedger) RecordPayout(ctx context.Context, tenantID, payoutID string,
 //
 //	Debit  platform:disputes_held            (amount)
 //	Credit platform:cash                     (amount)
-func (m *MemLedger) RecordDispute(ctx context.Context, tenantID, disputeID string, amount int64, cur string, customerID string) (*Entry, error) {
+func (m *MemLedger) RecordDispute(_ context.Context, tenantID, disputeID string, amount int64, cur string, customerID string) (*Entry, error) {
 	if amount <= 0 {
 		return nil, ErrInvalidAmount
 	}
@@ -795,14 +812,11 @@ func (m *MemLedger) RecordDispute(ctx context.Context, tenantID, disputeID strin
 		cur = "usd"
 	}
 
-	cashAcct, err := m.EnsureAccount(ctx, tenantID, "platform:cash", Asset, cur)
-	if err != nil {
-		return nil, err
-	}
-	disputeAcct, err := m.EnsureAccount(ctx, tenantID, "platform:disputes_held", Asset, cur)
-	if err != nil {
-		return nil, err
-	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	cashID := m.ensureAccountIDLocked(tenantID, "platform:cash", Asset, cur)
+	disputeIDAcct := m.ensureAccountIDLocked(tenantID, "platform:disputes_held", Asset, cur)
 
 	entry := &Entry{
 		TenantID:       tenantID,
@@ -810,12 +824,12 @@ func (m *MemLedger) RecordDispute(ctx context.Context, tenantID, disputeID strin
 		Description:    fmt.Sprintf("Dispute %s: %d %s from customer %s", disputeID, amount, cur, customerID),
 		DisputeID:      disputeID,
 		Postings: []Posting{
-			{AccountID: disputeAcct.ID, Amount: amount, Currency: cur}, // debit disputes held
-			{AccountID: cashAcct.ID, Amount: -amount, Currency: cur},   // credit cash
+			{AccountID: disputeIDAcct, Amount: amount, Currency: cur}, // debit disputes held
+			{AccountID: cashID, Amount: -amount, Currency: cur},       // credit cash
 		},
 	}
 
-	if err := m.PostEntry(ctx, entry); err != nil && !errors.Is(err, ErrDuplicateEntry) {
+	if err := m.postValidatedEntryLocked(entry); err != nil && !errors.Is(err, ErrDuplicateEntry) {
 		return nil, err
 	}
 	return entry, nil
