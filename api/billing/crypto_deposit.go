@@ -16,6 +16,7 @@ import (
 	"hanzo.ai/commerce/billing/depositledger"
 	"hanzo.ai/commerce/billing/depositwatch"
 	"hanzo.ai/commerce/billing/gateway"
+	"hanzo.ai/commerce/billing/walletfunding"
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/middleware"
 	"hanzo.ai/commerce/models/cryptopaymentintent"
@@ -150,6 +151,10 @@ type CryptoOptions struct {
 	Assets []CryptoAsset `json:"assets"`
 
 	Gateway []string `json:"gateway"`
+
+	// Only requested by pickers that support an external, pre-payment quote.
+	// The payer receives funds in their own wallet and pays separately.
+	WalletFunding []walletfunding.Route `json:"walletFunding,omitempty"`
 }
 
 // CryptoAsset is one pair the rail accepts: a token on a chain.
@@ -278,6 +283,10 @@ func cryptoProcessor(ctx context.Context, asset string) (processor.CryptoProcess
 // asks here rather than keeping a list of its own, since a second list is how a
 // buyer comes to be shown an asset the mint path refuses.
 func GetCryptoOptions(ctx context.Context) (CryptoOptions, error) {
+	return cryptoOptions(ctx, false)
+}
+
+func cryptoOptions(ctx context.Context, withBitpont bool) (CryptoOptions, error) {
 	if err := WaitRuntimeReady(ctx); err != nil {
 		return CryptoOptions{}, err
 	}
@@ -285,8 +294,14 @@ func GetCryptoOptions(ctx context.Context) (CryptoOptions, error) {
 	// address for is no more useful than one nobody can credit.
 	cp, err := cryptoProcessor(ctx, "")
 	var assets []CryptoAsset
+	var routes []walletfunding.Route
 	if err == nil {
-		assets = offeredAssets(watchedAssets(), cp.SupportedChains())
+		watched := watchedAssets()
+		assets = offeredAssets(watched, cp.SupportedChains())
+		// Use the same watcher snapshot, before adding any Stripe-only pairs.
+		if withBitpont {
+			routes = bitpontFunding(assets, watched)
+		}
 	}
 	if pol, perr := ReadRouting(ctx, ""); perr == nil && pol.StripeCrypto() {
 		if ready := stripeStablecoins(ctx, processor.Global()); ready.On {
@@ -308,7 +323,9 @@ func GetCryptoOptions(ctx context.Context) (CryptoOptions, error) {
 			err = nil
 		}
 	}
-	return menu(assets, err, gateway.Default().Networks())
+	out, err := menu(assets, err, gateway.Default().Networks())
+	out.WalletFunding = routes
+	return out, err
 }
 
 // menu joins the two rails' offers. Either rail alone is a menu; only when
@@ -331,11 +348,31 @@ func menu(assets []CryptoAsset, custody error, gw []string) (CryptoOptions, erro
 	return CryptoOptions{Chains: chains, Tokens: tokens, Assets: assets, Gateway: gw}, nil
 }
 
+// Only offer funding for an exact pair in the picker AND a matching contract
+// on the running watcher. Gateway-only and pooled assets have no such match.
+func bitpontFunding(assets []CryptoAsset, watched []depositwatch.Asset) []walletfunding.Route {
+	var routes []walletfunding.Route
+	for _, asset := range assets {
+		if asset.Token != "usdc" || !asset.Stablecoin {
+			continue
+		}
+		for _, w := range watched {
+			if strings.EqualFold(w.Chain, asset.Chain) && strings.EqualFold(w.Token, asset.Token) {
+				routes = append(routes, walletfunding.BitpontUSDC(asset.Chain, w.Contract)...)
+				break
+			}
+		}
+	}
+	return routes
+}
+
 // GetBillingCryptoOptions is the picker's endpoint for that menu.
+// Optional ?funding=bitpont adds links to acquire USDC before requesting a
+// deposit. Clients should show the provider and let the payer review its fees.
 //
 //	GET /v1/billing/crypto/options
 func GetBillingCryptoOptions(c *zip.Ctx) error {
-	out, err := GetCryptoOptions(c.Context())
+	out, err := cryptoOptions(c.Context(), c.Query("funding") == "bitpont")
 	if err != nil {
 		return jsonhttp.Fail(c, 503, "Crypto deposits not configured", err)
 	}
