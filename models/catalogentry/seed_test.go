@@ -70,7 +70,13 @@ var clientProducts = map[string]bool{
 //   - governance — no /v1 segment resembles it, and none of the 193 the fleet
 //     publishes is a vote, proposal or DAO surface. Served at lux.vote.
 //   - daowork — the bounty surface of that same app, likewise unfronted here.
+//
+// networks and tokens named /v1/web3/chains and /v1/web3/tokens. No app of the
+// fleet answers under /v1/web3; /v1/market is prices and /v1/network is the mesh,
+// so neither stands in for them.
 var pendingProducts = map[string]bool{
+	"networks": true,
+	"tokens":   true,
 	// vpc and load-balancer were served by cloud's apps/do, the DigitalOcean
 	// plane, and that app is gone — so /v1/vpcs and /v1/balancers are addresses
 	// the fleet no longer answers. The products are real; the API is not here.
