@@ -135,7 +135,7 @@ export async function transferCart() {
     return
   }
 
-  const headers = await getAuthHeaders()
+  const headers = { ...(await getAuthHeaders()) }
 
   await sdk.store.cart.transferCart(cartId, {}, headers)
 

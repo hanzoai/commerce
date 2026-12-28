@@ -82,12 +82,13 @@ function removeStorage(key: string): void {
   } catch {}
 }
 
-export const getAuthHeaders = async (): Promise<
-  { authorization: string } | {}
-> => {
+/** The signed-in shopper's header, or null for a guest. */
+export const getAuthHeaders = async (): Promise<{
+  authorization: string
+} | null> => {
   const token = readBrowserCookie(JWT_KEY) ?? readStorage(JWT_KEY)
   if (!token) {
-    return {}
+    return null
   }
   return { authorization: `Bearer ${token}` }
 }
