@@ -14,6 +14,8 @@ import { getRuntimeEnv, type RuntimeEnv } from "./runtime-env.ts"
  *   STORE_BRAND_FG            CSS colour for text on that surface
  *   STORE_BRAND_NAV           JSON [{"label":"Shop","href":"/store"}] primary links
  *   STORE_BRAND_FOOTER_LINKS  JSON [{"label":"Docs","href":"https://…"}]
+ *   STORE_BRAND_PAGES         JSON {"support","privacy","terms"} hrefs of the pages the account
+ *                             screens link to; a link with no href is not rendered
  *   STORE_BRAND_HERO          JSON {"title","subtitle","imageUrl","cta":{"label","href"},"promise"}
  *                             promise: one short line under the button; nothing is shown when unset
  *   STORE_BRAND_DESCRIPTION   meta description
@@ -33,6 +35,7 @@ export type Brand = {
   colors: { accent: string; onAccent: string; bg: string; fg: string }
   nav: BrandLink[]
   footerLinks: BrandLink[]
+  pages: Pages
   menuLabel: string
   searchPath: string | null
   hero: {
@@ -61,6 +64,8 @@ const isLink = (v: unknown): v is BrandLink =>
 
 const isLinks = (v: unknown): v is BrandLink[] => Array.isArray(v) && v.every(isLink)
 
+type Pages = { support?: string; privacy?: string; terms?: string }
+
 type HeroConfig = {
   title?: string
   subtitle?: string
@@ -79,6 +84,12 @@ const isHero = (v: unknown): v is HeroConfig => {
     optText(h.promise) &&
     (h.cta === undefined || isLink(h.cta))
   )
+}
+
+const isPages = (v: unknown): v is Pages => {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return false
+  const p = v as Record<string, unknown>
+  return optText(p.support) && optText(p.privacy) && optText(p.terms)
 }
 
 const DEFAULT_NAV: BrandLink[] = [{ label: "Store", href: "/store" }]
@@ -105,6 +116,7 @@ export const getBrand = (env: RuntimeEnv = getRuntimeEnv()): Brand => {
     },
     nav: json(env.STORE_BRAND_NAV, isLinks) ?? DEFAULT_NAV,
     footerLinks: json(env.STORE_BRAND_FOOTER_LINKS, isLinks) ?? DEFAULT_FOOTER,
+    pages: json(env.STORE_BRAND_PAGES, isPages) ?? {},
     menuLabel: env.STORE_BRAND_MENU_LABEL || "Collections",
     searchPath: env.STORE_BRAND_SEARCH_PATH || null,
     hero: {

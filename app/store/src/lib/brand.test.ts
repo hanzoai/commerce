@@ -1,5 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 
 import { getBrand } from "./brand.ts"
 
@@ -64,4 +65,22 @@ test("a hero promise is shown as configured and is null when absent or not text"
   assert.equal(getBrand(env({ STORE_BRAND_HERO: '{"title":"T"}' })).hero.promise, null)
   assert.equal(getBrand(env({})).hero.promise, null)
   assert.deepEqual(getBrand(env({ STORE_BRAND_HERO: '{"promise":5}' })).hero, DEFAULT_HERO)
+})
+
+test("account pages are linked only where configured", () => {
+  assert.deepEqual(getBrand(env({})).pages, {})
+  assert.deepEqual(
+    getBrand(env({ STORE_BRAND_PAGES: '{"support":"https://shop.example/contact"}' })).pages,
+    { support: "https://shop.example/contact" }
+  )
+  for (const raw of ["{nope", "[]", '{"privacy":5}']) {
+    assert.deepEqual(getBrand(env({ STORE_BRAND_PAGES: raw })).pages, {})
+  }
+})
+
+test("no account screen links to a page the storefront does not serve", () => {
+  for (const file of ["templates/account-layout.tsx", "components/register/index.tsx"]) {
+    const source = readFileSync(new URL(`../modules/account/${file}`, import.meta.url), "utf8")
+    assert.doesNotMatch(source, /\/customer-service|\/content\//)
+  }
 })

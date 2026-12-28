@@ -1,11 +1,12 @@
 "use client"
 
-import { useActionState } from "react"
+import React, { useActionState } from "react"
 import Input from "@modules/common/components/input"
 import { LOGIN_VIEW } from "@modules/account/templates/login-template"
 import ErrorMessage from "@modules/checkout/components/error-message"
 import { SubmitButton } from "@modules/checkout/components/submit-button"
-import LocalizedClientLink from "@modules/common/components/localized-client-link"
+import BrandLinkView from "@modules/layout/components/brand-link"
+import { getBrand } from "@lib/brand"
 import { signup } from "@lib/data/customer"
 
 type Props = {
@@ -14,6 +15,11 @@ type Props = {
 
 const Register = ({ setCurrentView }: Props) => {
   const [message, formAction] = useActionState(signup, null)
+  const { privacy, terms } = getBrand().pages
+  const agreed = [
+    ...(privacy ? [{ label: "Privacy Policy", href: privacy }] : []),
+    ...(terms ? [{ label: "Terms of Use", href: terms }] : []),
+  ]
 
   return (
     <div
@@ -68,23 +74,18 @@ const Register = ({ setCurrentView }: Props) => {
           />
         </div>
         <ErrorMessage error={message} data-testid="register-error" />
-        <span className="text-center text-ui-fg-base text-small-regular mt-6">
-          By creating an account, you agree to our{" "}
-          <LocalizedClientLink
-            href="/content/privacy-policy"
-            className="underline"
-          >
-            Privacy Policy
-          </LocalizedClientLink>{" "}
-          and{" "}
-          <LocalizedClientLink
-            href="/content/terms-of-use"
-            className="underline"
-          >
-            Terms of Use
-          </LocalizedClientLink>
-          .
-        </span>
+        {agreed.length > 0 && (
+          <span className="text-center text-ui-fg-base text-small-regular mt-6">
+            By creating an account, you agree to our{" "}
+            {agreed.map((link, i) => (
+              <React.Fragment key={link.label}>
+                {i > 0 && " and "}
+                <BrandLinkView link={link} className="underline" />
+              </React.Fragment>
+            ))}
+            .
+          </span>
+        )}
         <SubmitButton className="w-full mt-6" data-testid="register-button">
           Join
         </SubmitButton>
