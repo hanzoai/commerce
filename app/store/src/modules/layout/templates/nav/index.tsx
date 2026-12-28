@@ -88,7 +88,7 @@ export default function Nav() {
           </div>
 
           <div className="flex items-center gap-x-6 h-full flex-1 basis-0 justify-end">
-            <div className="hidden small:block">
+            <div className="hidden small:block shrink-0 pl-6">
               <RegionControls
                 regions={regions}
                 locales={locales}
