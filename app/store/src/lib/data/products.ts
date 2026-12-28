@@ -1,7 +1,7 @@
 import { sdk } from "@lib/config"
 import { HttpTypes } from "@hanzo/commerce-types"
 import { getAuthHeaders } from "./cookies"
-import { getRegion, retrieveRegion } from "./regions"
+import { getRegion } from "./regions"
 
 export const listProducts = async ({
   pageParam = 1,
@@ -26,15 +26,10 @@ export const listProducts = async ({
   const _pageParam = Math.max(pageParam, 1)
   const offset = _pageParam === 1 ? 0 : (_pageParam - 1) * limit
 
-  let region: HttpTypes.StoreRegion | undefined | null
+  // A caller that holds a region already has all this needs: its id.
+  const region_id = countryCode ? (await getRegion(countryCode))?.id : regionId
 
-  if (countryCode) {
-    region = await getRegion(countryCode)
-  } else {
-    region = await retrieveRegion(regionId!)
-  }
-
-  if (!region) {
+  if (!region_id) {
     return {
       response: { products: [], count: 0 },
       nextPage: null,
@@ -53,7 +48,7 @@ export const listProducts = async ({
         query: {
           limit,
           offset,
-          region_id: region?.id,
+          region_id,
           fields:
             "*variants.calculated_price,+variants.inventory_quantity,*variants.images,+metadata,+tags,",
           ...queryParams,

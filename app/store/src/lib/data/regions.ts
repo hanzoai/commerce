@@ -29,15 +29,6 @@ export const listRegions = async (): Promise<HttpTypes.StoreRegion[]> => {
   return fetchRegions().catch(() => [] as HttpTypes.StoreRegion[])
 }
 
-export const retrieveRegion = async (id: string) => {
-  return sdk.client
-    .fetch<{ region: HttpTypes.StoreRegion }>(`/store/regions/${id}`, {
-      method: "GET",
-    })
-    .then(({ region }) => region)
-    .catch(() => null)
-}
-
 export const fetchRegion = async (countryCode: string) => {
   const code = countryCode?.toLowerCase()
   if (code && regionMap.has(code)) {
