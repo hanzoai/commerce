@@ -52,6 +52,13 @@ export const findVariant = (
   return variants.find((v) => matches(v, selection))
 }
 
+/** There is something to choose only between two or more variants. A product
+ *  may also have one variant and no options at all, which leaves a picker with
+ *  nothing to name. */
+export const hasChoice = (
+  variants: VariantLike[] | null | undefined
+): boolean => (variants?.length ?? 0) > 1
+
 /** A product with a single variant needs no choosing: its selection is given. */
 export const initialSelection = (
   variants: VariantLike[] | null | undefined

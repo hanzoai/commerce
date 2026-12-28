@@ -2,6 +2,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import {
   findVariant,
+  hasChoice,
   initialSelection,
   isPurchasable,
   selectionFromVariantId,
@@ -109,4 +110,11 @@ test("when the conflict has several candidates a purchasable one wins over a clo
   const r = selectValue(three, { finish: "Gloss", size: "S" }, "trim", "Satin")
   assert.equal(r.selection.finish, "Matt")
   assert.equal(r.selection.size, "L")
+})
+
+test("one variant is no choice, whatever its options; two are", () => {
+  assert.equal(hasChoice([{ id: "standard", options: [] }]), false)
+  assert.equal(hasChoice([]), false)
+  assert.equal(hasChoice(undefined), false)
+  assert.equal(hasChoice(variants), true)
 })

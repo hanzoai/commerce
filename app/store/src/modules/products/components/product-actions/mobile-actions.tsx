@@ -10,7 +10,7 @@ import X from "@modules/common/icons/x"
 import { getProductPrice } from "@lib/util/get-product-price"
 import OptionSelect from "./option-select"
 import { HttpTypes } from "@hanzo/commerce-types"
-import { isSimpleProduct } from "@lib/util/product"
+import { hasChoice } from "@modules/products/lib/variant-selection"
 
 type MobileActionsProps = {
   product: HttpTypes.StoreProduct
@@ -51,7 +51,7 @@ const MobileActions: React.FC<MobileActionsProps> = ({
     return variantPrice || cheapestPrice || null
   }, [price])
 
-  const isSimple = isSimpleProduct(product)
+  const choice = hasChoice(product.variants)
 
   return (
     <>
@@ -90,8 +90,8 @@ const MobileActions: React.FC<MobileActionsProps> = ({
                 <div></div>
               )}
             </div>
-            <Grid columns={isSimple ? 1 : 2} gap={16} style={{ width: "100%" }}>
-              {!isSimple && <Button
+            <Grid columns={choice ? 2 : 1} gap={16} style={{ width: "100%" }}>
+              {choice && <Button
                 onClick={open}
                 variant="secondary"
                 className="w-full"
@@ -152,7 +152,7 @@ const MobileActions: React.FC<MobileActionsProps> = ({
             </button>
           </div>
           <div className="bg-white px-6 py-12">
-            {(product.variants?.length ?? 0) > 1 && (
+            {choice && (
               <div className="grid gap-y-6">
                 {(product.options || []).map((option) => (
                   <OptionSelect

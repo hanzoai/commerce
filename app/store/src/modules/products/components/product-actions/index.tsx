@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import ProductPrice from "../product-price"
 import {
   findVariant,
+  hasChoice,
   initialSelection,
   isPurchasable,
   selectionFromVariantId,
@@ -117,7 +118,7 @@ export default function ProductActions({
     <>
       <div className="flex flex-col gap-y-2" ref={actionsRef}>
         <div>
-          {(product.variants?.length ?? 0) > 1 && (
+          {hasChoice(product.variants) && (
             <div className="flex flex-col gap-y-4">
               {(product.options || []).map((option) => {
                 return (
