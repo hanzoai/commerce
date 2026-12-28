@@ -10,6 +10,7 @@ import CountrySelect from "../country-select"
 import LanguageSelect from "../language-select"
 import { HttpTypes } from "@hanzo/commerce-types"
 import { Locale } from "@lib/data/locales"
+import { offersLanguages } from "@lib/util/languages"
 import type { BrandLink } from "@lib/brand"
 import BrandLinkView from "../brand-link"
 import type { MenuCollection } from "@lib/data/menu-collections"
@@ -128,7 +129,7 @@ const SideMenu = ({
                 )}
               </nav>
               <div className="grid gap-y-6">
-                {!!locales?.length && (
+                {locales && offersLanguages(locales) && (
                   <div
                     className="flex justify-between"
                     onMouseEnter={languageToggleState.open}

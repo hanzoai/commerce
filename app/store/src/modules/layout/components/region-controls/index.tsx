@@ -3,6 +3,7 @@
 import { HttpTypes } from "@hanzo/commerce-types"
 import { useToggleState } from "@hanzo/commerce-ui"
 import { Locale } from "@lib/data/locales"
+import { offersLanguages } from "@lib/util/languages"
 import CountrySelect from "../country-select"
 import LanguageSelect from "../language-select"
 
@@ -45,7 +46,7 @@ const RegionControls = ({
   const language = useToggleState()
   return (
     <div className="flex items-center gap-x-4" data-testid="region-controls">
-      {!!locales?.length && (
+      {locales && offersLanguages(locales) && (
         <Opening toggle={language}>
           <LanguageSelect
             toggleState={language}
