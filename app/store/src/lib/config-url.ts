@@ -8,7 +8,7 @@ import { getRuntimeEnv, type RuntimeEnv } from "./runtime-env.ts"
  */
 export const DEFAULT_COMMERCE_API_URL = "https://api.hanzo.ai/v1/commerce"
 export const DEFAULT_STORE_REGION = "us"
-export const DEFAULT_IAM_URL = "https://hanzo.id"
+export const DEFAULT_IAM_URL = "https://hanzo.ai"
 
 const NEXT_PUBLIC_REGION_KEY = "NEXT_PUBLIC_DEFAULT_REGION"
 const NEXT_PUBLIC_BASE_URL_KEY = "NEXT_PUBLIC_BASE_URL"
@@ -60,5 +60,6 @@ export const resolveIamUrl = (env: RuntimeEnv = getRuntimeEnv()): string => {
   return configured || DEFAULT_IAM_URL
 }
 
-export const resolveIamAccountUrl = (env: RuntimeEnv = getRuntimeEnv()): string =>
-  `${resolveIamUrl(env)}/account`
+/** The shop's IAM application (`<org>-store`); unset where shoppers cannot sign in. */
+export const resolveStoreClientId = (env: RuntimeEnv = getRuntimeEnv()): string | undefined =>
+  env.STORE_IAM_CLIENT_ID?.trim() || undefined

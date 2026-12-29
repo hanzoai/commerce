@@ -25,6 +25,7 @@
     "@hanzo/event": "catalog:",
     "@hanzo/font": "catalog:",
     "@hanzo/gui": "catalog:",
+    "@hanzo/iam": "catalog:",
     "@hanzo/logo": "catalog:",
     "@hanzo/ui": "catalog:",
     "@hanzogui/config": "catalog:",

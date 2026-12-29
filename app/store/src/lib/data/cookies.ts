@@ -1,4 +1,5 @@
-const JWT_KEY = "_hanzo_jwt"
+import { accessToken } from "../iam.ts"
+
 const CART_KEY = "_hanzo_cart_id"
 const CACHE_ID_KEY = "_hanzo_cache_id"
 
@@ -86,7 +87,7 @@ function removeStorage(key: string): void {
 export const getAuthHeaders = async (): Promise<{
   authorization: string
 } | null> => {
-  const token = readBrowserCookie(JWT_KEY) ?? readStorage(JWT_KEY)
+  const token = accessToken()
   if (!token) {
     return null
   }
@@ -113,16 +114,6 @@ export const revalidateCacheTag = async (tag: string): Promise<void> => {
   for (const listener of tagListeners) {
     listener(tag)
   }
-}
-
-export const setAuthToken = async (token: string) => {
-  writeBrowserCookie(JWT_KEY, token, 60 * 60 * 24 * 7)
-  writeStorage(JWT_KEY, token)
-}
-
-export const removeAuthToken = async () => {
-  removeBrowserCookie(JWT_KEY)
-  removeStorage(JWT_KEY)
 }
 
 export const getCartId = async (): Promise<string | undefined> => {
