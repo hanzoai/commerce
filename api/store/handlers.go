@@ -63,6 +63,9 @@ func route(router *zip.Group, withStorefront bool, args ...zip.Handler) {
 	// injected as HANZO_COMMERCE_STOREFRONT_TOKEN on the storefront.
 	api.POST("/token", adminRequired, namespaced, mintStorefrontToken)
 
+	// The signed-in shopper's own customer record, in the storefront's org.
+	api.GET("/customers/me", publicStorefrontRead, namespaced, getStoreCustomer)
+
 	// Storefront cart lifecycle routes (@hanzo/commerce-sdk / Medusa v2 cart
 	// protocol). Mounted unconditionally in both Route and RouteCore so both
 	// standalone Commerce and embedded Hanzo Cloud serve /store/carts ahead of

@@ -133,6 +133,11 @@ func Client() *auth.IAMClient {
 // rejects header-less requests at the edge of the binary.
 func IAMTokenRequired() zip.Handler {
 	return func(c *zip.Ctx) error {
+		if claims := shopperClaims(c); claims != nil {
+			c.Locals(localShopper, claims)
+			return c.Next()
+		}
+
 		// pkg/auth has already attached headers to ctx; read from there.
 		// If pkg/auth wasn't installed, fall back to direct header reads
 		// so this middleware still works in legacy mounts.

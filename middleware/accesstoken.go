@@ -164,6 +164,11 @@ func TokenRequired(masks ...bit.Mask) zip.Handler {
 				errors.New("IAM principal lacks required permission scope"))
 		}
 
+		// A shopper's token reaches the storefront's own routes and no other.
+		if iammiddleware.Shopper(c) != nil {
+			return http.Fail(c, 401, "A shopper's sign-in does not reach this.", errors.New("shopper token on a merchant route"))
+		}
+
 		// Parse token
 		parseAccessToken(c)
 

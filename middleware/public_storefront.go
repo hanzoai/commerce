@@ -197,6 +197,11 @@ func publicStorefrontGate(allowedMethod func(string) bool, localKey string, mask
 		// 2. Active Commerce AccessToken path (unchanged from TokenRequired).
 		parseAccessToken(c)
 		accessToken := GetAccessToken(c)
+		// A shopper's bearer says who is shopping, not which storefront this is:
+		// that stays the publishable key's, else the verified host's.
+		if iammiddleware.Shopper(c) != nil {
+			accessToken = strings.TrimSpace(c.Header("x-publishable-api-key"))
+		}
 
 		var tokenFailStatus int
 		var tokenFailMsg string
