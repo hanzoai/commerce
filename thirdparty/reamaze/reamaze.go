@@ -3,7 +3,8 @@ package reamaze
 import (
 	"crypto/hmac"
 	"crypto/sha256"
-	"net/http"
+	"encoding/hex"
+	nethttp "net/http"
 	"net/url"
 
 	"zap-proto.io/zip"
@@ -13,27 +14,27 @@ import (
 	"hanzo.ai/commerce/middleware"
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/thirdparty/reamaze/custommodule"
+	"hanzo.ai/commerce/util/json/http"
 )
 
-// CheckMAC reports whether messageMAC is a valid HMAC tag for message.
-func checkMAC(message, messageMAC, key []byte) bool {
-	mac := hmac.New(sha256.New, key)
-	mac.Write(message)
-	expectedMAC := mac.Sum(nil)
-	return hmac.Equal(messageMAC, expectedMAC)
+// signed reports whether signature is the hex HMAC-SHA256 of message under
+// secret. A store without a secret has signed nothing.
+func signed(message, signature, secret string) bool {
+	tag, err := hex.DecodeString(signature)
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte(message))
+	return secret != "" && err == nil && hmac.Equal(tag, mac.Sum(nil))
 }
 
 func verifyHMAC(c *zip.Ctx) error {
 	org := middleware.GetOrganization(c)
 
 	q, _ := url.ParseQuery(string(c.Fiber().Request().URI().QueryString()))
-	hmacStr := q.Get("hmac")
-
+	signature := q.Get("hmac")
 	q.Del("hmac")
-	queryStr := q.Encode()
 
-	if checkMAC([]byte(queryStr), []byte(hmacStr), []byte(org.Reamaze.Secret)) {
-		log.Panic("Reamaze signature is not valid", c)
+	if !signed(q.Encode(), signature, org.Reamaze.Secret) {
+		return http.Fail(c, 401, "Reamaze signature is not valid", nil)
 	}
 
 	return c.Next()
@@ -54,5 +55,5 @@ func setOrg(c *zip.Ctx) error {
 func Route(router *zip.Group, args ...zip.Handler) {
 	api := router.Group("reamaze")
 
-	api.Raw(http.MethodGet, "/custommodule", setOrg, verifyHMAC, custommodule.Serve)
+	api.Raw(nethttp.MethodGet, "/custommodule", setOrg, verifyHMAC, custommodule.Serve)
 }

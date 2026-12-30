@@ -2,7 +2,6 @@ package custommodule
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 
 	"zap-proto.io/zip"
@@ -29,16 +28,15 @@ func Serve(c *zip.Ctx) error {
 	org := middleware.GetOrganization(c)
 	db := datastore.New(org.Namespaced(c.Context()))
 
+	// An address the store does not know answers as one with no orders does.
 	usr := user.New(db)
-	if err := usr.GetById(email); err != nil {
-		log.Warn("User not found for email: %v", email, c)
-		return http.Fail(c, 400, fmt.Sprintf("User not found for email: %v", email), err)
-	}
-
 	var ords []*order.Order
-	if _, err := order.Query(db).Filter("UserId=", usr.Id()).GetAll(&ords); err != nil {
-		log.Warn("Orders not found for email: %v", email, c)
-		return http.Fail(c, 400, fmt.Sprintf("Orders not found for email: %v", email), err)
+	if err := usr.GetById(email); err == nil {
+		if _, err := order.Query(db).Filter("UserId=", usr.Id()).GetAll(&ords); err != nil {
+			return http.Fail(c, 500, "Orders could not be read", err)
+		}
+	} else if !errors.Is(err, datastore.ErrNoSuchEntity) {
+		return http.Fail(c, 500, "Customer could not be read", err)
 	}
 
 	for _, ord := range ords {
@@ -47,5 +45,5 @@ func Serve(c *zip.Ctx) error {
 		ord.Payments = pays
 	}
 
-	return template.Render(c, "reamaze/index.html", "usr", usr, "ords", ords)
+	return template.Render(c, "api/reamaze/index.html", "usr", usr, "ords", ords)
 }
