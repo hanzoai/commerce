@@ -1,0 +1,19 @@
+# Reference: shopify.dev/docs/apps/build/marketing-analytics/build-web-pixels
+type = "web_pixel_extension"
+name = "hanzo-pixel"
+runtime_context = "strict"
+
+# Shopify runs the pixel only for a visitor who allows analytics.
+[customer_privacy]
+analytics = true
+marketing = false
+preferences = false
+sale_of_data = "disabled"
+
+[settings]
+type = "object"
+
+[settings.fields.key]
+name = "Hanzo ingest key"
+description = "The publishable pk- key the events are written with."
+type = "single_line_text_field"

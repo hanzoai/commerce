@@ -1,0 +1,13 @@
+# Flow action: the workflow's customer is read into Hanzo.
+# Reference: shopify.dev/docs/apps/build/flow/actions/reference
+[[extensions]]
+name = "Send customer to Hanzo"
+type = "flow_action"
+handle = "hanzo-send-customer"
+description = "Reads this customer and their email consent into Hanzo."
+runtime_url = "https://api.hanzo.ai/v1/commerce/source/shopify/flow"
+
+[settings]
+  [[settings.fields]]
+  type = "customer_reference"
+  required = true

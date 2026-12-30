@@ -1,0 +1,29 @@
+# The way back to the storefront from Shopify's own pages. The merchant places
+# the block in the checkout editor and writes its two settings; with either
+# missing, or for an order that did not come from a Hanzo storefront, nothing
+# is shown.
+api_version = "2026-10"
+
+[[extensions]]
+type = "ui_extension"
+name = "Back to the storefront"
+handle = "hanzo-return"
+
+  [[extensions.targeting]]
+  target = "purchase.thank-you.block.render"
+  module = "./src/Link.jsx"
+
+  [[extensions.targeting]]
+  target = "customer-account.order-status.block.render"
+  module = "./src/Link.jsx"
+
+  [extensions.settings]
+    [[extensions.settings.fields]]
+    key = "storefront_url"
+    type = "single_line_text_field"
+    name = "Storefront address"
+
+    [[extensions.settings.fields]]
+    key = "link_text"
+    type = "single_line_text_field"
+    name = "Link text"

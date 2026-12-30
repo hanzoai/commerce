@@ -1,0 +1,9 @@
+{
+  "name": "hanzo-shopify-app",
+  "private": true,
+  "type": "module",
+  "workspaces": ["extensions/*"],
+  "scripts": {
+    "test": "node --test extensions/*/src/*.test.js"
+  }
+}

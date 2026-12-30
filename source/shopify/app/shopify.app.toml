@@ -1,0 +1,41 @@
+# The Hanzo app. `shopify app config link` writes client_id for the app record it
+# is bound to; `shopify app deploy` publishes this file and the extensions.
+# Reference: shopify.dev/docs/apps/build/cli-for-apps/app-configuration
+
+name = "Hanzo"
+handle = "hanzo"
+client_id = ""
+application_url = "https://api.hanzo.ai/v1/commerce/source/shopify/app"
+embedded = true
+
+[access_scopes]
+# What reading a store needs.
+scopes = "read_products,read_inventory,read_orders,read_fulfillments,read_customers,read_discounts"
+# Asked for when the merchant switches a write on, never at install.
+optional_scopes = [
+  "write_products",
+  "write_inventory",
+  "read_locations",
+  "read_merchant_managed_fulfillment_orders",
+  "write_merchant_managed_fulfillment_orders",
+  "write_orders",
+  "write_discounts",
+  "write_pixels",
+  "read_customer_events",
+  "write_marketing_events",
+  "read_all_orders",
+]
+use_legacy_install_flow = false
+
+[auth]
+redirect_urls = ["https://api.hanzo.ai/v1/commerce/source/shopify/callback"]
+
+[webhooks]
+api_version = "2026-10"
+
+# The privacy topics can only be named here. Every other topic is subscribed for
+# each connected shop by the reconcile, so a shop is told of nothing before it
+# is connected, and nothing is delivered twice.
+[[webhooks.subscriptions]]
+compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"]
+uri = "https://api.hanzo.ai/v1/commerce/source/shopify/webhook"

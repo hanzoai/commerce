@@ -1,0 +1,15 @@
+# Flow trigger: started when a Hanzo campaign reaches a customer.
+# Reference: shopify.dev/docs/apps/build/flow/triggers/reference
+[[extensions]]
+name = "Hanzo campaign sent"
+type = "flow_trigger"
+handle = "hanzo-campaign-sent"
+description = "A Hanzo campaign was sent to a customer."
+
+[settings]
+  [[settings.fields]]
+  type = "customer_reference"
+
+  [[settings.fields]]
+  type = "single_line_text_field"
+  key = "Campaign"
