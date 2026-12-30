@@ -65,26 +65,27 @@ func MountRoutes(group *zip.Group, engine *Engine) {
 			return c.JSON(http.StatusUnauthorized, map[string]any{"error": "missing organization"})
 		}
 		var req struct {
-			SourceId           string `json:"sourceId"`
-			Provider           string `json:"provider"`
-			Shop               string `json:"shop"`
-			Domain             string `json:"domain"`
-			Name               string `json:"name"`
-			Brand              string `json:"brand"`
-			StockLocationId    string `json:"stockLocationId"`
-			ExternalLocationId string `json:"externalLocationId"`
-			PriceListId        string `json:"priceListId"`
-			Currency           string `json:"currency"`
-			Locale             string `json:"locale"`
-			Timezone           string `json:"timezone"`
-			SyncMode           string `json:"syncMode"`
-			PixelKey           string `json:"pixelKey"`
-			EndpointURL        string `json:"endpointUrl"`
-			AccessToken        string `json:"accessToken"`
-			HMACSecret         string `json:"hmacSecret"`
-			ConsumerKey        string `json:"consumerKey"`
-			ConsumerSecret     string `json:"consumerSecret"`
-			WebhookSecret      string `json:"webhookSecret"`
+			SourceId           string    `json:"sourceId"`
+			Provider           string    `json:"provider"`
+			Shop               string    `json:"shop"`
+			Domain             string    `json:"domain"`
+			Name               string    `json:"name"`
+			Brand              string    `json:"brand"`
+			StockLocationId    string    `json:"stockLocationId"`
+			ExternalLocationId string    `json:"externalLocationId"`
+			PriceListId        string    `json:"priceListId"`
+			Currency           string    `json:"currency"`
+			Locale             string    `json:"locale"`
+			Timezone           string    `json:"timezone"`
+			SyncMode           string    `json:"syncMode"`
+			PixelKey           string    `json:"pixelKey"`
+			Writes             *[]string `json:"writes"`
+			EndpointURL        string    `json:"endpointUrl"`
+			AccessToken        string    `json:"accessToken"`
+			HMACSecret         string    `json:"hmacSecret"`
+			ConsumerKey        string    `json:"consumerKey"`
+			ConsumerSecret     string    `json:"consumerSecret"`
+			WebhookSecret      string    `json:"webhookSecret"`
 		}
 		if err := json.Unmarshal(c.Body(), &req); err != nil {
 			return c.JSON(http.StatusBadRequest, map[string]any{"error": "invalid json"})
@@ -116,6 +117,7 @@ func MountRoutes(group *zip.Group, engine *Engine) {
 			SyncMode:           req.SyncMode,
 			PixelKey:           req.PixelKey,
 			EndpointURL:        req.EndpointURL,
+			Writes:             req.Writes,
 			Credentials:        creds,
 		})
 		if err != nil {
@@ -156,19 +158,20 @@ func MountRoutes(group *zip.Group, engine *Engine) {
 			return c.JSON(http.StatusBadRequest, map[string]any{"error": err.Error()})
 		}
 		var req struct {
-			Domain             string `json:"domain"`
-			Name               string `json:"name"`
-			Brand              string `json:"brand"`
-			StockLocationId    string `json:"stockLocationId"`
-			ExternalLocationId string `json:"externalLocationId"`
-			PriceListId        string `json:"priceListId"`
-			Currency           string `json:"currency"`
-			SyncMode           string `json:"syncMode"`
-			PixelKey           string `json:"pixelKey"`
-			EndpointURL        string `json:"endpointUrl"`
-			AccessToken        string `json:"accessToken"`
-			ConsumerKey        string `json:"consumerKey"`
-			ConsumerSecret     string `json:"consumerSecret"`
+			Domain             string    `json:"domain"`
+			Name               string    `json:"name"`
+			Brand              string    `json:"brand"`
+			StockLocationId    string    `json:"stockLocationId"`
+			ExternalLocationId string    `json:"externalLocationId"`
+			PriceListId        string    `json:"priceListId"`
+			Currency           string    `json:"currency"`
+			SyncMode           string    `json:"syncMode"`
+			PixelKey           string    `json:"pixelKey"`
+			EndpointURL        string    `json:"endpointUrl"`
+			AccessToken        string    `json:"accessToken"`
+			ConsumerKey        string    `json:"consumerKey"`
+			ConsumerSecret     string    `json:"consumerSecret"`
+			Writes             *[]string `json:"writes"`
 		}
 		if err := json.Unmarshal(c.Body(), &req); err != nil {
 			return c.JSON(http.StatusBadRequest, map[string]any{"error": "invalid json"})
@@ -196,6 +199,7 @@ func MountRoutes(group *zip.Group, engine *Engine) {
 			SyncMode:           req.SyncMode,
 			PixelKey:           req.PixelKey,
 			EndpointURL:        req.EndpointURL,
+			Writes:             req.Writes,
 			Credentials:        creds,
 		})
 		if err != nil {

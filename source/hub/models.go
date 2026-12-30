@@ -65,6 +65,7 @@ const (
 	EntityRefund      = "refund"
 	EntityConsent     = "consent"
 	EntityCampaign    = "campaign"
+	EntityVariant     = "variant"
 )
 
 // Outbound operation names.
@@ -193,6 +194,13 @@ type StoreSource struct {
 
 	SyncMode string `json:"syncMode"`
 	Status   string `json:"status"`
+	// Writes names what Hanzo may change on a Shopify store (see Allows). Empty
+	// until the merchant switches a kind on.
+	Writes []string `json:"writes,omitempty" datastore:",noindex"`
+	// Proven is set when Shopify itself vouched that whoever connected the
+	// store runs it. Deliveries signed with the app's secret, which every
+	// install shares, reach only a proven source.
+	Proven bool `json:"proven,omitempty"`
 
 	PixelKey        string `json:"pixelKey,omitempty"`
 	PixelExternalId string `json:"pixelExternalId,omitempty"`
@@ -244,6 +252,7 @@ type StoreSourceLookup struct {
 	OrgId    string `json:"orgId"`
 	SourceId string `json:"sourceId"`
 	Status   string `json:"status"`
+	Proven   bool   `json:"proven,omitempty"`
 }
 
 func (l *StoreSourceLookup) Load(ps []datastore.Property) error  { return datastore.LoadStruct(l, ps) }
@@ -266,13 +275,16 @@ func LookupID(provider, shop string) string {
 type SyncLedger struct {
 	mixin.Model[SyncLedger]
 
-	OrgId               string `json:"orgId"`
-	SourceId            string `json:"sourceId"`
-	EntityKind          string `json:"entityKind"`
-	CanonicalId         string `json:"canonicalId"`
-	ExternalId          string `json:"externalId"`
-	LastSyncedHash      string `json:"lastSyncedHash"`
-	PendingOutboundHash string `json:"pendingOutboundHash,omitempty"`
+	OrgId          string `json:"orgId"`
+	SourceId       string `json:"sourceId"`
+	EntityKind     string `json:"entityKind"`
+	CanonicalId    string `json:"canonicalId"`
+	ExternalId     string `json:"externalId"`
+	LastSyncedHash string `json:"lastSyncedHash"`
+	// SourceUpdatedAt is the external store's own time of the newest state
+	// applied, so a late or replayed delivery cannot put back an older one.
+	SourceUpdatedAt     time.Time `json:"sourceUpdatedAt,omitempty"`
+	PendingOutboundHash string    `json:"pendingOutboundHash,omitempty"`
 }
 
 func (l *SyncLedger) Load(ps []datastore.Property) error  { return datastore.LoadStruct(l, ps) }

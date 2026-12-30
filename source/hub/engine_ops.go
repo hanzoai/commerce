@@ -11,17 +11,12 @@ import (
 
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/models/coupon"
-	"hanzo.ai/commerce/models/idempotencykey"
 	"hanzo.ai/commerce/models/inventory"
 	"hanzo.ai/commerce/models/inventorylevel"
-	"hanzo.ai/commerce/models/lineitem"
 	"hanzo.ai/commerce/models/order"
-	"hanzo.ai/commerce/models/payment"
 	"hanzo.ai/commerce/models/product"
-	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/models/types/fulfillment"
 	"hanzo.ai/commerce/models/variant"
-	"hanzo.ai/commerce/types"
 )
 
 // IngestCoupon upserts a CanonicalCoupon and fans out to connected stores.
@@ -101,7 +96,7 @@ func (e *Engine) FanOutCoupon(ctx context.Context, orgId, originSourceId string,
 	}
 	hash := HashCoupon(cc)
 	for _, dst := range sources {
-		if dst.SourceId == originSourceId || !CanPublish(dst) {
+		if dst.SourceId == originSourceId || !Allows(dst, OpCouponUpsert) {
 			continue
 		}
 		extID := ""
@@ -117,162 +112,6 @@ func (e *Engine) FanOutCoupon(ctx context.Context, orgId, originSourceId string,
 		_ = e.enqueueAndDeliver(ctx, orgDB, dst, OpCouponUpsert, EntityCoupon, cc.CanonicalId, extID, "", out, hash)
 	}
 	return nil
-}
-
-// IngestOrder upserts a CanonicalOrder, records guest consent when present, and on a
-// paid order atomically decrements master SKU inventory and pushes updated stock to
-// every other connected store in the org.
-func (e *Engine) IngestOrder(ctx context.Context, orgId, originSourceId string, in CanonicalOrder) (*order.Order, bool, error) {
-	var origin *StoreSource
-	if originSourceId != "" {
-		var err error
-		origin, err = GetSource(ctx, orgId, originSourceId)
-		if err != nil {
-			return nil, false, err
-		}
-		if !CanIngest(origin) {
-			return nil, true, nil
-		}
-	}
-	orgDB, err := OrgDB(ctx, orgId)
-	if err != nil {
-		return nil, false, err
-	}
-
-	hash := HashValue(struct {
-		Status   string         `json:"status"`
-		Paid     bool           `json:"paid"`
-		Total    currency.Cents `json:"total"`
-		Refunded currency.Cents `json:"refunded"`
-	}{in.Status, in.Paid, in.TotalCents, in.RefundedCents})
-
-	cid := in.CanonicalId
-	if cid == "" && originSourceId != "" && in.ExternalId != "" {
-		cid, _ = ResolveCanonicalID(orgDB, originSourceId, EntityOrder, in.ExternalId)
-	}
-	var ord *order.Order
-	if cid != "" {
-		o := order.New(orgDB)
-		if err := o.GetById(cid); err == nil {
-			ord = o
-		}
-	}
-	if originSourceId != "" && ord != nil {
-		if echo, _ := CheckEcho(orgDB, orgId, originSourceId, EntityOrder, ord.Id(), in.ExternalId, hash); echo {
-			return ord, true, nil
-		}
-	}
-
-	isNew := false
-	if ord == nil {
-		ord = order.New(orgDB)
-		isNew = true
-	} else {
-		ord.Init(orgDB)
-	}
-	ord.StoreId = originSourceId
-	if in.Email != "" {
-		ord.Email = strings.ToLower(strings.TrimSpace(in.Email))
-	}
-	if in.Currency == "" && origin != nil && origin.Currency != "" {
-		in.Currency = origin.Currency
-	}
-	if in.Currency == "" {
-		in.Currency = "USD"
-	}
-	ord.Currency = currency.Type(strings.ToLower(in.Currency))
-	ord.Total = in.TotalCents
-	ord.Discount = in.DiscountCents
-	ord.Subtotal = in.TotalCents
-	ord.Refunded = in.RefundedCents
-	ord.CouponCodes = in.CouponCodes
-	switch strings.ToLower(in.Status) {
-	case "completed":
-		ord.Status = order.Completed
-	case "cancelled", "canceled":
-		ord.Status = order.Cancelled
-	case "on-hold":
-		ord.Status = order.OnHold
-	default:
-		ord.Status = order.Open
-	}
-	if in.Paid {
-		ord.Paid = in.TotalCents
-		ord.PaymentStatus = payment.Paid
-	}
-	items := make([]lineitem.LineItem, 0, len(in.Lines))
-	for _, ln := range in.Lines {
-		li := lineitem.LineItem{
-			VariantSKU:  ln.SKU,
-			ProductSKU:  ln.SKU,
-			ExternalSKU: ln.SKU,
-			ProductName: ln.Name,
-			VariantName: ln.Name,
-			Quantity:    ln.Quantity,
-		}
-		li.Currency = ord.Currency
-		li.Price = ln.UnitPriceCents
-		items = append(items, li)
-	}
-	ord.Items = items
-	if ord.Metadata == nil {
-		ord.Metadata = make(types.Map)
-	}
-	if in.ExternalId != "" {
-		ord.Metadata["external_id"] = in.ExternalId
-	}
-	if in.Number != "" {
-		ord.Metadata["external_number"] = in.Number
-	}
-	if in.CustomerExternal == "" || in.CustomerExternal == "0" {
-		if in.ExternalId != "" {
-			ord.Metadata["guest_key"] = "guest:" + in.ExternalId
-		}
-	}
-	if in.MarketingConsent != "" {
-		ord.Metadata["marketing_consent"] = in.MarketingConsent
-	}
-	if in.ConsentUpdatedAt != "" {
-		ord.Metadata["consent_updated_at"] = in.ConsentUpdatedAt
-	}
-
-	if isNew {
-		if err := ord.Create(); err != nil {
-			return nil, false, err
-		}
-	} else {
-		if err := ord.Put(); err != nil {
-			return nil, false, err
-		}
-	}
-
-	if originSourceId != "" {
-		_ = RecordInbound(orgDB, orgId, originSourceId, EntityOrder, ord.Id(), in.ExternalId, hash)
-		origin.OrdersRead++
-		origin.LastSyncedAt = time.Now().UTC()
-		_ = origin.Put()
-	}
-
-	// Master SKU cross-store inventory sync: decrement SKU stock ONCE per paid order
-	// and push the resulting quantity to every sibling store in the org!
-	if in.Paid && len(in.Lines) > 0 {
-		guardKey := ord.Id()
-		if originSourceId != "" && in.ExternalId != "" {
-			guardKey = originSourceId + ":" + in.ExternalId
-		}
-		rec, replay, gerr := idempotencykey.Begin(orgDB, "source-order-stock", guardKey)
-		if gerr == nil && !replay {
-			for _, ln := range in.Lines {
-				if strings.TrimSpace(ln.SKU) == "" || ln.Quantity <= 0 {
-					continue
-				}
-				_, _ = e.AdjustSKUInventory(ctx, orgId, originSourceId, ln.SKU, -ln.Quantity)
-			}
-			_ = idempotencykey.Complete(rec, "applied")
-		}
-	}
-
-	return ord, false, nil
 }
 
 // AdjustSKUInventory atomically adjusts canonical stock for master SKU by delta and
@@ -449,7 +288,7 @@ func (e *Engine) fanOutSKU(ctx context.Context, orgDB *datastore.Datastore, orgI
 	}
 	invHash := HashInventory(sku, qty)
 	for _, dst := range sources {
-		if dst.SourceId == originSourceId || !CanPublish(dst) {
+		if dst.SourceId == originSourceId || !Allows(dst, OpInventorySet) {
 			continue
 		}
 		extVarID := ""
@@ -507,7 +346,7 @@ func (e *Engine) PublishFulfillment(ctx context.Context, orgId, originSourceId s
 	}
 	hash := HashValue(in)
 	for _, dst := range sources {
-		if dst.SourceId == originSourceId || !CanPublish(dst) {
+		if dst.SourceId == originSourceId || !Allows(dst, OpFulfillmentCreate) {
 			continue
 		}
 		extOrderID := in.OrderExternalId
@@ -545,7 +384,7 @@ func (e *Engine) PublishRefund(ctx context.Context, orgId, originSourceId string
 	}
 	hash := HashValue(in)
 	for _, dst := range sources {
-		if dst.SourceId == originSourceId || !CanPublish(dst) {
+		if dst.SourceId == originSourceId || !Allows(dst, OpRefundCreate) {
 			continue
 		}
 		extOrderID := in.OrderExternalId

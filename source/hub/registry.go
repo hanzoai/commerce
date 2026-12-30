@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -39,6 +40,10 @@ type RegisterInput struct {
 	PixelKey           string
 	EndpointURL        string
 	Credentials        *SourceCredentials
+	// Writes replaces what may be written to the store; nil keeps it.
+	Writes *[]string
+	// Proven is set only by a path Shopify authenticated.
+	Proven bool
 }
 
 // ErrTokenNotReadOnly refuses an access token that can do more than read, on a
@@ -111,6 +116,13 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 	if in.SourceId == "" {
 		in.SourceId = MakeSourceID(in.Provider, in.Shop)
 	}
+	if in.Writes != nil {
+		for _, w := range *in.Writes {
+			if !slices.Contains(WriteKinds, w) {
+				return nil, fmt.Errorf("%w: %q", ErrBadWrite, w)
+			}
+		}
+	}
 
 	orgDB, err := OrgDB(ctx, in.OrgId)
 	if err != nil {
@@ -122,7 +134,8 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 	lkID := LookupID(in.Provider, in.Shop)
 	lk := NewStoreSourceLookup(sysDB)
 	lkErr := lk.Get(sysDB.NewKey(lk.Kind(), lkID, 0, nil))
-	if lkErr == nil && lk.OrgId != "" && lk.OrgId != in.OrgId && lk.Status == StatusActive {
+	// A claim Shopify never vouched for gives way to one it did.
+	if lkErr == nil && lk.OrgId != "" && lk.OrgId != in.OrgId && lk.Status == StatusActive && (lk.Proven || !in.Proven) {
 		return nil, ErrSourceConflict
 	}
 
@@ -180,6 +193,14 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 	}
 	wasReadOnly := getErr == nil && src.Status == StatusActive && src.SyncMode == SyncIngestOnly
 	wasEndpoint := src.EndpointURL
+	// A store that was not connected comes back with every write off.
+	if getErr != nil || src.Status != StatusActive || mode == SyncIngestOnly {
+		src.Writes = nil
+	}
+	if in.Writes != nil && mode != SyncIngestOnly {
+		src.Writes = slices.Clone(*in.Writes)
+	}
+	src.Proven = src.Proven || in.Proven
 	src.SyncMode = mode
 	if in.Status != "" {
 		src.Status = in.Status
@@ -235,6 +256,8 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 		existing, _ := OpenCredentials(ctx, src.OrgId, src.SourceId, src.SealedCredential)
 		if in.Credentials.AccessToken != "" {
 			existing.AccessToken = in.Credentials.AccessToken
+			existing.RefreshToken = in.Credentials.RefreshToken
+			existing.ExpiresAt = in.Credentials.ExpiresAt
 		}
 		if in.Credentials.HMACSecret != "" {
 			existing.HMACSecret = in.Credentials.HMACSecret
@@ -265,11 +288,23 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 	lk.OrgId = in.OrgId
 	lk.SourceId = in.SourceId
 	lk.Status = src.Status
+	lk.Proven = src.Proven
 	if err := lk.Put(); err != nil {
 		return nil, err
 	}
 
 	return src, nil
+}
+
+// StoreToken seals creds on src, for a provider that renews its own token.
+func StoreToken(ctx context.Context, src *StoreSource, creds SourceCredentials) error {
+	sealed, err := SealCredentials(ctx, src.OrgId, src.SourceId, creds)
+	if err != nil {
+		return err
+	}
+	src.SealedCredential = sealed
+	src.SetId(StoreSourceStorageID(src.SourceId))
+	return src.Put()
 }
 
 // GetSource loads a StoreSource by (orgId, sourceId).
@@ -345,6 +380,8 @@ func DisconnectSource(ctx context.Context, orgId, sourceId, status string) error
 	}
 	src.Status = status
 	src.SealedCredential = ""
+	src.Writes = nil
+	src.Proven = false
 	src.LastSyncedAt = time.Now().UTC()
 	if err := src.Put(); err != nil {
 		return err
@@ -355,6 +392,7 @@ func DisconnectSource(ctx context.Context, orgId, sourceId, status string) error
 	if err := lk.Get(sysDB.NewKey(lk.Kind(), id, 0, nil)); err == nil && lk.OrgId == orgId {
 		lk.SetId(id)
 		lk.Status = status
+		lk.Proven = false
 		_ = lk.Put()
 	}
 	return nil

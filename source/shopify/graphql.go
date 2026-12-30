@@ -10,8 +10,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
+	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"hanzo.ai/outbound"
@@ -24,67 +28,65 @@ var safeClient = outbound.Client(outbound.Options{Timeout: 20 * time.Second, Lim
 // Driver implements hub.OutboundDriver and Shopify Admin GraphQL 2026-10 operations.
 type Driver struct {
 	HTTPClient *http.Client
+	// Config and Now serve the renewal of an expiring access token.
+	Config Config
+	Now    func() time.Time
+	// Origin stands in for every store's address: the test double of
+	// ./shopifytest on this machine. NewDriver reads SHOPIFY_ORIGIN and takes
+	// it only when it is loopback, so it cannot send a token off the host.
+	Origin string
+	renew  sync.Mutex
 }
 
 func NewDriver(httpClient *http.Client) *Driver {
-	return &Driver{HTTPClient: httpClient}
+	return &Driver{HTTPClient: httpClient, Origin: loopbackOrigin(os.Getenv("SHOPIFY_ORIGIN"))}
+}
+
+func loopbackOrigin(raw string) string {
+	u, err := url.Parse(strings.TrimRight(raw, "/"))
+	if err != nil || u.Scheme != "http" {
+		return ""
+	}
+	if ip := net.ParseIP(u.Hostname()); ip == nil || !ip.IsLoopback() {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
+}
+
+// base is the address of a store: its own endpoint, else the stand-in, else
+// the shop itself.
+func (d *Driver) base(shop, endpoint string) string {
+	switch {
+	case endpoint != "":
+		return strings.TrimRight(endpoint, "/")
+	case d != nil && d.Origin != "":
+		return d.Origin
+	}
+	return "https://" + shop
 }
 
 func (d *Driver) Provider() string { return hub.ProviderShopify }
 
-func (d *Driver) client() *http.Client {
-	if d != nil && d.HTTPClient != nil {
+// local reaches the stand-in, which the deployment configured; every other
+// address may be a tenant's and goes through outbound.
+var local = &http.Client{Timeout: 20 * time.Second}
+
+func (d *Driver) client(target string) *http.Client {
+	switch {
+	case d != nil && d.HTTPClient != nil:
 		return d.HTTPClient
+	case d != nil && d.Origin != "" && strings.HasPrefix(target, d.Origin+"/"):
+		return local
 	}
 	return safeClient
 }
 
-func graphqlEndpoint(src *hub.StoreSource) string {
-	if src.EndpointURL != "" {
-		return strings.TrimRight(src.EndpointURL, "/") + "/admin/api/" + APIVersion + "/graphql.json"
-	}
-	return "https://" + src.Shop + "/admin/api/" + APIVersion + "/graphql.json"
+func (d *Driver) graphqlEndpoint(src *hub.StoreSource) string {
+	return d.base(src.Shop, src.EndpointURL) + "/admin/api/" + APIVersion + "/graphql.json"
 }
 
-func oauthEndpoint(shop, overrideBase string) string {
-	if overrideBase != "" {
-		return strings.TrimRight(overrideBase, "/") + "/admin/oauth/access_token"
-	}
-	return "https://" + shop + "/admin/oauth/access_token"
-}
-
-// ExchangeOfflineToken exchanges an App Bridge session JWT for an offline access token.
-func (d *Driver) ExchangeOfflineToken(ctx context.Context, shop, overrideBase, clientID, clientSecret, sessionJWT string) (string, error) {
-	payload, _ := json.Marshal(map[string]string{
-		"client_id":            clientID,
-		"client_secret":        clientSecret,
-		"grant_type":           "urn:ietf:params:oauth:grant-type:token-exchange",
-		"subject_token":        sessionJWT,
-		"subject_token_type":   "urn:ietf:params:oauth:token-type:id_token",
-		"requested_token_type": "urn:shopify:params:oauth:token-type:offline-access-token",
-	})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, oauthEndpoint(shop, overrideBase), bytes.NewReader(payload))
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
-	resp, err := d.client().Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return "", fmt.Errorf("shopify token exchange status %d", resp.StatusCode)
-	}
-	var out struct {
-		AccessToken string `json:"access_token"`
-	}
-	if err := json.Unmarshal(body, &out); err != nil || out.AccessToken == "" {
-		return "", errors.New("shopify token exchange returned empty token")
-	}
-	return out.AccessToken, nil
+func (d *Driver) oauthEndpoint(shop, overrideBase string) string {
+	return d.base(shop, overrideBase) + "/admin/oauth/access_token"
 }
 
 // GraphQL executes a single Shopify Admin GraphQL query or mutation.
@@ -99,14 +101,14 @@ func (d *Driver) GraphQL(ctx context.Context, src *hub.StoreSource, accessToken,
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, graphqlEndpoint(src), bytes.NewReader(reqBody))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.graphqlEndpoint(src), bytes.NewReader(reqBody))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Shopify-Access-Token", accessToken)
 
-	resp, err := d.client().Do(req)
+	resp, err := d.client(req.URL.String()).Do(req)
 	if err != nil {
 		return err
 	}
@@ -252,6 +254,10 @@ func (d *Driver) FetchCustomer(ctx context.Context, src *hub.StoreSource, creds 
 func (d *Driver) Deliver(ctx context.Context, src *hub.StoreSource, creds hub.SourceCredentials, job *hub.OutboundJob) (hub.OutboundResult, error) {
 	if creds.AccessToken == "" {
 		return hub.OutboundResult{Queued: true}, nil
+	}
+	creds, err := d.fresh(ctx, src, creds)
+	if err != nil {
+		return hub.OutboundResult{}, err
 	}
 	switch job.Operation {
 	case hub.OpProductUpsert:

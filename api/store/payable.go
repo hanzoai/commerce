@@ -19,7 +19,7 @@ const minPageBody = 100
 // payable reports whether org's shoppers may pay here: checkout is on and the
 // pages they accept by paying are published.
 func payable(ctx context.Context, org *organization.Organization) bool {
-	if !nativeCheckout(org) {
+	if !nativeCheckout(org) || soldOnShopify(ctx, org) {
 		return false
 	}
 	db := datastore.NewNamespaced(org.Namespaced(ctx))

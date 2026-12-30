@@ -24,6 +24,7 @@ import (
 	"hanzo.ai/commerce/middleware/iammiddleware"
 	"hanzo.ai/commerce/source/hub"
 	"hanzo.ai/commerce/source/shopify"
+	"hanzo.ai/commerce/source/shopify/shopifytest"
 )
 
 func setupShopifyTestDB(t *testing.T) {
@@ -61,48 +62,10 @@ func TestShopifySessionLinkPixelAndComplianceWebhooks(t *testing.T) {
 	)
 	now := time.Unix(1793016000, 0)
 
-	// Mock Shopify Admin GraphQL + OAuth server.
-	var gqlCalls []string
-	mockShopify := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/admin/oauth/access_token" {
-			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "shpat_offline_token_1"})
-			return
-		}
-		var req struct {
-			Query string `json:"query"`
-		}
-		_ = json.NewDecoder(r.Body).Decode(&req)
-		gqlCalls = append(gqlCalls, req.Query)
-		w.Header().Set("Content-Type", "application/json")
-		switch {
-		case strings.Contains(req.Query, "webPixelCreate"):
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"data": map[string]any{
-					"webPixelCreate": map[string]any{
-						"webPixel":   map[string]any{"id": "gid://shopify/WebPixel/901"},
-						"userErrors": []any{},
-					},
-				},
-			})
-		case strings.Contains(req.Query, "getCustomer"):
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"data": map[string]any{
-					"customer": map[string]any{
-						"id":        "gid://shopify/Customer/444",
-						"firstName": "Ada",
-						"lastName":  "Lovelace",
-						"defaultEmailAddress": map[string]any{
-							"emailAddress":       "ada@example.com",
-							"marketingState":     "SUBSCRIBED",
-							"marketingUpdatedAt": "2026-10-01T00:00:00Z",
-						},
-					},
-				},
-			})
-		default:
-			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{}})
-		}
-	}))
+	shopDouble := shopifytest.New(shopifytest.Data{Shop: shop, Customers: []shopifytest.Customer{
+		{ID: 444, Email: "ada@example.com", FirstName: "Ada", LastName: "Lovelace"},
+	}}, clientSecret)
+	mockShopify := httptest.NewServer(shopDouble)
 	defer mockShopify.Close()
 
 	app := zip.New(zip.Config{DisableStartupMessage: true})
@@ -195,6 +158,14 @@ func TestShopifySessionLinkPixelAndComplianceWebhooks(t *testing.T) {
 		t.Fatalf("unexpected session status: %+v", sessData)
 	}
 
+	// The pixel is a marketing write: off until the store switches it on.
+	on := []string{hub.WriteMarketing}
+	if _, err := hub.RegisterSource(context.Background(), hub.RegisterInput{
+		OrgId: "carbon-district", Provider: hub.ProviderShopify, Shop: shop, Writes: &on,
+	}); err != nil {
+		t.Fatalf("switch marketing on: %v", err)
+	}
+
 	// /pixel rejects sk- secret keys and activates webPixelCreate for pk- keys.
 	badPixReq := httptest.NewRequest(http.MethodPost, "/v1/source/shopify/pixel", strings.NewReader(`{"key":"sk-secret"}`))
 	badPixReq.Header.Set("Authorization", "Bearer "+jwt)
@@ -236,7 +207,7 @@ func TestShopifySessionLinkPixelAndComplianceWebhooks(t *testing.T) {
 	if r, _ := app.Test(goodFlow); r.StatusCode != http.StatusOK {
 		t.Fatalf("flow valid HMAC = %d, want 200", r.StatusCode)
 	}
-	if len(gqlCalls) < 2 {
-		t.Fatalf("expected webPixelCreate + getCustomer GraphQL calls, got %d", len(gqlCalls))
+	if shopDouble.Count("webPixelCreate") != 1 || shopDouble.Count("getCustomer") != 1 {
+		t.Fatalf("expected webPixelCreate + getCustomer GraphQL calls, got %v", shopDouble.Log())
 	}
 }

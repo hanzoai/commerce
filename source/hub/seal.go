@@ -17,14 +17,18 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"hanzo.ai/commerce/secrets"
 )
 
 // SourceCredentials holds per-store secret material sealed inside StoreSource.SealedCredential.
 type SourceCredentials struct {
-	// Shopify offline Admin API token.
-	AccessToken string `json:"accessToken,omitempty"`
+	// Shopify offline Admin API token. An expiring one carries the refresh
+	// token that renews it and the time it ends.
+	AccessToken  string    `json:"accessToken,omitempty"`
+	RefreshToken string    `json:"refreshToken,omitempty"`
+	ExpiresAt    time.Time `json:"expiresAt,omitempty"`
 	// WooCommerce per-connection HMAC secret (64 hex chars).
 	HMACSecret string `json:"hmacSecret,omitempty"`
 	// Optional WooCommerce REST v3 credentials for direct push.
@@ -34,7 +38,9 @@ type SourceCredentials struct {
 	WebhookSecret string `json:"webhookSecret,omitempty"`
 }
 
-func deriveSealKey(ctx context.Context, orgId, sourceId string) []byte {
+// deriveSealKey derives the key of one store's credentials from the
+// deployment's master. With no master nothing is sealed or opened.
+func deriveSealKey(ctx context.Context, orgId, sourceId string) ([]byte, error) {
 	var master string
 	if v, err := secrets.Read(ctx, "orgs/hanzo/source/SEAL_KEY"); err == nil && v != "" {
 		master = v
@@ -46,7 +52,7 @@ func deriveSealKey(ctx context.Context, orgId, sourceId string) []byte {
 		master = strings.TrimSpace(os.Getenv("COMMERCE_SECRET"))
 	}
 	if master == "" {
-		master = "commerce-dev-source-seal-key"
+		return nil, errors.New("source: no seal key is configured")
 	}
 	// HKDF-Extract + Expand (RFC 5869) using HMAC-SHA256 bound to orgId + sourceId.
 	extract := hmac.New(sha256.New, []byte("hanzo-commerce-source-seal-v1"))
@@ -55,7 +61,7 @@ func deriveSealKey(ctx context.Context, orgId, sourceId string) []byte {
 
 	expand := hmac.New(sha256.New, prk)
 	expand.Write([]byte(orgId + "\x00" + sourceId + "\x01"))
-	return expand.Sum(nil)
+	return expand.Sum(nil), nil
 }
 
 // SealCredentials encrypts creds under an org+source-bound AES-256-GCM key.
@@ -64,7 +70,10 @@ func SealCredentials(ctx context.Context, orgId, sourceId string, creds SourceCr
 	if err != nil {
 		return "", err
 	}
-	key := deriveSealKey(ctx, orgId, sourceId)
+	key, err := deriveSealKey(ctx, orgId, sourceId)
+	if err != nil {
+		return "", err
+	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return "", err
@@ -94,7 +103,10 @@ func OpenCredentials(ctx context.Context, orgId, sourceId, sealed string) (Sourc
 	if err != nil {
 		return SourceCredentials{}, fmt.Errorf("source: invalid sealed credential encoding: %w", err)
 	}
-	key := deriveSealKey(ctx, orgId, sourceId)
+	key, err := deriveSealKey(ctx, orgId, sourceId)
+	if err != nil {
+		return SourceCredentials{}, err
+	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return SourceCredentials{}, err

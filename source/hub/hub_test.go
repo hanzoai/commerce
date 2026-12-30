@@ -16,6 +16,14 @@ import (
 	"hanzo.ai/commerce/source/hub"
 )
 
+func TestNothingIsSealedWithoutAMasterKey(t *testing.T) {
+	t.Setenv("COMMERCE_SECRET", "")
+	t.Setenv("COMMERCE_KMS_MASTER_KEY", "")
+	if sealed, err := hub.SealCredentials(context.Background(), "carbon-district", "s", hub.SourceCredentials{AccessToken: "x"}); err == nil {
+		t.Fatalf("sealed under no key: %s", sealed)
+	}
+}
+
 func TestSealAndOpenCredentialsBoundToOrgAndSource(t *testing.T) {
 	ctx := context.Background()
 	sealed, err := hub.SealCredentials(ctx, "carbon-district", "shopify_us", hub.SourceCredentials{
@@ -255,6 +263,7 @@ func TestIngestOnlySourceEnqueuesNoOutboundJobs(t *testing.T) {
 	} {
 		if _, err := hub.RegisterSource(ctx, hub.RegisterInput{
 			OrgId: org, SourceId: s.id, Provider: hub.ProviderShopify, Shop: s.shop, SyncMode: s.mode,
+			Writes: &hub.WriteKinds,
 		}); err != nil {
 			t.Fatalf("connect %s: %v", s.id, err)
 		}

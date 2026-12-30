@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/source/hub"
+	"hanzo.ai/commerce/types"
 )
 
 // CurrencyDecimals returns the minor-unit exponent for ISO-4217 currency codes.
@@ -139,6 +141,7 @@ func NormalizeProduct(raw []byte, defaultCurrency string) (hub.CanonicalProduct,
 		Description string `json:"descriptionHtml"`
 		Status      string `json:"status"`
 		Currency    string `json:"currency"`
+		UpdatedAt   string `json:"updated_at"`
 		Images      []struct {
 			Src string `json:"src"`
 			URL string `json:"url"`
@@ -246,6 +249,7 @@ func NormalizeProduct(raw []byte, defaultCurrency string) (hub.CanonicalProduct,
 		Inventory:   totalInv,
 		Images:      images,
 		Variants:    vars,
+		UpdatedAt:   parseTime(p.UpdatedAt),
 	}, nil
 }
 
@@ -284,10 +288,29 @@ func NormalizeOrder(raw []byte, defaultCurrency string, forcePaid bool) (hub.Can
 			Price     string `json:"price"`
 		} `json:"line_items"`
 		Refunds []struct {
-			Transactions []struct {
-				Amount string `json:"amount"`
-			} `json:"transactions"`
+			Transactions []refundTransaction `json:"transactions"`
 		} `json:"refunds"`
+		UpdatedAt      string `json:"updated_at"`
+		SubtotalPrice  string `json:"subtotal_price"`
+		TotalTax       string `json:"total_tax"`
+		ShippingPriced *struct {
+			ShopMoney struct {
+				Amount string `json:"amount"`
+			} `json:"shop_money"`
+		} `json:"total_shipping_price_set"`
+		NoteAttributes []struct {
+			Name  string `json:"name"`
+			Value any    `json:"value"`
+		} `json:"note_attributes"`
+		ShippingAddress *struct {
+			Name        string `json:"name"`
+			Address1    string `json:"address1"`
+			Address2    string `json:"address2"`
+			City        string `json:"city"`
+			Province    string `json:"province"`
+			Zip         string `json:"zip"`
+			CountryCode string `json:"country_code"`
+		} `json:"shipping_address"`
 	}
 	if err := dec.Decode(&o); err != nil {
 		return hub.CanonicalOrder{}, err
@@ -344,9 +367,7 @@ func NormalizeOrder(raw []byte, defaultCurrency string, forcePaid bool) (hub.Can
 	}
 	var refunded currency.Cents
 	for _, rf := range o.Refunds {
-		for _, tx := range rf.Transactions {
-			refunded += ParseMoneyCents(tx.Amount, cur)
-		}
+		refunded += refundTotal(rf.Transactions, cur)
 	}
 	consent := ""
 	if o.BuyerAcceptsMktg != nil {
@@ -360,7 +381,27 @@ func NormalizeOrder(raw []byte, defaultCurrency string, forcePaid bool) (hub.Can
 	if num == "" {
 		num = strings.TrimPrefix(o.Name, "#")
 	}
+	var shipping currency.Cents
+	if o.ShippingPriced != nil {
+		shipping = ParseMoneyCents(o.ShippingPriced.ShopMoney.Amount, cur)
+	}
+	cartID := ""
+	for _, a := range o.NoteAttributes {
+		if a.Name == CartAttribute {
+			cartID, _ = a.Value.(string)
+		}
+	}
+	var to types.Address
+	if a := o.ShippingAddress; a != nil {
+		to = types.Address{Name: a.Name, Line1: a.Address1, Line2: a.Address2, City: a.City, State: a.Province, PostalCode: a.Zip, Country: a.CountryCode}
+	}
 	return hub.CanonicalOrder{
+		CartId:           cartID,
+		UpdatedAt:        parseTime(o.UpdatedAt),
+		SubtotalCents:    ParseMoneyCents(o.SubtotalPrice, cur),
+		ShippingCents:    shipping,
+		TaxCents:         ParseMoneyCents(o.TotalTax, cur),
+		ShippingAddress:  to,
 		ExternalId:       extID,
 		Number:           num,
 		Status:           status,
@@ -375,6 +416,28 @@ func NormalizeOrder(raw []byte, defaultCurrency string, forcePaid bool) (hub.Can
 		Lines:            lines,
 		MarketingConsent: consent,
 	}, nil
+}
+
+type refundTransaction struct {
+	Amount string `json:"amount"`
+	Kind   string `json:"kind"`
+	Status string `json:"status"`
+}
+
+// refundTotal is the money a refund actually returned.
+func refundTotal(txs []refundTransaction, cur string) currency.Cents {
+	var sum currency.Cents
+	for _, tx := range txs {
+		if (tx.Kind == "" || tx.Kind == "refund") && (tx.Status == "" || tx.Status == "success") {
+			sum += ParseMoneyCents(tx.Amount, cur)
+		}
+	}
+	return sum
+}
+
+func parseTime(s string) time.Time {
+	t, _ := time.Parse(time.RFC3339, s)
+	return t
 }
 
 // NormalizeCustomer normalizes a Shopify customer or consent webhook payload.

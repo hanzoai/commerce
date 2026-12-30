@@ -1,6 +1,7 @@
 package checkout
 
 import (
+	"errors"
 	nethttp "net/http"
 
 	"zap-proto.io/zip"
@@ -10,6 +11,13 @@ import (
 	"hanzo.ai/commerce/payment"
 	"hanzo.ai/commerce/util/permission"
 )
+
+// ErrSoldOnShopify refuses a payment for a store whose checkout is Shopify's.
+var ErrSoldOnShopify = errors.New("checkout for this store is on Shopify")
+
+// HandOff answers a checkout session of a store that sells on Shopify, and
+// reports whether it did. api/store, which owns the carts, sets it.
+var HandOff func(c *zip.Ctx) (bool, error)
 
 // authedOrg returns the authenticated caller's organization — set by the route's
 // TokenRequired branch (service token / legacy org-bound token) or the IAM
@@ -30,13 +38,12 @@ func authedOrg(c *zip.Ctx) (*organization.Organization, bool) {
 	return org, true
 }
 
-// Route mounts the hosted checkout session, which a store's payment page is
-// minted from. It is authenticated like every sibling: there is no anonymous way
-// to mint a payment link, and the org is the validated token's.
+// Route mounts POST checkout/sessions, the one checkout entry point, so a host
+// that embeds commerce mounts it as it is. The org is the validated caller's,
+// never the request body's. A shopper also reaches it on the storefront's own
+// host, for their own cart, and there Sessions reaches Shopify's checkout only.
 func Route(router *zip.Group, args ...zip.Handler) {
-	publishedRequired := middleware.TokenRequired(permission.Admin, permission.Published)
-
 	api := router.Group("checkout")
 	api.Use(middleware.AccessControl("*"))
-	api.Raw(nethttp.MethodPost, "/sessions", publishedRequired, Sessions)
+	api.Raw(nethttp.MethodPost, "/sessions", middleware.PublicStorefrontCartOrToken(permission.Admin, permission.Published), Sessions)
 }

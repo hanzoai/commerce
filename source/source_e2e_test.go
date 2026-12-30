@@ -29,111 +29,22 @@ import (
 	"hanzo.ai/commerce/source"
 	"hanzo.ai/commerce/source/hub"
 	"hanzo.ai/commerce/source/shopify"
+	"hanzo.ai/commerce/source/shopify/shopifytest"
 	"hanzo.ai/commerce/source/woocommerce"
 )
 
-type recordedGQL struct {
-	Query     string         `json:"query"`
-	Variables map[string]any `json:"variables"`
-}
-
 type mockShopifyServer struct {
-	mu    sync.Mutex
-	calls []recordedGQL
-	srv   *httptest.Server
+	*shopifytest.Shop
+	srv *httptest.Server
 }
 
-func newMockShopifyServer(prefix string) *mockShopifyServer {
-	m := &mockShopifyServer{}
-	seq := 100
-	m.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body recordedGQL
-		_ = json.NewDecoder(r.Body).Decode(&body)
-		m.mu.Lock()
-		m.calls = append(m.calls, body)
-		seq++
-		idNum := seq
-		m.mu.Unlock()
-
-		w.Header().Set("Content-Type", "application/json")
-		switch {
-		case strings.Contains(body.Query, "productSet"):
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"data": map[string]any{
-					"productSet": map[string]any{
-						"product":    map[string]any{"id": "gid://shopify/Product/" + prefix + string(rune('0'+idNum%10))},
-						"userErrors": []any{},
-					},
-				},
-			})
-		case strings.Contains(body.Query, "inventorySetQuantities"):
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"data": map[string]any{
-					"inventorySetQuantities": map[string]any{
-						"inventoryAdjustmentGroup": map[string]any{"id": "gid://shopify/InventoryAdjustmentGroup/1"},
-						"userErrors":               []any{},
-					},
-				},
-			})
-		case strings.Contains(body.Query, "discountCodeBasicCreate"):
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"data": map[string]any{
-					"discountCodeBasicCreate": map[string]any{
-						"codeDiscountNode": map[string]any{"id": "gid://shopify/DiscountCodeNode/501"},
-						"userErrors":       []any{},
-					},
-				},
-			})
-		case strings.Contains(body.Query, "fulfillmentCreateV2"):
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"data": map[string]any{
-					"fulfillmentCreateV2": map[string]any{
-						"fulfillment": map[string]any{"id": "gid://shopify/Fulfillment/701"},
-						"userErrors":  []any{},
-					},
-				},
-			})
-		case strings.Contains(body.Query, "refundCreate"):
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"data": map[string]any{
-					"refundCreate": map[string]any{
-						"refund":     map[string]any{"id": "gid://shopify/Refund/801"},
-						"userErrors": []any{},
-					},
-				},
-			})
-		case strings.Contains(body.Query, "customerEmailMarketingConsentUpdate"):
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"data": map[string]any{
-					"customerEmailMarketingConsentUpdate": map[string]any{
-						"customer":   map[string]any{"id": "gid://shopify/Customer/901"},
-						"userErrors": []any{},
-					},
-				},
-			})
-		default:
-			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{}})
-		}
-	}))
-	return m
-}
-
-func (m *mockShopifyServer) snapshot() []recordedGQL {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	out := make([]recordedGQL, len(m.calls))
-	copy(out, m.calls)
-	return out
-}
-
-func (m *mockShopifyServer) countContaining(substr string) int {
-	n := 0
-	for _, c := range m.snapshot() {
-		if strings.Contains(c.Query, substr) {
-			n++
-		}
-	}
-	return n
+// newMockShopifyServer is the test double holding the variant the stores sell:
+// 17 left once the paid order is counted.
+func newMockShopifyServer() *mockShopifyServer {
+	shop := shopifytest.New(shopifytest.Data{Products: []shopifytest.Product{{ID: 555, Variants: []shopifytest.Variant{
+		{ID: 777, SKU: "CD-HOODIE-ASH", Price: "120.00", Stock: 17, InventoryItemID: 31},
+	}}}}, "")
+	return &mockShopifyServer{Shop: shop, srv: httptest.NewServer(shop)}
 }
 
 // TestMultiStoreBidirectionalE2E proves:
@@ -167,9 +78,9 @@ func TestMultiStoreBidirectionalE2E(t *testing.T) {
 	})
 	_ = iammiddleware.Init(nil)
 
-	shopify1 := newMockShopifyServer("us")
+	shopify1 := newMockShopifyServer()
 	defer shopify1.srv.Close()
-	shopify2 := newMockShopifyServer("eu")
+	shopify2 := newMockShopifyServer()
 	defer shopify2.srv.Close()
 
 	const (
@@ -219,6 +130,8 @@ func TestMultiStoreBidirectionalE2E(t *testing.T) {
 		"shop":               shop1Domain,
 		"currency":           "USD",
 		"syncMode":           "bidirectional",
+		"writes":             hub.WriteKinds,
+		"webhookSecret":      shopifySecret,
 		"externalLocationId": "gid://shopify/Location/101",
 		"endpointUrl":        shopify1.srv.URL,
 		"accessToken":        "shpat_us_secret",
@@ -234,6 +147,8 @@ func TestMultiStoreBidirectionalE2E(t *testing.T) {
 		"shop":               shop2Domain,
 		"currency":           "USD",
 		"syncMode":           "bidirectional",
+		"writes":             hub.WriteKinds,
+		"webhookSecret":      shopifySecret,
 		"externalLocationId": "gid://shopify/Location/202",
 		"endpointUrl":        shopify2.srv.URL,
 		"accessToken":        "shpat_eu_secret",
@@ -367,11 +282,11 @@ func TestMultiStoreBidirectionalE2E(t *testing.T) {
 	}
 
 	// Verify BOTH Shopify Store 1 AND Shopify Store 2 received productSet + discountCodeBasicCreate!
-	if shopify1.countContaining("productSet") != 1 || shopify2.countContaining("productSet") != 1 {
+	if shopify1.Count("productSet") != 1 || shopify2.Count("productSet") != 1 {
 		t.Fatalf("expected 1 productSet on both Shopify stores, got us=%d eu=%d",
-			shopify1.countContaining("productSet"), shopify2.countContaining("productSet"))
+			shopify1.Count("productSet"), shopify2.Count("productSet"))
 	}
-	if shopify1.countContaining("discountCodeBasicCreate") != 1 || shopify2.countContaining("discountCodeBasicCreate") != 1 {
+	if shopify1.Count("discountCodeBasicCreate") != 1 || shopify2.Count("discountCodeBasicCreate") != 1 {
 		t.Fatalf("expected 1 discountCodeBasicCreate on both Shopify stores")
 	}
 
@@ -400,8 +315,8 @@ func TestMultiStoreBidirectionalE2E(t *testing.T) {
 	// 3. ZERO-LOOP ECHO TEST:
 	// Simulate Shopify Store 1, Shopify Store 2, AND WooCommerce all firing products/update
 	// webhooks echoing back the exact product Hanzo just pushed!
-	beforeUS := len(shopify1.snapshot())
-	beforeEU := len(shopify2.snapshot())
+	beforeUS := len(shopify1.Log())
+	beforeEU := len(shopify2.Log())
 
 	for _, shopDom := range []string{shop1Domain, shop2Domain} {
 		echoResp := sendShopifyWebhook(shopDom, "products/update", map[string]any{
@@ -455,15 +370,15 @@ func TestMultiStoreBidirectionalE2E(t *testing.T) {
 		t.Fatalf("expected WooCommerce echoed webhook to be dropped (echoes=1), got %+v", wooEchoBody)
 	}
 
-	if len(shopify1.snapshot()) != beforeUS || len(shopify2.snapshot()) != beforeEU {
+	if len(shopify1.Log()) != beforeUS || len(shopify2.Log()) != beforeEU {
 		t.Fatalf("echoed webhooks caused outbound GraphQL loop! us=%d->%d eu=%d->%d",
-			beforeUS, len(shopify1.snapshot()), beforeEU, len(shopify2.snapshot()))
+			beforeUS, len(shopify1.Log()), beforeEU, len(shopify2.Log()))
 	}
 
 	// 4. MASTER SKU CROSS-STORE INVENTORY SYNC:
 	// Paid order on Shopify Store 1 buys 3 units of "CD-HOODIE-ASH" (20 -> 17)!
-	usInvBefore := shopify1.countContaining("inventorySetQuantities")
-	euInvBefore := shopify2.countContaining("inventorySetQuantities")
+	usInvBefore := shopify1.Count("inventorySetQuantities")
+	euInvBefore := shopify2.Count("inventorySetQuantities")
 
 	paidOrderResp := sendShopifyWebhook(shop1Domain, "orders/paid", map[string]any{
 		"id":               88001,
@@ -485,6 +400,12 @@ func TestMultiStoreBidirectionalE2E(t *testing.T) {
 		b, _ := io.ReadAll(paidOrderResp.Body)
 		t.Fatalf("orders/paid = %d: %s", paidOrderResp.StatusCode, string(b))
 	}
+	// Shopify owns its stock on hand: the order moves none, Shopify's own
+	// inventory webhook does.
+	if r := sendShopifyWebhook(shop1Domain, "inventory_levels/update", map[string]any{"inventory_item_id": 31}); r.StatusCode != http.StatusOK {
+		b, _ := io.ReadAll(r.Body)
+		t.Fatalf("inventory_levels/update = %d: %s", r.StatusCode, string(b))
+	}
 
 	// Canonical stock in carbon-district MUST now be 17!
 	orgDB, err := hub.OrgDB(context.Background(), orgSlug)
@@ -504,10 +425,10 @@ func TestMultiStoreBidirectionalE2E(t *testing.T) {
 
 	// Origin store (Shopify Store 1) must NOT receive inventorySetQuantities back,
 	// while sibling Shopify Store 2 MUST receive inventorySetQuantities(quantity: 17)!
-	if shopify1.countContaining("inventorySetQuantities") != usInvBefore {
+	if shopify1.Count("inventorySetQuantities") != usInvBefore {
 		t.Fatalf("origin Shopify Store 1 should not receive self-inventory push")
 	}
-	if shopify2.countContaining("inventorySetQuantities") != euInvBefore+1 {
+	if shopify2.Count("inventorySetQuantities") != euInvBefore+1 {
 		t.Fatalf("Shopify Store 2 did not receive inventorySetQuantities push!")
 	}
 
@@ -576,7 +497,7 @@ func TestBidirectionalWritebacksAndSignedWooPush(t *testing.T) {
 	})
 	_ = iammiddleware.Init(nil)
 
-	shopifySrv := newMockShopifyServer("wb")
+	shopifySrv := newMockShopifyServer()
 	defer shopifySrv.srv.Close()
 
 	var wooPushOps []string
@@ -646,6 +567,7 @@ func TestBidirectionalWritebacksAndSignedWooPush(t *testing.T) {
 		"provider":    "shopify",
 		"shop":        "wb.myshopify.com",
 		"syncMode":    "bidirectional",
+		"writes":      hub.WriteKinds,
 		"endpointUrl": shopifySrv.srv.URL,
 		"accessToken": "shpat_wb",
 	})
@@ -685,8 +607,8 @@ func TestBidirectionalWritebacksAndSignedWooPush(t *testing.T) {
 	}
 
 	for _, want := range []string{"productSet", "fulfillmentCreateV2", "refundCreate", "marketingActivityUpsertExternal", "flowTriggerReceive"} {
-		if shopifySrv.countContaining(want) < 1 {
-			t.Fatalf("expected Shopify GraphQL mutation %q, calls=%d", want, len(shopifySrv.snapshot()))
+		if shopifySrv.Count(want) < 1 {
+			t.Fatalf("expected Shopify GraphQL mutation %q, calls=%d", want, len(shopifySrv.Log()))
 		}
 	}
 	wooSecretMu.Lock()

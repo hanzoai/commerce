@@ -145,6 +145,9 @@ func releaseOrder(ctx context.Context, org *organization.Organization, pays Paym
 // sweep for orders abandoned mid-checkout; held stock returns on its own at the
 // next hold, this closes the order and the intent.
 func ReleaseExpiredOrders(ctx context.Context, org *organization.Organization, now time.Time) (int, error) {
+	if soldOnShopify(ctx, org) {
+		return 0, nil
+	}
 	pays, _ := PaymentsFor(ctx, org)
 	db := datastore.NewNamespaced(org.Namespaced(ctx))
 	var orders []*order.Order
@@ -421,6 +424,9 @@ func stripeWebhook(c *zip.Ctx) error {
 	}
 	if org.NativeCheckout != "test" && org.NativeCheckout != "live" {
 		return http.Render(c, 200, map[string]any{"ignored": "native_checkout_disabled"})
+	}
+	if soldOnShopify(c.Context(), org) {
+		return http.Render(c, 200, map[string]any{"ignored": "sold_on_shopify"})
 	}
 	ctx := c.Context()
 	pays, err := PaymentsFor(ctx, org)

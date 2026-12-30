@@ -41,7 +41,7 @@ func (e *Engine) PublishCampaignActivity(ctx context.Context, orgId, originSourc
 	}
 	hash := HashValue(act)
 	for _, dst := range sources {
-		if dst.SourceId == originSourceId || !CanPublish(dst) {
+		if dst.SourceId == originSourceId || !Allows(dst, OpCampaignActivity) {
 			continue
 		}
 		_ = e.enqueueAndDeliver(ctx, orgDB, dst, OpCampaignActivity, EntityCampaign, act.CampaignId, "", "", act, hash)
@@ -77,6 +77,11 @@ func (e *Engine) DeleteExternalEntity(ctx context.Context, orgId, originSourceId
 		u := user.New(orgDB)
 		if err := u.GetById(cid); err == nil {
 			_ = u.Delete()
+		}
+	case EntityCollection:
+		if col := findCollection(orgDB, cid, ""); col != nil {
+			col.Published, col.Available = false, false
+			return col.Put()
 		}
 	}
 	return nil
@@ -227,11 +232,14 @@ func (e *Engine) ReconcileSource(ctx context.Context, orgId, sourceId string) (m
 		return nil, err
 	}
 	counts := map[string]int{"products": 0, "coupons": 0}
-	if !CanPublish(src) {
-		return counts, nil
+	if err := e.pull(ctx, src, counts); err != nil {
+		return counts, err
 	}
 	prods := make([]*product.Product, 0)
 	_, _ = orgDB.Query("product").GetAll(&prods)
+	if !Allows(src, OpProductUpsert) {
+		prods = nil
+	}
 	for _, p := range prods {
 		bound := product.New(orgDB)
 		if err := bound.GetById(p.Id_); err != nil {
@@ -254,6 +262,9 @@ func (e *Engine) ReconcileSource(ctx context.Context, orgId, sourceId string) (m
 	}
 	cpns := make([]*coupon.Coupon, 0)
 	_, _ = orgDB.Query("coupon").GetAll(&cpns)
+	if !Allows(src, OpCouponUpsert) {
+		cpns = nil
+	}
 	for _, c := range cpns {
 		cc := CanonicalCoupon{
 			CanonicalId: c.Id_,
@@ -286,6 +297,9 @@ func (e *Engine) ReconcileSource(ctx context.Context, orgId, sourceId string) (m
 }
 
 func (e *Engine) enqueueAndDeliver(ctx context.Context, orgDB *datastore.Datastore, dst *StoreSource, op, entityKind, canonicalID, extID, sku string, payload any, hash string) error {
+	if !Allows(dst, op) {
+		return nil
+	}
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return err

@@ -23,6 +23,7 @@ import (
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/events"
 	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/middleware"
 	"hanzo.ai/commerce/models/coupon"
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/models/product"
@@ -31,6 +32,7 @@ import (
 	"hanzo.ai/commerce/payment"
 	"hanzo.ai/commerce/payment/processor"
 	squareprovider "hanzo.ai/commerce/payment/providers/square"
+	"hanzo.ai/commerce/source/hub"
 	"hanzo.ai/commerce/util/json/http"
 )
 
@@ -420,6 +422,20 @@ func squareCheckoutCredentials(org *organization.Organization) (token, locationI
 // Currently implemented using Square Payment Links (hosted checkout URL).
 // When providerHint is "wire", returns wire transfer instructions instead.
 func Sessions(c *zip.Ctx) error {
+	// A store that sells on Shopify has one way to pay: Shopify's checkout.
+	if HandOff != nil {
+		if handled, err := HandOff(c); handled {
+			return err
+		}
+	}
+	if org, ok := middleware.GetOrganizationOK(c); ok {
+		if sellers, err := hub.ShopifySellers(c.Context(), org.Name); err != nil || len(sellers) > 0 {
+			return http.Fail(c, 503, "Checkout is not available", ErrSoldOnShopify)
+		}
+	}
+	if middleware.IsPublicStorefrontCart(c) {
+		return http.Fail(c, 401, "Authentication required", errors.New("a storefront key is required"))
+	}
 	var req checkoutSessionRequest
 	if err := c.Bind(&req); err != nil {
 		return http.Fail(c, 400, "Invalid request", err)

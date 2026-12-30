@@ -70,6 +70,17 @@ func isShopperOf(claims *authz.Claims, org string) bool {
 		claims.Home() != org
 }
 
+// requestShopper is the subject of the signed-in shopper of this storefront, "" for
+// anyone else.
+func requestShopper(c *zip.Ctx) string {
+	claims := iammiddleware.Shopper(c)
+	org, ok := middleware.GetOrganizationOK(c)
+	if claims == nil || !ok || org == nil || !isShopperOf(claims, org.Name) {
+		return ""
+	}
+	return claims.Subject
+}
+
 // findOrCreateCustomer is the one customer of an IAM subject in db's org.
 //
 // A record the shop already holds for the address is claimed only when IAM has

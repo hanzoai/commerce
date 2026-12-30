@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -21,6 +20,7 @@ import (
 	"hanzo.ai/commerce/middleware/iammiddleware"
 	"hanzo.ai/commerce/source/hub"
 	"hanzo.ai/commerce/source/shopify"
+	"hanzo.ai/commerce/source/shopify/shopifytest"
 )
 
 const (
@@ -30,15 +30,14 @@ const (
 	roOrg          = "carbon-district"
 )
 
-// readOnlyHarness is the Shopify app mounted against a mock Shopify that
-// grants the given access scopes and records every Admin GraphQL call.
+// readOnlyHarness is the Shopify app mounted against the test double, which
+// grants the given access scopes.
 type readOnlyHarness struct {
-	t       *testing.T
-	app     *zip.App
-	mock    *httptest.Server
-	jwt     string
-	mu      sync.Mutex
-	queries []string
+	t    *testing.T
+	app  *zip.App
+	shop *shopifytest.Shop
+	mock *httptest.Server
+	jwt  string
 }
 
 func newReadOnlyHarness(t *testing.T, scopes []string) *readOnlyHarness {
@@ -47,37 +46,8 @@ func newReadOnlyHarness(t *testing.T, scopes []string) *readOnlyHarness {
 	_ = iammiddleware.Init(nil)
 	now := time.Unix(1793016000, 0)
 
-	h := &readOnlyHarness{t: t}
-	h.mock = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if r.URL.Path == "/admin/oauth/access_token" {
-			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "shpat_exchanged"})
-			return
-		}
-		var req struct {
-			Query string `json:"query"`
-		}
-		_ = json.NewDecoder(r.Body).Decode(&req)
-		h.mu.Lock()
-		h.queries = append(h.queries, req.Query)
-		h.mu.Unlock()
-		switch {
-		case strings.Contains(req.Query, "accessScopes"):
-			handles := make([]map[string]string, 0, len(scopes))
-			for _, sc := range scopes {
-				handles = append(handles, map[string]string{"handle": sc})
-			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{
-				"currentAppInstallation": map[string]any{"accessScopes": handles},
-			}})
-		case strings.Contains(req.Query, "webPixelCreate"):
-			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{
-				"webPixelCreate": map[string]any{"webPixel": map[string]any{"id": "gid://shopify/WebPixel/1"}, "userErrors": []any{}},
-			}})
-		default:
-			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{}})
-		}
-	}))
+	h := &readOnlyHarness{t: t, shop: shopifytest.New(shopifytest.Data{Shop: roShop, Scopes: scopes}, roClientSecret)}
+	h.mock = httptest.NewServer(h.shop)
 	t.Cleanup(h.mock.Close)
 
 	h.app = zip.New(zip.Config{DisableStartupMessage: true})
@@ -140,16 +110,7 @@ func (h *readOnlyHarness) connect(fields map[string]any) (int, string) {
 	return h.do(req)
 }
 
-func (h *readOnlyHarness) sawQuery(substr string) bool {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	for _, q := range h.queries {
-		if strings.Contains(q, substr) {
-			return true
-		}
-	}
-	return false
-}
+func (h *readOnlyHarness) sawQuery(text string) bool { return h.shop.Count(text) > 0 }
 
 // The IAM redirect that completes linking carries no syncMode. That used to
 // connect the store bidirectionally, so the next product edit in Hanzo was

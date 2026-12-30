@@ -131,7 +131,7 @@ $('save').onclick = async () => {
 call('/session').then(show, fail);
 `
 
-const viewJS = `export const api = '/v1/source/shopify';
+const viewJS = `export const api = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 
 const labels = {product: 'Products', customer: 'Customers', order: 'Orders'};
 

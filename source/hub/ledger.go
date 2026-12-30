@@ -10,9 +10,11 @@ import (
 	"errors"
 	"sort"
 	"strings"
+	"time"
 
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/types"
 )
 
 // CanonicalVariant is the provider-neutral variant representation hashed by SyncLedger.
@@ -47,6 +49,8 @@ type CanonicalProduct struct {
 	Inventory   int                `json:"inventory"`
 	Images      []string           `json:"images,omitempty"`
 	Variants    []CanonicalVariant `json:"variants,omitempty"`
+	// UpdatedAt is the external store's time of this state.
+	UpdatedAt time.Time `json:"updatedAt,omitempty"`
 }
 
 // CanonicalCollection is the provider-neutral collection representation.
@@ -58,6 +62,8 @@ type CanonicalCollection struct {
 	Description string   `json:"description,omitempty"`
 	Published   bool     `json:"published"`
 	ProductSKUs []string `json:"productSkus,omitempty"`
+	// ProductExternalIds are the members; nil leaves them as they are.
+	ProductExternalIds []string `json:"productExternalIds,omitempty"`
 }
 
 // CanonicalCustomer is the provider-neutral customer & marketing consent representation.
@@ -100,6 +106,14 @@ type CanonicalOrder struct {
 	Lines            []CanonicalOrderLine `json:"lines,omitempty"`
 	MarketingConsent string               `json:"marketingConsent,omitempty"`
 	ConsentUpdatedAt string               `json:"consentUpdatedAt,omitempty"`
+	// CartId is the commerce cart the order says it came from. It is believed
+	// only for a cart that was handed to this store.
+	CartId          string         `json:"cartId,omitempty"`
+	UpdatedAt       time.Time      `json:"updatedAt,omitempty"`
+	SubtotalCents   currency.Cents `json:"subtotalCents,omitempty"`
+	ShippingCents   currency.Cents `json:"shippingCents,omitempty"`
+	TaxCents        currency.Cents `json:"taxCents,omitempty"`
+	ShippingAddress types.Address  `json:"shippingAddress,omitempty"`
 }
 
 // CanonicalCoupon is the provider-neutral coupon/discount representation.

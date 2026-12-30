@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/models/collection"
 	"hanzo.ai/commerce/models/product"
 	"hanzo.ai/commerce/models/types/currency"
@@ -39,6 +40,7 @@ type Engine struct {
 	mu      sync.RWMutex
 	drivers map[string]OutboundDriver
 	skuMu   sync.Mutex
+	orderMu sync.Mutex
 }
 
 // NewEngine constructs a new bidirectional multi-store Engine.
@@ -137,14 +139,28 @@ func (e *Engine) IngestProduct(ctx context.Context, orgId, originSourceId string
 		canonicalID = existingProd.Id()
 	}
 
-	// Loop-free echo check: drop immediately if hash matches LastSyncedHash or PendingOutboundHash!
 	if originSourceId != "" && canonicalID != "" {
-		echo, err := CheckEcho(orgDB, orgId, originSourceId, EntityProduct, canonicalID, in.ExternalId, hash)
+		l, err := GetLedger(orgDB, originSourceId, EntityProduct, canonicalID)
 		if err != nil {
 			return nil, false, err
 		}
-		if echo {
-			return existingProd, true, nil
+		if l != nil && !in.UpdatedAt.IsZero() && in.UpdatedAt.Before(l.SourceUpdatedAt) {
+			return existingProd, true, nil // older than what is already applied
+		}
+		// Only a store Hanzo writes to can echo. One it only reads is taken as
+		// it comes: the hash does not cover every field.
+		if CanPublish(origin) {
+			echo, err := CheckEcho(orgDB, orgId, originSourceId, EntityProduct, canonicalID, in.ExternalId, hash)
+			if err != nil {
+				return nil, false, err
+			}
+			if echo {
+				// An echo of our own push is where its variant ids are learned.
+				if err := bindVariants(orgDB, orgId, originSourceId, existingProd, in.Variants); err != nil {
+					return nil, false, err
+				}
+				return existingProd, true, nil
+			}
 		}
 	}
 
@@ -244,7 +260,13 @@ func (e *Engine) IngestProduct(ctx context.Context, orgId, originSourceId string
 	in.CanonicalId = canonicalID
 
 	if originSourceId != "" {
+		if err := bindVariants(orgDB, orgId, originSourceId, prod, in.Variants); err != nil {
+			return nil, false, err
+		}
 		if err := RecordInbound(orgDB, orgId, originSourceId, EntityProduct, canonicalID, in.ExternalId, hash); err != nil {
+			return nil, false, err
+		}
+		if err := recordSourceTime(orgDB, originSourceId, EntityProduct, canonicalID, in.UpdatedAt); err != nil {
 			return nil, false, err
 		}
 		origin.ProductsRead++
@@ -328,7 +350,7 @@ func (e *Engine) FanOutProduct(ctx context.Context, orgId, originSourceId string
 	}
 	hash := HashProduct(cp)
 	for _, dst := range sources {
-		if dst.SourceId == originSourceId || !CanPublish(dst) {
+		if dst.SourceId == originSourceId || !Allows(dst, OpProductUpsert) {
 			continue
 		}
 		ledger, _ := GetLedger(orgDB, dst.SourceId, EntityProduct, cp.CanonicalId)
@@ -355,6 +377,44 @@ func (e *Engine) FanOutProduct(ctx context.Context, orgId, originSourceId string
 	return nil
 }
 
+// bindVariants records which external variant each of prod's variants is, so a
+// cart line can be named to the external store and its stock found again.
+func bindVariants(db *datastore.Datastore, orgId, sourceId string, prod *product.Product, in []CanonicalVariant) error {
+	if sourceId == "" || prod == nil {
+		return nil
+	}
+	for i, cv := range in {
+		if cv.ExternalId == "" {
+			continue
+		}
+		sku := strings.TrimSpace(cv.SKU)
+		if sku == "" {
+			sku = fmt.Sprintf("%s-%d", prod.SKU, i+1)
+		}
+		v := findOrNewVariant(db, prod.Id(), sku)
+		if v.Id_ == "" {
+			continue
+		}
+		if err := RecordInbound(db, orgId, sourceId, EntityVariant, v.Id(), cv.ExternalId, cv.ExternalId); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func recordSourceTime(db *datastore.Datastore, sourceId, entityKind, canonicalId string, at time.Time) error {
+	if at.IsZero() {
+		return nil
+	}
+	l, err := GetLedger(db, sourceId, entityKind, canonicalId)
+	if err != nil || l == nil {
+		return err
+	}
+	l.SetId(ledgerStorageID(sourceId, entityKind, canonicalId))
+	l.SourceUpdatedAt = at
+	return l.Put()
+}
+
 // IngestCollection upserts a CanonicalCollection and fans out to sibling stores.
 func (e *Engine) IngestCollection(ctx context.Context, orgId, originSourceId string, in CanonicalCollection) (*collection.Collection, bool, error) {
 	orgDB, err := OrgDB(ctx, orgId)
@@ -365,10 +425,11 @@ func (e *Engine) IngestCollection(ctx context.Context, orgId, originSourceId str
 		in.Slug = makeSlug(in.Name)
 	}
 	hash := HashValue(struct {
-		Slug string `json:"slug"`
-		Name string `json:"name"`
-		Pub  bool   `json:"pub"`
-	}{in.Slug, in.Name, in.Published})
+		Slug    string   `json:"slug"`
+		Name    string   `json:"name"`
+		Pub     bool     `json:"pub"`
+		Members []string `json:"members"`
+	}{in.Slug, in.Name, in.Published, in.ProductExternalIds})
 
 	cid := in.CanonicalId
 	if cid == "" && originSourceId != "" && in.ExternalId != "" {
@@ -378,13 +439,20 @@ func (e *Engine) IngestCollection(ctx context.Context, orgId, originSourceId str
 	if col != nil {
 		cid = col.Id()
 	}
-	if originSourceId != "" && cid != "" {
+	if originSourceId != "" && cid != "" && canPublishID(ctx, orgId, originSourceId) {
 		if echo, _ := CheckEcho(orgDB, orgId, originSourceId, EntityCollection, cid, in.ExternalId, hash); echo {
 			return col, true, nil
 		}
 	}
+	members := make([]string, 0, len(in.ProductExternalIds))
+	for _, ext := range in.ProductExternalIds {
+		if pid, ok := ResolveCanonicalID(orgDB, originSourceId, EntityProduct, ext); ok {
+			members = append(members, pid)
+		}
+	}
 	if col == nil {
 		col = collection.New(orgDB)
+		col.ProductIds = members
 		col.Slug = in.Slug
 		col.Name = in.Name
 		col.Description = in.Description
@@ -394,7 +462,9 @@ func (e *Engine) IngestCollection(ctx context.Context, orgId, originSourceId str
 			return nil, false, err
 		}
 	} else {
-		col.Init(orgDB)
+		if in.ProductExternalIds != nil {
+			col.ProductIds = members
+		}
 		col.Name = in.Name
 		col.Description = in.Description
 		col.Published = in.Published
@@ -514,7 +584,7 @@ func (e *Engine) FanOutCustomerConsent(ctx context.Context, orgId, originSourceI
 	}{strings.ToLower(strings.TrimSpace(cc.Email)), cc.MarketingConsent})
 
 	for _, dst := range sources {
-		if dst.SourceId == originSourceId || !CanPublish(dst) {
+		if dst.SourceId == originSourceId || !Allows(dst, OpCustomerConsent) {
 			continue
 		}
 		extID := ""

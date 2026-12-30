@@ -19,7 +19,6 @@ import (
 	"hanzo.ai/commerce/log"
 	"hanzo.ai/commerce/middleware"
 	"hanzo.ai/commerce/middleware/iammiddleware"
-	"hanzo.ai/commerce/models/idempotencykey"
 	"hanzo.ai/commerce/source/hub"
 )
 
@@ -39,6 +38,7 @@ func NewService(cfg Config, engine *hub.Engine, httpClient *http.Client) *Servic
 		engine = hub.Default()
 	}
 	drv := NewDriver(httpClient)
+	drv.Config = cfg
 	engine.RegisterDriver(drv)
 	svc := &Service{
 		Config: cfg,
@@ -123,7 +123,7 @@ func (s *Service) sessionStatusJSON(ctx context.Context, shop string, src *hub.S
 
 	backfillStatus := src.LastBackfillStatus
 	if backfillStatus == "" {
-		backfillStatus = "COMPLETED"
+		backfillStatus = "PENDING" // until a reconcile has read the store
 	}
 	syncRows := []map[string]any{
 		{"kind": "product", "status": backfillStatus, "count": src.ProductsRead, "written": src.ProductsWritten},
@@ -168,17 +168,17 @@ func (s *Service) handleSession(c *zip.Ctx) error {
 	// Only a connected store takes a token here: a disconnected or uninstalled
 	// one is reconnected through /link, which states its mode again.
 	if src != nil && src.OrgId != "" && src.Status == hub.StatusActive {
-		creds, _ := hub.OpenCredentials(ctx, src.OrgId, src.SourceId, src.SealedCredential)
-		if creds.AccessToken == "" {
+		if _, err := s.credentials(ctx, src); err != nil {
 			secretsList := s.Config.clientSecrets(ctx)
 			if cid := s.Config.clientID(ctx); cid != "" && len(secretsList) > 0 {
-				if tok, exErr := s.Driver.ExchangeOfflineToken(ctx, claims.Shop, src.EndpointURL, cid, secretsList[0], rawJWT); exErr == nil && tok != "" {
+				if tok, exErr := s.Driver.ExchangeOfflineToken(ctx, claims.Shop, src.EndpointURL, cid, secretsList[0], rawJWT); exErr == nil {
 					updated, err := hub.RegisterSource(ctx, hub.RegisterInput{
 						OrgId:       src.OrgId,
 						SourceId:    src.SourceId,
 						Provider:    hub.ProviderShopify,
 						Shop:        claims.Shop,
-						Credentials: &hub.SourceCredentials{AccessToken: tok},
+						Credentials: &tok,
+						Proven:      true,
 					})
 					if err != nil {
 						if errors.Is(err, hub.ErrTokenNotReadOnly) || errors.Is(err, hub.ErrTokenUnverified) {
@@ -216,7 +216,8 @@ func (s *Service) handleLink(c *zip.Ctx) error {
 	if iamClient == "" {
 		iamClient = "hanzo-shopify"
 	}
-	redirectURI := s.Config.publicBaseURL() + "/v1/source/shopify/callback"
+	// Beside this route, wherever the host mounted it.
+	redirectURI := s.Config.publicBaseURL() + strings.TrimSuffix(c.Path(), "link") + "callback"
 	u, _ := url.Parse(authURL)
 	q := u.Query()
 	q.Set("client_id", iamClient)
@@ -289,6 +290,7 @@ func (s *Service) handleCallback(c *zip.Ctx) error {
 		Currency:           bodyReq.Currency,
 		EndpointURL:        bodyReq.EndpointURL,
 		Credentials:        creds,
+		Proven:             true, // the state came from Shopify's session token
 	})
 	if err != nil {
 		if errors.Is(err, hub.ErrSourceConflict) {
@@ -299,10 +301,6 @@ func (s *Service) handleCallback(c *zip.Ctx) error {
 		}
 		return c.JSON(http.StatusBadRequest, map[string]any{"message": err.Error()})
 	}
-	src.LastBackfillStatus = "COMPLETED"
-	src.SetId(hub.StoreSourceStorageID(src.SourceId))
-	_ = src.Put()
-
 	if c.Method() == http.MethodPost {
 		return c.JSON(http.StatusOK, s.sessionStatusJSON(ctx, shop, src))
 	}
@@ -332,10 +330,13 @@ func (s *Service) handlePixel(c *zip.Ctx) error {
 		return c.JSON(http.StatusConflict, map[string]any{"message": "Connect this store to a Hanzo account first."})
 	}
 	// Installing the pixel writes to the store (webPixelCreate/Update).
+	if hub.CanPublish(src) && !hub.Allows(src, hub.OpPixel) {
+		return c.JSON(http.StatusForbidden, map[string]any{"message": "Marketing writes are off for this store, so Hanzo does not install the pixel on it."})
+	}
 	if !hub.CanPublish(src) {
 		return c.JSON(http.StatusForbidden, map[string]any{"message": "This store is connected read-only (" + src.SyncMode + "), so Hanzo does not install the pixel on it."})
 	}
-	creds, _ := hub.OpenCredentials(ctx, src.OrgId, src.SourceId, src.SealedCredential)
+	creds, _ := s.credentials(ctx, src)
 	pixelID, err := s.Driver.ActivatePixel(ctx, src, creds, pk)
 	if err != nil {
 		return c.JSON(http.StatusBadGateway, map[string]any{"message": err.Error()})
@@ -405,220 +406,4 @@ func (s *Service) refuseToken(c *zip.Ctx, err error) error {
 		return c.JSON(http.StatusForbidden, map[string]any{"message": err.Error()})
 	}
 	return c.JSON(http.StatusBadGateway, map[string]any{"message": err.Error()})
-}
-
-func (s *Service) candidateWebhookSecrets(ctx context.Context, src *hub.StoreSource) []string {
-	list := s.Config.clientSecrets(ctx)
-	if src != nil && src.SealedCredential != "" {
-		if creds, err := hub.OpenCredentials(ctx, src.OrgId, src.SourceId, src.SealedCredential); err == nil && creds.WebhookSecret != "" {
-			list = append(list, creds.WebhookSecret)
-		}
-	}
-	return list
-}
-
-func (s *Service) handleWebhook(c *zip.Ctx) error {
-	ctx := c.Context()
-	rawBody := c.Body()
-	hmacHdr := c.Header("X-Shopify-Hmac-Sha256")
-	shopHdr := strings.ToLower(strings.TrimSpace(c.Header("X-Shopify-Shop-Domain")))
-	topic := strings.ToLower(strings.TrimSpace(c.Header("X-Shopify-Topic")))
-	webhookID := strings.TrimSpace(c.Header("X-Shopify-Webhook-Id"))
-
-	var src *hub.StoreSource
-	if shopHdr != "" {
-		src, _ = hub.LookupByShop(ctx, hub.ProviderShopify, shopHdr)
-	}
-	// Mandatory Shopify App Store compliance: 401 on missing or invalid HMAC!
-	if !VerifyWebhookHMAC(hmacHdr, rawBody, s.candidateWebhookSecrets(ctx, src)...) {
-		return c.JSON(http.StatusUnauthorized, map[string]any{"error": "invalid webhook hmac"})
-	}
-
-	// Deduplicate webhook deliveries by X-Shopify-Webhook-Id in the system store.
-	var guard *idempotencykey.IdempotencyKey
-	if webhookID != "" {
-		rec, replay, err := idempotencykey.Begin(hub.SystemDB(ctx), "shopify-webhook", shopHdr+":"+webhookID)
-		if err != nil {
-			return c.JSON(http.StatusServiceUnavailable, map[string]any{"error": "guard unavailable"})
-		}
-		if replay {
-			return c.JSON(http.StatusOK, map[string]any{"ok": true, "duplicate": true})
-		}
-		guard = rec
-	}
-	done := func(payload map[string]any) error {
-		if guard != nil {
-			_ = idempotencykey.Complete(guard, "ok")
-		}
-		return c.JSON(http.StatusOK, payload)
-	}
-
-	// Mandatory privacy compliance topics succeed with 200 even if the shop is already unlinked.
-	switch topic {
-	case "customers/data_request":
-		if src != nil && src.OrgId != "" {
-			var dr struct {
-				Customer struct {
-					ID    any    `json:"id"`
-					Email string `json:"email"`
-				} `json:"customer"`
-			}
-			_ = json.Unmarshal(rawBody, &dr)
-			data, _ := s.Engine.ExportCustomer(ctx, src.OrgId, src.SourceId, stringifyID(dr.Customer.ID), dr.Customer.Email)
-			return done(map[string]any{"ok": true, "export": data})
-		}
-		return done(map[string]any{"ok": true})
-
-	case "customers/redact":
-		if src != nil && src.OrgId != "" {
-			var rr struct {
-				Customer struct {
-					ID    any    `json:"id"`
-					Email string `json:"email"`
-				} `json:"customer"`
-			}
-			_ = json.Unmarshal(rawBody, &rr)
-			n, _ := s.Engine.EraseCustomer(ctx, src.OrgId, src.SourceId, stringifyID(rr.Customer.ID), rr.Customer.Email)
-			return done(map[string]any{"ok": true, "erased": n})
-		}
-		return done(map[string]any{"ok": true})
-
-	case "shop/redact", "app/uninstalled":
-		if src != nil && src.OrgId != "" {
-			_ = hub.DisconnectSource(ctx, src.OrgId, src.SourceId, hub.StatusUninstalled)
-		}
-		return done(map[string]any{"ok": true})
-	}
-
-	if src == nil || src.OrgId == "" || src.Status != hub.StatusActive {
-		return done(map[string]any{"ok": true, "ignored": "unlinked"})
-	}
-
-	switch topic {
-	case "app_subscriptions/update":
-		var sub struct {
-			AppSubscription struct {
-				Name   string `json:"name"`
-				Status string `json:"status"`
-			} `json:"app_subscription"`
-		}
-		_ = json.Unmarshal(rawBody, &sub)
-		src.PlanHandle = strings.ToLower(strings.ReplaceAll(strings.TrimSpace(sub.AppSubscription.Name), " ", "_"))
-		src.PlanActive = strings.EqualFold(sub.AppSubscription.Status, "ACTIVE")
-		src.SetId(hub.StoreSourceStorageID(src.SourceId))
-		_ = src.Put()
-		return done(map[string]any{"ok": true})
-
-	case "bulk_operations/finish":
-		src.LastBackfillStatus = "COMPLETED"
-		src.LastSyncedAt = s.now().UTC()
-		src.SetId(hub.StoreSourceStorageID(src.SourceId))
-		_ = src.Put()
-		return done(map[string]any{"ok": true})
-
-	case "products/create", "products/update":
-		cp, err := NormalizeProduct(rawBody, src.Currency)
-		if err != nil {
-			return c.JSON(http.StatusBadRequest, map[string]any{"error": err.Error()})
-		}
-		_, echo, err := s.Engine.IngestProduct(ctx, src.OrgId, src.SourceId, cp)
-		if err != nil {
-			return c.JSON(http.StatusInternalServerError, map[string]any{"error": err.Error()})
-		}
-		return done(map[string]any{"ok": true, "echo": echo})
-
-	case "products/delete":
-		var del struct {
-			ID any `json:"id"`
-		}
-		_ = json.Unmarshal(rawBody, &del)
-		_ = s.Engine.DeleteExternalEntity(ctx, src.OrgId, src.SourceId, hub.EntityProduct, stringifyID(del.ID))
-		return done(map[string]any{"ok": true})
-
-	case "orders/paid", "orders/updated":
-		co, err := NormalizeOrder(rawBody, src.Currency, topic == "orders/paid")
-		if err != nil {
-			return c.JSON(http.StatusBadRequest, map[string]any{"error": err.Error()})
-		}
-		_, echo, err := s.Engine.IngestOrder(ctx, src.OrgId, src.SourceId, co)
-		if err != nil {
-			return c.JSON(http.StatusInternalServerError, map[string]any{"error": err.Error()})
-		}
-		return done(map[string]any{"ok": true, "echo": echo})
-
-	case "orders/delete":
-		var del struct {
-			ID any `json:"id"`
-		}
-		_ = json.Unmarshal(rawBody, &del)
-		_ = s.Engine.DeleteExternalEntity(ctx, src.OrgId, src.SourceId, hub.EntityOrder, stringifyID(del.ID))
-		return done(map[string]any{"ok": true})
-
-	case "customers/create", "customers/update", "customers_email_marketing_consent/update":
-		cc, err := NormalizeCustomer(rawBody)
-		if err != nil {
-			return c.JSON(http.StatusBadRequest, map[string]any{"error": err.Error()})
-		}
-		_, echo, err := s.Engine.IngestCustomer(ctx, src.OrgId, src.SourceId, cc)
-		if err != nil {
-			return c.JSON(http.StatusInternalServerError, map[string]any{"error": err.Error()})
-		}
-		return done(map[string]any{"ok": true, "echo": echo})
-
-	case "customers/delete":
-		var del struct {
-			ID any `json:"id"`
-		}
-		_ = json.Unmarshal(rawBody, &del)
-		_ = s.Engine.DeleteExternalEntity(ctx, src.OrgId, src.SourceId, hub.EntityCustomer, stringifyID(del.ID))
-		return done(map[string]any{"ok": true})
-	}
-
-	return done(map[string]any{"ok": true})
-}
-
-func (s *Service) handleFlow(c *zip.Ctx) error {
-	ctx := c.Context()
-	rawBody := c.Body()
-	hmacHdr := c.Header("X-Shopify-Hmac-Sha256")
-
-	var payload struct {
-		ShopDomain  string `json:"shopify_domain"`
-		Handle      string `json:"handle"`
-		ActionRunID string `json:"action_run_id"`
-		Properties  struct {
-			CustomerID string `json:"customer_id"`
-		} `json:"properties"`
-	}
-	_ = json.Unmarshal(rawBody, &payload)
-
-	var src *hub.StoreSource
-	if payload.ShopDomain != "" {
-		src, _ = hub.LookupByShop(ctx, hub.ProviderShopify, strings.ToLower(payload.ShopDomain))
-	}
-	if !VerifyWebhookHMAC(hmacHdr, rawBody, s.candidateWebhookSecrets(ctx, src)...) {
-		return c.JSON(http.StatusUnauthorized, map[string]any{"error": "invalid flow hmac"})
-	}
-	if payload.ActionRunID != "" {
-		rec, replay, err := idempotencykey.Begin(hub.SystemDB(ctx), "shopify-flow", payload.ActionRunID)
-		if err != nil {
-			return c.JSON(http.StatusServiceUnavailable, map[string]any{"error": "guard unavailable"})
-		}
-		if replay {
-			return c.JSON(http.StatusOK, map[string]any{"ok": true, "duplicate": true})
-		}
-		defer func() { _ = idempotencykey.Complete(rec, "ok") }()
-	}
-	if src == nil || src.OrgId == "" || src.Status != hub.StatusActive {
-		return c.JSON(http.StatusOK, map[string]any{"ok": true, "ignored": "unlinked"})
-	}
-	if payload.Handle == "" || payload.Handle == "hanzo-send-customer" {
-		creds, _ := hub.OpenCredentials(ctx, src.OrgId, src.SourceId, src.SealedCredential)
-		if creds.AccessToken != "" && payload.Properties.CustomerID != "" {
-			if cc, err := s.Driver.FetchCustomer(ctx, src, creds, payload.Properties.CustomerID); err == nil {
-				_, _, _ = s.Engine.IngestCustomer(ctx, src.OrgId, src.SourceId, cc)
-			}
-		}
-	}
-	return c.JSON(http.StatusOK, map[string]any{"ok": true})
 }
