@@ -68,7 +68,7 @@ func shopifyCheckout(c *zip.Ctx) (bool, error) {
 		return true, http.Fail(c, 503, "Checkout is not available", err)
 	}
 	if len(sellers) == 0 {
-		return false, nil
+		return ownCheckout(c, org)
 	}
 	setCartNoStoreHeaders(c)
 	var req handOffRequest
@@ -131,6 +131,22 @@ func shopifyCheckout(c *zip.Ctx) (bool, error) {
 		return true, http.Fail(c, 500, "Failed to start checkout", err)
 	}
 	return true, http.Render(c, 200, map[string]any{"checkoutUrl": url, "sessionId": car.Id()})
+}
+
+// ownCheckout answers a storefront cart of a store that takes payment itself: a
+// session with no hosted address, so the storefront shows its own checkout. A
+// request that names no cart is the merchant's own session and is left to it.
+func ownCheckout(c *zip.Ctx, org *organization.Organization) (bool, error) {
+	var req handOffRequest
+	if err := decodeOptionalJSON(c.Body(), &req); err != nil || strings.TrimSpace(req.CartID) == "" {
+		return false, nil
+	}
+	setCartNoStoreHeaders(c)
+	car, _, owned := findOwnedCart(c, org, strings.TrimSpace(req.CartID))
+	if !owned {
+		return true, http.Fail(c, 404, "Cart not found", nil)
+	}
+	return true, http.Render(c, 200, map[string]any{"sessionId": car.Id()})
 }
 
 func lineRefused(car *cart.Cart, i int, reason string) error {
