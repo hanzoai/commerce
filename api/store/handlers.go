@@ -24,7 +24,6 @@ func RouteCore(router *zip.Group, args ...zip.Handler) {
 }
 
 func route(router *zip.Group, withStorefront bool, args ...zip.Handler) {
-	adminRequired := middleware.TokenRequired(permission.Admin)
 	publishedRequired := middleware.TokenRequired(permission.Admin, permission.Published)
 	// A store's listings are the org's own merchandising: its admin reads and
 	// writes them with the store bits it already holds for the store itself.
@@ -61,7 +60,7 @@ func route(router *zip.Group, withStorefront bool, args ...zip.Handler) {
 	// Mint the org's least-privilege Published storefront read key (design
 	// path b). Admin-gated + org-bound; the returned token is stored in KMS and
 	// injected as HANZO_COMMERCE_STOREFRONT_TOKEN on the storefront.
-	api.POST("/token", adminRequired, namespaced, mintStorefrontToken)
+	api.POST("/token", middleware.TokenRequired(permission.Admin, permission.WriteStore), namespaced, mintStorefrontToken)
 
 	// The signed-in shopper's own customer record, in the storefront's org.
 	api.GET("/customers/me", publicStorefrontRead, namespaced, getStoreCustomer)
