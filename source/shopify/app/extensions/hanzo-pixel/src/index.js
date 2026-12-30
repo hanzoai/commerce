@@ -8,7 +8,9 @@ register(({analytics, settings, init}) => {
     analytics.subscribe(name, (event) => {
       fetch(endpoint + '?ingest_key=' + encodeURIComponent(settings.key), {
         method: 'POST',
-        headers: {'content-type': 'application/json'},
+        // A request that needs no preflight: the pixel's sandbox has no
+        // origin for the server to allow, and no answer is read.
+        mode: 'no-cors',
         body: JSON.stringify({batch: [capture(event, shop)]}),
         keepalive: true,
       });
