@@ -91,7 +91,7 @@ const basketCount = async (page) => (await page.locator('[data-testid="product-r
  */
 async function payOnShopify(page, email, prefilled = "", { asTest = false } = {}) {
   await page.getByTestId("checkout-button").click()
-  await page.waitForURL(`${SHOPIFY}/cart/c/**`)
+  await page.waitForURL(`${SHOPIFY}/**/cart/c/**`)
   const lines = await page.locator("li").allInnerTexts()
   must(lines.length === 1 && lines[0].includes(" x 1 at "), `checkout lists ${JSON.stringify(lines)}`)
   const at = (name) => page.locator(`input[name="${name}"]`)
