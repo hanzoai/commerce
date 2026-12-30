@@ -89,7 +89,7 @@ const basketCount = async (page) => (await page.locator('[data-testid="product-r
  * The double's checkout lists what Shopify was handed. The buyer types where it
  * goes there, so what the shop shows afterwards can only have come from the order.
  */
-async function payOnShopify(page, email, prefilled = "") {
+async function payOnShopify(page, email, prefilled = "", { asTest = false } = {}) {
   await page.getByTestId("checkout-button").click()
   await page.waitForURL(`${SHOPIFY}/cart/c/**`)
   const lines = await page.locator("li").allInnerTexts()
@@ -102,6 +102,7 @@ async function payOnShopify(page, email, prefilled = "") {
   await at("address1").fill("7 Shopify Lane")
   await at("city").fill("Sligo")
   await at("country").fill("IE")
+  if (asTest) await page.getByLabel("Pay as a test order").check()
   await page.getByRole("button", { name: "pay" }).click()
   await page.getByRole("link", { name: "Back to the storefront" }).waitFor()
   const sent = await page.locator("body").innerText()
@@ -234,6 +235,22 @@ await step("(f) a second shopper cannot read the first one's order", async () =>
   const anon = await ask("/store/orders")
   must(anon.status === 401, `a guest lists: ${anon.status}`)
   return "404 for them, not listed; 200 for its owner; 401 for a guest"
+})
+
+await step("(g) a Shopify test order is shown as a test", async () => {
+  const { page, context } = await visitor()
+  await signIn(page, SHOPPERS[1])
+  const { email } = person(SHOPPERS[1])
+  const title = await fill(page)
+  await payOnShopify(page, email, email, { asTest: true })
+  await page.getByRole("link", { name: "Back to the storefront" }).click()
+  await confirmation(page, title, email)
+  await page.getByTestId("test-order").waitFor()
+  await page.goto(`${BASE}/ie/account`)
+  const row = await page.getByTestId("order-row").first().innerText()
+  must(row.startsWith("Test order"), `the list shows it as ${row}`)
+  await context.close()
+  return "marked on the confirmation and in the list"
 })
 
 await browser.close()
