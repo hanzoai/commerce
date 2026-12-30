@@ -144,10 +144,14 @@ it.
   `GET /store/orders/<cart id>`: 202 until the paid order arrives, then 200.
 - Webhooks repeat and reorder: order state is monotonic, stock and collections are
   read back from Shopify.
-- Outbound product, stock, fulfilment and refund mutations are not verified against
-  Admin API 2026-10; do not switch them on for a live shop.
-- A host that embeds commerce mounts `source.Route` and the checkout routes itself;
-  `Mount` serves neither.
+- Writes follow Admin API 2026-10 (proved against the double only): stock at one
+  chosen location with compare-and-set, shipments on fulfilment orders, refunds
+  no larger than Shopify's suggestion, products changed field by field and never
+  replaced, discount codes created and disabled. Orders are never written.
+- A store is bound to its shop with proof (session token or an Admin token that
+  shop accepts), staff only. Addresses follow from `<shop>.myshopify.com`.
+- A host that embeds commerce mounts `source.Route` and `checkout.RouteSessions`
+  (and imports `api/store`); `Mount` serves neither.
 - The one Shopify test double is `source/shopify/shopifytest`; `./serve` runs it on
   loopback for a local stack, and commerce reaches it when started with
   `SHOPIFY_ORIGIN` (loopback only). Sources need `COMMERCE_SECRET` or a KMS seal
