@@ -15,7 +15,7 @@ const server = () => {
     if (path === "/store/carts" && init.method === "POST") {
       return new Response("{}", { headers: { "X-Cart-Token": "secret-1" } })
     }
-    const guarded = /^\/store\/(carts|payment-collections|orders)/.test(path)
+    const guarded = /^\/(store\/(carts|payment-collections|orders)|checkout\/sessions)/.test(path)
     return new Response("{}", { status: guarded && token !== "secret-1" ? 404 : 200 })
   }) as unknown as typeof fetch
   return { seen, send }
@@ -35,6 +35,7 @@ test("a guest adds, changes and removes with the cart's secret", async () => {
     ["GET", "/store/carts/cart_1"],
     ["POST", "/store/payment-collections"],
     ["GET", "/store/orders/ord_1"],
+    ["POST", "/checkout/sessions"],
   ]) {
     assert.equal((await call(method, path)).status, 200, `${method} ${path}`)
   }
