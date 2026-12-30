@@ -12,7 +12,6 @@ import (
 
 	"hanzo.ai/commerce/billing/creditledger"
 	"hanzo.ai/commerce/billing/tier"
-	"hanzo.ai/commerce/models/subscription"
 	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/util/test/ae"
 )
@@ -229,7 +228,7 @@ func TestReadTier_PaidMonthlyPlanAndPrepaidCash(t *testing.T) {
 	db := tierDeriveDB(org)
 	const user = "tier-paid-cash/paige"
 
-	seedSub(t, db, user, "dev", subscription.Active, "stripe", "inv_paid_1")
+	seedPaidSub(t, db, user, "dev", "stripe")
 	if _, _, err := led.Credit(context.Background(), creditledger.CreditInput{
 		Org:            org.Name,
 		Subject:        user,

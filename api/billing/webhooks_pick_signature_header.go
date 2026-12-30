@@ -18,6 +18,7 @@ import (
 	"hanzo.ai/commerce/models/dispute"
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/models/paymentorg"
+	"hanzo.ai/commerce/models/subscription"
 	"hanzo.ai/commerce/models/transaction"
 	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/payment/processor"
@@ -604,23 +605,149 @@ func traced(db *datastore.Datastore, org *organization.Organization, paymentID s
 	return paymentorg.Get(paymentID)
 }
 
+func isFailureEvent(event *processor.WebhookEvent) bool {
+	if event == nil {
+		return false
+	}
+	if event.Type == "payment.failed" {
+		return true
+	}
+	if event.Type == "payment.updated" && event.Data != nil {
+		st := strings.ToUpper(strings.TrimSpace(stringField(unwrapObject(event.Data, "payment"), "status")))
+		switch st {
+		case "FAILED", "DENIED", "DECLINED", "CANCELED", "CANCELLED":
+			return true
+		}
+	}
+	return false
+}
+
+func failedPaymentID(event *processor.WebhookEvent) string {
+	if event == nil || event.Data == nil {
+		return ""
+	}
+	if lc := stringField(event.Data, "latest_charge"); lc != "" {
+		return lc
+	}
+	if pay, ok := event.Data["payment"].(map[string]interface{}); ok && pay != nil {
+		if id := firstNonEmpty(stringField(pay, "id"), stringField(pay, "payment_id")); id != "" {
+			return id
+		}
+	}
+	return firstNonEmpty(stringField(event.Data, "payment_id"), stringField(event.Data, "id"))
+}
+
+// revokeFailedInvoice marks an invoice whose capture/payment later failed as
+// uncollectible/unpaid and transitions its subscription out of active unless
+// another paid invoice covers the current period.
+func revokeFailedInvoice(ctx context.Context, invDB *datastore.Datastore, where *paymentorg.PaymentOrg, invID, charge string, event *processor.WebhookEvent) error {
+	inv := billinginvoice.New(invDB)
+	if err := inv.GetById(invID); err != nil {
+		return invoiced(err, event.Type, event.ID, charge, where)
+	}
+	if inv.PaymentRef != "" && inv.PaymentRef != charge {
+		return nil
+	}
+	if inv.Status == billinginvoice.Paid || inv.AmountPaid > 0 {
+		inv.Status = billinginvoice.Uncollectible
+		inv.AmountPaid = 0
+		inv.PaidAt = time.Time{}
+		if inv.Metadata == nil {
+			inv.Metadata = map[string]interface{}{}
+		}
+		inv.Metadata["failedPaymentRef"] = charge
+		if reason := firstNonEmpty(stringField(event.Data, "paypal_event_type"), event.Type); reason != "" {
+			inv.Metadata["failureReason"] = reason
+		}
+		if err := inv.Update(); err != nil {
+			return fmt.Errorf("payment failure %s on invoice %s: %w", charge, inv.Id(), err)
+		}
+	}
+	if inv.SubscriptionId != "" {
+		sub := subscription.New(invDB)
+		if err := sub.GetById(inv.SubscriptionId); err != nil {
+			if !errors.Is(err, datastore.ErrNoSuchEntity) {
+				return fmt.Errorf("payment failure %s on subscription %s: %w", charge, inv.SubscriptionId, err)
+			}
+		} else if (sub.Status == subscription.Active || sub.Status == subscription.Trialing) &&
+			(sub.CurrentInvoiceId == inv.Id() || paysPeriod(inv, sub)) &&
+			periodPaid(invDB, sub).settled == "" {
+			sub.Status = subscription.PastDue
+			if !inv.PeriodStart.IsZero() && (sub.PeriodEnd.IsZero() || sub.PeriodEnd.After(inv.PeriodStart)) {
+				sub.PeriodEnd = inv.PeriodStart
+			}
+			if err := sub.Update(); err != nil {
+				return fmt.Errorf("payment failure %s update subscription %s: %w", charge, sub.Id(), err)
+			}
+		}
+		subject := sub.UserId
+		if where != nil && where.Subject != "" {
+			subject = where.Subject
+		}
+		if subject != "" && where != nil && where.Org != "" {
+			stopReload(ctx, where.Org, subject, event.Type+" "+charge)
+		}
+	}
+	return nil
+}
+
 // reverseFailedPayment takes back the credit of a payment the processor now reports failed,
-// when one was posted: it is a refund of the whole charge, keyed on the intent so a replayed
-// failure reverses it once. With no credit posted it does nothing.
+// when one was posted, and revokes any paid invoice / active subscription backed by that
+// failed payment ref. With no matching payment or invoice it does nothing.
 func reverseFailedPayment(ctx context.Context, db *datastore.Datastore, org *organization.Organization, event *processor.WebhookEvent) error {
-	charge := stringField(event.Data, "latest_charge")
+	charge := failedPaymentID(event)
 	if charge == "" {
 		return nil
 	}
-	if _, credited, err := paymentorg.Get(charge); err != nil || !credited {
+	where, found, err := paymentorg.Get(charge)
+	if err == nil && !found {
+		where, found, err = traced(db, org, charge)
+	}
+	if err != nil {
 		return err
 	}
+	if !found {
+		return nil
+	}
+	if event.Org != "" && where.Org != "" && event.Org != where.Org {
+		log.Error("RECONCILE: %s %s from %s's account names failed payment %s, whose receipt is %s's — refused", event.Type, event.ID, event.Org, charge, where.Org)
+		return nil
+	}
+	invDB := db
+	if where.Org != "" {
+		invDB = datastore.New(nscontext.WithNamespace(ctx, where.Org))
+	}
+	invID := where.Invoice
+	if invID == "" {
+		if invID, err = paidInvoice(invDB, charge); err != nil {
+			return fmt.Errorf("payment failure %s invoice lookup: %w", charge, err)
+		}
+	}
+	if invID != "" {
+		if err := revokeFailedInvoice(ctx, invDB, where, invID, charge, event); err != nil {
+			return err
+		}
+		if where.Balance <= 0 {
+			return nil
+		}
+	} else if where.Sale && where.Balance <= 0 {
+		return nil
+	}
 	amount, _ := numberField(event.Data, "amount")
+	cur := stringField(event.Data, "currency")
+	if amount <= 0 {
+		if pay := unwrapObject(event.Data, "payment"); pay != nil {
+			amt, c := settlementAmount(pay)
+			amount = int64(amt)
+			cur = string(c)
+		}
+	}
+	failKey := "failed:" + firstNonEmpty(stringField(event.Data, "payment_intent"), charge)
 	return applyClawbackEvent(ctx, db, org, &processor.WebhookEvent{
-		ID: "failed:" + stringField(event.Data, "payment_intent"), Type: "refund.created", Processor: event.Processor, Org: event.Org,
+		ID: failKey, Type: "refund.created", Processor: event.Processor, Org: event.Org,
 		Data: map[string]interface{}{
-			"id": "failed:" + stringField(event.Data, "payment_intent"), "payment_id": charge, "status": "COMPLETED",
-			"amount": float64(amount), "currency": stringField(event.Data, "currency"),
+			"id": failKey, "payment_id": charge, "status": "COMPLETED",
+			"amount": float64(amount), "currency": cur,
 		},
 	})
 }

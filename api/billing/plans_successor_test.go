@@ -24,7 +24,7 @@ func TestRetiredMaxHolderIsServedAsMax5x(t *testing.T) {
 
 	org := moneyOrg("maxholder")
 	db := datastore.New(org.Namespaced(ctx))
-	seedSub(t, db, "maxholder/a", "max", subscription.Active, "square", "")
+	seedPaidSub(t, db, "maxholder/a", "max", "square")
 
 	if got, err := deriveTier(db, "maxholder/a", false); err != nil || got != tier.Pro {
 		t.Fatalf("deriveTier(max holder) = %q, %v; want Pro — a paying holder must not fall to Free", got, err)

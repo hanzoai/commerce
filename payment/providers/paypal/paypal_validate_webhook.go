@@ -540,10 +540,15 @@ type paypalPayments struct {
 	Refunds        []paypalRefund        `json:"refunds,omitempty"`
 }
 
+type paypalStatusDetails struct {
+	Reason string `json:"reason,omitempty"`
+}
+
 type paypalCapture struct {
-	ID     string       `json:"id"`
-	Status string       `json:"status"`
-	Amount paypalAmount `json:"amount"`
+	ID            string               `json:"id"`
+	Status        string               `json:"status"`
+	StatusDetails *paypalStatusDetails `json:"status_details,omitempty"`
+	Amount        paypalAmount         `json:"amount"`
 }
 
 type paypalAuthorization struct {
@@ -575,6 +580,45 @@ type paypalAPIError struct {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+func formatCaptureFailure(status, reason string) string {
+	if reason != "" {
+		return fmt.Sprintf("paypal: capture status %s (%s)", status, reason)
+	}
+	return fmt.Sprintf("paypal: capture status %s", status)
+}
+
+// orderCaptureOutcome reports whether an order is COMPLETED and every capture in
+// its purchase units has settled ("COMPLETED"), otherwise returning the blocking
+// capture (or order) status and optional status_details.reason (e.g. "ECHECK").
+func orderCaptureOutcome(order *paypalOrder) (bool, string, string) {
+	if order == nil {
+		return false, "", ""
+	}
+	if order.Status != "COMPLETED" {
+		return false, order.Status, ""
+	}
+	seen := 0
+	for _, pu := range order.PurchaseUnits {
+		if pu.Payments == nil {
+			continue
+		}
+		for _, cap := range pu.Payments.Captures {
+			seen++
+			if cap.Status != "COMPLETED" {
+				var reason string
+				if cap.StatusDetails != nil {
+					reason = cap.StatusDetails.Reason
+				}
+				return false, cap.Status, reason
+			}
+		}
+	}
+	if seen == 0 {
+		return false, order.Status, "missing capture"
+	}
+	return true, order.Status, ""
+}
 
 // paidWith extracts card/account details from a captured or authorized PayPal
 // order so one-use-per-card/payer coupon rules (walletCard) can key on it.

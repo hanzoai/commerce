@@ -12,7 +12,6 @@ import (
 	"hanzo.ai/commerce/models/autorecharge"
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/models/plan"
-	"hanzo.ai/commerce/models/subscription"
 	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/types"
 	"hanzo.ai/commerce/util/test/ae"
@@ -53,7 +52,7 @@ func restate(t *testing.T, ctx context.Context, slug string, edit func(*plan.Pla
 func onPlan(t *testing.T, ctx ae.Context, name, slug string) *organization.Organization {
 	t.Helper()
 	org := seedRechargeOrg(t, ctx, name, 500, 1000000)
-	seedSub(t, datastore.New(org.Namespaced(ctx)), name, slug, subscription.Active, "square", "")
+	seedPaidSub(t, datastore.New(org.Namespaced(ctx)), name, slug, "square")
 	return org
 }
 

@@ -189,17 +189,22 @@ func (p *Provider) Charge(ctx context.Context, req processor.PaymentRequest) (*p
 	}
 
 	card, wallet := paidWith(capture)
+	settled, status, reason := orderCaptureOutcome(capture)
+	meta := map[string]interface{}{"paypal_order_id": capture.ID}
+	if reason != "" {
+		meta["paypal_status_reason"] = reason
+	}
 	result := &processor.PaymentResult{
-		Success:       capture.Status == "COMPLETED",
+		Success:       settled,
 		TransactionID: capture.ID,
 		ProcessorRef:  captureIDFromOrder(capture),
-		Status:        capture.Status,
+		Status:        status,
 		Card:          card,
 		Wallet:        wallet,
-		Metadata:      map[string]interface{}{"paypal_order_id": capture.ID},
+		Metadata:      meta,
 	}
 	if !result.Success {
-		result.ErrorMessage = fmt.Sprintf("paypal: order capture status %s", capture.Status)
+		result.ErrorMessage = formatCaptureFailure(status, reason)
 		result.Error = processor.ErrPaymentFailed
 		return result, nil
 	}
@@ -342,15 +347,23 @@ func (p *Provider) Capture(ctx context.Context, transactionID string, amount mon
 		return nil, p.payErr("PARSE_ERROR", "failed to parse capture response", err)
 	}
 
+	var reason string
+	if capture.StatusDetails != nil {
+		reason = capture.StatusDetails.Reason
+	}
+	meta := map[string]interface{}{"paypal_capture_id": capture.ID}
+	if reason != "" {
+		meta["paypal_status_reason"] = reason
+	}
 	result := &processor.PaymentResult{
 		Success:       capture.Status == "COMPLETED",
 		TransactionID: capture.ID,
 		ProcessorRef:  capture.ID,
 		Status:        capture.Status,
-		Metadata:      map[string]interface{}{"paypal_capture_id": capture.ID},
+		Metadata:      meta,
 	}
 	if !result.Success {
-		result.ErrorMessage = fmt.Sprintf("paypal: capture status %s", capture.Status)
+		result.ErrorMessage = formatCaptureFailure(capture.Status, reason)
 		result.Error = processor.ErrPaymentFailed
 		return result, nil
 	}

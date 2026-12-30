@@ -208,15 +208,19 @@ func TestAllotment_OrgAdminMatchingSubscriptionHonored(t *testing.T) {
 	// The subject really is subscribed to "team", and it is PAYMENT-BACKED (an
 	// external provider manages billing) — the only kind of paid-tier sub whose
 	// allotment may be minted. Seed it in the org's namespace.
-	sub := subscription.New(datastore.New(nscontext.WithNamespace(ctx, ns)))
+	subDB := datastore.New(nscontext.WithNamespace(ctx, ns))
+	sub := subscription.New(subDB)
 	sub.UserId = ns
+	sub.PlanId = "team"
 	sub.Plan.Slug = "team"
 	sub.Status = subscription.Active
 	sub.ProviderType = "stripe"
 	sub.PeriodStart = time.Now()
+	sub.PeriodEnd = sub.PeriodStart.AddDate(0, 1, 0)
 	if err := sub.Create(); err != nil {
 		t.Fatalf("seed subscription: %v", err)
 	}
+	attachPaidInvoice(t, subDB, sub, want, "stripe", "ch_team_honored")
 
 	eng := engineWithSeed(func(c *zip.Ctx) {
 		c.SetContext(ctx)

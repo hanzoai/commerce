@@ -15,6 +15,7 @@ import (
 	"hanzo.ai/commerce/api/resources"
 	"hanzo.ai/commerce/billing/paywall"
 	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billinginvoice"
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/models/subscription"
 	"hanzo.ai/commerce/util/bit"
@@ -110,9 +111,10 @@ func linkTo(org string, answer bool, err error) {
 	})
 }
 
-func subscribe(t *testing.T, ctx context.Context, org *organization.Organization, periodEnd time.Time) {
+func subscribe(t *testing.T, ctx context.Context, org *organization.Organization, periodEnd time.Time, paid bool) {
 	t.Helper()
-	sub := subscription.New(datastore.New(org.Namespaced(ctx)))
+	db := datastore.New(org.Namespaced(ctx))
+	sub := subscription.New(db)
 	sub.UserId = org.Name
 	sub.PlanId = "go"
 	sub.Plan.Slug, sub.Plan.Category, sub.Plan.Price = "go", "personal", 800
@@ -122,6 +124,27 @@ func subscribe(t *testing.T, ctx context.Context, org *organization.Organization
 	sub.PeriodEnd = periodEnd
 	if err := sub.Create(); err != nil {
 		t.Fatalf("create subscription: %v", err)
+	}
+	if !paid {
+		return
+	}
+	inv := billinginvoice.New(db)
+	inv.UserId = sub.UserId
+	inv.SubscriptionId = sub.Id()
+	inv.Status = billinginvoice.Paid
+	inv.AmountDue = 800
+	inv.AmountPaid = 800
+	inv.PeriodStart = sub.PeriodStart
+	inv.PeriodEnd = sub.PeriodEnd
+	inv.PaidAt = sub.PeriodStart
+	inv.PaymentMethod = "square"
+	inv.PaymentRef = "pay_" + sub.Id()
+	if err := inv.Create(); err != nil {
+		t.Fatalf("create paid invoice: %v", err)
+	}
+	sub.CurrentInvoiceId = inv.Id()
+	if err := sub.Update(); err != nil {
+		t.Fatalf("link invoice: %v", err)
 	}
 }
 
@@ -188,10 +211,13 @@ func TestRequireAndAccessAlwaysAgree(t *testing.T) {
 	}{
 		{name: "nothing", org: true, setup: func(*testing.T, context.Context, *organization.Organization) {}},
 		{name: "own paid plan", org: true, allowed: true, setup: func(t *testing.T, ctx context.Context, o *organization.Organization) {
-			subscribe(t, ctx, o, time.Now().Add(time.Hour))
+			subscribe(t, ctx, o, time.Now().Add(time.Hour), true)
+		}},
+		{name: "own unpaid plan", org: true, setup: func(t *testing.T, ctx context.Context, o *organization.Organization) {
+			subscribe(t, ctx, o, time.Now().Add(time.Hour), false)
 		}},
 		{name: "own plan ended", org: true, setup: func(t *testing.T, ctx context.Context, o *organization.Organization) {
-			subscribe(t, ctx, o, time.Now().Add(-time.Hour))
+			subscribe(t, ctx, o, time.Now().Add(-time.Hour), true)
 		}},
 		{name: "plan link", org: true, allowed: true, setup: func(*testing.T, context.Context, *organization.Organization) {
 			linkTo("acme", true, nil)

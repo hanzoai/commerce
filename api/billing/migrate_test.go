@@ -205,6 +205,7 @@ func TestAMigratedHolderRenewsAtTheNewPrice(t *testing.T) {
 	withFakeSquare(t, m)
 	db := datastore.New(org.Namespaced(ctx))
 	sub := seedCardBackedSub(t, db, org.Name, "max-20x", "ccof_mr", "cust_mr")
+	attachPaidInvoice(t, db, sub, int64(sub.Plan.Price), "square", "sq_mig_mr")
 	if mv, err := MigrateRetired(ctx); err != nil || len(mv.Moved) != 1 {
 		t.Fatalf("migrate: %+v %v", mv, err)
 	}

@@ -463,9 +463,12 @@ func normalizePayPalWebhookEvent(evt *processor.WebhookEvent) {
 	case "PAYMENT.CAPTURE.COMPLETED":
 		evt.Type = "payment.completed"
 		populatePayPalPaymentData(evt.Data, res, "COMPLETED")
-	case "PAYMENT.CAPTURE.PENDING", "PAYMENT.CAPTURE.DENIED", "PAYMENT.CAPTURE.DECLINED":
+	case "PAYMENT.CAPTURE.PENDING":
 		evt.Type = "payment.updated"
-		populatePayPalPaymentData(evt.Data, res, "")
+		populatePayPalPaymentData(evt.Data, res, "PENDING")
+	case "PAYMENT.CAPTURE.DENIED", "PAYMENT.CAPTURE.DECLINED":
+		evt.Type = "payment.failed"
+		populatePayPalPaymentData(evt.Data, res, strings.TrimPrefix(rawType, "PAYMENT.CAPTURE."))
 	case "PAYMENT.CAPTURE.REFUNDED":
 		evt.Type = "refund.updated"
 		populatePayPalRefundData(evt.Data, res, false)

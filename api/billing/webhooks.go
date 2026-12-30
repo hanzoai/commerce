@@ -143,10 +143,10 @@ func HandleProviderWebhook(c *zip.Ctx) error {
 	if event.Processor == processor.Square && event.Type == "refund.updated" {
 		effects = append(effects, applyFoundersEditionRefund(ctx, db, org, event))
 	}
-	// A payment that fails AFTER its credit posted (a bank debit that bounces) takes the credit
-	// back through the refund path, once, by the intent's id. A failure before any credit posted
-	// moves nothing.
-	if event.Processor == processor.Stripe && event.Type == "payment.failed" {
+	// A payment that fails AFTER a credit posted (e.g. returned ACH debit) or after
+	// opening an invoice (e.g. PayPal PAYMENT.CAPTURE.DENIED / DECLINED after PENDING
+	// eCheck) reverses any wallet credit once AND revokes the unpaid invoice/subscription.
+	if isFailureEvent(event) {
 		effects = append(effects, reverseFailedPayment(ctx, db, org, event))
 	}
 	// charge.refunded names the charge; the refunds on it are read from Stripe and

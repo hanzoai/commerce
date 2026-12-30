@@ -181,7 +181,8 @@ func ReadTier(ctx context.Context, org *organization.Organization, user string) 
 		return nil, errTierNoOrg
 	}
 	ctx = org.Namespaced(ctx)
-	name, err := deriveTier(datastore.New(ctx), user, org.TestMode())
+	db := datastore.New(ctx)
+	name, err := deriveTier(db, user, org.TestMode())
 	if err != nil {
 		return nil, err
 	}
@@ -229,11 +230,11 @@ func ReadTier(ctx context.Context, org *organization.Organization, user string) 
 	// ONE row resolution, for the plan and the plan's roster.
 	// Reading it twice is two chances to answer for two different plans in one
 	// payload.
-	served := servedSubscription(datastore.New(ctx), user, org.TestMode())
+	served := servedSubscription(db, user, org.TestMode())
 	slug, servedID, planName := "", "", ""
 	if served != nil {
 		slug, planName = subscriptionSlug(served), served.Plan.Name
-		if rowTier(served) == name {
+		if rowTier(db, served) == name {
 			servedID = served.Id()
 		}
 	}
@@ -519,7 +520,7 @@ func deriveTier(db *datastore.Datastore, user string, test bool) (tier.Name, err
 	}
 	best := tier.Free
 	for _, s := range subs {
-		if t := rowTier(s); tierRank(t) > tierRank(best) {
+		if t := rowTier(db, s); tierRank(t) > tierRank(best) {
 			best = t
 		}
 	}
@@ -527,17 +528,23 @@ func deriveTier(db *datastore.Datastore, user string, test bool) (tier.Name, err
 }
 
 // rowTier is the tier one subscription confers: a trialing row Starter, an active
-// row its plan's (activeTier), and past_due / unpaid / canceled none. A row
-// canceled at the end of its period confers none once that period is over
-// (engine.Over), swept or not.
-func rowTier(s *subscription.Subscription) tier.Name {
+// row with paid backing its plan's tier (activeTier), and unpaid / past_due /
+// unpaid / canceled none. A row canceled at the end of its period confers none once
+// that period is over (engine.Over), swept or not.
+func rowTier(db *datastore.Datastore, s *subscription.Subscription) tier.Name {
 	if engine.Over(s, time.Now()) {
 		return tier.Free
 	}
 	switch s.Status {
 	case subscription.Trialing:
+		if s.TrialStart.IsZero() || !s.TrialEnd.After(time.Now()) || s.TrialEnd.Sub(s.TrialStart) > trialMost {
+			return tier.Free
+		}
 		return tier.Starter
 	case subscription.Active:
+		if (paidTier(subscriptionSlug(s)) || paidRow(s)) && !subscriptionHasPaidBacking(db, s) {
+			return tier.Free
+		}
 		return activeTier(s)
 	}
 	return tier.Free

@@ -455,6 +455,14 @@ func TestCharge_Success_ExistingToken(t *testing.T) {
 			json.NewEncoder(w).Encode(paypalOrder{
 				ID:     "EXISTING-ORDER",
 				Status: "COMPLETED",
+				PurchaseUnits: []paypalPurchaseUnit{{
+					Payments: &paypalPayments{
+						Captures: []paypalCapture{{
+							ID:     "CAP-EXISTING",
+							Status: "COMPLETED",
+						}},
+					},
+				}},
 			})
 		} else {
 			t.Fatalf("unexpected: %s %s", r.Method, r.URL.Path)
@@ -497,6 +505,93 @@ func TestCharge_NotCompleted(t *testing.T) {
 	}
 	if result.Success {
 		t.Fatal("expected failure for PENDING status")
+	}
+}
+
+func TestCharge_OrderCompletedWithUnsettledCapture(t *testing.T) {
+	cases := []struct {
+		name      string
+		order     paypalOrder
+		wantStat  string
+		wantReason string
+	}{
+		{
+			name: "pending_echeck_capture_under_completed_order",
+			order: paypalOrder{
+				ID:     "ORDER-ECHECK",
+				Status: "COMPLETED",
+				PurchaseUnits: []paypalPurchaseUnit{{
+					Payments: &paypalPayments{
+						Captures: []paypalCapture{{
+							ID:            "2AM662419T161660U",
+							Status:        "PENDING",
+							StatusDetails: &paypalStatusDetails{Reason: "ECHECK"},
+							Amount:        paypalAmount{CurrencyCode: "USD", Value: "100.00"},
+						}},
+					},
+				}},
+			},
+			wantStat:   "PENDING",
+			wantReason: "ECHECK",
+		},
+		{
+			name: "declined_capture_under_completed_order",
+			order: paypalOrder{
+				ID:     "ORDER-DECLINED-CAP",
+				Status: "COMPLETED",
+				PurchaseUnits: []paypalPurchaseUnit{{
+					Payments: &paypalPayments{
+						Captures: []paypalCapture{{
+							ID:     "CAP-DECLINED",
+							Status: "DECLINED",
+							Amount: paypalAmount{CurrencyCode: "USD", Value: "100.00"},
+						}},
+					},
+				}},
+			},
+			wantStat: "DECLINED",
+		},
+		{
+			name: "completed_order_without_captures",
+			order: paypalOrder{
+				ID:     "ORDER-NOCAP",
+				Status: "COMPLETED",
+			},
+			wantStat:   "COMPLETED",
+			wantReason: "missing capture",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(tc.order)
+			}))
+			defer server.Close()
+
+			p := configuredProvider(server.URL)
+			result, err := p.Charge(context.Background(), processor.PaymentRequest{
+				Amount:   10000,
+				Currency: currency.USD,
+				Token:    tc.order.ID,
+			})
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if result.Success {
+				t.Fatalf("expected failure for %s, got Success=true (status=%q)", tc.name, result.Status)
+			}
+			if result.Error != processor.ErrPaymentFailed {
+				t.Fatalf("Error = %v, want ErrPaymentFailed", result.Error)
+			}
+			if result.Status != tc.wantStat {
+				t.Fatalf("Status = %q, want %q", result.Status, tc.wantStat)
+			}
+			if tc.wantReason != "" && !strings.Contains(result.ErrorMessage, tc.wantReason) {
+				t.Fatalf("ErrorMessage = %q, want reason %q", result.ErrorMessage, tc.wantReason)
+			}
+		})
 	}
 }
 

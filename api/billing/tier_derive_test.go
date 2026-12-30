@@ -15,6 +15,7 @@ import (
 
 	"hanzo.ai/commerce/billing/tier"
 	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billinginvoice"
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/models/subscription"
 	"hanzo.ai/commerce/util/test/ae"
@@ -37,14 +38,13 @@ func TestDeriveTier_FromSubscription(t *testing.T) {
 	org := moneyOrg("tierderive")
 	db := tierDeriveDB(org)
 
-	// active PAID 'pro' → Pro. Seeded as a COMP (manual_gift, no invoice), which
-	// also proves tier derivation does NOT apply the money-path payment-backed
-	// clamp: a gifted paid subscription still confers its tier.
+	// active PAID 'pro' → Pro. Seeded as a COMP (manual_gift, no invoice): a gifted
+	// paid subscription still confers its tier without an invoice.
 	seedSub(t, db, "tierderive/pro-user", "dev", subscription.Active, "manual_gift", "")
-	// active $200 'max' (personal category) → Pro (all-models tier, not enterprise).
-	seedSub(t, db, "tierderive/max-user", "max", subscription.Active, "stripe", "")
-	// active 'enterprise' (enterprise category) → Enterprise.
-	seedSub(t, db, "tierderive/ent-user", "enterprise", subscription.Active, "internal", "inv_1")
+	// active $200 'max' (personal category) with paid invoice → Pro.
+	seedPaidSub(t, db, "tierderive/max-user", "max", "stripe")
+	// active 'enterprise' (enterprise category) with paid invoice → Enterprise.
+	seedPaidSub(t, db, "tierderive/ent-user", "enterprise", "internal")
 	// trialing entry plan → Starter.
 	seedSub(t, db, "tierderive/trial-user", "starter", subscription.Trialing, "trial", "")
 	// active $0 'developer' → Free (self-serve, confers no paid tier).
@@ -88,7 +88,7 @@ func TestDeriveTier_HighestWins(t *testing.T) {
 
 	seedSub(t, db, user, "enterprise", subscription.Canceled, "stripe", "") // ignored
 	seedSub(t, db, user, "starter", subscription.Trialing, "trial", "")     // Starter
-	seedSub(t, db, user, "dev", subscription.Active, "stripe", "")          // Pro
+	seedPaidSub(t, db, user, "dev", "stripe") // Pro
 
 	got, err := deriveTier(db, user, false)
 	if err != nil {
@@ -124,7 +124,7 @@ func TestGetTier_ReturnsRealSubscriptionTier(t *testing.T) {
 
 	org := moneyOrg("tierwire")
 	db := tierDeriveDB(org)
-	seedSub(t, db, "tierwire/paige", "dev", subscription.Active, "stripe", "")
+	seedPaidSub(t, db, "tierwire/paige", "dev", "stripe")
 
 	code, out := driveTierJSON(org, "/v1/billing/tier", "/v1/billing/tier?user=tierwire/paige", GetTier)
 	if code != 200 {
@@ -152,7 +152,7 @@ func TestTierCheck_GatesByRealTier(t *testing.T) {
 
 	org := moneyOrg("tiercheck")
 	db := tierDeriveDB(org)
-	seedSub(t, db, "tiercheck/pro", "dev", subscription.Active, "stripe", "")
+	seedPaidSub(t, db, "tiercheck/pro", "dev", "stripe")
 
 	// Pro (AllowedModels ["*"]) → any model, including an enso SKU, is allowed.
 	code, out := driveTierJSON(org, "/v1/billing/tier-check",
@@ -178,5 +178,78 @@ func TestTierCheck_GatesByRealTier(t *testing.T) {
 	}
 	if allowed, ok := out["allowed"].(bool); !ok || allowed {
 		t.Fatalf("TierCheck(free, zen4-max) allowed=%v, want false (Free excludes zen4)", allowed)
+	}
+}
+
+func TestDeriveTier_UnpaidOrDeniedSubscriptionReturnsFree(t *testing.T) {
+	tc := ae.NewContext()
+	defer tc.Close()
+	org := moneyOrg("tierunpaid")
+	db := tierDeriveDB(org)
+
+	// 1. Active PayPal/Credit row with NO paid invoice → Free.
+	seedSub(t, db, "tierunpaid/noinv", "dev", subscription.Active, "paypal", "")
+	// 2. Open invoice → Free.
+	openSub := seedPaidSub(t, db, "tierunpaid/openinv", "dev", "credit")
+	openInv := billinginvoice.New(db)
+	if err := openInv.GetById(openSub.CurrentInvoiceId); err != nil {
+		t.Fatal(err)
+	}
+	openInv.Status = billinginvoice.Open
+	openInv.AmountPaid = 0
+	if err := openInv.Update(); err != nil {
+		t.Fatal(err)
+	}
+	// 3. Uncollectible invoice → Free.
+	deniedSub := seedPaidSub(t, db, "tierunpaid/deniedinv", "dev", "credit")
+	deniedInv := billinginvoice.New(db)
+	if err := deniedInv.GetById(deniedSub.CurrentInvoiceId); err != nil {
+		t.Fatal(err)
+	}
+	deniedInv.Status = billinginvoice.Uncollectible
+	deniedInv.AmountPaid = 0
+	if err := deniedInv.Update(); err != nil {
+		t.Fatal(err)
+	}
+	// 4. Disputed invoice → Free.
+	dispSub := seedPaidSub(t, db, "tierunpaid/disputedinv", "dev", "stripe")
+	dispInv := billinginvoice.New(db)
+	if err := dispInv.GetById(dispSub.CurrentInvoiceId); err != nil {
+		t.Fatal(err)
+	}
+	if !dispInv.SetDispute("PROCESSING", 1, dispInv.PaidAt) {
+		t.Fatal("SetDispute failed")
+	}
+	if err := dispInv.Update(); err != nil {
+		t.Fatal(err)
+	}
+	// 5. Fully refunded invoice → Free.
+	refSub := seedPaidSub(t, db, "tierunpaid/refundedinv", "dev", "stripe")
+	refInv := billinginvoice.New(db)
+	if err := refInv.GetById(refSub.CurrentInvoiceId); err != nil {
+		t.Fatal(err)
+	}
+	refInv.Refund("rf-1", refInv.AmountPaid)
+	if err := refInv.Update(); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, user := range []string{
+		"tierunpaid/noinv",
+		"tierunpaid/openinv",
+		"tierunpaid/deniedinv",
+		"tierunpaid/disputedinv",
+		"tierunpaid/refundedinv",
+	} {
+		got, err := deriveTier(db, user, false)
+		if err != nil {
+			t.Fatalf("deriveTier(%q): %v", user, err)
+		}
+		if got != tier.Free {
+			t.Errorf("deriveTier(%q) = %q, want Free", user, got)
+		}
+		if v, err := ReadTier(tc, org, user); err != nil || v.Plan != "" || v.Tier.Name != tier.Free {
+			t.Errorf("ReadTier(%q) = %+v (%v), want free/unplanned", user, v, err)
+		}
 	}
 }

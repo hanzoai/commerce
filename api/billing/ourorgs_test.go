@@ -97,7 +97,7 @@ func TestOurOrgsGetAPlanOnlyFromARecordedSubscription(t *testing.T) {
 	ctx := ae.NewContext()
 	defer ctx.Close()
 	org := moneyOrg("hanzo")
-	row := seedRow(t, datastore.New(org.Namespaced(ctx)), "hanzo", "dev", "square", time.Now().AddDate(0, 0, -3))
+	row := seedPaidRow(t, datastore.New(org.Namespaced(ctx)), "hanzo", "dev", "square", time.Now().AddDate(0, 0, -3))
 	v, err := ReadTier(ctx, org, "hanzo")
 	if err != nil {
 		t.Fatal(err)

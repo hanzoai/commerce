@@ -7,13 +7,18 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"zap-proto.io/zip"
 
 	"hanzo.ai/commerce/billing/creditledger"
+	"hanzo.ai/commerce/billing/engine"
 	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billinginvoice"
 	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/paymentorg"
 	"hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/models/subscription"
 	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/payment/processor"
 	"hanzo.ai/commerce/payment/providers/paypal"
@@ -89,6 +94,23 @@ func newMockPayPalServer(t *testing.T) *httptest.Server {
 						"id":     "PP-CAP-SUB-1",
 						"status": "COMPLETED",
 						"amount": map[string]string{"currency_code": "USD", "value": "20.00"},
+					}},
+				},
+			}},
+		})
+	})
+	mux.HandleFunc("/v2/checkout/orders/PP-ORD-ECHECK-1/capture", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"id":     "PP-ORD-ECHECK-1",
+			"status": "COMPLETED",
+			"purchase_units": []map[string]any{{
+				"payments": map[string]any{
+					"captures": []map[string]any{{
+						"id":             "PP-CAP-ECHECK-1",
+						"status":         "PENDING",
+						"status_details": map[string]string{"reason": "ECHECK"},
+						"amount":         map[string]string{"currency_code": "USD", "value": "20.00"},
 					}},
 				},
 			}},
@@ -323,4 +345,140 @@ func TestPayPal_CreateOrderTopupSubscribeAndWebhooks(t *testing.T) {
 		t.Fatalf("unexpected restores after dispute won: %+v", fake.restores)
 	}
 	fake.mu.Unlock()
+}
+
+func TestPayPal_ECheckPendingRefusedAndDeniedWebhookRevokes(t *testing.T) {
+	srv := newMockPayPalServer(t)
+	injectMockPayPal(t, srv)
+
+	fake := newFakeLedger()
+	injectLedger(t, fake)
+
+	ctx := ae.NewContext()
+	defer ctx.Close()
+
+	db := datastore.New(ctx)
+	org := organization.New(db)
+	org.Name = "hanzo-echeck"
+	org.MustCreate()
+
+	pl := plan.New(plan.AuthorityDB(ctx))
+	pl.Slug = "pro-echeck"
+	pl.Name = "Pro ECheck"
+	pl.Price = currency.Cents(2000)
+	pl.Currency = currency.USD
+	pl.Interval = types.Monthly
+	pl.IntervalCount = 1
+	pl.Category = "personal"
+	pl.Status = plan.StatusActive
+	pl.Managed = true
+	pl.MustCreate()
+
+	// 1. Subscribe with a PayPal eCheck whose outer order says COMPLETED while capture is PENDING (ECHECK):
+	// must refuse checkout and open no subscription or credit.
+	_, serr := Subscribe(ctx, org, SubscribeIn{
+		SourceID:       "PP-ORD-ECHECK-1",
+		PlanID:         "pro-echeck",
+		Subject:        "hanzo-echeck/alice",
+		Provider:       "paypal",
+		Wallet:         true,
+		IdempotencyKey: "pp-echeck-sub-1",
+	})
+	if serr == nil {
+		t.Fatal("expected Subscribe to refuse PayPal eCheck with PENDING capture")
+	}
+
+	orgDB := datastore.New(org.Namespaced(ctx))
+	var subs []*subscription.Subscription
+	if _, err := subscription.Query(orgDB).GetAll(&subs); err != nil {
+		t.Fatal(err)
+	}
+	if len(subs) != 0 {
+		t.Fatalf("expected 0 subscriptions after refused eCheck, got %d", len(subs))
+	}
+
+	// 2. If a subscription + paid invoice existed from before the eCheck settled,
+	// a PAYMENT.CAPTURE.DENIED webhook must revoke the invoice and move the subscription out of active:
+	// - under platform org ("hanzo") via traced invoice PaymentRef lookup (even without paymentorg index), AND
+	// - under a tenant org ("hanzo-echeck") indexed in paymentorg.
+	hanzoOrg := organization.New(db)
+	hanzoOrg.Name = "hanzo"
+	hanzoOrg.MustCreate()
+	hanzoDB := datastore.New(hanzoOrg.Namespaced(ctx))
+
+	start := time.Now().Add(-time.Hour).UTC()
+	end := start.AddDate(0, 1, 0)
+	seedUnsettled := func(targetOrg *organization.Organization, targetDB *datastore.Datastore, user, paymentRef string) (*subscription.Subscription, *billinginvoice.BillingInvoice) {
+		sub := subscription.New(targetDB)
+		sub.UserId = user
+		sub.PlanId = "pro-echeck"
+		sub.Plan = *pl
+		sub.ProviderType = "credit"
+		sub.Status = subscription.Active
+		sub.Start = start
+		sub.PeriodStart = start
+		sub.PeriodEnd = end
+		sub.MustCreate()
+
+		inv, err := engine.CreatePaidFirstInvoice(targetDB, sub, "credit", paymentRef)
+		if err != nil {
+			t.Fatalf("CreatePaidFirstInvoice: %v", err)
+		}
+		if err := sub.Update(); err != nil {
+			t.Fatal(err)
+		}
+		return sub, inv
+	}
+
+	subHanzo, invHanzo := seedUnsettled(hanzoOrg, hanzoDB, "hanzo/bob", "2AM662419T161660U")
+	subTenant, invTenant := seedUnsettled(org, orgDB, "hanzo-echeck/carol", "PP-CAP-DENIED-TENANT")
+	if err := paymentorg.Put("PP-CAP-DENIED-TENANT", org.Name, subTenant.UserId, invTenant.Id(), 0, org.TestMode()); err != nil {
+		t.Fatalf("paymentorg.Put: %v", err)
+	}
+
+	deliverDeny := func(eventID, captureID, status string) {
+		req := httptest.NewRequest(http.MethodPost, "/v1/commerce/webhooks/paypal", strings.NewReader(fmt.Sprintf(`{
+			"id":%q,
+			"event_type":"PAYMENT.CAPTURE.%s",
+			"resource":{"id":%q,"status":%q,"amount":{"currency_code":"USD","value":"20.00"}}
+		}`, eventID, status, captureID, status)))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Paypal-Transmission-Id", "tx-"+eventID)
+		req.Header.Set("Paypal-Transmission-Time", "2026-12-10T12:00:00Z")
+		req.Header.Set("Paypal-Cert-Url", "https://api.paypal.com/v1/notifications/certs/CERT-1")
+		req.Header.Set("Paypal-Auth-Algo", "SHA256withRSA")
+		req.Header.Set("Paypal-Transmission-Sig", "valid-paypal-sig")
+		resp := driveSeeded(func(c *zip.Ctx) { c.SetContext(ctx) }, "/v1/commerce/webhooks/:provider", req, HandleProviderWebhook)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("PAYMENT.CAPTURE.%s status = %d, want 200", status, resp.StatusCode)
+		}
+	}
+	deliverDeny("WH-PP-DENIED-1", "2AM662419T161660U", "DENIED")
+	deliverDeny("WH-PP-DECLINED-2", "PP-CAP-DENIED-TENANT", "DECLINED")
+
+	assertRevoked := func(targetOrg *organization.Organization, targetDB *datastore.Datastore, subID, invID string) {
+		t.Helper()
+		reloadedInv := billinginvoice.New(targetDB)
+		if err := reloadedInv.GetById(invID); err != nil {
+			t.Fatal(err)
+		}
+		if reloadedInv.Status != billinginvoice.Uncollectible || reloadedInv.AmountPaid != 0 {
+			t.Fatalf("invoice %s after failure webhook = status %q paid %d, want uncollectible / 0", invID, reloadedInv.Status, reloadedInv.AmountPaid)
+		}
+		reloadedSub := subscription.New(targetDB)
+		if err := reloadedSub.GetById(subID); err != nil {
+			t.Fatal(err)
+		}
+		if reloadedSub.Status != subscription.PastDue {
+			t.Fatalf("subscription %s status after failure webhook = %q, want past_due", subID, reloadedSub.Status)
+		}
+		if Unlocks(targetDB.Context, reloadedSub, time.Now()) {
+			t.Fatalf("denied subscription %s still unlocks access", subID)
+		}
+		if got := servedSubscription(targetDB, reloadedSub.UserId, targetOrg.TestMode()); got != nil {
+			t.Fatalf("servedSubscription still returned denied subscription %+v", got)
+		}
+	}
+	assertRevoked(hanzoOrg, hanzoDB, subHanzo.Id(), invHanzo.Id())
+	assertRevoked(org, orgDB, subTenant.Id(), invTenant.Id())
 }

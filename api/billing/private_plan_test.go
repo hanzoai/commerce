@@ -229,8 +229,10 @@ func TestPrivatePlan_MoveOntoAnUncataloguedPlanIsStaffs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("record: %v", err)
 	}
+	cardSub := liveSub(t, db, "acme/card", "go", "square")
+	attachPaidInvoice(t, db, cardSub, int64(entry.Price), "square", "sq_acme_card")
 	rows := map[string]string{
-		"acme/card":  liveSub(t, db, "acme/card", "go", "square").Id(),
+		"acme/card":  cardSub.Id(),
 		"acme/wired": recorded.Subscription.ID,
 		"acme/free":  renewedFree(t, ctx, org, "acme/free").Id(),
 	}

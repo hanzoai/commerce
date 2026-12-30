@@ -215,9 +215,84 @@ func Unlocks(ctx context.Context, s *subscription.Subscription, at time.Time) bo
 	case subscription.Trialing:
 		return s.TrialEnd.After(at) && !s.TrialStart.IsZero() && s.TrialEnd.Sub(s.TrialStart) <= trialMost
 	case subscription.Active:
-		return s.PeriodEnd.After(at) && !engine.Over(s, at) && (subscriptionPaymentBacked(s) || s.ProviderType == giftProvider)
+		return s.PeriodEnd.After(at) && !engine.Over(s, at) && subscriptionHasPaidBacking(datastore.New(ctx), s)
 	}
 	return false
+}
+
+// paidCurrentInvoice reports whether s has a Paid, undisputed, not-fully-refunded
+// BillingInvoice covering its held billing period.
+func paidCurrentInvoice(db *datastore.Datastore, s *subscription.Subscription) bool {
+	if db == nil || s == nil || s.Id() == "" {
+		return false
+	}
+	invs := make([]*billinginvoice.BillingInvoice, 0)
+	if _, err := billinginvoice.Query(db).Filter("SubscriptionId=", s.Id()).GetAll(&invs); err != nil {
+		return false
+	}
+	for _, inv := range invs {
+		if inv == nil || inv.Status != billinginvoice.Paid || !paysPeriod(inv, s) || inv.Disputed() {
+			continue
+		}
+		if inv.AmountPaid <= 0 && (inv.AmountDue > 0 || inv.CreditApplied <= 0) {
+			continue
+		}
+		if inv.AmountPaid > 0 {
+			gone := inv.Refunded()
+			if _, ok := orderOf(inv); ok {
+				po, found, err := paymentorg.Get(inv.PaymentRef)
+				if err != nil || !found {
+					continue
+				}
+				gone = refunded(inv, po)
+			}
+			if gone >= inv.AmountPaid {
+				continue
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// subscriptionHasPaidBacking reports whether an active subscription has real paid
+// settlement for its current period, rather than trusting ProviderType or a bare
+// invoice id string alone. Preserves free ($0) plans, staff manual_gift grants,
+// SuperAdmin external records (collection=="external"), and active approved NetTerms
+// order-invoice subscriptions (source=="subscribe/invoice") while open/paid.
+func subscriptionHasPaidBacking(db *datastore.Datastore, s *subscription.Subscription) bool {
+	if db == nil || s == nil {
+		return false
+	}
+	if !paidRow(s) && !paidTier(subscriptionSlug(s)) {
+		return subscriptionPaymentBacked(s)
+	}
+	if strings.EqualFold(strings.TrimSpace(s.ProviderType), giftProvider) {
+		return true
+	}
+	if s.Type == subscription.External {
+		if col, _ := s.Metadata["collection"].(string); col == collectionExternal {
+			return periodPaid(db, s).settled != ""
+		}
+		if src, _ := s.Metadata["source"].(string); src == "subscribe/invoice" && strings.TrimSpace(s.CurrentInvoiceId) != "" {
+			inv := billinginvoice.New(db)
+			if err := inv.GetById(s.CurrentInvoiceId); err != nil {
+				return false
+			}
+			if inv.Status == billinginvoice.Void || inv.Status == billinginvoice.Uncollectible || inv.Disputed() {
+				return false
+			}
+			if inv.Status == billinginvoice.Open {
+				return true
+			}
+			return paidCurrentInvoice(db, s)
+		}
+		return false
+	}
+	if s.Plan.Interval == types.OneTime {
+		return OneTimeInvoicePaid(db, s)
+	}
+	return paidCurrentInvoice(db, s)
 }
 
 // holdsPlan reports whether s is a subject's one paid plan, the row a second

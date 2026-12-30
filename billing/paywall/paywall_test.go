@@ -12,8 +12,10 @@ import (
 	"zap-proto.io/zip"
 
 	billing "hanzo.ai/commerce/api/billing"
+	"hanzo.ai/commerce/billing/engine"
 	"hanzo.ai/commerce/billing/invite"
 	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billinginvoice"
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/models/plan"
 	"hanzo.ai/commerce/models/subscription"
@@ -59,6 +61,14 @@ func seedSubscription(t *testing.T, db *datastore.Datastore, status subscription
 	}
 	if err := sub.Create(); err != nil {
 		t.Fatalf("create subscription: %v", err)
+	}
+	if status == subscription.Active {
+		if _, err := engine.CreatePaidFirstInvoice(db, sub, "square", "sq_seed_"+org); err != nil {
+			t.Fatalf("create paid invoice: %v", err)
+		}
+		if err := sub.Update(); err != nil {
+			t.Fatalf("update subscription: %v", err)
+		}
 	}
 }
 
@@ -145,13 +155,16 @@ func TestAllowed_AnyPaidPlan(t *testing.T) {
 	for _, tc := range []struct {
 		slug, provider string
 		cents          int64
+		paid           bool
 		want           bool
 	}{
-		{"ultra", "square", 19500, true},
-		{"max-20x", "square", 20000, true},
-		{"free", "square", 0, false},
-		{"pro-3x", "internal", 1500, false},
-		{"merchant-box", "square", 2900, false},
+		{"ultra", "square", 19500, true, true},
+		{"max-20x", "square", 20000, true, true},
+		{"free", "square", 0, true, false},
+		{"pro-3x", "internal", 1500, false, false},
+		{"pro-3x", "paypal", 1500, false, false},
+		{"pro-3x", "credit", 1500, false, false},
+		{"merchant-box", "square", 2900, true, false},
 	} {
 		db, done := newDB(t)
 		sub := subscription.New(db)
@@ -161,8 +174,16 @@ func TestAllowed_AnyPaidPlan(t *testing.T) {
 		if err := sub.Create(); err != nil {
 			t.Fatalf("create %s: %v", tc.slug, err)
 		}
+		if tc.paid && tc.cents > 0 {
+			if _, err := engine.CreatePaidFirstInvoice(db, sub, tc.provider, "pay_"+tc.slug); err != nil {
+				t.Fatalf("invoice %s: %v", tc.slug, err)
+			}
+			if err := sub.Update(); err != nil {
+				t.Fatalf("update %s: %v", tc.slug, err)
+			}
+		}
 		if ok, _, err := allow(db, now); err != nil || ok != tc.want {
-			t.Errorf("%s by %s: allowed=%v err=%v, want %v", tc.slug, tc.provider, ok, err, tc.want)
+			t.Errorf("%s by %s (paid=%v): allowed=%v err=%v, want %v", tc.slug, tc.provider, tc.paid, ok, err, tc.want)
 		}
 		done()
 	}
@@ -332,5 +353,71 @@ func TestAllowed_PlanLink(t *testing.T) {
 	SetPlanLink(func(context.Context, string) (bool, error) { return true, down })
 	if ok, _, err := allow(db, now); !errors.Is(err, down) || ok {
 		t.Fatalf("unanswered link: allowed=%v err=%v, want refused with the error", ok, err)
+	}
+}
+
+func TestDenied_UnpaidOrRevokedInvoices(t *testing.T) {
+	now := time.Now()
+	cases := []struct {
+		name string
+		edit func(t *testing.T, inv *billinginvoice.BillingInvoice)
+	}{
+		{
+			name: "open_invoice",
+			edit: func(t *testing.T, inv *billinginvoice.BillingInvoice) {
+				inv.Status = billinginvoice.Open
+				inv.AmountPaid = 0
+			},
+		},
+		{
+			name: "uncollectible_denied_capture",
+			edit: func(t *testing.T, inv *billinginvoice.BillingInvoice) {
+				inv.Status = billinginvoice.Uncollectible
+				inv.AmountPaid = 0
+			},
+		},
+		{
+			name: "zero_amount_paid",
+			edit: func(t *testing.T, inv *billinginvoice.BillingInvoice) {
+				inv.AmountPaid = 0
+			},
+		},
+		{
+			name: "fully_refunded",
+			edit: func(t *testing.T, inv *billinginvoice.BillingInvoice) {
+				inv.Refund("rf-full", inv.AmountPaid)
+			},
+		},
+		{
+			name: "disputed",
+			edit: func(t *testing.T, inv *billinginvoice.BillingInvoice) {
+				if !inv.SetDispute("PROCESSING", 1, now) {
+					t.Fatal("SetDispute failed")
+				}
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			db, done := newDB(t)
+			defer done()
+			seedSubscription(t, db, subscription.Active, now)
+			var invs []*billinginvoice.BillingInvoice
+			if _, err := billinginvoice.Query(db).GetAll(&invs); err != nil || len(invs) != 1 {
+				t.Fatalf("seeded invoices = %d, err=%v", len(invs), err)
+			}
+			inv := billinginvoice.New(db)
+			if err := inv.GetById(invs[0].Id()); err != nil {
+				t.Fatal(err)
+			}
+			tc.edit(t, inv)
+			if err := inv.Update(); err != nil {
+				t.Fatal(err)
+			}
+			if ok, reason, err := allow(db, now); err != nil || ok || reason != DeniedCode {
+				t.Fatalf("%s: allowed=%v reason=%q err=%v, want denied/%s", tc.name, ok, reason, err, DeniedCode)
+			}
+		})
 	}
 }

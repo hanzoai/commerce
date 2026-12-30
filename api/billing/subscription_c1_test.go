@@ -10,11 +10,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"zap-proto.io/zip"
 
 	"hanzo.ai/commerce/auth"
 	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billinginvoice"
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/models/subscription"
 	"hanzo.ai/commerce/util/bit"
@@ -95,6 +97,7 @@ func TestCreateSubscription_MintPrincipalPaidTier_Allowed(t *testing.T) {
 // type, and (optionally) a linked invoice id.
 func seedSub(t *testing.T, db *datastore.Datastore, user, slug string, status subscription.Status, providerType, invoiceID string) {
 	t.Helper()
+	now := time.Now().UTC()
 	s := subscription.New(db)
 	s.UserId = user
 	s.Status = status
@@ -102,15 +105,70 @@ func seedSub(t *testing.T, db *datastore.Datastore, user, slug string, status su
 	s.CurrentInvoiceId = invoiceID
 	s.Plan.Slug = slug
 	s.PlanId = slug
+	switch status {
+	case subscription.Active:
+		s.PeriodStart = now.Add(-time.Hour)
+		s.PeriodEnd = now.AddDate(0, 1, 0)
+	case subscription.Trialing:
+		s.TrialStart = now.Add(-24 * time.Hour)
+		s.TrialEnd = now.Add(24 * time.Hour)
+	}
 	if err := s.Create(); err != nil {
 		t.Fatalf("seed subscription: %v", err)
 	}
 }
 
+func attachPaidInvoice(t *testing.T, db *datastore.Datastore, s *subscription.Subscription, cents int64, method, paymentRef string) *billinginvoice.BillingInvoice {
+	t.Helper()
+	inv := billinginvoice.New(db)
+	inv.UserId = s.UserId
+	inv.SubscriptionId = s.Id()
+	inv.Status = billinginvoice.Paid
+	inv.AmountDue = cents
+	inv.AmountPaid = cents
+	inv.PeriodStart = s.PeriodStart
+	inv.PeriodEnd = s.PeriodEnd
+	inv.PaidAt = s.PeriodStart
+	inv.PaymentMethod = method
+	inv.PaymentRef = paymentRef
+	inv.LineItems = []billinginvoice.LineItem{{
+		Type:   billinginvoice.LineSubscription,
+		PlanId: s.PlanId,
+		Amount: cents,
+	}}
+	if err := inv.Create(); err != nil {
+		t.Fatalf("seed paid invoice for %s: %v", s.UserId, err)
+	}
+	s.CurrentInvoiceId = inv.Id()
+	if err := s.Update(); err != nil {
+		t.Fatalf("link invoice to %s: %v", s.UserId, err)
+	}
+	return inv
+}
+
+func seedPaidSub(t *testing.T, db *datastore.Datastore, user, slug, providerType string) *subscription.Subscription {
+	t.Helper()
+	now := time.Now().UTC()
+	s := subscription.New(db)
+	s.UserId = user
+	s.Status = subscription.Active
+	s.ProviderType = providerType
+	s.Plan.Slug = slug
+	s.PlanId = slug
+	s.PeriodStart = now.Add(-time.Hour)
+	s.PeriodEnd = now.AddDate(0, 1, 0)
+	if err := s.Create(); err != nil {
+		t.Fatalf("seed paid subscription: %v", err)
+	}
+	attachPaidInvoice(t, db, s, 1000, providerType, "pay_seed_"+user)
+	return s
+}
+
 // TestSubscriptionPlanSlug_PaymentBackedOnly is C1-a's entitlement clamp: a PAID
 // tier's plan is returned as the mintable entitlement ONLY when the subscription
-// is payment-backed. A self-created internal Active 'max' sub yields "" (so the
-// allotment clamps to $0); a Stripe-backed or invoiced one yields "max".
+// is actually backed by a paid invoice. A self-created internal Active 'max' sub,
+// an unpaid external-provider sub, or a dangling invoice id all yield "" (so the
+// allotment clamps to $0); a paid-invoiced sub yields "max".
 func TestSubscriptionPlanSlug_PaymentBackedOnly(t *testing.T) {
 	ctx := ae.NewContext()
 	defer ctx.Close()
@@ -123,14 +181,26 @@ func TestSubscriptionPlanSlug_PaymentBackedOnly(t *testing.T) {
 		t.Fatalf("forged internal Active 'max' sub: subscriptionPlanSlug=%q, want \"\" (not payment-backed → no minted allotment)", got)
 	}
 
-	// Real: Stripe-managed Active paid sub → entitlement-bearing.
-	seedSub(t, db, "acme/payer", "max", subscription.Active, "stripe", "")
+	// Unpaid provider row: Stripe/PayPal/Credit status alone without a paid invoice → NOT entitlement-bearing.
+	seedSub(t, db, "acme/unpaid-stripe", "max", subscription.Active, "stripe", "")
+	if got := subscriptionPlanSlug(db, "acme/unpaid-stripe", false); got != "" {
+		t.Fatalf("unpaid stripe 'max' sub: subscriptionPlanSlug=%q, want \"\"", got)
+	}
+
+	// Dangling CurrentInvoiceId without an actual Paid BillingInvoice row → NOT entitlement-bearing.
+	seedSub(t, db, "acme/dangling", "max", subscription.Active, "internal", "inv_missing")
+	if got := subscriptionPlanSlug(db, "acme/dangling", false); got != "" {
+		t.Fatalf("dangling invoice id 'max' sub: subscriptionPlanSlug=%q, want \"\"", got)
+	}
+
+	// Real: Stripe-managed Active paid sub WITH a Paid BillingInvoice → entitlement-bearing.
+	seedPaidSub(t, db, "acme/payer", "max", "stripe")
 	if got := subscriptionPlanSlug(db, "acme/payer", false); got != "max" {
 		t.Fatalf("stripe-backed 'max' sub: subscriptionPlanSlug=%q, want \"max\"", got)
 	}
 
-	// Real: internal but INVOICED (billing cycle collected) → entitlement-bearing.
-	seedSub(t, db, "acme/invoiced", "max", subscription.Active, "internal", "inv_123")
+	// Real: internal and backed by a Paid BillingInvoice → entitlement-bearing.
+	seedPaidSub(t, db, "acme/invoiced", "max", "internal")
 	if got := subscriptionPlanSlug(db, "acme/invoiced", false); got != "max" {
 		t.Fatalf("invoiced internal 'max' sub: subscriptionPlanSlug=%q, want \"max\"", got)
 	}

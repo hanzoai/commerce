@@ -89,7 +89,11 @@ func servedSubscription(db *datastore.Datastore, user string, test bool) *subscr
 	now := time.Now()
 	for _, s := range subs {
 		switch s.Status {
-		case subscription.Active, subscription.Trialing:
+		case subscription.Active:
+		case subscription.Trialing:
+			if s.TrialStart.IsZero() || !s.TrialEnd.After(now) || s.TrialEnd.Sub(s.TrialStart) > trialMost {
+				continue
+			}
 		default:
 			continue
 		}
@@ -99,19 +103,16 @@ func servedSubscription(db *datastore.Datastore, user string, test bool) *subscr
 		if s.Plan.Interval == types.OneTime && !OneTimeInvoicePaid(db, s) {
 			continue // a lifetime grant stands only while its invoice still holds paid funds
 		}
-		// C1-a: a PAID tier's included allotment may anchor ONLY on a
-		// payment-backed subscription — never a zero-payment self-created internal
-		// Active sub (CreateBillingSubscription starts one instantly). A free ($0)
-		// tier is self-serve even when it carries a small included credit (a perk),
-		// so it anchors as-is; price, not the allotment, is the paid-tier gate.
-		if paidTier(subscriptionSlug(s)) && !subscriptionPaymentBacked(s) {
+		// Require a real paid current-period invoice (or verified grant/external/open-wire
+		// backing) on Active paid subscriptions before minting allotments or serving plan tier.
+		if s.Status == subscription.Active && (paidTier(subscriptionSlug(s)) || paidRow(s)) && !subscriptionHasPaidBacking(db, s) {
 			continue
 		}
 		if best == nil {
 			best = s
 			continue
 		}
-		if r, b := tierRank(rowTier(s)), tierRank(rowTier(best)); r > b || (r == b && s.PeriodStart.After(best.PeriodStart)) {
+		if r, b := tierRank(rowTier(db, s)), tierRank(rowTier(db, best)); r > b || (r == b && s.PeriodStart.After(best.PeriodStart)) {
 			best = s
 		}
 	}

@@ -33,6 +33,20 @@ func seedRow(t *testing.T, db *datastore.Datastore, subject, slug, provider stri
 	return s
 }
 
+func seedPaidRow(t *testing.T, db *datastore.Datastore, subject, slug, provider string, start time.Time) *subscription.Subscription {
+	t.Helper()
+	s := seedRow(t, db, subject, slug, provider, start)
+	if s.Plan.Price > 0 && provider != giftProvider {
+		if _, err := engine.CreatePaidFirstInvoice(db, s, provider, "pay_"+subject); err != nil {
+			t.Fatalf("seed invoice for %s: %v", subject, err)
+		}
+		if err := s.Update(); err != nil {
+			t.Fatalf("save subscription %s: %v", subject, err)
+		}
+	}
+	return s
+}
+
 // The tier answer names the row its plan is served from, and a paid plan outranks a
 // free row whose period began after it.
 func TestReadTier_NamesTheRowThatServesThePlan(t *testing.T) {
@@ -41,7 +55,7 @@ func TestReadTier_NamesTheRowThatServesThePlan(t *testing.T) {
 	org := moneyOrg("tier-row")
 	db := datastore.New(org.Namespaced(ctx))
 	now := time.Now()
-	paid := seedRow(t, db, "tier-row/alice", "dev", "square", now.AddDate(0, 0, -20))
+	paid := seedPaidRow(t, db, "tier-row/alice", "dev", "square", now.AddDate(0, 0, -20))
 	seedRow(t, db, "tier-row/alice", "free", "internal", now.AddDate(0, 0, -5))
 
 	name, err := TierOf(ctx, org, "tier-row/alice")
@@ -66,7 +80,7 @@ func TestGetTier_CarriesTheServingRow(t *testing.T) {
 	tc := ae.NewContext()
 	defer tc.Close()
 	org := moneyOrg("tier-row-wire")
-	paid := seedRow(t, tierDeriveDB(org), "tier-row-wire/paige", "dev", "square", time.Now().AddDate(0, 0, -3))
+	paid := seedPaidRow(t, tierDeriveDB(org), "tier-row-wire/paige", "dev", "square", time.Now().AddDate(0, 0, -3))
 
 	code, out := driveTierJSON(org, "/v1/billing/tier", "/v1/billing/tier?user=tier-row-wire/paige", GetTier)
 	if code != 200 || out["subscription"] != paid.Id() || out["plan"] != "dev" {
