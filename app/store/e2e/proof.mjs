@@ -32,7 +32,6 @@ export function shots(dir, viewport) {
       number++
       feature = name
       first = entries.length
-      page = null
     },
     async end(line) {
       const result = line.startsWith("PASS") ? "pass" : "fail"
