@@ -33,6 +33,9 @@ type LocalIntent struct {
 	// Customer is the payer's customer at the processor; ReceiptEmail their email.
 	Customer     string
 	ReceiptEmail string
+	// Hold authorizes without taking the money: the merchant captures it once the
+	// order is known to be good, or cancels and nothing was charged.
+	Hold bool
 	// QuoteID is the processor's locked exchange rate (RateQuote.ID) the intent is
 	// bound to, so the processor converts at the rate the buyer was quoted. "" for none.
 	QuoteID string

@@ -449,7 +449,7 @@ func createStorePaymentSession(c *zip.Ctx) error {
 	}
 
 	payColID := strings.TrimSpace(c.Param("paycolid"))
-	car, _, pc, ok := findOwnedCartByPaymentCollection(c, org, payColID)
+	car, db, pc, ok := findOwnedCartByPaymentCollection(c, org, payColID)
 	if !ok {
 		return http.Fail(c, 404, fmt.Sprintf("Payment collection %q not found", payColID), nil)
 	}
@@ -492,13 +492,20 @@ func createStorePaymentSession(c *zip.Ctx) error {
 			return http.Fail(c, 503, "Stripe payment provider is not configured for this store", ErrPaymentsNotConfigured)
 		}
 	case isStripePaymentProvider(providerID):
-		if car.Total <= 0 {
-			return http.Fail(c, 400, "Cart total must be greater than zero for Stripe payment", nil)
-		}
 		keys := resolveStripeKeysForSession(ctx, org)
 		if keys.SecretKey == "" {
 			return http.Fail(c, 503, "Stripe payment provider is not configured for this store", ErrPaymentsNotConfigured)
 		}
+		// Refused before any card is asked for: what cannot be sold is not paid.
+		q, qerr := quoteCart(db, car)
+		if qerr != nil {
+			return failWith(c, qerr)
+		}
+		if q.total <= 0 {
+			return http.Fail(c, 400, "Cart total must be greater than zero for Stripe payment", nil)
+		}
+		car.Items, car.Shipping = q.lines, q.shipping
+		recalculateCartTotals(car)
 		saveOffSession := false
 		if req.Data != nil {
 			if sfu, ok := req.Data["setup_future_usage"].(string); ok && sfu == "off_session" {
@@ -507,9 +514,10 @@ func createStorePaymentSession(c *zip.Ctx) error {
 		}
 		createFn := getStripeCreateHook()
 		out, err := createFn(ctx, org, keys, processor.LocalIntent{
-			Amount:            int64(car.Total),
+			Amount:            int64(q.total),
 			Currency:          cur,
-			Key:               fmt.Sprintf("storefront-pi:%s:%s:%d:%s", car.Id(), pc.ID, car.Total, cur),
+			Hold:              true,
+			Key:               fmt.Sprintf("storefront-pi:%s:%s:%d:%d:%s", car.Id(), pc.ID, cartAttempt(car), car.Total, cur),
 			Desc:              fmt.Sprintf("Storefront cart %s", car.Id()),
 			ReceiptEmail:      car.Email,
 			SaveForOffSession: saveOffSession,

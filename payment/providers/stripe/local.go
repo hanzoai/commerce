@@ -21,6 +21,9 @@ func (p *Provider) CreateLocalIntent(ctx context.Context, in processor.LocalInte
 	}
 	cur := strings.ToLower(in.Currency)
 	params := url.Values{}
+	if in.Hold {
+		params.Set("capture_method", "manual")
+	}
 	params.Set("amount", strconv.FormatInt(in.Amount, 10))
 	params.Set("currency", cur)
 	if len(in.Only) > 0 {

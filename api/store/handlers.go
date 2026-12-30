@@ -80,6 +80,8 @@ func route(router *zip.Group, withStorefront bool, args ...zip.Handler) {
 	api.DELETE("/carts/:cartid/line-items/:lineid", publicStorefrontCart, namespaced, deleteStoreCartLineItem)
 	api.POST("/carts/:cartid/shipping-methods", publicStorefrontCart, namespaced, addStoreCartShippingMethod)
 	api.POST("/carts/:cartid/complete", publicStorefrontCart, namespaced, completeStoreCart)
+	// An order, to the owner of the cart it came from.
+	api.GET("/orders/:orderid", publicStorefrontCart, namespaced, getStoreOrder)
 	// Storefront payment collection & payment session routes (@hanzo/commerce-sdk
 	// / Medusa v2 checkout protocol). Mounted unconditionally in both Route and
 	// RouteCore ahead of generic store CRUD (POST /store/:storeid) so publishable

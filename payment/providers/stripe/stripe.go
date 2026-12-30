@@ -319,6 +319,9 @@ func resultOf(pi *paymentIntent) (*processor.PaymentResult, error) {
 		}, nil
 	case "requires_action":
 		return actionRequired(pi)
+	case "requires_capture":
+		err := &processor.AwaitingCapture{ID: pi.ID}
+		return &processor.PaymentResult{TransactionID: pi.ID, ProcessorRef: pi.ID, Status: pi.Status, ErrorMessage: err.Error(), Error: err}, err
 	default:
 		// processing, requires_payment_method, canceled…: not money in hand. A
 		// "processing" intent that settles later is reconciled by hand: its webhook
@@ -1005,6 +1008,8 @@ func mapEventType(stripeType string) string {
 	switch stripeType {
 	case "payment_intent.succeeded":
 		return "payment.completed"
+	case "payment_intent.amount_capturable_updated":
+		return "payment.authorized"
 	case "payment_intent.payment_failed":
 		return "payment.failed"
 	case "payment_intent.processing":

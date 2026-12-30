@@ -70,8 +70,8 @@ func (e *shopperEnv) token(t *testing.T, change jwt.MapClaims) string {
 	t.Helper()
 	claims := jwt.MapClaims{
 		"iss": shopperIssuer, "aud": []string{"carbon-store"}, "sub": "sub-ann",
-		"email": "Ann@Example.ie", "email_verified": true, "owner": "carbon",
-		"orgs": []map[string]string{{"org": "carbon"}},
+		"email": "Ann@Example.ie", "email_verified": true, "owner": "carbon-shoppers",
+		"orgs": []map[string]string{{"org": "carbon-shoppers"}},
 		"exp":  time.Now().Add(time.Hour).Unix(),
 	}
 	for k, v := range change {
@@ -194,6 +194,15 @@ func TestStoreCustomer_FindOrCreate(t *testing.T) {
 	}
 }
 
+// An account inside the shop's own org is staff elsewhere, so it is no shopper.
+func TestStoreCustomer_AnAccountInTheStaffOrgIsRefused(t *testing.T) {
+	e := setupShopperEnv(t)
+	tok := e.token(t, jwt.MapClaims{"owner": "carbon", "orgs": []map[string]string{{"org": "carbon"}}})
+	if code, got := e.me(t, "carbon.hanzo.app", tok); code != http.StatusUnauthorized || got.ID != "" {
+		t.Fatalf("got %d %+v", code, got)
+	}
+}
+
 // Signing in changes nothing about shopping, and opens nothing of the merchant's.
 func TestStoreCustomer_ShopperIsNotTheMerchant(t *testing.T) {
 	e := setupShopperEnv(t)
@@ -208,6 +217,12 @@ func TestStoreCustomer_ShopperIsNotTheMerchant(t *testing.T) {
 	}
 	for _, path := range []string{"/store/current", "/store/access"} {
 		w := doJSONReq(e.cl, http.MethodGet, path, "carbon.hanzo.app", "", map[string]string{"Authorization": hdr["Authorization"]})
+		if w.Code != http.StatusUnauthorized && w.Code != http.StatusForbidden {
+			t.Errorf("%s reached with a shopper's token: %d %s", path, w.Code, w.Body.String())
+		}
+	}
+	for _, path := range []string{"/store/" + e.carbon.DefaultStore + "/charge", "/store/orders/x/tracking"} {
+		w := doJSONReq(e.cl, http.MethodPost, path, "carbon.hanzo.app", "{}", map[string]string{"Authorization": hdr["Authorization"]})
 		if w.Code != http.StatusUnauthorized && w.Code != http.StatusForbidden {
 			t.Errorf("%s reached with a shopper's token: %d %s", path, w.Code, w.Body.String())
 		}

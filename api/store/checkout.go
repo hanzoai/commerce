@@ -13,6 +13,8 @@ import (
 
 	"zap-proto.io/zip"
 
+	"hanzo.ai/money"
+
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/log"
 	"hanzo.ai/commerce/mail"
@@ -76,6 +78,7 @@ const (
 type Payments interface {
 	Charge(ctx context.Context, req processor.PaymentRequest) (*processor.PaymentResult, error)
 	CancelIntent(ctx context.Context, id string) error
+	Capture(ctx context.Context, id string, amount money.Amount) (*processor.PaymentResult, error)
 	Refund(ctx context.Context, req processor.RefundRequest) (*processor.RefundResult, error)
 	ValidateWebhook(ctx context.Context, payload []byte, signature string) (*processor.WebhookEvent, error)
 }
@@ -788,6 +791,25 @@ func completeStoreCart(c *zip.Ctx) error {
 		}
 	}
 
+	if intent := activeStripeIntentID(car); intent != "" && intent == req.PaymentMethodID {
+		o, cerr := finishHeld(ctx, org, pays, db, car, intent, req.ExpectedTotalCents, now)
+		var action *processor.ActionRequired
+		switch {
+		case errors.As(cerr, &action):
+			return http.Render(c, 200, map[string]any{"type": "cart", "cart": projectStoreCart(ctx, org, db, car), "error": map[string]any{
+				"type": "requires_action", "name": "PaymentActionRequired", "message": "the card needs authentication",
+				"payment_intent_id": action.ID, "client_secret": action.ClientSecret,
+			}})
+		case cerr != nil:
+			var ce *checkoutError
+			if errors.As(cerr, &ce) {
+				return failWith(c, ce)
+			}
+			return http.Fail(c, 500, "Failed to finish order", cerr)
+		}
+		return http.Render(c, 200, orderEnvelope(o))
+	}
+
 	q, qerr := quoteCart(db, car)
 	if qerr != nil {
 		return failWith(c, qerr)
@@ -938,6 +960,9 @@ func stripeWebhook(c *zip.Ctx) error {
 	md, _ := evt.Data["metadata"].(map[string]any)
 	orderID, _ := md["order_id"].(string)
 	db := datastore.NewNamespaced(org.Namespaced(ctx))
+	if evt.Type == "payment.authorized" {
+		return authorizedWebhook(c, org, pays, db, md, evt)
+	}
 	if orderID == "" {
 		if cid, _ := md["cart_id"].(string); cid != "" {
 			if car, _, ok := findOrgCart(ctx, org, cid); ok {
@@ -987,6 +1012,30 @@ func stripeWebhook(c *zip.Ctx) error {
 		return true
 	}); err != nil {
 		return http.Fail(c, 500, "Event not recorded; the provider will retry", err)
+	}
+	return http.Render(c, 200, map[string]any{"received": true})
+}
+
+// authorizedWebhook finishes the cart whose card was just authorized. A payment
+// that is no longer the cart's is cancelled.
+func authorizedWebhook(c *zip.Ctx, org *organization.Organization, pays Payments, db *datastore.Datastore, md map[string]any, evt *processor.WebhookEvent) error {
+	ctx := c.Context()
+	cartID, _ := md["cart_id"].(string)
+	intent, _ := evt.Data["id"].(string)
+	car, _, ok := findOrgCart(ctx, org, cartID)
+	if cartID == "" || intent == "" || !ok || car.Status == cart.Ordered {
+		return http.Render(c, 200, map[string]any{"ignored": "no open cart for this payment"})
+	}
+	if activeStripeIntentID(car) != intent {
+		if err := pays.CancelIntent(ctx, intent); err != nil {
+			log.Warn("stale payment intent %s not cancelled: %v", intent, err, ctx)
+		}
+		return http.Render(c, 200, map[string]any{"ignored": "not this cart's payment"})
+	}
+	_, err := finishHeld(ctx, org, pays, db, car, intent, nil, time.Now())
+	var ce *checkoutError
+	if err != nil && (!errors.As(err, &ce) || ce.status >= 500) {
+		return http.Fail(c, 500, "Event not applied; the provider will retry", err)
 	}
 	return http.Render(c, 200, map[string]any{"received": true})
 }
