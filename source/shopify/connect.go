@@ -243,7 +243,7 @@ var linkPage = template.Must(template.New("link").Parse(`<!doctype html><meta ch
 
 func page(c *zip.Ctx, status int, v map[string]any) error {
 	c.SetHeader("Content-Type", "text/html; charset=utf-8")
-	c.SetHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; form-action 'self' https://admin.shopify.com")
+	c.SetHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
 	c.SetHeader("X-Frame-Options", "DENY")
 	c.SetHeader("Referrer-Policy", "no-referrer")
 	c.SetHeader("Cache-Control", "no-store")
