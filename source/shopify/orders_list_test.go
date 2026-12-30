@@ -46,3 +46,38 @@ func TestAPaidOrderIsListedForItsShopperOnly(t *testing.T) {
 		t.Fatalf("the paid basket does not say it is done: %d %s", code, body)
 	}
 }
+
+// The buyer can change the address and the lines on Shopify's checkout, so a
+// paid order shows Shopify's, never what the basket held; and it is its
+// shopper's from any device, with no cart secret.
+func TestAPaidOrderShowsShopifysOwnWordsOnAnyDevice(t *testing.T) {
+	e := newShopEnv(t, hub.SyncIngestOnly)
+	v := e.sell(50, 501, "TEE", 9)
+	ann := e.basket(e.signedIn("sub-ann"), 1, v)
+	code, body := ann.call(http.MethodPost, "/v1/store/carts/"+ann.cart,
+		`{"shipping_address":{"first_name":"Ann","address_1":"99 Old Road","city":"Galway","country_code":"ie"}}`)
+	if code != http.StatusOK {
+		t.Fatalf("address the basket = %d: %s", code, body)
+	}
+	if code, body = ann.checkout(); code != http.StatusOK {
+		t.Fatalf("checkout = %d: %s", code, body)
+	}
+	e.ok("orders/paid", e.paid(7400, ann.cart, 501, 2, "2026-12-30T10:00:00Z"))
+
+	elsewhere := &buyer{e: e, bearer: e.signedIn("sub-ann")}
+	_, listed := elsewhere.call(http.MethodGet, "/v1/store/orders", "")
+	code, opened := elsewhere.order(ann.cart)
+	if code != http.StatusOK {
+		t.Fatalf("the shopper on another device = %d: %s", code, opened)
+	}
+	for what, got := range map[string]string{"confirmation": opened, "list": listed} {
+		if !strings.Contains(got, "1 Quay St") || strings.Contains(got, "99 Old Road") || !strings.Contains(got, `"quantity":2`) {
+			t.Errorf("%s shows the basket, not Shopify's order: %s", what, got)
+		}
+	}
+	for _, other := range []*buyer{{e: e, bearer: e.signedIn("sub-bob")}, {e: e}} {
+		if code, got := other.order(ann.cart); code != http.StatusNotFound {
+			t.Errorf("someone else reads it: %d %s", code, got)
+		}
+	}
+}

@@ -7,8 +7,11 @@ import (
 
 	"zap-proto.io/zip"
 
+	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/models/cart"
 	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/models/payment"
 	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/util/json/http"
@@ -44,7 +47,7 @@ func orderView(o *order.Order, car StoreCartDTO) map[string]any {
 		"shipping_subtotal":  major(o.Shipping),
 		"shipping_total":     major(o.Shipping),
 		"tax_total":          major(o.Tax),
-		"discount_total":     0,
+		"discount_total":     major(o.Discount),
 		"gift_card_total":    0,
 		"total":              major(o.Total),
 		"shipping_address":   shippedTo(o, car),
@@ -90,16 +93,28 @@ func getStoreOrder(c *zip.Ctx) error {
 		}
 		ok = o != nil
 	}
-	if ok && o.CartId != "" {
-		car, _, owned := findOwnedCart(c, org, o.CartId)
-		if shopper := requestShopper(c); !owned && shopper != "" && o.UserId == shopper {
-			car, _, owned = findOrgCart(c.Context(), org, o.CartId)
-		}
-		if owned {
-			return http.Render(c, 200, map[string]any{"order": orderView(o, projectStoreCart(c.Context(), org, db, car))})
-		}
+	if !ok {
+		return http.Fail(c, 404, "Order not found", nil)
+	}
+	// The shopper who paid owns the order wherever they are; a guest owns it by
+	// the secret of the basket it came from.
+	if shopper := requestShopper(c); shopper != "" && o.UserId == shopper {
+		car, _, _ := findOrgCart(c.Context(), org, o.CartId)
+		return renderOrder(c, org, db, o, car)
+	}
+	if car, _, owned := findOwnedCart(c, org, o.CartId); o.CartId != "" && owned {
+		return renderOrder(c, org, db, o, car)
 	}
 	return http.Fail(c, 404, "Order not found", nil)
+}
+
+// renderOrder answers o; the basket, where there still is one, lends pictures.
+func renderOrder(c *zip.Ctx, org *organization.Organization, db *datastore.Datastore, o *order.Order, car *cart.Cart) error {
+	var view StoreCartDTO
+	if car != nil {
+		view = projectStoreCart(c.Context(), org, db, car)
+	}
+	return http.Render(c, 200, map[string]any{"order": orderView(o, view)})
 }
 
 // placed reports whether o is an order its buyer made: confirmed or refunded
@@ -140,7 +155,7 @@ func listStoreOrders(c *zip.Ctx) error {
 			continue
 		}
 		var view StoreCartDTO
-		if car, _, ok := findOrgCart(c.Context(), org, o.CartId); ok {
+		if car, _, ok := findOrgCart(c.Context(), org, o.CartId); ok && o.CartId != "" {
 			view = projectStoreCart(c.Context(), org, db, car)
 		}
 		out = append(out, orderView(o, view))
