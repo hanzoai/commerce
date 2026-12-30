@@ -20,6 +20,8 @@ import (
 	"hanzo.ai/commerce/log"
 	"hanzo.ai/commerce/models/mixin"
 	"hanzo.ai/commerce/models/stocklocation"
+	"hanzo.ai/commerce/models/store"
+	"hanzo.ai/commerce/models/types/currency"
 )
 
 // RegisterInput describes the parameters to create or update a connected StoreSource.
@@ -111,8 +113,14 @@ var shopifyShopRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*\.myshopify\.com$`)
 // name a Shopify address is ever built from.
 func IsShopifyShop(shop string) bool { return shopifyShopRe.MatchString(shop) }
 
-// ShopVerifier proves that token is accepted by shop.
-type ShopVerifier func(ctx context.Context, shop, token string) error
+// ShopProfile is what a shop says about itself.
+type ShopProfile struct {
+	Name     string
+	Currency string
+}
+
+// ShopVerifier proves that token is accepted by shop, and reads its profile.
+type ShopVerifier func(ctx context.Context, shop, token string) (ShopProfile, error)
 
 var shopVerifiers = map[string]ShopVerifier{}
 
@@ -123,18 +131,58 @@ func SetShopVerifier(provider string, v ShopVerifier) {
 	shopVerifiers[provider] = v
 }
 
-// prove refuses to bind a Shopify shop nobody has shown they run.
-func prove(ctx context.Context, shop string, creds *SourceCredentials) error {
+// prove reads shop's profile with its token. A Shopify shop nobody has shown
+// they run is not bound: without authenticated, there must be a token the shop
+// accepts. A token it refuses is refused either way.
+func prove(ctx context.Context, shop string, creds *SourceCredentials, authenticated bool) (ShopProfile, error) {
 	readOnlyGuardsMu.RLock()
 	v := shopVerifiers[ProviderShopify]
 	readOnlyGuardsMu.RUnlock()
 	if v == nil || creds == nil || creds.AccessToken == "" {
-		return ErrUnproven
+		if authenticated {
+			return ShopProfile{}, nil
+		}
+		return ShopProfile{}, ErrUnproven
 	}
-	if err := v(ctx, shop, creds.AccessToken); err != nil {
-		return fmt.Errorf("%w: %v", ErrUnproven, err)
+	p, err := v(ctx, shop, creds.AccessToken)
+	if err != nil {
+		return p, fmt.Errorf("%w: %v", ErrUnproven, err)
 	}
-	return nil
+	return p, nil
+}
+
+// ensureStore gives an org that connects a shop the store its storefront
+// reads: with none, one named and priced as the shop says, so a live shop is
+// one step to connect and nobody types a currency. A store the org already has
+// is left as it is, but for a currency it never had.
+func ensureStore(db *datastore.Datastore, p ShopProfile) error {
+	cur := currency.Type(strings.ToLower(p.Currency))
+	if cur == "" {
+		return nil
+	}
+	rows := []*store.Store{}
+	if _, err := store.Query(db).GetAll(&rows); err != nil {
+		return err
+	}
+	if len(rows) == 0 {
+		s, err := store.EnsureDefault(db, cur)
+		if err != nil || p.Name == "" {
+			return err
+		}
+		s.Name = p.Name
+		return s.Update()
+	}
+	for _, r := range rows {
+		if r.Currency != "" {
+			return nil
+		}
+	}
+	s := store.New(db)
+	if err := s.GetById(rows[0].Id_); err != nil {
+		return err
+	}
+	s.Currency = cur
+	return s.Update()
 }
 
 // RegisterSource creates or updates a StoreSource in (OrgId, SourceId), enforcing
@@ -203,8 +251,15 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 	}
 	// Proof belongs to this store and this shop while it stays connected.
 	bound := getErr == nil && src.Status == StatusActive && lkErr == nil && lk.Status == StatusActive && lk.OrgId == in.OrgId && lk.SourceId == in.SourceId
-	if in.Provider == ProviderShopify && !bound && !in.Proven {
-		if err := prove(ctx, in.Shop, in.Credentials); err != nil {
+	if in.Provider == ProviderShopify && (!bound || (in.Credentials != nil && in.Credentials.AccessToken != "")) {
+		profile, err := prove(ctx, in.Shop, in.Credentials, bound || in.Proven)
+		if err != nil {
+			return nil, err
+		}
+		if profile.Currency != "" {
+			in.Currency = profile.Currency
+		}
+		if err := ensureStore(orgDB, profile); err != nil {
 			return nil, err
 		}
 	}

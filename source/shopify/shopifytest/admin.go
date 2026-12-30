@@ -87,7 +87,7 @@ func (s *Shop) admin(w http.ResponseWriter, r *http.Request) {
 func (s *Shop) answer(q query, name string, r *http.Request) (obj, string) {
 	switch name {
 	case "shopIdentity":
-		return obj{"shop": obj{"myshopifyDomain": s.data.Shop}}, ""
+		return obj{"shop": obj{"myshopifyDomain": s.data.Shop, "name": s.data.Name, "currencyCode": s.data.Currency}}, ""
 	case "shopDomain":
 		return obj{"shop": obj{"primaryDomain": obj{"host": s.data.PrimaryDomain}}}, ""
 	case "grantedScopes":

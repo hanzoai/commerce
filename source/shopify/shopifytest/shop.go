@@ -23,6 +23,7 @@ import (
 // Data is the store's contents, as ./serve reads them from a file.
 type Data struct {
 	Shop     string `json:"shop"`
+	Name     string `json:"name,omitempty"`
 	Currency string `json:"currency"`
 	// Scopes are what the Admin token was granted.
 	Scopes      []string     `json:"scopes,omitempty"`

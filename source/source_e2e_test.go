@@ -42,7 +42,7 @@ type mockShopifyServer struct {
 // 17 left once the paid order is counted.
 // Each store holds its stock at its own location.
 func newMockShopifyServer(domain string, location int) *mockShopifyServer {
-	shop := shopifytest.New(shopifytest.Data{Shop: domain, Locations: []int{location}, Products: []shopifytest.Product{{ID: 555, Variants: []shopifytest.Variant{
+	shop := shopifytest.New(shopifytest.Data{Shop: domain, Currency: "USD", Locations: []int{location}, Products: []shopifytest.Product{{ID: 555, Variants: []shopifytest.Variant{
 		{ID: 777, SKU: "CD-HOODIE-ASH", Price: "120.00", Stock: 17, InventoryItemID: 31},
 	}}}}, "")
 	return &mockShopifyServer{Shop: shop, srv: httptest.NewServer(shop)}

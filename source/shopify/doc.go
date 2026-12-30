@@ -45,6 +45,21 @@
 // and, named in the app's configuration because Shopify takes them nowhere
 // else: customers/data_request customers/redact shop/redact.
 //
+// # Connecting a shop
+//
+// The shop's own profile is read with its token: its currency becomes the
+// source's, and an org with no store gets one with the shop's name and
+// currency, so nothing is typed by hand. A store the org already has keeps its
+// name and currency (one with no currency is given the shop's).
+//
+// # What a webhook does not say
+//
+// orders/*: the name, email and address are null until Shopify grants the app
+// protected customer data. products/*: not whether stock is tracked, so a
+// variant that looks sold out is asked about over the Admin API.
+// customers/create and customers/update: no marketing consent; the consent
+// topic carries it.
+//
 // # What is not written to Shopify, by decision
 //
 //   - Orders. Shopify owns them. An order is cancelled in Shopify and the

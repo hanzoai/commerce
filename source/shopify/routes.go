@@ -381,21 +381,24 @@ func (s *Service) grantedScopes(ctx context.Context, src *hub.StoreSource, token
 	return out, nil
 }
 
-// verifyShop asks shop, at its own address, whether it accepts token.
-func (s *Service) verifyShop(ctx context.Context, shop, token string) error {
-	const q = `query shopIdentity { shop { myshopifyDomain } }`
+// verifyShop asks shop, at its own address, whether it accepts token, and what
+// it is called and sells in.
+func (s *Service) verifyShop(ctx context.Context, shop, token string) (hub.ShopProfile, error) {
+	const q = `query shopIdentity { shop { myshopifyDomain name currencyCode } }`
 	var res struct {
 		Shop struct {
-			Domain string `json:"myshopifyDomain"`
+			Domain   string `json:"myshopifyDomain"`
+			Name     string `json:"name"`
+			Currency string `json:"currencyCode"`
 		} `json:"shop"`
 	}
 	if err := s.Driver.GraphQL(ctx, &hub.StoreSource{Shop: shop}, token, q, nil, &res); err != nil {
-		return err
+		return hub.ShopProfile{}, err
 	}
 	if !strings.EqualFold(res.Shop.Domain, shop) {
-		return errors.New("shopify: the token is for another shop")
+		return hub.ShopProfile{}, errors.New("shopify: the token is for another shop")
 	}
-	return nil
+	return hub.ShopProfile{Name: res.Shop.Name, Currency: res.Shop.Currency}, nil
 }
 
 // checkReadOnlyToken is Shopify's hub.ReadOnlyGuard: it reads the token's
