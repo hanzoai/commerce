@@ -52,11 +52,14 @@ func orderView(o *order.Order, car StoreCartDTO) map[string]any {
 }
 
 // shippedTo is the address the order goes to. An order paid in another store's
-// checkout shows the one given there, whatever the cart held.
+// checkout shows the one given there and never the basket's.
 func shippedTo(o *order.Order, car StoreCartDTO) any {
-	a := o.ShippingAddress
-	if _, external := orderMeta(o)["external_id"]; !external || a.Line1 == "" {
+	if _, external := orderMeta(o)["external_id"]; !external {
 		return car.ShippingAddress
+	}
+	a := o.ShippingAddress
+	if a.Line1 == "" {
+		return nil
 	}
 	first, _ := orderMeta(o)["ship_first_name"].(string)
 	last, _ := orderMeta(o)["ship_last_name"].(string)
