@@ -59,10 +59,15 @@ func getStoreCustomer(c *zip.Ctx) error {
 }
 
 // isShopperOf reports whether claims are a current token of org's storefront.
+//
+// A shopper's account lives outside the store's own org: an account inside it is a
+// member of the shop's staff to every other service that reads its token. Such a
+// token means the application was registered in the wrong org, and signs in nobody.
 func isShopperOf(claims *authz.Claims, org string) bool {
 	return claims.Issuer == shopperIssuer &&
 		claims.ExpiresAt != nil && claims.ExpiresAt.After(time.Now()) &&
-		slices.Contains(claims.Audience, org+"-store")
+		slices.Contains(claims.Audience, org+"-store") &&
+		claims.Home() != org
 }
 
 // findOrCreateCustomer is the one customer of an IAM subject in db's org.

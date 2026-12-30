@@ -213,8 +213,11 @@ routes take the shop from the publishable key or verified host, as for a guest.
 `https://hanzo.ai`, audience `<org>-store` and a live expiry, then finds the
 customer by `user.Subject`, claims one by VERIFIED email, or creates it under a
 key derived from the subject. Addresses and orders for shoppers do not exist yet.
-The rule covers commerce's routes only: cloud and other services still read a
-shopper whose IAM account sits in the merchant org as a member of it.
+The rule covers commerce's routes only: cloud and other services read any account
+in the merchant org as a member of it. So a shop's `<org>-store` application is
+registered in a separate org with no staff (`<org>-shoppers`, not shared), where
+sign-up lands its shoppers; `/store/customers/me` refuses an account whose home is
+the merchant org.
 
 ### EdgeAuth tenancy (middleware/edgeauth.go)
 
