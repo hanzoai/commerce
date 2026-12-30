@@ -469,6 +469,10 @@ func createStorePaymentSession(c *zip.Ctx) error {
 		return http.Fail(c, 400, "Cart is empty", nil)
 	}
 
+	if !nativeCheckout(org) {
+		return failWith(c, &checkoutError{403, "native_checkout_disabled", "checkout for this store is not handled here"})
+	}
+
 	ctx := c.Context()
 	cur := resolveCartCurrency(ctx, org, car)
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -483,6 +487,9 @@ func createStorePaymentSession(c *zip.Ctx) error {
 	case providerID == paymentProviderSystemDefault:
 		if org.NativeCheckout == "live" || (!org.TestMode() && resolveStripeKeysForSession(ctx, org).SecretKey != "") {
 			return http.Fail(c, 400, "Manual payment provider is not enabled for this live store", nil)
+		}
+		if resolveStripeKeysForSession(ctx, org).SecretKey == "" {
+			return http.Fail(c, 503, "Stripe payment provider is not configured for this store", ErrPaymentsNotConfigured)
 		}
 	case isStripePaymentProvider(providerID):
 		if car.Total <= 0 {

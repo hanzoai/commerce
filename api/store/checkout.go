@@ -82,6 +82,11 @@ type Payments interface {
 
 var _ Payments = (*stripe.Provider)(nil)
 
+// nativeCheckout reports whether org's shoppers complete their carts here.
+func nativeCheckout(org *organization.Organization) bool {
+	return org != nil && (org.NativeCheckout == "test" || org.NativeCheckout == "live")
+}
+
 // ErrPaymentsNotConfigured is an org with no usable Stripe keys of its mode.
 var ErrPaymentsNotConfigured = errors.New("payments are not configured for this store")
 
@@ -736,7 +741,7 @@ func completeStoreCart(c *zip.Ctx) error {
 	if !ok {
 		return http.Fail(c, 404, fmt.Sprintf("Cart %q not found", cartID), nil)
 	}
-	if org.NativeCheckout != "test" && org.NativeCheckout != "live" {
+	if !nativeCheckout(org) {
 		return failWith(c, &checkoutError{403, "native_checkout_disabled", "checkout for this store is not handled here"})
 	}
 	ctx := c.Context()
@@ -773,7 +778,7 @@ func completeStoreCart(c *zip.Ctx) error {
 		return failWith(c, &checkoutError{400, "payment_method_required", "payment_method_id is required"})
 	}
 	pays, err := PaymentsFor(ctx, org)
-	if err != nil && !manualSandbox {
+	if err != nil {
 		return failWith(c, &checkoutError{503, "payments_unavailable", err.Error()})
 	}
 	now := time.Now()
