@@ -311,6 +311,7 @@ func TestStorefrontCheckout_StripeSessionAndCompleteBridge(t *testing.T) {
 	env := f.env
 
 	// Configure fake test + live Stripe keys on carbon org.
+	env.carbon.NativeCheckout = "test"
 	env.carbon.Stripe.Test.AccessToken = "sk_test_sandbox_fake_1234567890"
 	env.carbon.Stripe.Test.PublishableKey = "pk_test_sandbox_fake_1234567890"
 	env.carbon.Stripe.Live.AccessToken = "sk_live_fake_1234567890"

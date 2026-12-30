@@ -468,7 +468,7 @@ func StorefrontPaymentProviders(ctx context.Context, org *organization.Organizat
 	// A way to pay is offered only where checkout can complete and the org has
 	// its own keys: otherwise a shopper could be charged for an order that is
 	// refused, or place one nobody pays for.
-	if !nativeCheckout(org) || resolveStripeKeysForSession(ctx, org).SecretKey == "" {
+	if !payable(ctx, org) || resolveStripeKeysForSession(ctx, org).SecretKey == "" {
 		return providers, nil
 	}
 	providers = append(providers, StorePaymentProviderDTO{ID: paymentProviderStripe, IsEnabled: true})

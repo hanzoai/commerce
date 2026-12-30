@@ -89,6 +89,10 @@ func (f *fakePay) Capture(_ context.Context, id string, _ money.Amount) (*proces
 	return &processor.PaymentResult{Success: true, TransactionID: id, Status: "succeeded"}, nil
 }
 
+func (f *fakePay) Authorization(_ context.Context, id string) (processor.AuthState, error) {
+	return processor.AuthOver, nil
+}
+
 func (f *fakePay) Refund(_ context.Context, req processor.RefundRequest) (*processor.RefundResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -114,13 +118,13 @@ type fx struct {
 	prod   *product.Product
 }
 
-// checkoutEnv is the cart fixtures with native checkout on in test mode, a fake
+// checkoutEnv is the cart fixtures with native checkout on and live, a fake
 // payment provider, recorded outbound effects and a variant with `stock` units.
 func checkoutEnv(t *testing.T, stock int) *fx {
 	t.Helper()
 	env := setupCartTestEnv(t)
 	f := &fx{t: t, env: env, cl: newCartClient(env.ctx, false), pay: newFakePay()}
-	env.carbon.NativeCheckout = "test"
+	env.carbon.NativeCheckout = "live"
 	if err := env.carbon.Update(); err != nil {
 		t.Fatal(err)
 	}
@@ -258,7 +262,7 @@ func (f *fx) webhook(event string, ts time.Time, secret string) *httpResp {
 }
 
 func piEvent(id, typ, order string, cents int64) string {
-	return fmt.Sprintf(`{"id":"%s","type":"%s","created":%d,"livemode":false,"data":{"object":{"id":"pi_ev_%s","amount":%d,"currency":"eur","metadata":{"order_id":"%s"}}}}`,
+	return fmt.Sprintf(`{"id":"%s","type":"%s","created":%d,"livemode":true,"data":{"object":{"id":"pi_ev_%s","amount":%d,"currency":"eur","metadata":{"order_id":"%s"}}}}`,
 		id, typ, time.Now().Unix(), order, cents, order)
 }
 

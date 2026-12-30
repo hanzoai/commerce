@@ -22,7 +22,7 @@ func TestStorefrontPagesArePublishedOnlyAndPerOrg(t *testing.T) {
 		acme      bool
 		handle    string
 		published bool
-	}{{false, "privacy-policy", true}, {false, "draft", false}, {true, "acme-terms", true}} {
+	}{{false, "shipping-policy", true}, {false, "draft", false}, {true, "acme-terms", true}} {
 		org := env.carbon
 		if p.acme {
 			org = env.acme
@@ -40,11 +40,11 @@ func TestStorefrontPagesArePublishedOnlyAndPerOrg(t *testing.T) {
 		return w.Code, w.Body.String()
 	}
 	code, body := get("/store/pages")
-	if code != 200 || !strings.Contains(body, "privacy-policy") || strings.Contains(body, "draft") ||
+	if code != 200 || !strings.Contains(body, "shipping-policy") || strings.Contains(body, "draft") ||
 		strings.Contains(body, "acme") || strings.Contains(body, "body of") {
 		t.Fatalf("list: %d %s", code, body)
 	}
-	if code, body = get("/store/pages/privacy-policy"); code != 200 || !strings.Contains(body, "body of privacy-policy") {
+	if code, body = get("/store/pages/shipping-policy"); code != 200 || !strings.Contains(body, "body of shipping-policy") {
 		t.Fatalf("published page: %d %s", code, body)
 	}
 	for _, path := range []string{"/store/pages/draft", "/store/pages/acme-terms"} {

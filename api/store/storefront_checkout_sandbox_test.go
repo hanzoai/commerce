@@ -654,9 +654,16 @@ func TestStorefrontCheckout_RealStripeSandboxRejectsInvalidAndMismatchedPayments
 
 func TestStorefrontCheckout_RealStripeSandboxConcurrentOversellRace(t *testing.T) {
 	env := setupCartTestEnv(t)
-	s := newSandboxStripeHTTPServer(t, env)
+	newSandboxStripeHTTPServer(t, env)
 	const stock = 2
 	const racers = 8
+	// Only a live store takes stock, so the race is run on one.
+	env.carbon.NativeCheckout = "live"
+	if err := env.carbon.Update(); err != nil {
+		t.Fatal(err)
+	}
+	pay := newFakePay()
+	PaymentsFor = func(context.Context, *organization.Organization) (Payments, error) { return pay, nil }
 	vari := makeSandboxVariant(t, env, "CD-RACE-HTTP", 34900, stock)
 	cl := newCartClient(env.ctx, true)
 
@@ -698,8 +705,8 @@ func TestStorefrontCheckout_RealStripeSandboxConcurrentOversellRace(t *testing.T
 	if wins != stock || conflicts != racers-stock {
 		t.Fatalf("race result: wins=%d conflicts=%d, want %d/%d", wins, conflicts, stock, racers-stock)
 	}
-	if got := s.chargesCreated.Load(); got != stock {
-		t.Fatalf("Stripe charges = %d, want %d", got, stock)
+	if pay.moved != stock {
+		t.Fatalf("charges that took money = %d, want %d", pay.moved, stock)
 	}
 	db := datastore.NewNamespaced(env.carbon.Namespaced(env.ctx))
 	v := variant.New(db)

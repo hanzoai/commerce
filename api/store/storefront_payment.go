@@ -17,6 +17,7 @@ import (
 	"zap-proto.io/zip"
 
 	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
 	"hanzo.ai/commerce/middleware"
 	"hanzo.ai/commerce/models/cart"
 	"hanzo.ai/commerce/models/organization"
@@ -148,6 +149,13 @@ func resolveStripeKeysForSession(ctx context.Context, org *organization.Organiza
 	payment.Hydrate(zip.WithCaller(ctx, zip.Caller{Org: org.Name}), &o, "stripe")
 	// Merchant storefront sessions MUST use ONLY the merchant org's own
 	// mode-matched Stripe keys — NEVER Hanzo's platform Stripe credentials.
+	hook := o.Stripe.Test.WebhookSecret
+	if o.Live {
+		hook = o.Stripe.Live.WebhookSecret
+	}
+	if hook == "" {
+		return stripeprovider.Credentials{}
+	}
 	return payment.OwnStripeKeys(&o)
 }
 
@@ -469,7 +477,7 @@ func createStorePaymentSession(c *zip.Ctx) error {
 		return http.Fail(c, 400, "Cart is empty", nil)
 	}
 
-	if !nativeCheckout(org) {
+	if !payable(c.Context(), org) {
 		return failWith(c, &checkoutError{403, "native_checkout_disabled", "checkout for this store is not handled here"})
 	}
 
@@ -551,6 +559,14 @@ func createStorePaymentSession(c *zip.Ctx) error {
 		Data:         sessData,
 		CreatedAt:    now,
 		UpdatedAt:    now,
+	}
+	// The payment this replaces is given back, so no stray hold stays on a card.
+	if old := activeStripeIntentID(car); old != "" && old != sessData["id"] {
+		if pays, err := PaymentsFor(ctx, org); err != nil {
+			log.Warn("replaced payment intent %s not cancelled: %v", old, err, ctx)
+		} else if err := pays.CancelIntent(ctx, old); err != nil {
+			log.Warn("replaced payment intent %s not cancelled: %v", old, err, ctx)
+		}
 	}
 	// Keep the newly selected session first so storefront PaymentButton
 	// (`payment_sessions[0]` / `.find(s => s.status === "pending")`) always reads it.

@@ -62,14 +62,15 @@ const (
 	stReleased  = "released"
 	stRefunded  = "refunded"
 
-	omState   = "_checkout"
-	omPI      = "_pi"
-	omEvents  = "_events"
-	omFx      = "_fx"
-	omCart    = "_cart"
-	omExpires = "_expires"
-	omReason  = "_reason"
-	omTrack   = "_tracking"
+	omState    = "_checkout"
+	omPI       = "_pi"
+	omCharging = "_charging"
+	omEvents   = "_events"
+	omFx       = "_fx"
+	omCart     = "_cart"
+	omExpires  = "_expires"
+	omReason   = "_reason"
+	omTrack    = "_tracking"
 
 	cartMetaAttempt = "_attempt"
 )
@@ -78,6 +79,7 @@ const (
 type Payments interface {
 	Charge(ctx context.Context, req processor.PaymentRequest) (*processor.PaymentResult, error)
 	CancelIntent(ctx context.Context, id string) error
+	Authorization(ctx context.Context, id string) (processor.AuthState, error)
 	Capture(ctx context.Context, id string, amount money.Amount) (*processor.PaymentResult, error)
 	Refund(ctx context.Context, req processor.RefundRequest) (*processor.RefundResult, error)
 	ValidateWebhook(ctx context.Context, payload []byte, signature string) (*processor.WebhookEvent, error)
@@ -114,9 +116,13 @@ func stripePayments(ctx context.Context, org *organization.Organization) (Paymen
 	if keys.SecretKey == "" {
 		return nil, ErrPaymentsNotConfigured
 	}
+	// Without the webhook a payment whose answer is lost has no way home.
 	hook := o.Stripe.Test.WebhookSecret
 	if live {
 		hook = o.Stripe.Live.WebhookSecret
+	}
+	if hook == "" {
+		return nil, ErrPaymentsNotConfigured
 	}
 	return stripe.NewProvider(stripe.Config{SecretKey: keys.SecretKey, PublishableKey: keys.PublishableKey, WebhookSecret: hook}), nil
 }
@@ -390,6 +396,10 @@ func ensureOrder(db *datastore.Datastore, car *cart.Cart, q *quote, id string, t
 // holdOrder holds the stock of every line under the order. All or nothing: a
 // line that cannot be held returns what the order already took.
 func holdOrder(db *datastore.Datastore, o *order.Order, now time.Time) error {
+	// A test order is marked Test and takes nothing off the shelf.
+	if o.Test {
+		return nil
+	}
 	exp := now.Add(holdTTL).Unix()
 	for i, li := range o.Items {
 		if err := holdLine(db, li, holdID(o.Id(), li), li.Quantity, now.Unix(), exp); err != nil {
@@ -566,6 +576,9 @@ func runConfirmEffects(ctx context.Context, org *organization.Organization, db *
 		return err
 	}
 	if err := once(db, orderID, "stock", func(o *order.Order) error {
+		if o.Test {
+			return nil
+		}
 		for _, li := range o.Items {
 			if err := sellLine(db, li, holdID(o.Id(), li)); err != nil {
 				return err
@@ -632,7 +645,14 @@ func confirmationBody(org *organization.Organization, o *order.Order) string {
 // releaseOrder ends a pending order that will not be paid: its stock goes back
 // and the cart may start a new attempt. A confirmed order is not touched.
 // Running again on a released order finishes whatever an earlier run did not.
-func releaseOrder(ctx context.Context, pays Payments, db *datastore.Datastore, orderID, reason string, cancelIntent bool) error {
+func releaseOrder(ctx context.Context, org *organization.Organization, pays Payments, db *datastore.Datastore, orderID, reason string, cancelIntent bool) error {
+	// Money may have moved without an answer reaching us, so the provider is read
+	// before the order is given up. A payment in the wrong mode is never accepted.
+	if reason != "payment_mode_mismatch" {
+		if paid, err := settle(ctx, org, pays, db, orderID, reason); err != nil || paid {
+			return err
+		}
+	}
 	o, _, err := mutateOrder(db, orderID, func(o *order.Order) bool {
 		if stateOf(o) != stPending {
 			return false
@@ -679,7 +699,11 @@ func ReleaseExpiredOrders(ctx context.Context, org *organization.Organization, n
 		if stateOf(o) != stPending || exp == 0 || int64(exp) > now.Unix() {
 			continue
 		}
-		if err := releaseOrder(ctx, pays, db, o.Id(), "expired", true); err != nil {
+		if err := releaseOrder(ctx, org, pays, db, o.Id(), "expired", true); err != nil {
+			if errors.Is(err, errPaymentUnread) {
+				log.Warn("order %s: payment unreadable, left for the next sweep", o.Id(), ctx)
+				continue
+			}
 			return n, err
 		}
 		n++
@@ -744,7 +768,7 @@ func completeStoreCart(c *zip.Ctx) error {
 	if !ok {
 		return http.Fail(c, 404, fmt.Sprintf("Cart %q not found", cartID), nil)
 	}
-	if !nativeCheckout(org) {
+	if !payable(c.Context(), org) {
 		return failWith(c, &checkoutError{403, "native_checkout_disabled", "checkout for this store is not handled here"})
 	}
 	ctx := c.Context()
@@ -836,7 +860,7 @@ func completeStoreCart(c *zip.Ctx) error {
 		return nextAttempt(c, car)
 	}
 	if o.Total != q.total {
-		if err := releaseOrder(ctx, pays, db, id, "repriced", true); err != nil {
+		if err := releaseOrder(ctx, org, pays, db, id, "repriced", true); err != nil {
 			return http.Fail(c, 500, "Failed to release order", err)
 		}
 		return nextAttempt(c, car)
@@ -844,7 +868,7 @@ func completeStoreCart(c *zip.Ctx) error {
 
 	if err := holdOrder(db, o, now); err != nil {
 		if errors.Is(err, stockledgerInsufficient) {
-			_ = releaseOrder(ctx, pays, db, id, "out_of_stock", false)
+			_ = releaseOrder(ctx, org, pays, db, id, "out_of_stock", false)
 			_ = bumpAttempt(car)
 			return failWith(c, &checkoutError{409, "out_of_stock", "an item sold out while you were checking out"})
 		}
@@ -864,6 +888,12 @@ func completeStoreCart(c *zip.Ctx) error {
 	}
 
 	wantLive := org.NativeCheckout == "live"
+	if _, _, err := mutateOrder(db, id, func(o *order.Order) bool {
+		orderMeta(o)[omCharging] = true
+		return true
+	}); err != nil {
+		return http.Fail(c, 500, "Failed to update order", err)
+	}
 	res, err := pays.Charge(ctx, processor.PaymentRequest{
 		Amount: q.total, Currency: q.cur, Description: "Order " + id, OrderID: id,
 		Token: req.PaymentMethodID, IdempotencyKey: "cd-" + id,
@@ -873,7 +903,7 @@ func completeStoreCart(c *zip.Ctx) error {
 	switch {
 	case err == nil && res != nil && res.Success:
 		if live, hasLive := res.Metadata["livemode"].(bool); hasLive && live != wantLive {
-			_ = releaseOrder(ctx, pays, db, id, "payment_mode_mismatch", false)
+			_ = releaseOrder(ctx, org, pays, db, id, "payment_mode_mismatch", false)
 			_ = bumpAttempt(car)
 			return failWith(c, &checkoutError{402, "payment_mode_mismatch", "payment mode does not match store environment"})
 		}
@@ -899,7 +929,7 @@ func completeStoreCart(c *zip.Ctx) error {
 			"payment_intent_id": action.ID, "client_secret": action.ClientSecret,
 		}})
 	case err != nil && isDeclined(err):
-		if rerr := releaseOrder(ctx, pays, db, id, "declined", false); rerr != nil {
+		if rerr := releaseOrder(ctx, org, pays, db, id, "declined", false); rerr != nil {
 			return http.Fail(c, 500, "Failed to release order", rerr)
 		}
 		_ = bumpAttempt(car)
@@ -988,7 +1018,13 @@ func stripeWebhook(c *zip.Ctx) error {
 		pi, _ := evt.Data["id"].(string)
 		_, err = confirmOrder(ctx, org, pays, db, orderID, pi, int64(amount), cur, time.Now())
 	case "payment.failed", "payment.canceled":
-		err = releaseOrder(ctx, pays, db, orderID, evt.Type, false)
+		// The cancellation of a payment we replaced says nothing about the one in use.
+		if pi, _ := evt.Data["id"].(string); pi != "" && evt.Type == "payment.canceled" {
+			if used, _ := orderMeta(o)[omPI].(string); used != "" && used != pi {
+				return http.Render(c, 200, map[string]any{"ignored": "a replaced payment"})
+			}
+		}
+		err = releaseOrder(ctx, org, pays, db, orderID, evt.Type, false)
 	default:
 		return http.Render(c, 200, map[string]any{"ignored": evt.Type})
 	}
@@ -1023,6 +1059,14 @@ func authorizedWebhook(c *zip.Ctx, org *organization.Organization, pays Payments
 	cartID, _ := md["cart_id"].(string)
 	intent, _ := evt.Data["id"].(string)
 	car, _, ok := findOrgCart(ctx, org, cartID)
+	if ok && intent != "" && car.Status == cart.Ordered {
+		// Paid already: a second authorization must not stay on the card.
+		if o, found := loadOrder(db, car.OrderId); found && orderMeta(o)[omPI] != intent {
+			if err := pays.CancelIntent(ctx, intent); err != nil {
+				log.Warn("stray payment intent %s not cancelled: %v", intent, err, ctx)
+			}
+		}
+	}
 	if cartID == "" || intent == "" || !ok || car.Status == cart.Ordered {
 		return http.Render(c, 200, map[string]any{"ignored": "no open cart for this payment"})
 	}

@@ -2,13 +2,16 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"testing"
 	"time"
 
 	"hanzo.ai/money"
 
 	"hanzo.ai/commerce/models/cart"
+	orderm "hanzo.ai/commerce/models/order"
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/models/variant"
 	"hanzo.ai/commerce/payment/processor"
@@ -18,13 +21,18 @@ import (
 // captured or cancelled by the server.
 type holdPay struct {
 	*fakePay
-	amount   int64
-	status   string
-	captured int
+	amount    int64
+	status    string
+	captured  int
+	cancelled []string
+	silent    bool // the capture happens and nothing more is answered
+	unread    bool
 }
 
 func (p *holdPay) Charge(_ context.Context, req processor.PaymentRequest) (*processor.PaymentResult, error) {
 	switch {
+	case p.silent && p.status == "succeeded":
+		return nil, errors.New("stripe does not answer")
 	case int64(req.Amount) != p.amount:
 		return &processor.PaymentResult{Status: p.status}, processor.ErrPaymentDeclined
 	case p.status == "requires_capture":
@@ -37,11 +45,17 @@ func (p *holdPay) Charge(_ context.Context, req processor.PaymentRequest) (*proc
 
 func (p *holdPay) Capture(_ context.Context, id string, _ money.Amount) (*processor.PaymentResult, error) {
 	p.status, p.captured = "succeeded", p.captured+1
+	if p.silent {
+		return nil, errors.New("stripe does not answer")
+	}
 	return &processor.PaymentResult{Success: true, TransactionID: id}, nil
 }
 
 func (p *holdPay) CancelIntent(_ context.Context, id string) error {
-	p.status = "canceled"
+	p.cancelled = append(p.cancelled, id)
+	if id == "pi_held" {
+		p.status = "canceled"
+	}
 	return nil
 }
 
@@ -129,7 +143,7 @@ func TestSellOutLeavesNoCharge(t *testing.T) {
 // The tab is closed after the card is authorized: the signed webhook makes the order.
 func TestClosedTabIsFinishedByTheWebhook(t *testing.T) {
 	f, hp, id := paidInBrowser(t)
-	event := fmt.Sprintf(`{"id":"evt_1","type":"payment_intent.amount_capturable_updated","created":%d,"livemode":false,"data":{"object":{"id":"pi_held","amount":%d,"currency":"eur","status":"requires_capture","metadata":{"cart_id":"%s"}}}}`,
+	event := fmt.Sprintf(`{"id":"evt_1","type":"payment_intent.amount_capturable_updated","created":%d,"livemode":true,"data":{"object":{"id":"pi_held","amount":%d,"currency":"eur","status":"requires_capture","metadata":{"cart_id":"%s"}}}}`,
 		time.Now().Unix(), hp.amount, id)
 	if w := f.webhook(event, time.Now(), testHook); w.code != 200 {
 		t.Fatalf("webhook: %d %s", w.code, w.body)
@@ -144,5 +158,112 @@ func TestClosedTabIsFinishedByTheWebhook(t *testing.T) {
 	// Delivered again: nothing more is taken.
 	if w := f.webhook(event, time.Now(), testHook); w.code != 200 || hp.captured != 1 {
 		t.Fatalf("replay: %d, captured %d", w.code, hp.captured)
+	}
+}
+
+func (p *holdPay) Authorization(_ context.Context, id string) (processor.AuthState, error) {
+	switch {
+	case p.unread:
+		return processor.AuthPending, errors.New("stripe does not answer")
+	case p.status == "succeeded":
+		return processor.AuthCaptured, nil
+	case p.status == "requires_capture":
+		return processor.AuthHeld, nil
+	}
+	return processor.AuthOver, nil
+}
+
+// The capture goes through and its answer never arrives; then the hold expires.
+func paidAndUnanswered(t *testing.T) (*fx, *holdPay, string, string) {
+	t.Helper()
+	f, hp, id := paidInBrowser(t)
+	hp.silent = true
+	if w := f.complete(id, held); w.code != http.StatusBadGateway || hp.status != "succeeded" {
+		t.Fatalf("complete: %d %s, intent %s", w.code, w.body, hp.status)
+	}
+	hp.silent = false
+	car, _, ok := findOrgCart(f.env.ctx, f.env.carbon, id)
+	if !ok {
+		t.Fatal("cart not found")
+	}
+	return f, hp, id, orderIDOf(car)
+}
+
+func (f *fx) sweep() {
+	f.t.Helper()
+	if _, err := ReleaseExpiredOrders(f.env.ctx, f.env.carbon, time.Now().Add(48*time.Hour)); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func TestExpiryCompletesAnOrderThatWasPaid(t *testing.T) {
+	f, _, _, order := paidAndUnanswered(t)
+	f.sweep()
+	if o := f.order(order); o.PaymentStatus != "paid" {
+		t.Fatalf("paid and %s/%s", o.Status, o.PaymentStatus)
+	}
+}
+
+func TestRetryCompletesAnOrderThatWasPaid(t *testing.T) {
+	f, hp, id, order := paidAndUnanswered(t)
+	// The hold has run out by the time the shopper tries again.
+	if _, _, err := mutateOrder(f.db, order, func(o *orderm.Order) bool {
+		orderMeta(o)[omExpires] = time.Now().Add(-time.Hour).Unix()
+		return true
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if w := f.complete(id, held); w.code != http.StatusOK || hp.captured != 1 {
+		t.Fatalf("retry: %d %s, captured %d", w.code, w.body, hp.captured)
+	}
+	if o := f.order(order); o.PaymentStatus != "paid" {
+		t.Fatalf("paid and %s", o.PaymentStatus)
+	}
+}
+
+func TestAnUnreadablePaymentIsNotReleased(t *testing.T) {
+	f, hp, _, order := paidAndUnanswered(t)
+	hp.unread = true
+	f.sweep()
+	if o := f.order(order); o.Status != "on-hold" || stateOf(o) != stPending {
+		t.Fatalf("released: %s/%s", o.Status, stateOf(o))
+	}
+	hp.unread = false
+	f.sweep()
+	if o := f.order(order); o.PaymentStatus != "paid" {
+		t.Fatalf("readable again and still %s", o.PaymentStatus)
+	}
+}
+
+// A test-mode order is flagged and takes no stock.
+func TestATestOrderTakesNoStock(t *testing.T) {
+	f, _, id := paidInBrowser(t)
+	f.env.carbon.NativeCheckout = "test"
+	if err := f.env.carbon.Update(); err != nil {
+		t.Fatal(err)
+	}
+	before := f.inventory()
+	if w := f.complete(id, held); w.code != http.StatusOK {
+		t.Fatalf("complete: %d %s", w.code, w.body)
+	}
+	car, _, _ := findOrgCart(f.env.ctx, f.env.carbon, id)
+	if o := f.order(car.OrderId); !o.Test || f.inventory() != before {
+		t.Fatalf("test=%v inventory %d -> %d", o.Test, before, f.inventory())
+	}
+}
+
+// A second authorization for a cart already paid is given back.
+func TestAStrayHoldIsCancelled(t *testing.T) {
+	f, hp, id := paidInBrowser(t)
+	if w := f.complete(id, held); w.code != http.StatusOK {
+		t.Fatalf("complete: %d %s", w.code, w.body)
+	}
+	event := fmt.Sprintf(`{"id":"evt_stray","type":"payment_intent.amount_capturable_updated","created":%d,"livemode":true,"data":{"object":{"id":"pi_other","amount":%d,"currency":"eur","status":"requires_capture","metadata":{"cart_id":"%s"}}}}`,
+		time.Now().Unix(), hp.amount, id)
+	if w := f.webhook(event, time.Now(), testHook); w.code != http.StatusOK {
+		t.Fatalf("webhook: %d %s", w.code, w.body)
+	}
+	if len(hp.cancelled) != 1 || hp.cancelled[0] != "pi_other" {
+		t.Fatalf("cancelled %v", hp.cancelled)
 	}
 }

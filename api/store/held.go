@@ -55,6 +55,15 @@ func finishHeld(ctx context.Context, org *organization.Organization, pays Paymen
 		abandon(ctx, pays, car, intent)
 		return nil, why
 	}
+	if o, ok := loadOrder(db, orderIDOf(car)); ok && orderMeta(o)[omPI] == intent {
+		st, err := pays.Authorization(ctx, intent)
+		if err != nil {
+			return nil, errUnknownPayment
+		}
+		if st == processor.AuthCaptured {
+			return confirmOrder(ctx, org, pays, db, o.Id(), intent, int64(o.Total), string(o.Currency), now)
+		}
+	}
 	q, qerr := quoteCart(db, car)
 	if qerr != nil {
 		return refuse(qerr)
@@ -101,14 +110,14 @@ func finishHeld(ctx context.Context, org *organization.Organization, pays Paymen
 		return refuse(errCheckoutFailed)
 	}
 	if o.Total != q.total || !sameLines(o.Items, q.lines) {
-		if err := releaseOrder(ctx, pays, db, id, "changed", false); err != nil {
+		if err := releaseOrder(ctx, org, pays, db, id, "changed", false); err != nil {
 			return nil, err
 		}
 		return refuse(errCheckoutFailed)
 	}
 	if err := holdOrder(db, o, now); err != nil {
 		if errors.Is(err, stockledgerInsufficient) {
-			_ = releaseOrder(ctx, pays, db, id, "out_of_stock", false)
+			_ = releaseOrder(ctx, org, pays, db, id, "out_of_stock", false)
 			return refuse(&checkoutError{409, "out_of_stock", "an item sold out while you were checking out"})
 		}
 		return nil, &checkoutError{503, "stock_busy", "stock is busy, try again"}
@@ -134,7 +143,7 @@ func finishHeld(ctx context.Context, org *organization.Organization, pays Paymen
 	switch {
 	case !authorized && res != nil && res.Success:
 		if live, ok := res.Metadata["livemode"].(bool); ok && live != (org.NativeCheckout == "live") {
-			_ = releaseOrder(ctx, pays, db, id, "payment_mode_mismatch", false)
+			_ = releaseOrder(ctx, org, pays, db, id, "payment_mode_mismatch", false)
 			return refuse(&checkoutError{402, "payment_mode_mismatch", "payment mode does not match store environment"})
 		}
 		o, err = confirmOrder(ctx, org, pays, db, id, res.TransactionID, int64(q.total), string(q.cur), now)
@@ -151,4 +160,38 @@ func finishHeld(ctx context.Context, org *organization.Organization, pays Paymen
 		// request or the provider's webhook finishes it.
 		return nil, errUnknownPayment
 	}
+}
+
+// errPaymentUnread is an order whose payment could not be read: it is neither
+// released nor completed until it can be.
+var errPaymentUnread = errors.New("the payment's state could not be read")
+
+// settle completes a pending order whose payment was captured, and reports that
+// it did. It errs where the state cannot be known.
+func settle(ctx context.Context, org *organization.Organization, pays Payments, db *datastore.Datastore, orderID, reason string) (bool, error) {
+	o, ok := loadOrder(db, orderID)
+	if !ok || stateOf(o) != stPending {
+		return false, nil
+	}
+	pi, _ := orderMeta(o)[omPI].(string)
+	if pi == "" {
+		// A charge sent and never answered leaves nothing to read: only the
+		// webhook can say, so expiry does not end it.
+		if asked, _ := orderMeta(o)[omCharging].(bool); asked && reason == "expired" {
+			return false, errPaymentUnread
+		}
+		return false, nil
+	}
+	if pays == nil {
+		return false, errPaymentUnread
+	}
+	st, err := pays.Authorization(ctx, pi)
+	switch {
+	case err != nil || st == processor.AuthPending:
+		return false, errPaymentUnread
+	case st != processor.AuthCaptured:
+		return false, nil
+	}
+	_, err = confirmOrder(ctx, org, pays, db, orderID, pi, int64(o.Total), string(o.Currency), time.Now())
+	return err == nil, err
 }

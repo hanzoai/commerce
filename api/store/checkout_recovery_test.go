@@ -366,7 +366,7 @@ func signedEvent(secret, event string) map[string]string {
 // valid event of one tenant's order delivered to another tenant's host changes nothing.
 func TestWebhook_AuthenticationIsBoundToTheTenant(t *testing.T) {
 	f := checkoutEnv(t, 5)
-	f.env.acme.NativeCheckout = "test"
+	f.env.acme.NativeCheckout = "live"
 	if err := f.env.acme.Update(); err != nil {
 		t.Fatal(err)
 	}

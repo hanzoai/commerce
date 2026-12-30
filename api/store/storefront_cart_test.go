@@ -23,6 +23,7 @@ import (
 	storemodel "hanzo.ai/commerce/models/store"
 	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/models/variant"
+	"hanzo.ai/commerce/secrets"
 	"hanzo.ai/commerce/util/permission"
 	"hanzo.ai/commerce/util/test/ae"
 	"hanzo.ai/commerce/util/test/zipclient"
@@ -274,6 +275,13 @@ func setupCartTestEnv(t *testing.T) *cartTestEnv {
 			return nil, errors.New("unknown storefront host")
 		}
 	})
+
+	// A webhook secret is read from the secret plane, never stored on the org.
+	prevSecrets := secrets.Get()
+	secrets.Set(webhookSecrets("carbon", "acme"))
+	t.Cleanup(func() { secrets.Set(prevSecrets) })
+	publishRequiredPages(t, ctx, carbon)
+	publishRequiredPages(t, ctx, acme)
 
 	return &cartTestEnv{
 		ctx:           ctx,
