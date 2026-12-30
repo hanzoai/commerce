@@ -25,7 +25,7 @@ import (
 // bundle's tokenRequired (identity resolution); redeem needs an authenticated org
 // and mint additionally enforces platform-superadmin inside the handler.
 func Route(r *zip.Group, args ...zip.Handler) {
-	g := r.Group("/commerce/invite")
+	g := r.Group("/invite")
 	g.Raw(nethttp.MethodPost, "/redeem", append(append([]zip.Handler{}, args...), Redeem)...)
 	g.Raw(nethttp.MethodPost, "", append(append([]zip.Handler{}, args...), Mint)...)
 }

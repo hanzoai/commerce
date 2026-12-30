@@ -34,7 +34,7 @@ func TestRedeem_AdmitsOrgAdmin(t *testing.T) {
 	cl.Use(iammiddleware.IAMTokenRequired())
 	Route(cl.Router, middleware.TokenRequired())
 
-	req := httptest.NewRequest(http.MethodPost, "/commerce/invite/redeem", strings.NewReader(`{"code":"WELCOME"}`))
+	req := httptest.NewRequest(http.MethodPost, "/invite/redeem", strings.NewReader(`{"code":"WELCOME"}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(iammiddleware.HeaderUserIsOrgAdmin, "true")
 	req.Header.Set("X-Org-Id", "acme")
