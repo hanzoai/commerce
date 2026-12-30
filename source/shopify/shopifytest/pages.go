@@ -40,6 +40,7 @@ var page = template.Must(template.New("page").Parse(`<!doctype html><meta charse
 <label>Postcode <input name="zip" value="{{.To.Zip}}"></label>
 <label>Country <input name="country" required value="{{.To.CountryCode}}"></label></p>
 <label>Webhooks <select name="deliver"><option>once</option><option>twice</option><option>late</option><option>reorder</option></select></label>
+<p><label><input name="test" type="checkbox" value="true"> Pay as a test order</label></p>
 <button>pay</button></form>{{end}}`))
 
 type view struct {
@@ -94,6 +95,9 @@ func (s *Shop) checkout(w http.ResponseWriter, r *http.Request, id string) {
 		}
 		o := s.Pay(held, Address{r.FormValue("first_name"), r.FormValue("last_name"), r.FormValue("address1"),
 			r.FormValue("city"), r.FormValue("zip"), r.FormValue("country")})
+		if r.FormValue("test") == "true" {
+			o = s.markTest(o.ID)
+		}
 		v.Paid = o.ID
 		v.Sent = s.announce(o, r.FormValue("deliver"))
 		if s.Return != "" {
@@ -102,6 +106,14 @@ func (s *Shop) checkout(w http.ResponseWriter, r *http.Request, id string) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = page.Execute(w, v)
+}
+
+// markTest marks a paid order as made with a test gateway: Shopify's "test".
+func (s *Shop) markTest(id int) Order {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.orders[id].Test = true
+	return *s.orders[id]
 }
 
 // Pay makes the order of a cart and takes its stock. It sends nothing.

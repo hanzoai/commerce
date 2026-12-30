@@ -6,6 +6,7 @@ package shopify_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -22,6 +23,7 @@ import (
 type shown struct {
 	Order struct {
 		Email string `json:"email"`
+		Test  bool   `json:"test"`
 		Items []struct {
 			Product string `json:"product_title"`
 			Variant struct {
@@ -43,6 +45,13 @@ type shown struct {
 // A guest pays on the checkout page: the confirmation shows the product by its
 // name, the variant by its own, the email typed there, and who and how it ships.
 func TestTheConfirmationShowsWhatShopifysOrderSays(t *testing.T) {
+	for _, test := range []bool{false, true} {
+		t.Run(fmt.Sprintf("test=%v", test), func(t *testing.T) { payAndSee(t, test) })
+	}
+}
+
+func payAndSee(t *testing.T, test bool) {
+	t.Helper()
 	e := newShopEnv(t, hub.SyncIngestOnly)
 	e.shop.Add(shopifytest.Product{ID: 50, Title: "Carbon Hoodie", Handle: "carbon-hoodie", Variants: []shopifytest.Variant{
 		{ID: 501, Title: "Ash / L", SKU: "HOOD-ASH-L", Price: "40.00", Stock: 9}}})
@@ -71,6 +80,9 @@ func TestTheConfirmationShowsWhatShopifysOrderSays(t *testing.T) {
 	// The buyer's browser on the checkout page: no email was known, one is typed.
 	form := url.Values{"email": {"typed@example.ie"}, "first_name": {"Niamh"}, "last_name": {"Walsh"},
 		"address1": {"9 Harbour Rd"}, "city": {"Galway"}, "country": {"IE"}}
+	if test {
+		form.Set("test", "true")
+	}
 	req := httptest.NewRequest(http.MethodPost, session.URL, strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	page := httptest.NewRecorder()
@@ -85,6 +97,9 @@ func TestTheConfirmationShowsWhatShopifysOrderSays(t *testing.T) {
 		t.Fatalf("order = %d %s", code, body)
 	}
 	o := got.Order
+	if o.Test != test {
+		t.Fatalf("test order = %v, paid as %v", o.Test, test)
+	}
 	if o.Email != "typed@example.ie" || len(o.Items) != 1 || o.Items[0].Product != "Carbon Hoodie" || o.Items[0].Variant.Title != "Ash / L" {
 		t.Fatalf("email %q items %+v", o.Email, o.Items)
 	}
