@@ -15,6 +15,7 @@ import { listMenuCollections } from "@lib/data/menu-collections"
 import {
   acceptTransferRequest,
   declineTransferRequest,
+  listOrders,
   retrieveOrder,
 } from "@lib/data/orders"
 import { listProducts } from "@lib/data/products"
@@ -610,8 +611,13 @@ export function AccountOverviewPage() {
     [],
     ["customers"]
   )
+  const { data: orders } = useStoreData(
+    () => listOrders().catch(() => null),
+    [],
+    ["orders"]
+  )
   if (!customer) return null
-  return <Overview customer={customer} />
+  return <Overview customer={customer} orders={orders ?? null} />
 }
 
 export function OrderConfirmedPage({ id }: { id: string }) {
