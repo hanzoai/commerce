@@ -46,6 +46,7 @@ type fakePay struct {
 	decide   func(req processor.PaymentRequest) (*processor.PaymentResult, error)
 	cancels  []string
 	refunds  []string
+	gaveBack []int64                              // the amount of each refund asked for
 	refunded map[string]bool                      // distinct refunds the provider made: one per idempotency key
 	took     map[string]*processor.PaymentRequest // what each payment moved
 }
@@ -135,6 +136,7 @@ func (f *fakePay) Refund(_ context.Context, req processor.RefundRequest) (*proce
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.refunds = append(f.refunds, req.IdempotencyKey)
+	f.gaveBack = append(f.gaveBack, req.Amount.Minor().Int64())
 	if f.refunded == nil {
 		f.refunded = map[string]bool{}
 	}

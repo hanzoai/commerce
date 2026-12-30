@@ -66,6 +66,9 @@ const (
 	omExpires  = "_expires"
 	omReason   = "_reason"
 	omTrack    = "_tracking"
+	// omIncident is what a person has to look at: a capture that is not the
+	// order's amount.
+	omIncident = "_incident"
 
 	cartMetaAttempt = "_attempt"
 )
@@ -413,6 +416,9 @@ func holdOrder(db *datastore.Datastore, o *order.Order, now time.Time) error {
 var (
 	errLateOutOfStock = errors.New("paid after the stock was released and no longer available")
 	errOrderRefunded  = errors.New("order was refunded")
+	// errPaymentMismatch is a capture that is not the order's amount: the order
+	// stays unpaid for a person to settle.
+	errPaymentMismatch = errors.New("the captured payment does not match the order")
 )
 
 // confirmOrder makes the order a paid order, once. The amount and currency the
@@ -429,7 +435,10 @@ func confirmOrder(ctx context.Context, org *organization.Organization, pays Paym
 		return nil, fmt.Errorf("%w: %v", errPaymentUnread, err)
 	}
 	if paid != o.Total || !strings.EqualFold(string(cur), string(o.Currency)) {
-		return nil, fmt.Errorf("payment of %d %s does not match order total %d %s", paid, cur, o.Total, o.Currency)
+		if err := recordMismatch(db, orderID, piID, paid, cur, now); err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("%w: %d %s for an order of %d %s", errPaymentMismatch, paid, cur, o.Total, o.Currency)
 	}
 	if stateOf(o) == stRefunded {
 		return nil, errOrderRefunded
@@ -463,10 +472,30 @@ func confirmOrder(ctx context.Context, org *organization.Organization, pays Paym
 	return o, runConfirmEffects(ctx, org, db, orderID)
 }
 
+// recordMismatch writes on the order what was captured, what was expected and
+// when, where the store's staff read it. A repeat of the same capture keeps the
+// first time.
+func recordMismatch(db *datastore.Datastore, orderID, piID string, paid currency.Cents, cur currency.Type, now time.Time) error {
+	_, _, err := mutateOrder(db, orderID, func(o *order.Order) bool {
+		m := orderMeta(o)
+		seen, _ := m[omIncident].(map[string]any)
+		if seen["payment"] == piID && fmt.Sprint(seen["captured"]) == fmt.Sprint(int64(paid)) {
+			return false
+		}
+		m[omIncident] = map[string]any{
+			"payment": piID, "at": now.UTC().Format(time.RFC3339),
+			"captured": int64(paid), "captured_currency": string(cur),
+			"expected": int64(o.Total), "expected_currency": string(o.Currency),
+		}
+		return true
+	})
+	return err
+}
+
 // recordPayment writes what the merchant's payments screen reads for the order: a
 // payment under the order's key, paid or refunded. It is idempotent: the row has one
 // id per order and the write is by swap.
-func recordPayment(db *datastore.Datastore, o *order.Order, piID string, status payment.Status) error {
+func recordPayment(db *datastore.Datastore, o *order.Order, piID string, status payment.Status, amount currency.Cents) error {
 	key := db.NewKey("payment", "pay_"+o.Id(), 0, o.Key())
 	for range mixin.Rounds() {
 		p := payment.New(db)
@@ -482,13 +511,13 @@ func recordPayment(db *datastore.Datastore, o *order.Order, piID string, status 
 		p.OrderId, p.UserId = o.Id(), o.UserId
 		p.Type, p.Account.Type = accounts.StripeType, accounts.StripeType
 		p.Account.Stripe.ChargeId = piID
-		p.Currency, p.Amount = o.Currency, o.Total
+		p.Currency, p.Amount = o.Currency, amount
 		p.Buyer.Email = o.Email
 		p.Description = "Order " + o.Id()
 		p.Captured, p.Live, p.Test = true, !o.Test, o.Test
 		p.Status = status
 		if status == payment.Refunded {
-			p.AmountRefunded = o.Total
+			p.AmountRefunded = amount
 		}
 		if won, err := p.Swap(); err != nil || won {
 			return err
@@ -501,9 +530,14 @@ func refundOrder(ctx context.Context, pays Payments, db *datastore.Datastore, o 
 	if pays == nil {
 		return fmt.Errorf("refund of order %s not made: payment provider unavailable", o.Id())
 	}
+	// What goes back is what was taken, never what the order says.
+	paid, cur, err := pays.Captured(ctx, piID)
+	if err != nil || paid <= 0 {
+		return fmt.Errorf("refund of order %s not made: nothing captured could be read: %v", o.Id(), err)
+	}
 	res, err := pays.Refund(ctx, processor.RefundRequest{
 		TransactionID:  piID,
-		Amount:         o.Currency.Amount(o.Total),
+		Amount:         cur.Amount(paid),
 		Reason:         "requested_by_customer",
 		IdempotencyKey: "cdrefund-" + o.Id(),
 	})
@@ -521,7 +555,7 @@ func refundOrder(ctx context.Context, pays Payments, db *datastore.Datastore, o 
 	if err != nil {
 		return err
 	}
-	return recordPayment(db, o, piID, payment.Refunded)
+	return recordPayment(db, o, piID, payment.Refunded, paid)
 }
 
 // once runs an idempotent order effect at most once at a time until it succeeds:

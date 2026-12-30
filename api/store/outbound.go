@@ -803,8 +803,9 @@ func SweepCheckouts(ctx context.Context, now time.Time) (int, error) {
 		}
 		k, err := ReleaseExpiredOrders(ctx, org, now)
 		n += k
-		if err == nil {
-			_, err = SendApprovedMessagesAt(ctx, org, now)
+		// Approved mail goes out whatever the release met.
+		if _, merr := SendApprovedMessagesAt(ctx, org, now); err == nil {
+			err = merr
 		}
 		if err != nil && first == nil {
 			first = fmt.Errorf("org %s: %w", org.Name, err)

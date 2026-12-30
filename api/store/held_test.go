@@ -297,3 +297,55 @@ func TestConfirmationChecksTheCapturedAmount(t *testing.T) {
 		t.Fatalf("order is %s", got.PaymentStatus)
 	}
 }
+
+// An order whose capture does not match is set aside: the sweep records it on the
+// order, where the store's staff read it, and goes on with the others.
+func TestAMismatchedCaptureDoesNotStopTheSweep(t *testing.T) {
+	f, hp, id := paidInBrowser(t)
+	// Older than the other, so the sweep meets it second.
+	abandoned := orderm.New(f.db)
+	abandoned.Status, abandoned.Currency = orderm.OnHold, currency.EUR
+	abandoned.Metadata = map[string]any{omState: stPending, omExpires: float64(time.Now().Unix())}
+	if err := abandoned.SetKey(f.db.NewKey("order", "ord_abandoned", 0, nil)); err != nil {
+		t.Fatal(err)
+	}
+	if err := abandoned.Create(); err != nil {
+		t.Fatal(err)
+	}
+	hp.silent = true
+	f.complete(id, held)
+	hp.silent = false
+	car, _, ok := findOrgCart(f.env.ctx, f.env.carbon, id)
+	if !ok {
+		t.Fatal("cart not found")
+	}
+	bad := orderIDOf(car)
+	if _, _, err := mutateOrder(f.db, bad, func(o *orderm.Order) bool { o.Total *= 2; return true }); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := ReleaseExpiredOrders(f.env.ctx, f.env.carbon, time.Now().Add(48*time.Hour)); err != nil {
+		t.Fatalf("sweep: %v", err)
+	}
+	if st := stateOf(f.order(abandoned.Id())); st != stReleased {
+		t.Errorf("the abandoned order is %q, want released", st)
+	}
+	o := f.order(bad)
+	in, _ := o.Metadata[omIncident].(map[string]any)
+	if o.PaymentStatus == payment.Paid || stateOf(o) != stPending || fmt.Sprint(in["captured"]) != fmt.Sprint(hp.amount) || fmt.Sprint(in["expected"]) != fmt.Sprint(2*hp.amount) || in["at"] == nil {
+		t.Errorf("order %s %s, incident %v", stateOf(o), o.PaymentStatus, in)
+	}
+}
+
+// A refund asks for what was captured, whatever the order says it costs.
+func TestARefundAsksForWhatWasCaptured(t *testing.T) {
+	f, hp, _, orderID := paidAndUnanswered(t)
+	o := f.order(orderID)
+	o.Total *= 2
+	if err := refundOrder(f.env.ctx, hp, f.db, o, "pi_held"); err != nil {
+		t.Fatal(err)
+	}
+	if len(hp.gaveBack) != 1 || hp.gaveBack[0] != hp.amount {
+		t.Errorf("refunds asked for %v, captured %d", hp.gaveBack, hp.amount)
+	}
+}

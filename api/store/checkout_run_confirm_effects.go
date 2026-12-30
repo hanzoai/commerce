@@ -26,7 +26,7 @@ import (
 func runConfirmEffects(ctx context.Context, org *organization.Organization, db *datastore.Datastore, orderID string) error {
 	if err := once(db, orderID, "payment", func(o *order.Order) error {
 		pi, _ := orderMeta(o)[omPI].(string)
-		return recordPayment(db, o, pi, payment.Paid)
+		return recordPayment(db, o, pi, payment.Paid, o.Total)
 	}); err != nil {
 		return err
 	}
@@ -153,21 +153,25 @@ func ReleaseExpiredOrders(ctx context.Context, org *organization.Organization, n
 		return 0, err
 	}
 	n := 0
+	var first error
 	for _, o := range orders {
 		exp, _ := o.Metadata[omExpires].(float64)
 		if stateOf(o) != stPending || exp == 0 || int64(exp) > now.Unix() {
 			continue
 		}
-		if err := releaseOrder(ctx, org, pays, db, o.Id(), "expired", true); err != nil {
-			if errors.Is(err, errPaymentUnread) {
-				log.Warn("order %s: payment unreadable, left for the next sweep", o.Id(), ctx)
-				continue
-			}
-			return n, err
+		// One order that cannot be closed does not keep the others open.
+		switch err := releaseOrder(ctx, org, pays, db, o.Id(), "expired", true); {
+		case err == nil:
+			n++
+		case errors.Is(err, errPaymentUnread):
+			log.Warn("order %s: payment unreadable, left for the next sweep", o.Id(), ctx)
+		case errors.Is(err, errPaymentMismatch):
+			log.Warn("order %s: %v", o.Id(), err, ctx)
+		case first == nil:
+			first = fmt.Errorf("order %s: %w", o.Id(), err)
 		}
-		n++
 	}
-	return n, nil
+	return n, first
 }
 
 // ---- complete ---------------------------------------------------------------
