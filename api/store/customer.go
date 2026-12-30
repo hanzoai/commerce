@@ -64,7 +64,9 @@ func getStoreCustomer(c *zip.Ctx) error {
 func isShopperOf(claims *authz.Claims, org string) bool {
 	return claims.Issuer == auth.Issuer() &&
 		claims.ExpiresAt != nil && claims.ExpiresAt.After(time.Now()) &&
-		slices.Contains(claims.Audience, org+"-store") &&
+		slices.ContainsFunc(claims.Audience, func(a string) bool {
+			return iammiddleware.Application(claims, a) == org+"-store"
+		}) &&
 		claims.Home() != org
 }
 

@@ -31,6 +31,13 @@ func Shopper(c *zip.Ctx) *authz.Claims {
 	return claims
 }
 
+// Application is the client id an audience of claims names. IAM mints
+// <client>-org-<org> for an application shared between orgs, <org> being the
+// signed-in person's own.
+func Application(claims *authz.Claims, audience string) string {
+	return strings.TrimSuffix(audience, "-org-"+claims.Home())
+}
+
 // shopperClaims reads the claims of the request's bearer when it was issued to a
 // storefront application.
 //
@@ -52,7 +59,7 @@ func shopperClaims(c *zip.Ctx) *authz.Claims {
 	if json.Unmarshal(payload, claims) != nil || claims.Subject != user {
 		return nil
 	}
-	if !slices.ContainsFunc(claims.Audience, func(a string) bool { return strings.HasSuffix(a, storeAudienceSuffix) }) {
+	if !slices.ContainsFunc(claims.Audience, func(a string) bool { return strings.HasSuffix(Application(claims, a), storeAudienceSuffix) }) {
 		return nil
 	}
 	return claims

@@ -53,7 +53,7 @@ func setupShopperEnv(t *testing.T) *shopperEnv {
 		Issuer:            shopperIssuer,
 		AcceptedIssuers:   []string{"https://lux.id"},
 		ClientID:          "hanzo-commerce",
-		AcceptedAudiences: []string{"carbon-store", "acme-store", "app-hanzo"},
+		AcceptedAudiences: []string{"carbon-store", "carbon-store-org-carbon-shoppers", "acme-store", "app-hanzo"},
 		JwksURI:           jwks.URL,
 	}); err != nil {
 		t.Fatal(err)
@@ -242,5 +242,18 @@ func TestStoreCustomer_TheDeploymentsIssuer(t *testing.T) {
 	}
 	if code, _ := e.me(t, "carbon.hanzo.app", e.token(t, nil)); code != http.StatusUnauthorized {
 		t.Fatalf("another issuer: %d", code)
+	}
+}
+
+// A shared application's audience names the shopper's own org after the client.
+func TestStoreCustomer_ASharedApplication(t *testing.T) {
+	e := setupShopperEnv(t)
+	shared := jwt.MapClaims{"aud": []string{"carbon-store-org-carbon-shoppers"}}
+	if code, got := e.me(t, "carbon.hanzo.app", e.token(t, shared)); code != http.StatusOK || got.ID == "" {
+		t.Fatalf("a shared storefront application: %d %+v", code, got)
+	}
+	shared["owner"], shared["orgs"] = "elsewhere", []map[string]string{{"org": "elsewhere"}}
+	if code, _ := e.me(t, "carbon.hanzo.app", e.token(t, shared)); code == http.StatusOK {
+		t.Fatalf("an audience naming another org than the shopper's: %d", code)
 	}
 }
