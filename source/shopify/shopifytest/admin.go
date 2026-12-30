@@ -132,6 +132,14 @@ func (s *Shop) answer(q query, name string, r *http.Request) (obj, string) {
 		return obj{}, ""
 
 	// stock
+	case "tracking":
+		out := []any{}
+		for _, p := range s.data.Products {
+			for _, v := range p.Variants {
+				out = append(out, obj{"id": gid("ProductVariant", v.ID), "inventoryItem": obj{"tracked": !v.Untracked}})
+			}
+		}
+		return obj{"nodes": out}, ""
 	case "stock":
 		if strings.Contains(q.Query, "productVariants") {
 			out := []any{}

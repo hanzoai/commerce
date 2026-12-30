@@ -84,7 +84,8 @@ type CanonicalOrderLine struct {
 	ExternalProductId string         `json:"externalProductId,omitempty"`
 	ExternalVariantId string         `json:"externalVariantId,omitempty"`
 	SKU               string         `json:"sku"`
-	Name              string         `json:"name,omitempty"`
+	Name              string         `json:"name,omitempty"` // the product's title
+	VariantName       string         `json:"variantName,omitempty"`
 	Quantity          int            `json:"quantity"`
 	UnitPriceCents    currency.Cents `json:"unitPriceCents"`
 	TotalCents        currency.Cents `json:"totalCents"`
@@ -118,6 +119,9 @@ type CanonicalOrder struct {
 	ShippingCents   currency.Cents `json:"shippingCents,omitempty"`
 	TaxCents        currency.Cents `json:"taxCents,omitempty"`
 	ShippingAddress types.Address  `json:"shippingAddress,omitempty"`
+	FirstName       string         `json:"firstName,omitempty"` // of who it is delivered to
+	LastName        string         `json:"lastName,omitempty"`
+	ShippingMethod  string         `json:"shippingMethod,omitempty"`
 }
 
 // CanonicalCoupon is the provider-neutral coupon/discount representation.

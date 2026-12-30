@@ -39,15 +39,17 @@ type orderNode struct {
 	Customer                                 *struct{ ID string }
 	Attributes                               []struct{ Key, Value string } `json:"customAttributes"`
 	Address                                  *struct {
-		Name, Address1, Address2, City, ProvinceCode, Zip, CountryCodeV2 string
+		Name, FirstName, LastName, Address1, Address2, City, ProvinceCode, Zip, CountryCodeV2 string
 	} `json:"shippingAddress"`
+	ShippingLine *struct{ Title string }
 }
 
 type lineNode struct {
-	ID, SKU, Title string
-	Quantity       int
-	Variant        *struct{ ID string }
-	Price          money `json:"originalUnitPriceSet"`
+	ID, SKU, Title, VariantTitle string
+	Quantity                     int
+	Product                      *struct{ ID string }
+	Variant                      *struct{ ID string }
+	Price                        money `json:"originalUnitPriceSet"`
 }
 
 func (o orderNode) canonical(lines []lineNode) hub.CanonicalOrder {
@@ -80,11 +82,18 @@ func (o orderNode) canonical(lines []lineNode) hub.CanonicalOrder {
 		}
 	}
 	if a := o.Address; a != nil {
+		out.FirstName, out.LastName = a.FirstName, a.LastName
 		out.ShippingAddress = types.Address{Name: a.Name, Line1: a.Address1, Line2: a.Address2, City: a.City, State: a.ProvinceCode, PostalCode: a.Zip, Country: a.CountryCodeV2}
 	}
+	if o.ShippingLine != nil {
+		out.ShippingMethod = o.ShippingLine.Title
+	}
 	for _, l := range lines {
-		line := hub.CanonicalOrderLine{ExternalId: stripGID(l.ID), SKU: l.SKU, Name: l.Title, Quantity: l.Quantity,
+		line := hub.CanonicalOrderLine{ExternalId: stripGID(l.ID), SKU: l.SKU, Name: l.Title, VariantName: l.VariantTitle, Quantity: l.Quantity,
 			UnitPriceCents: ParseMoneyCents(l.Price.ShopMoney.Amount, cur)}
+		if l.Product != nil {
+			line.ExternalProductId = stripGID(l.Product.ID)
+		}
 		if l.Variant != nil {
 			line.ExternalVariantId = stripGID(l.Variant.ID)
 		}

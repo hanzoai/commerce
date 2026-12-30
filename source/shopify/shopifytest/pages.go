@@ -30,9 +30,15 @@ var page = template.Must(template.New("page").Parse(`<!doctype html><meta charse
 <p>{{.Shop}}</p>
 {{if .Paid}}<p>Order {{.Paid}} recorded.</p>{{range .Sent}}<p>{{.}}</p>{{end}}
 {{if .Return}}<p><a href="{{.Return}}">Back to the storefront</a></p>{{end}}
-{{else}}<p>Email: <output name="email">{{.Email}}</output></p>
-<ul>{{range .Lines}}<li>{{.}}</li>{{end}}</ul>
+{{else}}<ul>{{range .Lines}}<li>{{.}}</li>{{end}}</ul>
 <form method="post">
+<p><label>Email <input name="email" type="email" required value="{{.Email}}"></label></p>
+<p><label>First name <input name="first_name" required value="{{.To.FirstName}}"></label>
+<label>Last name <input name="last_name" required value="{{.To.LastName}}"></label></p>
+<p><label>Address <input name="address1" required value="{{.To.Address1}}"></label>
+<label>City <input name="city" required value="{{.To.City}}"></label>
+<label>Postcode <input name="zip" value="{{.To.Zip}}"></label>
+<label>Country <input name="country" required value="{{.To.CountryCode}}"></label></p>
 <label>Webhooks <select name="deliver"><option>once</option><option>twice</option><option>late</option><option>reorder</option></select></label>
 <button>pay</button></form>{{end}}`))
 
@@ -40,6 +46,7 @@ type view struct {
 	Shop, Email, Return string
 	Lines, Sent         []string
 	Paid                int
+	To                  Address
 }
 
 func (s *Shop) pages(w http.ResponseWriter, r *http.Request) {
@@ -67,7 +74,7 @@ func (s *Shop) checkout(w http.ResponseWriter, r *http.Request, id string) {
 		http.NotFound(w, r)
 		return
 	}
-	v := view{Shop: s.data.Shop, Email: cart.Email}
+	v := view{Shop: s.data.Shop, Email: cart.Email, To: Address{}.orDefault()}
 	for _, l := range cart.Lines {
 		if x := s.variant(l.Variant); x != nil {
 			v.Lines = append(v.Lines, fmt.Sprintf("%s %s x %d at %s %s", x.SKU, x.Title, l.Quantity, x.Price, s.data.Currency))
@@ -77,7 +84,12 @@ func (s *Shop) checkout(w http.ResponseWriter, r *http.Request, id string) {
 	s.mu.Unlock()
 
 	if r.Method == http.MethodPost {
-		o := s.Pay(held)
+		// What is typed here is what the order says, not what the cart guessed.
+		if email := strings.TrimSpace(r.FormValue("email")); email != "" {
+			held.Email = email
+		}
+		o := s.Pay(held, Address{r.FormValue("first_name"), r.FormValue("last_name"), r.FormValue("address1"),
+			r.FormValue("city"), r.FormValue("zip"), r.FormValue("country")})
 		v.Paid = o.ID
 		v.Sent = s.announce(o, r.FormValue("deliver"))
 		if s.Return != "" {
@@ -89,11 +101,11 @@ func (s *Shop) checkout(w http.ResponseWriter, r *http.Request, id string) {
 }
 
 // Pay makes the order of a cart and takes its stock. It sends nothing.
-func (s *Shop) Pay(cart Cart) Order {
+func (s *Shop) Pay(cart Cart, to Address) Order {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.seq++
-	o := Order{ID: int(time.Now().Unix())%1000000*100 + s.seq%100, Cart: cart.Attributes[shopify.CartAttribute],
+	o := Order{To: to, ID: int(time.Now().Unix())%1000000*100 + s.seq%100, Cart: cart.Attributes[shopify.CartAttribute],
 		Email: cart.Email, Lines: cart.Lines, Updated: time.Now().UTC()}
 	for _, l := range cart.Lines {
 		if v := s.variant(l.Variant); v != nil {

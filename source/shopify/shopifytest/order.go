@@ -10,7 +10,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"hanzo.ai/commerce/source/shopify"
@@ -22,6 +24,8 @@ type Order struct {
 	Cart  string // the commerce cart id in the note attributes, "" for none
 	Email string
 	Lines []Line
+	// To is who and where it goes; the zero value is a default.
+	To Address
 	// Financial is "paid" unless set; Updated is the order's own time.
 	Financial string
 	Updated   time.Time
@@ -35,7 +39,32 @@ type Order struct {
 	RefundedCents int
 }
 
+// Address is a delivery address.
+type Address struct {
+	FirstName, LastName, Address1, City, Zip, CountryCode string
+}
+
+func (a Address) orDefault() Address {
+	if a == (Address{}) {
+		return Address{"Ada", "Byrne", "1 Quay St", "Cork", "T12 AB34", "IE"}
+	}
+	return a
+}
+
 const shippingCents = 1000
+
+// ShippingTitle is the one shipping method the double offers.
+const ShippingTitle = "Test Post Standard"
+
+// productOf is the product a variant belongs to.
+func (s *Shop) productOf(variant int) *Product {
+	for i := range s.data.Products {
+		if slices.ContainsFunc(s.data.Products[i].Variants, func(v Variant) bool { return v.ID == variant }) {
+			return &s.data.Products[i]
+		}
+	}
+	return nil
+}
 
 func cents(price string) int {
 	f, _ := strconv.ParseFloat(price, 64)
@@ -44,29 +73,44 @@ func cents(price string) int {
 
 func money(c int) string { return fmt.Sprintf("%d.%02d", c/100, c%100) }
 
-// Payload is o as an orders/* webhook body.
+// Payload is o as an orders/* webhook body, with the fields of Shopify's
+// 2026-10 sample that commerce reads (shopify.dev/docs/api/webhooks, orders/*).
 func (s *Shop) Payload(o Order) map[string]any {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	items, subtotal := []any{}, 0
 	for i, l := range o.Lines {
-		title, sku, price := "", "", "0.00"
-		if v := s.variant(l.Variant); v != nil {
-			title, sku, price = v.Title, v.SKU, v.Price
+		line := map[string]any{"id": i + 1, "variant_id": l.Variant, "quantity": l.Quantity, "price": "0.00"}
+		if v, p := s.variant(l.Variant), s.productOf(l.Variant); v != nil && p != nil {
+			// title is the product's; the variant's is separate.
+			line["product_id"], line["title"], line["variant_title"] = p.ID, p.Title, v.Title
+			line["name"], line["sku"], line["price"] = p.Title+" - "+v.Title, v.SKU, v.Price
+			subtotal += cents(v.Price) * l.Quantity
 		}
-		subtotal += cents(price) * l.Quantity
-		items = append(items, map[string]any{"id": i + 1, "variant_id": l.Variant, "sku": sku, "title": title, "quantity": l.Quantity, "price": price})
+		items = append(items, line)
 	}
 	if o.Financial == "" {
 		o.Financial = "paid"
 	}
+	to := o.To.orDefault()
+	name := strings.TrimSpace(to.FirstName + " " + to.LastName)
 	out := map[string]any{
-		"id": o.ID, "order_number": o.ID % 100000, "email": o.Email, "currency": s.data.Currency,
-		"total_price": money(subtotal + shippingCents), "subtotal_price": money(subtotal), "total_tax": "0.00",
-		"total_shipping_price_set": map[string]any{"shop_money": map[string]any{"amount": money(shippingCents)}},
-		"financial_status":         o.Financial, "updated_at": o.Updated.Format(time.RFC3339), "line_items": items,
-		"shipping_address": map[string]any{"address1": "1 Quay St", "city": "Cork", "country_code": "IE"},
+		"id": o.ID, "admin_graphql_api_id": gid("Order", o.ID), "order_number": o.ID % 100000, "name": "#" + strconv.Itoa(o.ID%100000),
+		"email": o.Email, "contact_email": o.Email, "currency": s.data.Currency, "test": o.Test,
+		"total_price": money(subtotal + shippingCents), "subtotal_price": money(subtotal), "total_tax": "0.00", "total_discounts": "0.00",
+		"total_shipping_price_set": map[string]any{"shop_money": map[string]any{"amount": money(shippingCents), "currency_code": s.data.Currency}},
+		"shipping_lines":           []any{map[string]any{"title": ShippingTitle, "price": money(shippingCents)}},
+		"financial_status":         o.Financial, "fulfillment_status": nil, "cancelled_at": nil,
+		"updated_at": o.Updated.Format(time.RFC3339), "line_items": items, "discount_codes": []any{}, "note_attributes": []any{},
+		"buyer_accepts_marketing": false, "refunds": []any{},
+		"shipping_address": map[string]any{"first_name": to.FirstName, "last_name": to.LastName, "name": name,
+			"address1": to.Address1, "address2": nil, "city": to.City, "province": nil, "zip": to.Zip, "country_code": to.CountryCode},
 	}
+	customer := map[string]any{"email": o.Email, "first_name": to.FirstName, "last_name": to.LastName}
+	if o.Customer != 0 {
+		customer["id"] = o.Customer
+	}
+	out["customer"] = customer
 	if o.Cart != "" {
 		out["note_attributes"] = []any{map[string]any{"name": shopify.CartAttribute, "value": o.Cart}}
 	}
@@ -126,6 +170,13 @@ func (s *Shop) Deliver(d Delivery) (int, string, error) {
 	return resp.StatusCode, string(answer), nil
 }
 
+func policy(v Variant) string {
+	if v.Oversell {
+		return "continue"
+	}
+	return "deny"
+}
+
 // ProductPayload is a products/* webhook body for the product of id.
 func (s *Shop) ProductPayload(id int) map[string]any {
 	s.mu.Lock()
@@ -137,7 +188,7 @@ func (s *Shop) ProductPayload(id int) map[string]any {
 		variants := []any{}
 		for _, v := range p.Variants {
 			variants = append(variants, map[string]any{"id": v.ID, "title": v.Title, "sku": v.SKU, "price": v.Price,
-				"inventory_quantity": v.Stock, "inventory_management": "shopify", "inventory_item_id": v.InventoryItemID})
+				"inventory_quantity": v.Stock, "inventory_policy": policy(v), "inventory_item_id": v.InventoryItemID})
 		}
 		images := []any{}
 		for _, u := range p.Images {

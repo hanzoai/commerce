@@ -37,9 +37,10 @@ const orderFields = `id test name email currencyCode updatedAt cancelledAt displ
 	totalPriceSet { shopMoney { amount } } subtotalPriceSet { shopMoney { amount } } totalTaxSet { shopMoney { amount } }
 	totalShippingPriceSet { shopMoney { amount } } totalDiscountsSet { shopMoney { amount } } totalRefundedSet { shopMoney { amount } }
 	customer { id } customAttributes { key value }
-	shippingAddress { name address1 address2 city provinceCode zip countryCodeV2 }`
+	shippingLine { title }
+	shippingAddress { name firstName lastName address1 address2 city provinceCode zip countryCodeV2 }`
 
-const lineFields = `id sku title quantity variant { id } originalUnitPriceSet { shopMoney { amount } }`
+const lineFields = `id sku title variantTitle product { id } quantity variant { id } originalUnitPriceSet { shopMoney { amount } }`
 
 const customerFields = `id firstName lastName defaultEmailAddress { emailAddress marketingState marketingUpdatedAt }`
 

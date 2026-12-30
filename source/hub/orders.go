@@ -26,6 +26,12 @@ import (
 
 const orderSourceTime = "source_updated_at"
 
+// Who an order another store took is delivered to, in order metadata.
+const (
+	orderShipFirst = "ship_first_name"
+	orderShipLast  = "ship_last_name"
+)
+
 // IngestOrder records an order an external store took. Deliveries repeat and
 // arrive out of order, on any server, so what has happened to an order never
 // un-happens here: paid stays paid, cancelled stays cancelled, refunds only
@@ -302,17 +308,26 @@ func describeOrder(db *datastore.Datastore, ord *order.Order, origin *StoreSourc
 	}
 	ord.LineTotal = 0
 	items := make([]lineitem.LineItem, 0, len(in.Lines))
+	if in.ShippingMethod != "" {
+		ord.ShippingMethod = in.ShippingMethod
+	}
+	if in.FirstName != "" || in.LastName != "" {
+		ord.Metadata[orderShipFirst], ord.Metadata[orderShipLast] = in.FirstName, in.LastName
+	}
 	for _, ln := range in.Lines {
 		li := lineitem.LineItem{
 			VariantSKU:  ln.SKU,
 			ProductSKU:  ln.SKU,
 			ExternalSKU: ln.SKU,
 			ProductName: ln.Name,
-			VariantName: ln.Name,
+			VariantName: ln.VariantName,
 			Quantity:    ln.Quantity,
 		}
 		if vid, ok := ResolveCanonicalID(db, sourceID, EntityVariant, ln.ExternalVariantId); ok {
 			li.VariantId = vid
+		}
+		if pid, ok := ResolveCanonicalID(db, sourceID, EntityProduct, ln.ExternalProductId); ok {
+			li.ProductId = pid
 		}
 		li.Currency = ord.Currency
 		li.Price = ln.UnitPriceCents

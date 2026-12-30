@@ -195,6 +195,13 @@ func (s *Service) apply(ctx context.Context, src *hub.StoreSource, topic string,
 		if err != nil {
 			return nil, err
 		}
+		creds, err := s.credentials(ctx, src)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.Driver.untracked(ctx, src, creds.AccessToken, &cp); err != nil {
+			return nil, err
+		}
 		_, echo, err := s.Engine.IngestProduct(ctx, org, source, cp)
 		return map[string]any{"echo": echo}, err
 

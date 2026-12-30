@@ -75,6 +75,9 @@ type Variant struct {
 	InventoryItemID int    `json:"inventoryItemId,omitempty"`
 	// Levels is the stock by location; none means all of Stock at the first.
 	Levels map[int]int `json:"levels,omitempty"`
+	// Untracked stock is not counted; Oversell sells past zero.
+	Untracked bool `json:"untracked,omitempty"`
+	Oversell  bool `json:"oversell,omitempty"`
 	// Refused answers a cart that names it with a userError.
 	Refused bool `json:"refused,omitempty"`
 }
@@ -326,7 +329,7 @@ func productNode(p Product) map[string]any {
 	variants := []any{}
 	for _, v := range p.Variants {
 		variants = append(variants, map[string]any{"id": gid("ProductVariant", v.ID), "title": v.Title, "sku": v.SKU,
-			"price": v.Price, "inventoryQuantity": v.Stock, "inventoryItem": map[string]any{"tracked": true}})
+			"price": v.Price, "inventoryQuantity": v.Stock, "inventoryPolicy": strings.ToUpper(policy(v)), "inventoryItem": map[string]any{"tracked": !v.Untracked}})
 	}
 	return map[string]any{"id": gid("Product", p.ID), "title": p.Title, "handle": p.Handle,
 		"descriptionHtml": p.Description, "status": strings.ToUpper(status(p)), "updatedAt": p.UpdatedAt,

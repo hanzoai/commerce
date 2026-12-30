@@ -125,7 +125,7 @@ func eraseOrder(db *datastore.Datastore, o *order.Order) error {
 	if o.Metadata == nil {
 		o.Metadata = types.Map{}
 	}
-	for _, k := range []string{"marketing_consent", "consent_updated_at", "guest_key"} {
+	for _, k := range []string{"marketing_consent", "consent_updated_at", "guest_key", orderShipFirst, orderShipLast} {
 		delete(o.Metadata, k)
 	}
 	o.Metadata["erased"] = true

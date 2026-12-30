@@ -128,34 +128,34 @@ func stripGID(id string) string {
 	return id
 }
 
-// NormalizeProduct normalizes a Shopify REST webhook or GraphQL product payload.
+// NormalizeProduct normalizes a products/* webhook payload.
 func NormalizeProduct(raw []byte, defaultCurrency string) (hub.CanonicalProduct, error) {
 	dec := json.NewDecoder(strings.NewReader(string(raw)))
 	dec.UseNumber()
 	var p struct {
-		ID          any    `json:"id"`
-		AdminGID    string `json:"admin_graphql_api_id"`
-		Title       string `json:"title"`
-		Handle      string `json:"handle"`
-		BodyHTML    string `json:"body_html"`
-		Description string `json:"descriptionHtml"`
-		Status      string `json:"status"`
-		Currency    string `json:"currency"`
-		UpdatedAt   string `json:"updated_at"`
-		Images      []struct {
+		ID        any    `json:"id"`
+		AdminGID  string `json:"admin_graphql_api_id"`
+		Title     string `json:"title"`
+		Handle    string `json:"handle"`
+		BodyHTML  string `json:"body_html"`
+		Status    string `json:"status"`
+		Currency  string `json:"currency"`
+		UpdatedAt string `json:"updated_at"`
+		Images    []struct {
 			Src string `json:"src"`
-			URL string `json:"url"`
 		} `json:"images"`
 		Variants []struct {
-			ID                  any     `json:"id"`
-			AdminGID            string  `json:"admin_graphql_api_id"`
-			Title               string  `json:"title"`
-			SKU                 string  `json:"sku"`
-			Barcode             string  `json:"barcode"`
-			Price               string  `json:"price"`
-			CompareAtPrice      *string `json:"compare_at_price"`
-			InventoryQuantity   *int    `json:"inventory_quantity"`
-			InventoryManagement *string `json:"inventory_management"`
+			ID                any     `json:"id"`
+			AdminGID          string  `json:"admin_graphql_api_id"`
+			Title             string  `json:"title"`
+			SKU               string  `json:"sku"`
+			Barcode           string  `json:"barcode"`
+			Price             string  `json:"price"`
+			CompareAtPrice    *string `json:"compare_at_price"`
+			InventoryQuantity *int    `json:"inventory_quantity"`
+			// "continue" sells past zero. Whether stock is tracked at all the
+			// webhook does not say: see Driver.untracked.
+			InventoryPolicy string `json:"inventory_policy"`
 		} `json:"variants"`
 	}
 	if err := dec.Decode(&p); err != nil {
@@ -180,8 +180,6 @@ func NormalizeProduct(raw []byte, defaultCurrency string) (hub.CanonicalProduct,
 	for _, img := range p.Images {
 		if img.Src != "" {
 			images = append(images, img.Src)
-		} else if img.URL != "" {
-			images = append(images, img.URL)
 		}
 	}
 
@@ -200,10 +198,7 @@ func NormalizeProduct(raw []byte, defaultCurrency string) (hub.CanonicalProduct,
 		if v.CompareAtPrice != nil && *v.CompareAtPrice != "" {
 			msrp = ParseMoneyCents(*v.CompareAtPrice, cur)
 		}
-		managed := v.InventoryQuantity != nil
-		if v.InventoryManagement != nil && *v.InventoryManagement == "" {
-			managed = false
-		}
+		managed := v.InventoryQuantity != nil && v.InventoryPolicy != "continue"
 		inv := 0
 		if v.InventoryQuantity != nil {
 			inv = *v.InventoryQuantity
@@ -232,9 +227,6 @@ func NormalizeProduct(raw []byte, defaultCurrency string) (hub.CanonicalProduct,
 		})
 	}
 	desc := p.BodyHTML
-	if desc == "" {
-		desc = p.Description
-	}
 	return hub.CanonicalProduct{
 		ExternalId:  extID,
 		Slug:        strings.TrimSpace(p.Handle),
@@ -279,14 +271,18 @@ func NormalizeOrder(raw []byte, defaultCurrency string) (hub.CanonicalOrder, err
 			Code string `json:"code"`
 		} `json:"discount_codes"`
 		LineItems []struct {
-			ID        any    `json:"id"`
-			ProductID any    `json:"product_id"`
-			VariantID any    `json:"variant_id"`
-			SKU       string `json:"sku"`
-			Title     string `json:"title"`
-			Quantity  int    `json:"quantity"`
-			Price     string `json:"price"`
+			ID           any    `json:"id"`
+			ProductID    any    `json:"product_id"`
+			VariantID    any    `json:"variant_id"`
+			SKU          string `json:"sku"`
+			Title        string `json:"title"` // the product's
+			VariantTitle string `json:"variant_title"`
+			Quantity     int    `json:"quantity"`
+			Price        string `json:"price"`
 		} `json:"line_items"`
+		ShippingLines []struct {
+			Title string `json:"title"`
+		} `json:"shipping_lines"`
 		Refunds []struct {
 			Transactions []refundTransaction `json:"transactions"`
 		} `json:"refunds"`
@@ -305,6 +301,8 @@ func NormalizeOrder(raw []byte, defaultCurrency string) (hub.CanonicalOrder, err
 		} `json:"note_attributes"`
 		ShippingAddress *struct {
 			Name        string `json:"name"`
+			FirstName   string `json:"first_name"`
+			LastName    string `json:"last_name"`
 			Address1    string `json:"address1"`
 			Address2    string `json:"address2"`
 			City        string `json:"city"`
@@ -362,6 +360,7 @@ func NormalizeOrder(raw []byte, defaultCurrency string) (hub.CanonicalOrder, err
 			ExternalVariantId: stringifyID(li.VariantID),
 			SKU:               strings.TrimSpace(li.SKU),
 			Name:              li.Title,
+			VariantName:       li.VariantTitle,
 			Quantity:          li.Quantity,
 			UnitPriceCents:    unit,
 			TotalCents:        unit * currency.Cents(li.Quantity),
@@ -393,6 +392,13 @@ func NormalizeOrder(raw []byte, defaultCurrency string) (hub.CanonicalOrder, err
 			cartID, _ = a.Value.(string)
 		}
 	}
+	method, first, last := "", "", ""
+	if len(o.ShippingLines) > 0 {
+		method = o.ShippingLines[0].Title
+	}
+	if a := o.ShippingAddress; a != nil {
+		first, last = a.FirstName, a.LastName
+	}
 	var to types.Address
 	if a := o.ShippingAddress; a != nil {
 		to = types.Address{Name: a.Name, Line1: a.Address1, Line2: a.Address2, City: a.City, State: a.Province, PostalCode: a.Zip, Country: a.CountryCode}
@@ -406,6 +412,9 @@ func NormalizeOrder(raw []byte, defaultCurrency string) (hub.CanonicalOrder, err
 		ShippingCents:    shipping,
 		TaxCents:         ParseMoneyCents(o.TotalTax, cur),
 		ShippingAddress:  to,
+		ShippingMethod:   method,
+		FirstName:        first,
+		LastName:         last,
 		ExternalId:       extID,
 		Number:           num,
 		Status:           status,
@@ -475,9 +484,10 @@ func NormalizeCustomer(raw []byte) (hub.CanonicalCustomer, error) {
 	if email == "" {
 		email = c.EmailAddress
 	}
-	consent := "unknown"
-	updatedAt := ""
+	// A payload that does not speak of consent changes none.
+	consent, updatedAt := "", ""
 	if c.EmailMarketing != nil {
+		consent = "unknown"
 		switch strings.ToLower(c.EmailMarketing.State) {
 		case "subscribed":
 			consent = "subscribed"

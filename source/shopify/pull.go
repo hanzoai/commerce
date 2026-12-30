@@ -24,7 +24,7 @@ const productsQuery = `query products($after: String) {
 			media(first: 10) { nodes { preview { image { url } } } }
 			variants(first: 100) {
 				pageInfo { hasNextPage }
-				nodes { id title sku barcode price compareAtPrice inventoryQuantity inventoryItem { tracked } }
+				nodes { id title sku barcode price compareAtPrice inventoryQuantity inventoryPolicy inventoryItem { tracked } }
 			}
 		}
 	}
@@ -49,6 +49,7 @@ type productNode struct {
 		Nodes    []struct {
 			ID, Title, SKU, Barcode, Price string
 			CompareAtPrice                 *string
+			InventoryPolicy                string
 			InventoryQuantity              *int
 			InventoryItem                  struct{ Tracked bool }
 		} `json:"nodes"`
@@ -68,7 +69,7 @@ func (n productNode) canonical(cur string) hub.CanonicalProduct {
 	}
 	for i, v := range n.Variants.Nodes {
 		qty := 0
-		managed := v.InventoryItem.Tracked && v.InventoryQuantity != nil
+		managed := v.InventoryItem.Tracked && v.InventoryQuantity != nil && v.InventoryPolicy != "CONTINUE"
 		if managed {
 			qty = *v.InventoryQuantity
 			out.ManageStock = true
@@ -91,6 +92,45 @@ func (n productNode) canonical(cur string) hub.CanonicalProduct {
 		out.Variants = append(out.Variants, cv)
 	}
 	return out
+}
+
+// untracked asks Shopify which of cp's variants that look sold out it does not
+// count at all, and leaves those for sale. A products/* webhook does not say.
+func (d *Driver) untracked(ctx context.Context, src *hub.StoreSource, token string, cp *hub.CanonicalProduct) error {
+	ids := []string{}
+	for _, v := range cp.Variants {
+		if v.ManageStock && v.Inventory <= 0 {
+			ids = append(ids, "gid://shopify/ProductVariant/"+v.ExternalId)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	const q = `query tracking($ids: [ID!]!) { nodes(ids: $ids) { ... on ProductVariant { id inventoryItem { tracked } } } }`
+	var res struct {
+		Nodes []*struct {
+			ID            string
+			InventoryItem struct{ Tracked bool }
+		}
+	}
+	if err := d.GraphQL(ctx, src, token, q, map[string]any{"ids": ids}, &res); err != nil {
+		return err
+	}
+	free := map[string]bool{}
+	for _, n := range res.Nodes {
+		if n != nil && !n.InventoryItem.Tracked {
+			free[stripGID(n.ID)] = true
+		}
+	}
+	cp.ManageStock = false
+	for i := range cp.Variants {
+		v := &cp.Variants[i]
+		if free[v.ExternalId] {
+			v.ManageStock, v.Available = false, cp.Available && !cp.Hidden
+		}
+		cp.ManageStock = cp.ManageStock || v.ManageStock
+	}
+	return nil
 }
 
 // Pull reads the store's whole catalog: products, variants and collections.

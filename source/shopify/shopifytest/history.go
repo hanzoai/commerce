@@ -45,7 +45,9 @@ func (s *Shop) orderNode(o *Order) obj {
 		"test": o.Test, "updatedAt": o.Updated.Format(rfc), "cancelledAt": nil, "displayFinancialStatus": financial, "displayFulfillmentStatus": "UNFULFILLED",
 		"totalPriceSet": m(s.total(o)), "subtotalPriceSet": m(s.total(o) - shippingCents), "totalTaxSet": m(0),
 		"totalShippingPriceSet": m(shippingCents), "totalDiscountsSet": m(0), "totalRefundedSet": m(o.RefundedCents),
-		"customAttributes": []any{}, "shippingAddress": obj{"address1": "1 Quay St", "city": "Cork", "countryCodeV2": "IE"}}
+		"customAttributes": []any{}, "shippingLine": obj{"title": ShippingTitle}, "shippingAddress": obj{"name": o.To.orDefault().FirstName + " " + o.To.orDefault().LastName,
+			"firstName": o.To.orDefault().FirstName, "lastName": o.To.orDefault().LastName,
+			"address1": o.To.orDefault().Address1, "city": o.To.orDefault().City, "countryCodeV2": o.To.orDefault().CountryCode}}
 	if !o.Cancelled.IsZero() {
 		node["cancelledAt"] = o.Cancelled.Format(rfc)
 	}
@@ -62,8 +64,9 @@ func (s *Shop) lineNodes(o *Order) []any {
 	out := []any{}
 	for _, l := range o.Lines {
 		line := obj{"id": gid("LineItem", o.ID*1000+l.Variant), "quantity": l.Quantity, "variant": obj{"id": gid("ProductVariant", l.Variant)}}
-		if v := s.variant(l.Variant); v != nil {
-			line["sku"], line["title"], line["originalUnitPriceSet"] = v.SKU, v.Title, obj{"shopMoney": obj{"amount": v.Price}}
+		if v, p := s.variant(l.Variant), s.productOf(l.Variant); v != nil && p != nil {
+			line["sku"], line["title"], line["variantTitle"] = v.SKU, p.Title, v.Title
+			line["product"], line["originalUnitPriceSet"] = obj{"id": gid("Product", p.ID)}, obj{"shopMoney": obj{"amount": v.Price}}
 		}
 		out = append(out, line)
 	}
