@@ -119,6 +119,8 @@ test:
   - name: stripe-test-mode
     run: |
       set -euo pipefail
+      # A pull request is given no secret, so this gate runs on the branch it merges to.
+      if [ "${GITHUB_EVENT_NAME:-}" = pull_request ]; then echo "skipped on a pull request"; exit 0; fi
       : "${HANZO_API_TOKEN:?the KMS login minted no HANZO_API_TOKEN, so the Stripe test keys cannot be read}"
       KMS_ENDPOINT="${KMS_ENDPOINT:-https://api.hanzo.ai}"
       ask() { # ask <url> -> body on 200; a lost answer or a 5xx/429 is asked again

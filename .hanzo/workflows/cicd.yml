@@ -18,12 +18,24 @@ on:
   pull_request:
   workflow_dispatch:
 jobs:
+  # A pull request's code runs on a host runner on a production server, so it is
+  # given no secret and may write nothing. A fork's does not run at all.
+  cicd-check:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+    uses: hanzoai/ci/.hanzo/workflows/build.yml@3f832ceb1b5299d07953b4d0191eb17da911b90a # v2
   cicd:
-    # A fork's code does not run: the runner is a host runner on a production server.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name != 'pull_request'
     permissions:
       contents: write
       packages: write
       id-token: write
     uses: hanzoai/ci/.hanzo/workflows/build.yml@3f832ceb1b5299d07953b4d0191eb17da911b90a # v2
-    secrets: inherit
+    # By name: what publishing and the money gate read, and no other.
+    secrets:
+      KMS_CLIENT_ID: ${{ secrets.KMS_CLIENT_ID }}
+      KMS_CLIENT_SECRET: ${{ secrets.KMS_CLIENT_SECRET }}
+      GH_PAT: ${{ secrets.GH_PAT }}
+      REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
+      REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
