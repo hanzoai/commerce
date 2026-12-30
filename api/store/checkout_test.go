@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	"hanzo.ai/money"
+
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/models/cart"
 	"hanzo.ai/commerce/models/order"
@@ -81,6 +83,10 @@ func (f *fakePay) CancelIntent(_ context.Context, id string) error {
 	defer f.mu.Unlock()
 	f.cancels = append(f.cancels, id)
 	return nil
+}
+
+func (f *fakePay) Capture(_ context.Context, id string, _ money.Amount) (*processor.PaymentResult, error) {
+	return &processor.PaymentResult{Success: true, TransactionID: id, Status: "succeeded"}, nil
 }
 
 func (f *fakePay) Refund(_ context.Context, req processor.RefundRequest) (*processor.RefundResult, error) {
