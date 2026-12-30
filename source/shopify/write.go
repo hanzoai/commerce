@@ -40,6 +40,8 @@ func (d *Driver) Deliver(ctx context.Context, src *hub.StoreSource, creds hub.So
 		return decoded(job, w.fulfil)
 	case hub.OpRefundCreate:
 		return decoded(job, w.refund)
+	case hub.OpCustomerConsent:
+		return decoded(job, w.consent)
 	case hub.OpCampaignActivity:
 		return decoded(job, func(a hub.CanonicalCampaignActivity) (hub.OutboundResult, error) {
 			return d.pushCampaign(ctx, src, w.token, a)
@@ -54,6 +56,51 @@ func decoded[T any](job *hub.OutboundJob, write func(T) (hub.OutboundResult, err
 		return hub.OutboundResult{}, err
 	}
 	return write(payload)
+}
+
+// consent writes back that a customer withdrew from email. A subscription is
+// not written: Shopify asks how they opted in, which Hanzo does not record.
+func (w writer) consent(c hub.CanonicalCustomer) (hub.OutboundResult, error) {
+	if c.MarketingConsent != "unsubscribed" {
+		return hub.OutboundResult{}, nil
+	}
+	id := c.ExternalId
+	if id == "" {
+		// The address is a search term inside quotes, so it may hold none.
+		if c.Email == "" || strings.ContainsAny(c.Email, `"\`) {
+			return hub.OutboundResult{}, nil
+		}
+		var res struct {
+			Customers struct{ Nodes []struct{ ID string } }
+		}
+		if err := w.do(`query customerByEmail($q: String!) { customers(first: 1, query: $q) { nodes { id } } }`,
+			map[string]any{"q": `email:"` + c.Email + `"`}, &res); err != nil {
+			return hub.OutboundResult{}, err
+		}
+		if len(res.Customers.Nodes) == 0 {
+			return hub.OutboundResult{}, nil
+		}
+		id = stripGID(res.Customers.Nodes[0].ID)
+	}
+	consent := map[string]any{"marketingState": "UNSUBSCRIBED"}
+	if at, err := time.Parse(time.RFC3339, c.ConsentUpdatedAt); err == nil && !at.After(w.d.now()) {
+		consent["consentUpdatedAt"] = at.UTC().Format(time.RFC3339)
+	}
+	var res struct {
+		CustomerEmailMarketingConsentUpdate struct {
+			UserErrors []struct{ Message string }
+		}
+	}
+	err := w.do(`mutation customerEmailMarketingConsentUpdate($input: CustomerEmailMarketingConsentUpdateInput!) {
+		customerEmailMarketingConsentUpdate(input: $input) { userErrors { field message } }
+	}`, map[string]any{"input": map[string]any{"customerId": "gid://shopify/Customer/" + id, "emailMarketingConsent": consent}}, &res)
+	if err != nil {
+		return hub.OutboundResult{}, err
+	}
+	if errs := res.CustomerEmailMarketingConsentUpdate.UserErrors; len(errs) > 0 {
+		return hub.OutboundResult{}, errors.New("shopify: " + errs[0].Message)
+	}
+	return hub.OutboundResult{ExternalId: id}, nil
 }
 
 type writer struct {

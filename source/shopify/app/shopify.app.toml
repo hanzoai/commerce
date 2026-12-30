@@ -14,6 +14,7 @@ scopes = "read_products,read_inventory,read_orders,read_fulfillments,read_custom
 # Asked for when the merchant switches a write on, never at install.
 optional_scopes = [
   "write_products",
+  "write_customers",
   "write_inventory",
   "read_locations",
   "read_merchant_managed_fulfillment_orders",

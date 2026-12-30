@@ -29,6 +29,7 @@
 //	refunds           write_orders read_locations
 //	discounts         write_discounts
 //	marketing         write_pixels read_customer_events write_marketing_events
+//	consent           write_customers (only withdrawals are written)
 //
 // Webhook topics, subscribed for each store by the reconcile:
 //
@@ -66,6 +67,6 @@
 //     cancellation arrives here; commerce cancels nothing there. A shipment and
 //     a refund are recorded against an order that exists.
 //   - Collections and product images: not written.
-//   - Marketing consent: off until its mutation is checked against 2026-10.
-//     It is read.
+//   - A subscription to email: Shopify asks how the customer opted in, which
+//     Hanzo does not record. A withdrawal is written when consent is on.
 package shopify

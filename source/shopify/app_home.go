@@ -42,10 +42,8 @@ const appIndexHTML = `<!doctype html>
 
       <s-section heading="Consent">
         <s-paragraph>
-          Hanzo sends marketing only to customers whose Shopify email consent
-          is subscribed. Consent syncs from Shopify, and an unsubscribe in a
-          Hanzo email is written back to the customer in Shopify. The pixel
-          follows your store's cookie banner: no analytics consent, no events.
+          Consent syncs from Shopify. The pixel follows your store's cookie
+          banner: no analytics consent, no events.
         </s-paragraph>
       </s-section>
 

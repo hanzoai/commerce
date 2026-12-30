@@ -33,10 +33,11 @@ const (
 	WriteRefunds    = "refunds"
 	WriteDiscounts  = "discounts"
 	WriteMarketing  = "marketing"
+	WriteConsent    = "consent"
 )
 
 // WriteKinds is every kind a store can switch on.
-var WriteKinds = []string{WriteProducts, WritePrices, WriteStock, WriteFulfilment, WriteRefunds, WriteDiscounts, WriteMarketing}
+var WriteKinds = []string{WriteProducts, WritePrices, WriteStock, WriteFulfilment, WriteRefunds, WriteDiscounts, WriteMarketing, WriteConsent}
 
 // OpPixel installs the web pixel.
 const OpPixel = "pixel.install"
@@ -56,6 +57,7 @@ var writeNeeds = map[string][]string{
 	OpRefundCreate:      {WriteRefunds},
 	OpCouponUpsert:      {WriteDiscounts},
 	OpCampaignActivity:  {WriteMarketing},
+	OpCustomerConsent:   {WriteConsent},
 	OpPixel:             {WriteMarketing},
 }
 

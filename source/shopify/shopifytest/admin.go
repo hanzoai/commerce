@@ -119,6 +119,27 @@ func (s *Shop) answer(q query, name string, r *http.Request) (obj, string) {
 			}
 		}
 		return obj{"collection": nil}, ""
+	case "customerByEmail":
+		term, _ := q.vars["q"].(string)
+		out := []any{}
+		for _, c := range s.data.Customers {
+			if term == `email:"`+c.Email+`"` {
+				out = append(out, customerNode(c))
+			}
+		}
+		return obj{"customers": nodes(out)}, ""
+	case "customerEmailMarketingConsentUpdate":
+		in := vars[struct {
+			CustomerID            string `json:"customerId"`
+			EmailMarketingConsent struct{ MarketingState string }
+		}](q, "input")
+		for i := range s.data.Customers {
+			if gid("Customer", s.data.Customers[i].ID) == in.CustomerID {
+				s.data.Customers[i].Consent = in.EmailMarketingConsent.MarketingState
+				return obj{"customerEmailMarketingConsentUpdate": obj{"userErrors": []any{}}}, ""
+			}
+		}
+		return obj{"customerEmailMarketingConsentUpdate": obj{"userErrors": []any{obj{"message": "Customer not found"}}}}, ""
 	case "getCustomer":
 		for _, c := range s.data.Customers {
 			if c.ID == number(q.Variables.ID) {

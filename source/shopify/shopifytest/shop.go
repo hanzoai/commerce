@@ -96,6 +96,20 @@ type Customer struct {
 	Email     string `json:"email"`
 	FirstName string `json:"firstName"`
 	LastName  string `json:"lastName"`
+	// Consent is what was last written to it.
+	Consent string `json:"consent,omitempty"`
+}
+
+// Consent is what was written to the customer of id.
+func (s *Shop) Consent(id int) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, c := range s.data.Customers {
+		if c.ID == id {
+			return c.Consent
+		}
+	}
+	return ""
 }
 
 // Line is a variant and how many.
