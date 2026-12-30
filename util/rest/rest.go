@@ -13,6 +13,7 @@ import (
 	"hanzo.ai/commerce/log"
 	"hanzo.ai/commerce/middleware"
 	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/util/bit"
 	"hanzo.ai/commerce/util/json"
 	"hanzo.ai/commerce/util/json/http"
 	"hanzo.ai/commerce/util/nscontext"
@@ -205,6 +206,12 @@ func (r Rest) CheckPermissions(c *zip.Ctx, method string) bool {
 
 	// Lookup permission
 	permissions, ok := r.Permissions[method]
+
+	// A kind of the shared namespace belongs to no store: without a rule of its
+	// own it is the platform's.
+	if !ok && r.DefaultNamespace {
+		permissions, ok = []bit.Mask{permission.Admin}, true
+	}
 
 	// Unsupported method, need to define permissions
 	if !ok {

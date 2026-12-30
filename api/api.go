@@ -12,7 +12,6 @@ import (
 	"hanzo.ai/commerce/middleware"
 	"hanzo.ai/commerce/models/payment"
 	"hanzo.ai/commerce/models/site"
-	"hanzo.ai/commerce/models/token"
 
 	// "hanzo.ai/commerce/models/transaction"
 
@@ -71,7 +70,6 @@ import (
 	"hanzo.ai/commerce/source"
 
 	reamazeApi "hanzo.ai/commerce/thirdparty/reamaze"
-	shipstationApi "hanzo.ai/commerce/thirdparty/shipstation"
 	shipwireApi "hanzo.ai/commerce/thirdparty/shipwire/api"
 
 	// Side effect import because of cyclical dependency
@@ -190,11 +188,6 @@ func Route(api, billing *zip.Group) {
 	// Hanzo APIs, using default namespace (internal use only)
 	organizationApi.Route(api, tokenRequired)
 
-	token := rest.New(token.Token{})
-	token.DefaultNamespace = true
-	token.Prefix = "/c/"
-	token.Route(api, tokenRequired)
-
 	user := rest.New(user.User{})
 	user.DefaultNamespace = true
 	user.Prefix = "/c/"
@@ -207,9 +200,6 @@ func Route(api, billing *zip.Group) {
 
 	// Reamaze custom store API endpoints
 	reamazeApi.Route(api)
-
-	// Shipstation custom store API endpoints
-	shipstationApi.Route(api)
 
 	// Shipwire custom store API endpoints
 	shipwireApi.Route(api)

@@ -10,7 +10,6 @@ import (
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/models/payment"
 	"hanzo.ai/commerce/models/referrer"
-	"hanzo.ai/commerce/models/token"
 	"hanzo.ai/commerce/models/types/country"
 	"hanzo.ai/commerce/models/user"
 	"hanzo.ai/commerce/types/email"
@@ -148,24 +147,6 @@ func orderMessage(settings email.Setting, ord *order.Order, usr *user.User, pay 
 	}
 
 	return m
-}
-
-func SendUpdatePassword(c context.Context, org *organization.Organization, usr *user.User, tok *token.Token) {
-	// Get configuration for this email
-	settings := org.Email.Get(email.UserResetPassword)
-	if !settings.Enabled {
-		return
-	}
-
-	message := userMessage(settings, usr, org)
-	message.TemplateData["token"] = map[string]interface{}{
-		"id":     tok.Id(),
-		"email":  tok.Email,
-		"userId": tok.UserId,
-		"used":   tok.Used,
-	}
-
-	SendTemplate("password-update", c, message, org)
 }
 
 func SendOrderConfirmation(c context.Context, org *organization.Organization, ord *order.Order, usr *user.User) {

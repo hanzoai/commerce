@@ -619,7 +619,7 @@ func (app *App) setupRoutes() {
 		// so concrete API routes are matched first.
 		billing := app.Router.Group("/v1")
 		billing.Use(iammiddleware.IAMTokenRequired())
-		commerceApi.Route(app.Router.Group("/v1/commerce"), billing)
+		commerceApi.Route(api, billing)
 
 		checkout.MountSPA(app.Router)
 	}
