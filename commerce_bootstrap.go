@@ -35,6 +35,7 @@ import (
 	"hanzo.ai/commerce/middleware/iammiddleware"
 	orgModel "hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/models/sbomrecord"
+	"hanzo.ai/commerce/source/hub"
 	"hanzo.ai/commerce/source/shopify"
 	commercestore "hanzo.ai/commerce/store"
 	"hanzo.ai/commerce/treasury"
@@ -385,6 +386,7 @@ func (app *App) Bootstrap() error {
 	// ahead of the /v1 api.Route() bundle the cmd/* binaries register
 	// post-Bootstrap). EdgeAuth strips client-supplied identity and re-mints it
 	// from a verified IAM JWT. See server.go installEdgeAuth.
+	hub.SetPublicURL(app.config.PublicURL)
 	shopify.SetIssuer(app.config.IAM.Issuer)
 	installEdgeAuth(app)
 

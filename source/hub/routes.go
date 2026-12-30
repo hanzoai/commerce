@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"os"
 	"strings"
 
 	"zap-proto.io/zip"
@@ -46,10 +45,6 @@ func Staff() zip.Handler {
 
 // MountRoutes registers /v1/source/sources and /v1/source/publish/* on group.
 func MountRoutes(group *zip.Group, engine *Engine) {
-	public := strings.TrimRight(os.Getenv("HANZO_API_BASE_URL"), "/")
-	if public == "" {
-		public = "https://api.hanzo.ai"
-	}
 	if engine == nil {
 		engine = Default()
 	}
@@ -260,8 +255,14 @@ func MountRoutes(group *zip.Group, engine *Engine) {
 			return c.JSON(http.StatusBadRequest, map[string]any{"error": err.Error()})
 		}
 		// Subscriptions deliver beside this route, wherever it is mounted.
-		if at, _, found := strings.Cut(c.Path(), "/sources/"); found && src.Provider == ProviderShopify && public != "" {
-			if err := Update(c.Context(), orgID, src.SourceId, func(s *StoreSource) { s.WebhookURL = public + at + "/shopify/webhook" }); err != nil {
+		// With no public base there is none, and nothing is subscribed; an
+		// address recorded before is cleared.
+		if at, _, found := strings.Cut(c.Path(), "/sources/"); found && src.Provider == ProviderShopify {
+			hook := ""
+			if public := PublicURL(); public != "" {
+				hook = public + at + "/shopify/webhook"
+			}
+			if err := Update(c.Context(), orgID, src.SourceId, func(s *StoreSource) { s.WebhookURL = hook }); err != nil {
 				return c.JSON(http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			}
 		}

@@ -66,7 +66,7 @@ var visit = template.Must(template.New("visit").Parse(`<!doctype html><meta char
   // What Shopify's sandbox would hand the pixel, and where its events land.
   window.pixel = {settings: {{.Settings}}, shop: {{.Shop}}, heard: {}};
   const send = window.fetch;
-  window.fetch = (url, o) => String(url).startsWith('https://') ? send({{.Events}}, o) : send(url, o);
+  window.fetch = (url, o) => String(url).includes('/v1/event') ? send({{.Events}}, o) : send(url, o);
   document.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
     const name = b.dataset.event;
     (window.pixel.heard[name] || []).forEach((hear) => hear({

@@ -38,6 +38,7 @@ func bootLegacy(dataDir, httpAddr string, dev, requireIdentity bool) error {
 		RequireIdentity: requireIdentity,
 		Logger:          logger,
 		Secrets:         secrets,
+		PublicURL:       os.Getenv("HANZO_API_BASE_URL"),
 	})
 	if err != nil {
 		return err

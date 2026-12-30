@@ -84,6 +84,13 @@ func (s *Service) standIn(c *zip.Ctx) string {
 // MountRoutes registers /v1/source/shopify/{app,session,link,callback,pixel,webhook,flow}.
 func (s *Service) MountRoutes(group *zip.Group) {
 	sh := group.Group("/shopify")
+	// Every route here ends in an address a browser or Shopify is sent to.
+	sh.Use(zip.Handler(func(c *zip.Ctx) error {
+		if hub.PublicURL() == "" {
+			return c.JSON(http.StatusServiceUnavailable, map[string]any{"message": "Shopify is not configured: this server was given no public address (commerce.EmbedConfig.PublicURL, or HANZO_API_BASE_URL)."})
+		}
+		return c.Next()
+	}))
 
 	// On this machine the test double is the admin that frames the app, and
 	// serves what Shopify's CDN would.

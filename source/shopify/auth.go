@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
-	"os"
 	"strings"
 	"time"
 
@@ -31,19 +30,8 @@ type Config struct {
 	Apps  []App
 	AppID string
 	// Issuer is the IAM staff sign in with; "" is what SetIssuer named.
-	Issuer        string
-	IAMClientID   string
-	PublicBaseURL string
-}
-
-func (cfg Config) publicBaseURL() string {
-	if cfg.PublicBaseURL != "" {
-		return strings.TrimRight(cfg.PublicBaseURL, "/")
-	}
-	if v := strings.TrimSpace(os.Getenv("HANZO_API_BASE_URL")); v != "" {
-		return strings.TrimRight(v, "/")
-	}
-	return "https://api.hanzo.ai"
+	Issuer      string
+	IAMClientID string
 }
 
 // NormalizeShop validates and normalizes a shop's permanent domain (e.g. "acme.myshopify.com").

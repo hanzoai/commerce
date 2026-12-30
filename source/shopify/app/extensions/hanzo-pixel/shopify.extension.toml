@@ -17,3 +17,8 @@ type = "object"
 name = "Hanzo ingest key"
 description = "The publishable pk- key the events are written with."
 type = "single_line_text_field"
+
+[settings.fields.endpoint]
+name = "Event address"
+description = "Where the events are written; Hanzo sets it."
+type = "single_line_text_field"

@@ -3,7 +3,10 @@
 // address or payment step is subscribed to, and a page address keeps only its
 // path and campaign tags.
 
-export const endpoint = 'https://api.hanzo.ai/v1/event';
+// Events go only where the server that installed the pixel said: over https,
+// or to this machine.
+export const endpoint = (settings) =>
+  /^(https:\/\/|http:\/\/127\.0\.0\.1:)/.test(settings.endpoint || '') ? settings.endpoint : '';
 
 export const events = [
   'page_viewed',

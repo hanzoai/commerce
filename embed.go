@@ -63,6 +63,12 @@ type EmbedConfig struct {
 	Logger          Log      // nil → slog.Default()
 	AllowedOrigins  []string // CORS — usually ["*"] behind gateway
 
+	// PublicURL is where the host is reached from outside, e.g.
+	// "https://api.hanzo.ai". Every address a browser or a store is sent back to
+	// begins with it, and there is no default: "" leaves the connected-store
+	// routes answering that they are not configured.
+	PublicURL string
+
 	// App is the NATIVE co-residence contract: when set, commerce registers
 	// its routes directly on this shared zip app (one router, one specificity
 	// space — no handler adaptation, no second engine) and skips the
@@ -169,6 +175,7 @@ func Embed(ctx context.Context, cfg EmbedConfig) (*Embedded, error) {
 	if len(cfg.MasterKey) > 0 {
 		appCfg.MasterKey = cfg.MasterKey
 	}
+	appCfg.PublicURL = cfg.PublicURL
 	appCfg.Seam = cfg.Seam
 	appCfg.Base = cfg.Base
 	if len(cfg.AllowedOrigins) > 0 {

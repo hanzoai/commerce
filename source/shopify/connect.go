@@ -144,7 +144,7 @@ func (cfg Config) iamClient() string {
 
 // redirectURI is the callback beside route, wherever the host mounted it.
 func (s *Service) redirectURI(c *zip.Ctx, route string) string {
-	return s.Config.publicBaseURL() + strings.TrimSuffix(c.Path(), route) + "callback"
+	return hub.PublicURL() + strings.TrimSuffix(c.Path(), route) + "callback"
 }
 
 // held reports the connected source of shop, when another app than app holds it.
@@ -262,7 +262,7 @@ func (s *Service) handleCallback(c *zip.Ctx) error {
 	if err != nil {
 		return page(c, http.StatusUnauthorized, map[string]any{"Message": "This link has expired. Start again from the app."})
 	}
-	org, err := s.signedIn(ctx, c.Query("code"), l.Verifier, s.Config.publicBaseURL()+c.Path())
+	org, err := s.signedIn(ctx, c.Query("code"), l.Verifier, hub.PublicURL()+c.Path())
 	switch {
 	case errors.Is(err, errNotAdmin):
 		return page(c, http.StatusForbidden, map[string]any{"Message": "Only an administrator of the organization can connect a store."})

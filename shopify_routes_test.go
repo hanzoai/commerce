@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"hanzo.ai/commerce/source/hub"
 )
 
 // Through the server as it is booted, with no token: Shopify's webhooks and the
@@ -30,5 +32,18 @@ func TestShopifyRoutesAndWhoReachesThem(t *testing.T) {
 		if resp.StatusCode != c.status || !strings.Contains(string(body), c.says) {
 			t.Errorf("%s %s = %d %s; want %d %q", c.method, c.path, resp.StatusCode, body, c.status, c.says)
 		}
+	}
+}
+
+// A host that names no public address gets routes that say so, and no address.
+func TestShopifyRefusesWithoutAPublicAddress(t *testing.T) {
+	app := bootTestCommerce(t)
+	before := hub.PublicURL()
+	hub.SetPublicURL("")
+	t.Cleanup(func() { hub.SetPublicURL(before) })
+	resp := probe(t, app, http.MethodPost, "/v1/commerce/source/shopify/link", "", []byte(`{}`))
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusServiceUnavailable || !strings.Contains(string(body), "EmbedConfig.PublicURL") {
+		t.Fatalf("= %d %s", resp.StatusCode, body)
 	}
 }

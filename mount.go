@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
 
 	"zap-proto.io/zip"
 )
@@ -56,6 +57,8 @@ func Mount(app *zip.App, dataDir string, log Log, secrets SecretReader) error {
 		App:     app,
 		Logger:  log,
 		Secrets: secrets,
+		// This server's own setting; with none the store routes refuse.
+		PublicURL: os.Getenv("HANZO_API_BASE_URL"),
 		// RequireIdentity stays env-driven; the gateway in front of the
 		// cloud binary is the trust boundary per HIP-0026.
 		RequireIdentity: false,

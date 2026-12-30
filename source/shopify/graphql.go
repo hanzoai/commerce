@@ -202,7 +202,8 @@ func (d *Driver) ActivatePixel(ctx context.Context, src *hub.StoreSource, creds 
 		// In unconfigured/local mode without an offline token yet, record locally.
 		return "gid://shopify/WebPixel/local", nil
 	}
-	settingsJSON, _ := json.Marshal(map[string]string{"key": pk})
+	// The pixel writes to this deployment's event stream and no other.
+	settingsJSON, _ := json.Marshal(map[string]string{"key": pk, "endpoint": hub.PublicURL() + "/v1/event"})
 	if src.PixelExternalId != "" {
 		const mut = `mutation webPixelUpdate($id: ID!, $webPixel: WebPixelInput!) {
 			webPixelUpdate(id: $id, webPixel: $webPixel) {

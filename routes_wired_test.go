@@ -38,6 +38,7 @@ func bootTestCommerce(t *testing.T) *App {
 		Secret:       "test-secret",
 		HTTPAddr:     "127.0.0.1:0",
 		QueryTimeout: 30e9,
+		PublicURL:    "https://api.example.test",
 	}
 	cfg.IAM.Enabled = false // no JWKS fetch; admin routes still register, caller JWT absent → 401
 

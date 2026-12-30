@@ -85,6 +85,8 @@ type Config struct {
 
 	// Secret for encryption and sessions
 	Secret string
+	// PublicURL is where this server is reached from outside.
+	PublicURL string
 
 	// HTTP server address
 	HTTPAddr string
@@ -140,6 +142,7 @@ func DefaultConfig() *Config {
 		Dev:               getEnv("COMMERCE_DEV", "false") == "true",
 		RequireIdentity:   getEnv("COMMERCED_REQUIRE_IDENTITY", "false") == "true",
 		Secret:            getEnv("COMMERCE_SECRET", "change-me-in-production"),
+		PublicURL:         getEnv("HANZO_API_BASE_URL", ""),
 		HTTPAddr:          getEnv("COMMERCE_HTTP", "127.0.0.1:8090"),
 		AllowedOrigins:    []string{"*"},
 		AnalyticsEndpoint: getEnv("ANALYTICS_ENDPOINT", ""),

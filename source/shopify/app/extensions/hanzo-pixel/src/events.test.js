@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {capture, events} from './events.js';
+import {capture, endpoint, events} from './events.js';
 
 const at = {id: 'e1', timestamp: '2026-12-30T10:00:00Z', clientId: 'c1'};
 const on = (href) => ({document: {location: {href}}});
@@ -27,4 +27,11 @@ test('a cart line names the product and how many', () => {
 
 test('no step that holds contact or payment details is heard', () => {
   assert.ok(events.every((e) => !/contact|address|payment|shipping/.test(e)));
+});
+
+test('events go only where the server said', () => {
+  assert.equal(endpoint({endpoint: 'https://a.example/v1/event'}), 'https://a.example/v1/event');
+  assert.equal(endpoint({endpoint: 'http://127.0.0.1:8080/v1/event'}), 'http://127.0.0.1:8080/v1/event');
+  assert.equal(endpoint({}), '');
+  assert.equal(endpoint({endpoint: 'http://a.example/v1/event'}), '');
 });
