@@ -349,3 +349,23 @@ func TestARefundAsksForWhatWasCaptured(t *testing.T) {
 		t.Errorf("refunds asked for %v, captured %d", hp.gaveBack, hp.amount)
 	}
 }
+
+// A paid basket takes no second payment: one still held on the card is given
+// back and the buyer's first order answers.
+func TestASecondPaymentOfAPaidBasketIsGivenBack(t *testing.T) {
+	f, hp, id := paidInBrowser(t)
+	if w := f.complete(id, held); w.code != 200 {
+		t.Fatalf("complete: %d %s", w.code, w.body)
+	}
+	car, db, ok := findOrgCart(f.env.ctx, f.env.carbon, id)
+	if !ok {
+		t.Fatal("cart not found")
+	}
+	o, err := finishHeld(f.env.ctx, f.env.carbon, hp, db, car, "pi_second", nil, time.Now())
+	if err != nil || o == nil {
+		t.Fatalf("finish: %v", err)
+	}
+	if len(hp.cancelled) != 1 || hp.cancelled[0] != "pi_second" || hp.captured != 1 {
+		t.Fatalf("cancelled %v, captured %d", hp.cancelled, hp.captured)
+	}
+}
