@@ -13,15 +13,13 @@ import (
 	"hanzo.ai/authz"
 	"zap-proto.io/zip"
 
+	"hanzo.ai/commerce/auth"
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/middleware"
 	"hanzo.ai/commerce/middleware/iammiddleware"
 	"hanzo.ai/commerce/models/user"
 	"hanzo.ai/commerce/util/json/http"
 )
-
-// shopperIssuer is the one issuer a shopper signs in with.
-const shopperIssuer = "https://hanzo.ai"
 
 // StoreCustomerDTO is the signed-in shopper as @hanzo/commerce-sdk reads it.
 type StoreCustomerDTO struct {
@@ -64,7 +62,7 @@ func getStoreCustomer(c *zip.Ctx) error {
 // member of the shop's staff to every other service that reads its token. Such a
 // token means the application was registered in the wrong org, and signs in nobody.
 func isShopperOf(claims *authz.Claims, org string) bool {
-	return claims.Issuer == shopperIssuer &&
+	return claims.Issuer == auth.Issuer() &&
 		claims.ExpiresAt != nil && claims.ExpiresAt.After(time.Now()) &&
 		slices.Contains(claims.Audience, org+"-store") &&
 		claims.Home() != org

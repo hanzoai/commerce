@@ -152,7 +152,7 @@ func DefaultConfig() *Config {
 	}
 
 	cfg.IAM.Enabled = getEnv("IAM_ENABLED", "true") == "true"
-	cfg.IAM.Issuer = getEnv("IAM_ISSUER", "https://hanzo.ai")
+	cfg.IAM.Issuer = auth.Issuer()
 	cfg.IAM.ClientID = getEnv("IAM_CLIENT_ID", "")
 	cfg.IAM.ClientSecret = getEnv("IAM_CLIENT_SECRET", "")
 	if accepted := getEnv("IAM_ACCEPTED_AUDIENCES", ""); accepted != "" {
