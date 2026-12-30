@@ -64,6 +64,9 @@ func enable(c *zip.Ctx) error {
 			return http.Fail(c, 400, "Failed decode request body", err)
 		}
 
+		if err := takeEmail(usr, &said); err != nil {
+			return http.Fail(c, 400, "Email is already taken", err)
+		}
 		setProfile(usr, &said)
 
 		if req.Password != "" {

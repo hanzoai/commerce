@@ -48,14 +48,29 @@ func getItem(itemType string) zip.Handler {
 		stor.UpdateFromListing(entity)
 
 		if publicCaller(c) {
+			if !published(db, entity) {
+				return http.Fail(c, 404, fmt.Sprintf("Failed to retrieve '%s' using '%s'", itemType, key), nil)
+			}
 			if p, ok := entity.(*product.Product); ok {
-				if p.Hidden {
-					return http.Fail(c, 404, fmt.Sprintf("Failed to retrieve '%s' using '%s'", itemType, key), nil)
-				}
 				p.Metadata = publicMetadata(p.Metadata)
 			}
 		}
 
 		return http.Render(c, 200, entity)
 	}
+}
+
+// published reports whether a shopper may see the item: a product that is not
+// hidden, a variant of such a product, a bundle that is shown and not hidden.
+func published(db *datastore.Datastore, item mixin.Entity) bool {
+	switch v := item.(type) {
+	case *product.Product:
+		return !v.Deleted && !v.Hidden
+	case *variant.Variant:
+		parent := product.New(db)
+		return parent.GetById(v.ProductId) == nil && published(db, parent)
+	case *bundle.Bundle:
+		return !v.Deleted && !v.Hidden && v.Published
+	}
+	return false
 }

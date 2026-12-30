@@ -7,17 +7,17 @@ import (
 	"hanzo.ai/commerce/middleware"
 	notificationModel "hanzo.ai/commerce/models/notification"
 	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/permission"
 	"hanzo.ai/commerce/util/rest"
 )
 
 func Route(router *zip.Group, args ...zip.Handler) {
 	namespaced := middleware.Namespace()
-	// These act on the org's records: they need a principal of the org. Each
-	// money or staff action checks its own authority inside.
-	principal := middleware.Principal()
+	// Changing a record needs the store's write permission.
+	writer := middleware.Principal(permission.Admin, permission.WriteStore)
 
 	api := rest.New(notificationModel.Notification{})
-	api.POST("/:notificationid/resend", principal, namespaced, Resend)
+	api.POST("/:notificationid/resend", writer, namespaced, Resend)
 	api.Route(router, args...)
 }
 

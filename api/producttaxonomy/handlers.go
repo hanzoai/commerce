@@ -20,6 +20,7 @@ import (
 	"hanzo.ai/commerce/models/returnreason"
 	"hanzo.ai/commerce/util/json"
 	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/permission"
 	"hanzo.ai/commerce/util/rest"
 )
 
@@ -28,6 +29,8 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	// These act on the org's records: they need a principal of the org. Each
 	// money or staff action checks its own authority inside.
 	principal := middleware.Principal()
+	// Changing a record needs the store's write permission.
+	writer := middleware.Principal(permission.Admin, permission.WriteStore)
 
 	// Options + their values (the variant builder's raw material).
 	// The nested param reuses rest's derived ParamId ("productoptionid" =
@@ -38,7 +41,7 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	// URL path a client sends.
 	options := rest.New(productoption.ProductOption{})
 	options.GET("/:productoptionid/values", principal, namespaced, ListOptionValues)
-	options.POST("/:productoptionid/values", principal, namespaced, AddOptionValue)
+	options.POST("/:productoptionid/values", writer, namespaced, AddOptionValue)
 	options.Route(router, args...)
 
 	rest.New(productoptionvalue.ProductOptionValue{}).Route(router, args...)

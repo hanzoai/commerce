@@ -11,17 +11,17 @@ import (
 	"hanzo.ai/commerce/models/publishableapikey"
 	"hanzo.ai/commerce/models/role"
 	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/permission"
 	"hanzo.ai/commerce/util/rest"
 )
 
 func Route(router *zip.Group, args ...zip.Handler) {
 	namespaced := middleware.Namespace()
-	// These act on the org's records: they need a principal of the org. Each
-	// money or staff action checks its own authority inside.
-	principal := middleware.Principal()
+	// Changing a record needs the store's write permission.
+	writer := middleware.Principal(permission.Admin, permission.WriteStore)
 
 	api := rest.New(publishableapikey.PublishableApiKey{})
-	api.POST("/:publishableapikeyid/revoke", principal, namespaced, Revoke)
+	api.POST("/:publishableapikeyid/revoke", writer, namespaced, Revoke)
 	api.Route(router, args...)
 
 	// RBAC CRUD

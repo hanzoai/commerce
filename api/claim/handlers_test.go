@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"hanzo.ai/commerce/util/bit"
+	"hanzo.ai/commerce/util/permission"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -32,6 +34,7 @@ func seed(ns string, admin bool) zip.Handler {
 		org := &organization.Organization{}
 		org.Name = ns
 		c.Locals("organization", org)
+		c.Locals("permissions", bit.Field(permission.WriteStore))
 		c.SetContext(nscontext.WithNamespace(context.Background(), ns))
 		c.Locals("iam_authenticated", true)
 		c.Locals("iam_claims", &auth.IAMClaims{Owner: ns, IsAdmin: admin})

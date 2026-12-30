@@ -246,11 +246,16 @@ func publishable(perms bit.Field) bool {
 // Principal guards a route that acts on an org's records: whoever has already
 // been established for the request, else any token the org keeps to itself.
 // Never an anonymous caller, a publishable key or a shopper.
-func Principal() zip.Handler {
-	token := TokenRequired()
+// Given masks, one of them must be held.
+func Principal(masks ...bit.Mask) zip.Handler {
+	token := TokenRequired(masks...)
+	var need bit.Mask
+	for _, m := range masks {
+		need |= m
+	}
 	return func(c *zip.Ctx) error {
 		perms, _ := c.Locals("permissions").(bit.Field)
-		if _, ok := GetOrganizationOK(c); ok && iammiddleware.Shopper(c) == nil && !publishable(perms) {
+		if _, ok := GetOrganizationOK(c); ok && iammiddleware.Shopper(c) == nil && !publishable(perms) && (need == 0 || perms.Has(need)) {
 			return c.Next()
 		}
 		return token(c)

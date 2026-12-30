@@ -26,6 +26,7 @@ import (
 	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/util/json"
 	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/permission"
 	"hanzo.ai/commerce/util/rest"
 )
 
@@ -34,11 +35,13 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	// These act on the org's records: they need a principal of the org. Each
 	// money or staff action checks its own authority inside.
 	principal := middleware.Principal()
+	// Changing a record needs the store's write permission.
+	writer := middleware.Principal(permission.Admin, permission.WriteStore)
 
 	api := rest.New(claimModel.Claim{})
 	api.Create = Create
-	api.POST("/:claimid/accept", principal, namespaced, Accept)
-	api.POST("/:claimid/reject", principal, namespaced, Reject)
+	api.POST("/:claimid/accept", writer, namespaced, Accept)
+	api.POST("/:claimid/reject", writer, namespaced, Reject)
 	api.GET("/:claimid/items", principal, namespaced, Items)
 	api.Route(router, args...)
 }

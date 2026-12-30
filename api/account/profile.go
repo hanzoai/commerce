@@ -1,6 +1,11 @@
 package account
 
-import "hanzo.ai/commerce/models/user"
+import (
+	"errors"
+	"strings"
+
+	"hanzo.ai/commerce/models/user"
+)
 
 // setProfile copies onto usr what a person may say about themselves, and nothing
 // else. The id, approval, enablement, roles, commission, affiliate terms, wallet,
@@ -24,4 +29,24 @@ func setProfile(usr, from *user.User) {
 	usr.KYC = from.KYC
 	usr.KYC.Status, usr.KYC.Hash = status, hash
 	usr.KYC.Flagged, usr.KYC.Frozen, usr.KYC.DateApproved = flagged, frozen, approved
+}
+
+var errEmailTaken = errors.New("email is already taken")
+
+// takeEmail normalizes the address said asks for and refuses one another account
+// holds. A new address that nobody holds is not yet verified: this server has no
+// step that mails it and waits, which a change of address needs.
+func takeEmail(usr, said *user.User) error {
+	said.Email = strings.ToLower(strings.TrimSpace(said.Email))
+	if said.Email == usr.Email {
+		return nil
+	}
+	held, err := user.New(usr.Datastore()).Query().Filter("Email=", said.Email).Get()
+	if err != nil {
+		return err
+	}
+	if held {
+		return errEmailTaken
+	}
+	return nil
 }
