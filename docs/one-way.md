@@ -31,7 +31,7 @@ Lines are as counted before this branch. Cloud imports none of `api/checkout`,
 | Second charging path | `checkout/retail` (its own `Authorize` and `Capture`, marks orders paid), `agentic/mpp` (its own Stripe charge) | `agentic/basket`, `acp`, `ucp`; `api/fulfillment` asks `retail.Owns`; Cloud mounts `agentic` and `checkout/retail` (main, 30 Dec) | ON THE DELETE LIST, not done: the protocols are built on it. |
 | Legacy cart and order routes | `api/cart`, `api/order`, `cloud` cart ops | Cloud `/v1/commerce/cart` | BLOCKED: Cloud must move to `/store/carts`. |
 | Mercury bank webhook (marked an order paid on any matching reference, whatever the amount: a defect) | `thirdparty/mercury` | the bank, only if pointed at a standalone commerce; no caller in this repository or Cloud, no deployment setting; whether any store takes wire transfers this way cannot be seen from the code | DELETED |
-| ShipStation export and notify, gated by commerce passwords | `thirdparty/shipstation`, `middleware/basicauth.go` | none can sign in: there are no passwords | DELETED |
+| ShipStation export and notify, gated by commerce passwords | `thirdparty/shipstation`, `middleware/basicauth.go` | none in our code, and none could sign in: there are no passwords | DELETED |
 | Shared sign-in token rows | `/v1/commerce/c/token` | nothing writes them | DELETED |
 
 Features that stay behind staff sign-in: gift cards, exchanges, quotes,
@@ -52,6 +52,11 @@ the record already had, and the checkout state in its metadata. `billing` marks 
 
 Confirm no live store has PayPal configured. It is a read of production, for the
 operator.
+
+The agent entry points (ACP, UCP) are intended and switched off in the declared
+configurations. They check the seller host, price on the server and check grants,
+but UCP also accepts other tokens without a grant: require signatures before ever
+switching it on.
 
 The generated SDKs live in other repositories and are not regenerated here: this
 repository has no generator. `openapi.yaml` is written by hand and no longer
