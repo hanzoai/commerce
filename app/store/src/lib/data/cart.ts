@@ -1,7 +1,8 @@
 import { sdk } from "@lib/config"
 import commerceError from "@lib/util/commerce-error"
 import { HttpTypes } from "@hanzo/commerce-types"
-import { redirect } from "@lib/router"
+import { navigate, redirect } from "@lib/router"
+import { paidOrderRoute } from "@modules/cart/lib/paid"
 import {
   getAuthHeaders,
   getCartId,
@@ -48,6 +49,20 @@ export async function retrieveCart(cartId?: string, fields?: string) {
     })
     .then(({ cart }: { cart: HttpTypes.StoreCart }) => cart)
     .catch(() => null)
+    .then((cart) => (cartId || !cart ? cart : unlessPaid(cart)))
+}
+
+/** The held basket, unless it was paid: then it is let go and its order shown. */
+async function unlessPaid(cart: HttpTypes.StoreCart) {
+  if (!(cart as { completed_at?: string }).completed_at) return cart
+  // Several parts of a page read the basket at once: the first to find it paid acts.
+  if ((await getCartId()) === cart.id) {
+    await removeCartId()
+    const to = paidOrderRoute(cart.id, window.location.pathname)
+    if (to) navigate(to, "push")
+    await revalidateCacheTag("carts")
+  }
+  return null
 }
 
 export async function getOrSetCart(countryCode: string) {

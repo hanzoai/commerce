@@ -7,12 +7,7 @@ import { retrieveCart } from "@lib/data/cart"
 import { listProductsByIds } from "@lib/data/catalog"
 import { fetchCategoryByHandle } from "@lib/data/categories"
 import { fetchCollectionByHandle } from "@lib/data/collections"
-import {
-  getCartId,
-  readBrowserCookie,
-  removeCartId,
-  revalidateCacheTag,
-} from "@lib/data/cookies"
+import { readBrowserCookie, revalidateCacheTag } from "@lib/data/cookies"
 import { startCheckout } from "@lib/data/checkout"
 import { retrieveCustomer } from "@lib/data/customer"
 import { retrievePage } from "@lib/data/pages"
@@ -682,14 +677,11 @@ export function OrderConfirmedPage({ id }: { id: string }) {
         return got
       },
       { stopped: () => gone }
-    ).then(async (got) => {
+    ).then(() => {
       if (gone) return
       setWaiting(false)
-      // Paid: the basket that became this order is done with.
-      if (got && got !== "pending" && (await getCartId()) === id) {
-        await removeCartId()
-        await revalidateCacheTag("carts")
-      }
+      // Paid: reading the basket now lets it go.
+      retrieveCart().then(() => revalidateCacheTag("carts"))
     })
     return () => {
       gone = true
