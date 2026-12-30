@@ -83,9 +83,10 @@ const normalizeResponse = async (resp: Response, reqHeaders: Headers) => {
   if (resp.status >= 300) {
     const jsonError = (await resp.json().catch(() => ({}))) as {
       message?: string
+      error?: { message?: string }
     }
     throw new FetchError(
-      jsonError.message ?? resp.statusText,
+      jsonError.message ?? jsonError.error?.message ?? resp.statusText,
       resp.statusText,
       resp.status
     )

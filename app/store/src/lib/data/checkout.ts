@@ -1,5 +1,4 @@
 import { sdk } from "@lib/config"
-import commerceError from "@lib/util/commerce-error"
 import { hostedAddress, type CheckoutSession } from "@modules/checkout/lib/hand-off"
 import { getAuthHeaders } from "./cookies"
 
@@ -13,5 +12,4 @@ export async function startCheckout(cart: { id: string; email?: string | null })
       headers,
     })
     .then(hostedAddress)
-    .catch(commerceError)
 }

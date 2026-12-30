@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * The shopper's journey against a RUNNING shop, its Hanzo Cloud and a Shopify
- * test double: a guest buys on the double's checkout and is shown the order; a
- * signed-in shopper reaches the checkout button. Sign-in is the real IAM's page.
+ * test double: a guest and a signed-in shopper buy on the double's checkout and
+ * are shown their orders, and nobody else is. Sign-in is the real IAM's page.
  *
  *   BASE      the shop's origin            CLOUD     the Hanzo Cloud behind it
  *   SHOPIFY   the double's origin          KEY_FILE  the storefront key
@@ -85,12 +85,23 @@ const ask = (path, token) =>
 
 const basketCount = async (page) => (await page.locator('[data-testid="product-row"], [data-testid="cart-item"]').count())
 
-/** The double's checkout lists what Shopify was handed; pay there. */
-async function payOnShopify(page, title) {
+/**
+ * The double's checkout lists what Shopify was handed. The buyer types where it
+ * goes there, so what the shop shows afterwards can only have come from the order.
+ */
+async function payOnShopify(page, email, prefilled = "") {
   await page.getByTestId("checkout-button").click()
   await page.waitForURL(`${SHOPIFY}/cart/c/**`)
   const lines = await page.locator("li").allInnerTexts()
   must(lines.length === 1 && lines[0].includes(" x 1 at "), `checkout lists ${JSON.stringify(lines)}`)
+  const at = (name) => page.locator(`input[name="${name}"]`)
+  must((await at("email").inputValue()) === prefilled, `email pre-filled as ${await at("email").inputValue()}`)
+  await at("email").fill(email)
+  await at("first_name").fill("Aoife")
+  await at("last_name").fill("Byrne")
+  await at("address1").fill("7 Shopify Lane")
+  await at("city").fill("Sligo")
+  await at("country").fill("IE")
   await page.getByRole("button", { name: "pay" }).click()
   await page.getByRole("link", { name: "Back to the storefront" }).waitFor()
   const sent = await page.locator("body").innerText()
@@ -99,14 +110,16 @@ async function payOnShopify(page, title) {
 }
 
 /** The confirmation says what Shopify's order says. */
-async function confirmation(page, title) {
+async function confirmation(page, title, email) {
   const done = page.getByTestId("order-complete-container")
   await done.waitFor()
   const text = await done.innerText()
-  for (const want of ["1 Quay St", "Cork", title, "€"]) {
+  for (const want of [email, "Aoife Byrne", "7 Shopify Lane", "Sligo", title, "€"]) {
     must(text.toLowerCase().includes(want.toLowerCase()), `confirmation lacks ${want}`)
   }
-  return text.match(/€[\d.,]+/g).at(-1)
+  const method = await page.getByTestId("shipping-method-summary").innerText()
+  must(!/^Method\s*- /.test(method), "the delivery method has no name")
+  return text.match(/(?:^|\n)Total\s*(€[\d.,]+)/)?.[1] ?? "no total"
 }
 
 /** After paying, the next visit starts with an empty basket. */
@@ -129,11 +142,11 @@ async function freshBasket(page) {
     await fill(page)
     return "basket holds the part"
   })
-  await step("(a3) guest: Shopify's checkout has the line, and paying reports it", async () => payOnShopify(page, title))
+  await step("(a3) guest: Shopify's checkout has the line, and paying reports it", async () => payOnShopify(page, "guest@example.ie"))
   await step("(a4) guest: back to the shop, the confirmation is Shopify's order", async () => {
     await page.getByRole("link", { name: "Back to the storefront" }).click()
-    total = await confirmation(page, title)
-    return `address, line, total ${total}`
+    total = await confirmation(page, title, "guest@example.ie")
+    return `email, name, address, part, delivery, total ${total}`
   })
   await step("(a5) guest: the next visit has a fresh basket", async () => {
     await freshBasket(page)
@@ -145,21 +158,35 @@ async function freshBasket(page) {
 await step("(a6) guest who does not come back: the next visit shows the order", async () => {
   const { page, context } = await visitor()
   const title = await fill(page)
-  await payOnShopify(page, title)
+  await payOnShopify(page, "guest@example.ie")
   await page.goto(`${BASE}/ie`)
-  const total = await confirmation(page, title)
+  const total = await confirmation(page, title, "guest@example.ie")
   await freshBasket(page)
   await context.close()
   return `shown on the next visit (${total}), then an empty basket`
 })
 
-let token
-await step("(b) a signed-in shopper reaches the checkout button", async () => {
+let token, mine
+await step("(b) a signed-in shopper buys and finds the order under the account", async () => {
   const { page, context } = await visitor()
   token = await signIn(page, SHOPPERS[0])
+  const { email } = person(SHOPPERS[0])
   const title = await fill(page)
+  await payOnShopify(page, email, email)
+  await page.getByRole("link", { name: "Back to the storefront" }).click()
+  const total = await confirmation(page, title, email)
+  mine = new URL(page.url()).pathname.split("/")[3]
+  await page.goto(`${BASE}/ie/account`)
+  await page.getByTestId("order-row").filter({ hasText: title }).first().waitFor()
   await context.close()
-  return `signed in, basket holds ${title}`
+
+  // Another browser, with no basket and no cart secret.
+  const elsewhere = await visitor()
+  await signIn(elsewhere.page, SHOPPERS[0])
+  await elsewhere.page.getByTestId("order-row").filter({ hasText: title }).first().click()
+  await confirmation(elsewhere.page, title, email)
+  await elsewhere.context.close()
+  return `paid ${total}, listed, and opened from a second browser`
 })
 
 await step("(c) the policy links open the shop's own policy pages", async () => {
@@ -185,7 +212,7 @@ await step("(d) the shop has no password form", async () => {
 await step("(e) a shopper's token is refused on staff routes", async () => {
   must(token, "no shopper token")
   const codes = []
-  for (const path of ["/order", "/user", "/store/current"]) {
+  for (const path of ["/order", "/product", "/source/sources", "/store/current"]) {
     const res = await ask(path, token)
     must(res.status === 401 || res.status === 403, `${path} answered ${res.status}`)
     codes.push(`${path} ${res.status}`)
@@ -193,18 +220,20 @@ await step("(e) a shopper's token is refused on staff routes", async () => {
   return codes.join(", ")
 })
 
-await step("(f) each shopper lists only their own orders", async () => {
-  must(token, "no shopper token")
+await step("(f) a second shopper cannot read the first one's order", async () => {
+  must(token && mine, "no first order")
   const { page, context } = await visitor()
   const other = await signIn(page, SHOPPERS[1])
   await context.close()
-  for (const t of [token, other]) {
-    const res = await ask("/store/orders", t)
-    must(res.status === 200, `list answered ${res.status}`)
-  }
+  const res = await ask(`/store/orders/${mine}`, other)
+  must(res.status === 404, `read answered ${res.status}`)
+  const list = await (await ask("/store/orders", other)).json()
+  must(Array.isArray(list.orders) && list.orders.length === 0, `their list holds ${list.orders?.length}`)
+  const own = await ask(`/store/orders/${mine}`, token)
+  must(own.status === 200, `the owner reads it: ${own.status}`)
   const anon = await ask("/store/orders")
   must(anon.status === 401, `a guest lists: ${anon.status}`)
-  return "200 for each shopper, 401 for a guest"
+  return "404 for them, not listed; 200 for its owner; 401 for a guest"
 })
 
 await browser.close()
