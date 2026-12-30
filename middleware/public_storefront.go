@@ -209,8 +209,7 @@ func publicStorefrontGate(allowedMethod func(string) bool, localKey string, mask
 
 			tok, err := org.GetWithAccessToken(accessToken)
 			if err != nil {
-				tokenFailStatus = 401
-				tokenFailMsg = "Unable to retrieve organization associated with access token: " + err.Error()
+				tokenFailStatus, tokenFailMsg = tokenFailure(accessToken, err)
 				tokenFailErr = err
 			} else if ok, verr := tok.Verify(org.SecretKey); !ok {
 				log.Error("Org '%s' == '%s', Token '%s' == '%s', Verify error '%s'", org.Id(), tok.Subject, tok.String, accessToken, verr, ctx)
