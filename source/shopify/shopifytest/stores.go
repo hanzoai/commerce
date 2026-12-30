@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"time"
 
 	"hanzo.ai/commerce/source/hub"
 )
@@ -18,27 +19,52 @@ type Stores struct {
 	// Load makes the double of a shop first asked for. It is given only a
 	// valid *.myshopify.com name.
 	Load func(shop string) (*Shop, error)
+	// Modified is when a shop's data last changed; nil never reads it again.
+	Modified func(shop string) (time.Time, error)
 
-	mu    sync.Mutex
-	shops map[string]*Shop
+	mu     sync.Mutex
+	shops  map[string]*Shop
+	loaded map[string]time.Time
 }
 
 func (m *Stores) shop(name string) (*Shop, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if s := m.shops[name]; s != nil {
-		return s, nil
+	var at time.Time
+	if m.Modified != nil {
+		at, _ = m.Modified(name)
+	}
+	held := m.shops[name]
+	if held != nil && !at.After(m.loaded[name]) {
+		return held, nil
 	}
 	s, err := m.Load(name)
 	if err != nil {
+		if held != nil {
+			return held, nil // half written: read again on the next request
+		}
 		return nil, err
 	}
-	s.At = "/" + name
 	if m.shops == nil {
-		m.shops = map[string]*Shop{}
+		m.shops, m.loaded = map[string]*Shop{}, map[string]time.Time{}
 	}
+	m.loaded[name] = at
+	if held != nil {
+		held.adopt(s)
+		return held, nil
+	}
+	s.At = "/" + name
 	m.shops[name] = s
 	return s, nil
+}
+
+// adopt takes what n was made from and keeps what happened to s: its carts,
+// orders and subscriptions.
+func (s *Shop) adopt(n *Shop) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.data, s.Secret, s.ClientSecret = n.data, n.Secret, n.ClientSecret
+	s.Webhook, s.Return, s.App, s.ClientID = n.Webhook, n.Return, n.App, n.ClientID
 }
 
 func (m *Stores) ServeHTTP(w http.ResponseWriter, r *http.Request) {

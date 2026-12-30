@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"hanzo.ai/commerce/source/hub"
 	"hanzo.ai/commerce/source/shopify"
@@ -68,5 +69,51 @@ func TestOneDoubleServesShopsApart(t *testing.T) {
 			t.Fatalf("%s = %v %v", path, res.Status, err)
 		}
 		res.Body.Close()
+	}
+}
+
+// A changed shop file is read again; what the shop sold stays.
+func TestAChangedShopIsReadAgain(t *testing.T) {
+	const name = "gamma.myshopify.com"
+	title, changed, broken := "Before", time.Unix(100, 0), false
+	var held *shopifytest.Shop
+	stores := &shopifytest.Stores{
+		Modified: func(string) (time.Time, error) { return changed, nil },
+		Load: func(string) (*shopifytest.Shop, error) {
+			if broken {
+				return nil, errors.New("half written")
+			}
+			s := shopifytest.New(shopifytest.Data{Shop: name, Products: []shopifytest.Product{{ID: 1, Title: title,
+				Variants: []shopifytest.Variant{{ID: 11, Price: "1.00", Stock: 5}}}}}, "s")
+			if held == nil {
+				held = s
+			}
+			return s, nil
+		},
+	}
+	server := httptest.NewServer(stores)
+	defer server.Close()
+	t.Setenv("SHOPIFY_ORIGIN", server.URL)
+	driver := shopify.NewDriver(nil)
+	read := func() string {
+		products, _, err := driver.Pull(context.Background(), &hub.StoreSource{Shop: name}, hub.SourceCredentials{AccessToken: "t"})
+		if err != nil || len(products) != 1 {
+			t.Fatalf("%v %v", products, err)
+		}
+		return products[0].Name
+	}
+	read()
+	order := held.Pay(shopifytest.Cart{Lines: []shopifytest.Line{{Variant: 11, Quantity: 1}}}, shopifytest.Address{})
+	title = "After"
+	if got := read(); got != "Before" {
+		t.Fatalf("read again with the file unchanged: %s", got)
+	}
+	changed, broken = time.Unix(200, 0), true
+	if got := read(); got != "Before" {
+		t.Fatalf("a half-written file replaced the shop: %s", got)
+	}
+	broken = false
+	if got := read(); got != "After" || held.Order(order.ID).ID != order.ID {
+		t.Fatalf("after the change: %s, order %+v", got, held.Order(order.ID))
 	}
 }

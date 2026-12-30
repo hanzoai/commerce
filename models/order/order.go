@@ -238,6 +238,22 @@ func (o *Order) Validator() *val.Validator {
 	return val.New()
 }
 
+// ExternalNumber is the metadata key of the number another store gave the order
+// when it took it: the one its buyer and its merchant see.
+const ExternalNumber = "external_number"
+
+// number is the store's own number of an order taken elsewhere, else the one
+// this order's id holds.
+func (o *Order) number() int {
+	// Only an order another store took has one.
+	if s, ok := o.Metadata[ExternalNumber].(string); ok && o.Metadata["external_id"] != nil {
+		if n, err := strconv.Atoi(s); err == nil {
+			return n
+		}
+	}
+	return o.NumberFromId()
+}
+
 func (o *Order) Load(ps []datastore.Property) (err error) {
 	// Only reset to defaults when populating from a legacy Property slice.
 	// On JSON DB post-load (ps == nil / len(ps) == 0), scalar fields like
@@ -266,9 +282,6 @@ func (o *Order) Load(ps []datastore.Property) (err error) {
 		}
 	}
 
-	// Set order number
-	o.Number = o.NumberFromId()
-
 	// Deserialize from datastore
 	if len(o.Discounts_) > 0 {
 		err = json.DecodeBytes([]byte(o.Discounts_), &o.Discounts)
@@ -281,6 +294,7 @@ func (o *Order) Load(ps []datastore.Property) (err error) {
 	if len(o.Metadata_) > 0 {
 		err = json.DecodeBytes([]byte(o.Metadata_), &o.Metadata)
 	}
+	o.Number = o.number()
 
 	// Initalize coupons
 	for _, coup := range o.Coupons {
@@ -300,7 +314,7 @@ func (o *Order) Save() (ps []datastore.Property, err error) {
 	o.Discounts_ = string(json.EncodeBytes(o.Discounts))
 	o.Items_ = string(json.EncodeBytes(o.Items))
 	o.Metadata_ = string(json.EncodeBytes(&o.Metadata))
-	o.Number = o.NumberFromId()
+	o.Number = o.number()
 
 	// Save properties
 	return datastore.SaveStruct(o)

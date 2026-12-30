@@ -121,7 +121,7 @@ func (s *Shop) Pay(cart Cart, to Address) Order {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.seq++
-	o := Order{To: to, ID: int(time.Now().Unix())%1000000*100 + s.seq%100, Cart: cart.Attributes[shopify.CartAttribute],
+	o := Order{Number: firstNumber + len(s.orders), To: to, ID: int(time.Now().Unix())%1000000*100 + s.seq%100, Cart: cart.Attributes[shopify.CartAttribute],
 		Email: cart.Email, Lines: cart.Lines, Updated: time.Now().UTC()}
 	for _, l := range cart.Lines {
 		if v := s.variant(l.Variant); v != nil {

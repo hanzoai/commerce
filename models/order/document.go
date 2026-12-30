@@ -149,7 +149,7 @@ func (o Order) Document() mixin.Document {
 	doc.Init()
 	doc.Kind = kind
 	doc.Id_ = o.Id()
-	doc.Number = float64(o.NumberFromId())
+	doc.Number = float64(o.number())
 	doc.Email = o.Email
 	doc.EmailPartials = searchpartial.Partials(emailUser) + " " + emailUser
 	doc.UserId = o.UserId

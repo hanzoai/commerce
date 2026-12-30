@@ -32,6 +32,8 @@ type Order struct {
 	Cancelled time.Time
 	Customer  int
 	Test      bool
+	// Number is the one the shop shows; zero takes it from the id.
+	Number int
 	// What has happened since.
 	Shipped       map[int]int // variant -> units
 	Trackings     []string
@@ -49,6 +51,16 @@ func (a Address) orDefault() Address {
 		return Address{"Ada", "Byrne", "1 Quay St", "Cork", "T12 AB34", "IE"}
 	}
 	return a
+}
+
+// firstNumber is the first order number of a new shop, as Shopify gives it.
+const firstNumber = 1001
+
+func (o Order) number() int {
+	if o.Number != 0 {
+		return o.Number
+	}
+	return o.ID % 100000
 }
 
 const shippingCents = 1000
@@ -95,7 +107,7 @@ func (s *Shop) Payload(o Order) map[string]any {
 	to := o.To.orDefault()
 	name := strings.TrimSpace(to.FirstName + " " + to.LastName)
 	out := map[string]any{
-		"id": o.ID, "admin_graphql_api_id": gid("Order", o.ID), "order_number": o.ID % 100000, "name": "#" + strconv.Itoa(o.ID%100000),
+		"id": o.ID, "admin_graphql_api_id": gid("Order", o.ID), "order_number": o.number(), "number": o.number() - firstNumber + 1, "name": "#" + strconv.Itoa(o.number()),
 		"email": o.Email, "contact_email": o.Email, "currency": s.data.Currency, "test": o.Test,
 		"total_price": money(subtotal + shippingCents), "subtotal_price": money(subtotal), "total_tax": "0.00", "total_discounts": "0.00",
 		"total_shipping_price_set": map[string]any{"shop_money": map[string]any{"amount": money(shippingCents), "currency_code": s.data.Currency}},

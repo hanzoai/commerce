@@ -11,9 +11,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"hanzo.ai/commerce/models/order"
 	"hanzo.ai/commerce/models/user"
 	"hanzo.ai/commerce/source/hub"
 	"hanzo.ai/commerce/source/shopify"
@@ -22,9 +25,10 @@ import (
 
 type shown struct {
 	Order struct {
-		Email string `json:"email"`
-		Test  bool   `json:"test"`
-		Items []struct {
+		Email  string `json:"email"`
+		Test   bool   `json:"test"`
+		Number int    `json:"display_id"`
+		Items  []struct {
 			Product string `json:"product_title"`
 			Variant struct {
 				Title string `json:"title"`
@@ -97,6 +101,9 @@ func payAndSee(t *testing.T, test bool) {
 		t.Fatalf("order = %d %s", code, body)
 	}
 	o := got.Order
+	if o.Number != 1001 {
+		t.Fatalf("display_id = %d", o.Number)
+	}
 	if o.Test != test {
 		t.Fatalf("test order = %v, paid as %v", o.Test, test)
 	}
@@ -157,5 +164,32 @@ func TestACustomerUpdateKeepsConsent(t *testing.T) {
 	}
 	if u.Metadata["marketing_consent"] != "subscribed" || u.FirstName != "Cara" {
 		t.Fatalf("consent %v name %q", u.Metadata["marketing_consent"], u.FirstName)
+	}
+}
+
+// An order is shown by the number Shopify gave it, and two orders by two.
+func TestAnOrderKeepsShopifysNumber(t *testing.T) {
+	e := newShopEnv(t, hub.SyncIngestOnly)
+	for i, n := range []int{1001, 1002} {
+		e.ok("orders/paid", e.shop.Payload(shopifytest.Order{ID: 800 + i, Number: n, Updated: time.Now()}))
+	}
+	rows := []*order.Order{}
+	if _, err := order.Query(e.db).GetAll(&rows); err != nil {
+		t.Fatal(err)
+	}
+	got := []int{}
+	for _, o := range rows {
+		fresh := order.New(e.db)
+		if err := fresh.Get(e.db.NewKey(o.Kind(), o.Id(), 0, nil)); err != nil {
+			t.Fatal(err)
+		}
+		if err := fresh.Put(); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, fresh.Number)
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, []int{1001, 1002}) {
+		t.Fatalf("numbers = %v", got)
 	}
 }

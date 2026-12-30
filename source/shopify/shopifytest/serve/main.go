@@ -10,7 +10,7 @@
 //
 // The commerce it serves is started with SHOPIFY_ORIGIN=http://127.0.0.1:9644.
 // Shop <name>.myshopify.com is <dir>/<name>.myshopify.com.json, read when the
-// shop is first asked for, and is served under /<name>.myshopify.com/. The file
+// shop is first asked for and again when it changes (its orders are kept), and is served under /<name>.myshopify.com/. The file
 // is shopifytest.Data and may add:
 //
 //	"return"             storefront address after paying; {cart} is the cart id
@@ -51,7 +51,14 @@ func main() {
 	if secret == "" || *webhook == "" || *dir == "" {
 		log.Fatal("shopify test double: SHOPIFY_DOUBLE_SECRET, -data and -webhook are required")
 	}
-	stores := &shopifytest.Stores{Load: func(name string) (*shopifytest.Shop, error) {
+	modified := func(name string) (time.Time, error) {
+		info, err := os.Stat(filepath.Join(*dir, name+".json"))
+		if err != nil {
+			return time.Time{}, err
+		}
+		return info.ModTime(), nil
+	}
+	stores := &shopifytest.Stores{Modified: modified, Load: func(name string) (*shopifytest.Shop, error) {
 		// name is a validated shop domain, so it names no other directory.
 		raw, err := os.ReadFile(filepath.Join(*dir, name+".json"))
 		if err != nil {

@@ -41,7 +41,7 @@ func (s *Shop) orderNode(o *Order) obj {
 	case financial == "":
 		financial = "PAID"
 	}
-	node := obj{"id": gid("Order", o.ID), "name": "#" + strconv.Itoa(o.ID%100000), "email": o.Email, "currencyCode": s.data.Currency,
+	node := obj{"id": gid("Order", o.ID), "number": o.number(), "name": "#" + strconv.Itoa(o.number()), "email": o.Email, "currencyCode": s.data.Currency,
 		"test": o.Test, "createdAt": o.Updated.Format(rfc), "updatedAt": o.Updated.Format(rfc), "cancelledAt": nil, "displayFinancialStatus": financial, "displayFulfillmentStatus": "UNFULFILLED",
 		"totalPriceSet": m(s.total(o)), "subtotalPriceSet": m(s.total(o) - shippingCents), "totalTaxSet": m(0),
 		"totalShippingPriceSet": m(shippingCents), "totalDiscountsSet": m(0), "totalRefundedSet": m(o.RefundedCents),

@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -306,9 +305,6 @@ func describeOrder(db *datastore.Datastore, ord *order.Order, origin *StoreSourc
 	if in.ShippingAddress.Line1 != "" {
 		ord.ShippingAddress = in.ShippingAddress
 	}
-	if n, err := strconv.Atoi(in.Number); err == nil {
-		ord.Number = n
-	}
 	ord.LineTotal = 0
 	items := make([]lineitem.LineItem, 0, len(in.Lines))
 	if in.ShippingMethod != "" {
@@ -345,7 +341,7 @@ func describeOrder(db *datastore.Datastore, ord *order.Order, origin *StoreSourc
 		}
 	}
 	if in.Number != "" {
-		ord.Metadata["external_number"] = in.Number
+		ord.Metadata[order.ExternalNumber] = in.Number
 	}
 	if in.MarketingConsent != "" {
 		ord.Metadata["marketing_consent"] = in.MarketingConsent

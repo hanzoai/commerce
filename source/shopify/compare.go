@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -26,6 +27,7 @@ const overlap = 5 * time.Minute
 
 type orderNode struct {
 	ID, Name, Email, CurrencyCode, CreatedAt, UpdatedAt string
+	Number                                              int
 	CancelledAt                                         *string
 	Test                                                bool
 	Financial                                           string `json:"displayFinancialStatus"`
@@ -57,7 +59,7 @@ func (o orderNode) canonical(lines []lineNode) hub.CanonicalOrder {
 	cents := func(m money) int64 { return int64(ParseMoneyCents(m.ShopMoney.Amount, cur)) }
 	fin := strings.ToUpper(o.Financial)
 	out := hub.CanonicalOrder{
-		ExternalId: stripGID(o.ID), Number: strings.TrimPrefix(o.Name, "#"), Email: strings.ToLower(o.Email),
+		ExternalId: stripGID(o.ID), Number: orderNumber(o.Number, o.Name), Email: strings.ToLower(o.Email),
 		Currency: cur, CreatedAt: parseTime(o.CreatedAt), UpdatedAt: parseTime(o.UpdatedAt), Status: "open", Test: o.Test,
 		Paid:          fin == "PAID" || fin == "PARTIALLY_REFUNDED" || fin == "REFUNDED",
 		TotalCents:    centsOf(int(cents(o.Total))),
@@ -344,4 +346,13 @@ func (d *Driver) ensureWebhooks(ctx context.Context, src *hub.StoreSource, token
 		made++
 	}
 	return made, first
+}
+
+// orderNumber is the number a shop shows an order by; its name carries the
+// shop's prefix and suffix.
+func orderNumber(n int, name string) string {
+	if n > 0 {
+		return strconv.Itoa(n)
+	}
+	return strings.TrimPrefix(name, "#")
 }
