@@ -21,6 +21,19 @@ const storeAudienceSuffix = "-store"
 
 const localShopper = "shopper"
 
+// shopperIssuer is the one issuer a shopper signs in with: the host's IAM.
+var shopperIssuer = "https://hanzo.ai"
+
+// SetShopperIssuer names it, once, at boot. "" leaves Hanzo's own.
+func SetShopperIssuer(issuer string) {
+	if issuer != "" {
+		shopperIssuer = issuer
+	}
+}
+
+// ShopperIssuer is that issuer.
+func ShopperIssuer() string { return shopperIssuer }
+
 // Shopper returns the signed-in shopper's verified claims, or nil.
 //
 // A shopper is not a member of the merchant: IAMTokenRequired never marks one

@@ -13,7 +13,6 @@ import (
 	"hanzo.ai/authz"
 	"zap-proto.io/zip"
 
-	"hanzo.ai/commerce/auth"
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/middleware"
 	"hanzo.ai/commerce/middleware/iammiddleware"
@@ -62,7 +61,7 @@ func getStoreCustomer(c *zip.Ctx) error {
 // member of the shop's staff to every other service that reads its token. Such a
 // token means the application was registered in the wrong org, and signs in nobody.
 func isShopperOf(claims *authz.Claims, org string) bool {
-	return claims.Issuer == auth.Issuer() &&
+	return claims.Issuer == iammiddleware.ShopperIssuer() &&
 		claims.ExpiresAt != nil && claims.ExpiresAt.After(time.Now()) &&
 		slices.ContainsFunc(claims.Audience, func(a string) bool {
 			return iammiddleware.Application(claims, a) == org+"-store"

@@ -232,13 +232,14 @@ func TestStoreCustomer_ShopperIsNotTheMerchant(t *testing.T) {
 	}
 }
 
-// The shopper's issuer is the deployment's: the same value the rest of commerce
-// trusts, so a deployment with its own IAM signs shoppers in and no other does.
-func TestStoreCustomer_TheDeploymentsIssuer(t *testing.T) {
-	t.Setenv("IAM_ISSUER", "https://lux.id")
+// The shopper's issuer is the host's IAM: the embedding host names it, and a
+// token from any other signs nobody in.
+func TestStoreCustomer_TheHostsIssuer(t *testing.T) {
+	iammiddleware.SetShopperIssuer("https://lux.id")
+	t.Cleanup(func() { iammiddleware.SetShopperIssuer(shopperIssuer) })
 	e := setupShopperEnv(t)
 	if code, got := e.me(t, "carbon.hanzo.app", e.token(t, jwt.MapClaims{"iss": "https://lux.id"})); code != http.StatusOK || got.ID == "" {
-		t.Fatalf("the configured issuer: %d %+v", code, got)
+		t.Fatalf("the host's issuer: %d %+v", code, got)
 	}
 	if code, _ := e.me(t, "carbon.hanzo.app", e.token(t, nil)); code != http.StatusUnauthorized {
 		t.Fatalf("another issuer: %d", code)

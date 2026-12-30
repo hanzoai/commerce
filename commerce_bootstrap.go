@@ -388,6 +388,7 @@ func (app *App) Bootstrap() error {
 	// from a verified IAM JWT. See server.go installEdgeAuth.
 	hub.SetPublicURL(app.config.PublicURL)
 	shopify.SetIssuer(app.config.IAM.Issuer)
+	iammiddleware.SetShopperIssuer(app.config.IAM.Issuer)
 	installEdgeAuth(app)
 
 	// Bind the analytics events client into every request's locals ROOT-WIDE, so

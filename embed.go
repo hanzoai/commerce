@@ -69,6 +69,10 @@ type EmbedConfig struct {
 	// routes answering that they are not configured.
 	PublicURL string
 
+	// Issuer is the IAM the host signs people in with, as its tokens name it.
+	// A shopper's token from any other is refused. "" is Hanzo's own.
+	Issuer string
+
 	// App is the NATIVE co-residence contract: when set, commerce registers
 	// its routes directly on this shared zip app (one router, one specificity
 	// space — no handler adaptation, no second engine) and skips the
@@ -176,6 +180,9 @@ func Embed(ctx context.Context, cfg EmbedConfig) (*Embedded, error) {
 		appCfg.MasterKey = cfg.MasterKey
 	}
 	appCfg.PublicURL = cfg.PublicURL
+	if cfg.Issuer != "" {
+		appCfg.IAM.Issuer = cfg.Issuer
+	}
 	appCfg.Seam = cfg.Seam
 	appCfg.Base = cfg.Base
 	if len(cfg.AllowedOrigins) > 0 {
