@@ -36,6 +36,7 @@ import (
 	"hanzo.ai/commerce/models/discount"
 	"hanzo.ai/commerce/models/movie"
 	"hanzo.ai/commerce/models/note"
+	"hanzo.ai/commerce/models/page"
 	"hanzo.ai/commerce/models/product"
 	"hanzo.ai/commerce/models/saleschannel"
 	"hanzo.ai/commerce/models/stocklocation"
@@ -62,6 +63,8 @@ func Route(api *zip.Group, tokenRequired, adminRequired, requireAccess, productE
 	rest.New(discount.Discount{}).Route(api, tokenRequired, requireAccess)
 	rest.New(movie.Movie{}).Route(api, tokenRequired)
 	rest.New(note.Note{}).Route(api, tokenRequired)
+	// A page is the merchant's published word, so only an admin writes one.
+	rest.New(page.Page{}).Route(api, adminRequired)
 	rest.New(product.Product{}).Route(api, productMW...)
 	rest.New(return_.Return{}).Route(api, tokenRequired)
 	// Transfer is the PAYMENT ANNOTATION on a payable, so writing one settles

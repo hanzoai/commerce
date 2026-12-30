@@ -109,6 +109,8 @@ func route(router *zip.Group, withStorefront bool, args ...zip.Handler) {
 		api.GET("/locales", publicStorefrontRead, namespaced, listStoreLocales)
 		api.GET("/payment-providers", publicStorefrontRead, namespaced, listStorePaymentProviders)
 		api.GET("/shipping-options", publicStorefrontRead, namespaced, listStoreShippingOptions)
+		api.GET("/pages", publicStorefrontRead, namespaced, listStorePages)
+		api.GET("/pages/:handle", publicStorefrontRead, namespaced, getStorePage)
 	}
 
 	// API for getting a full product/variant/bundle for a specific store

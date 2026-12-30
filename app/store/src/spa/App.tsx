@@ -22,6 +22,7 @@ import {
   CategoryPage,
   CheckoutPage,
   CollectionPage,
+  ContentPage,
   GaragePage,
   HomePage,
   NotFoundPage,
@@ -135,6 +136,11 @@ function StoreRoutes() {
   } else if (sub.length === 2 && sub[0] === "products") {
     params = { countryCode, handle: sub[1] }
     page = <ProductPage countryCode={countryCode} handle={sub[1]} />
+  } else if (sub.length === 2 && sub[0] === "policies") {
+    params = { countryCode, handle: sub[1] }
+    page = <ContentPage handle={sub[1]} />
+  } else if (sub.length === 1 && (sub[0] === "contact" || sub[0] === "customer-service")) {
+    page = <ContentPage handle={sub[0]} />
   } else if (sub.length === 1 && sub[0] === "cart") {
     page = <CartPage />
   } else if (sub.length === 1 && sub[0] === "garage") {

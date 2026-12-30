@@ -9,6 +9,7 @@ import { fetchCategoryByHandle } from "@lib/data/categories"
 import { fetchCollectionByHandle } from "@lib/data/collections"
 import { readBrowserCookie } from "@lib/data/cookies"
 import { retrieveCustomer } from "@lib/data/customer"
+import { retrievePage } from "@lib/data/pages"
 import { listEligible, listVehicles } from "@lib/data/fitment"
 import { listMenuCollections } from "@lib/data/menu-collections"
 import {
@@ -81,6 +82,29 @@ function searchParamsToRecord(sp: URLSearchParams): Record<string, string | stri
     else rec[key] = [existing, value]
   })
   return rec
+}
+
+/** A merchant's written page: its own words from its record, line breaks kept. */
+export function ContentPage({ handle }: { handle: string }) {
+  const { data, loading, error } = useStoreData(() => retrievePage(handle), [handle])
+  useDocumentTitle(data?.title ?? "")
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-24">
+        <Spinner size={36} />
+      </div>
+    )
+  }
+  // An outage is not a missing page: the error boundary offers a reload.
+  if (error) throw error
+  if (!data) return <NotFoundPage />
+  return (
+    <article className="content-container max-w-3xl py-12">
+      <h1 className="text-2xl-semi text-ui-fg-base mb-6">{data.title}</h1>
+      <div className="text-base-regular text-ui-fg-base whitespace-pre-line">{data.body}</div>
+    </article>
+  )
 }
 
 export function NotFoundPage({ message }: { message?: string }) {
