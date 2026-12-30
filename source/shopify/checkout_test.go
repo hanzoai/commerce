@@ -6,11 +6,13 @@ package shopify_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"hanzo.ai/commerce/checkout/retail"
 	"hanzo.ai/commerce/models/cart"
 	"hanzo.ai/commerce/source/hub"
 	"hanzo.ai/commerce/source/shopify"
@@ -233,6 +235,10 @@ func TestNoNativePaymentForAShopifyStore(t *testing.T) {
 		if code, got := e.do(httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{}`))); code != http.StatusNotFound {
 			t.Fatalf("POST %s = %d: %s", path, code, got)
 		}
+	}
+	// Nor does the library checkout the agent protocols use take a payment.
+	if _, err := (&retail.Service{}).PlaceOrder(context.Background(), e.org, retail.PlaceIn{}); !errors.Is(err, retail.ErrSoldElsewhere) {
+		t.Fatalf("retail PlaceOrder = %v", err)
 	}
 	// A provider hint does not choose another way to pay.
 	b := e.basket("", 1, v)

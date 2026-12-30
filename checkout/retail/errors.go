@@ -9,6 +9,9 @@ import "errors"
 // names the line, code or amount at fault, so a caller (a UCP or ACP adapter, an
 // HTTP handler) decides its own wire status with errors.Is and shows the message.
 var (
+	// ErrSoldElsewhere is a store whose shoppers pay on Shopify.
+	ErrSoldElsewhere = errors.New("retail: this store's checkout is on Shopify")
+
 	// ErrInvalid is a request that is malformed: no lines, a quantity below one,
 	// a missing key or address, an amount that is not positive.
 	ErrInvalid = errors.New("retail: invalid request")

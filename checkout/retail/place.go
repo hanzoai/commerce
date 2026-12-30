@@ -19,6 +19,7 @@ import (
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/source/hub"
 )
 
 // scopePlace is the idempotency scope of order placement. The store is the
@@ -63,6 +64,10 @@ func (s *Service) PlaceOrder(ctx context.Context, org *organization.Organization
 	db, err := scope(ctx, org)
 	if err != nil {
 		return nil, err
+	}
+	// A store that sells on Shopify is not charged here. Unknown is refused too.
+	if sellers, err := hub.ShopifySellers(ctx, org.Name); err != nil || len(sellers) > 0 {
+		return nil, errors.Join(ErrSoldElsewhere, err)
 	}
 	if s.Processor == nil {
 		return nil, fmt.Errorf("%w: no payment processor", ErrInvalid)
