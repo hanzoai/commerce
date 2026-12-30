@@ -233,6 +233,9 @@ var kinds = map[string]int{
 	// Nightly processor reconciliation records (billing/reconciliation).
 	"payment-record": 307,
 	"recon-result":   308,
+
+	// A merchant's written page (models/page).
+	"page": 309,
 }
 
 var kindsReversed = make(map[int]string)

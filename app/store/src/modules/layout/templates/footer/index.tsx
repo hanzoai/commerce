@@ -1,4 +1,6 @@
 import { listCategories } from "@lib/data/categories"
+import { listPageHandles } from "@lib/data/pages"
+import { isLive } from "@lib/util/content-page"
 import { listMenuCollections, type MenuCollection } from "@lib/data/menu-collections"
 import { useStoreData } from "@lib/hooks/use-store-data"
 import { HttpTypes } from "@hanzo/commerce-types"
@@ -27,6 +29,7 @@ export default function Footer() {
     ["collections", "categories"]
   )
 
+  const { data: pages } = useStoreData(listPageHandles, [], ["pages"])
   const collections = data?.collections ?? []
   const productCategories = data?.productCategories ?? []
 
@@ -135,7 +138,9 @@ export default function Footer() {
             <div className="flex flex-col gap-y-2">
               <span className="txt-small-plus">{brand.name}</span>
               <ul className="grid grid-cols-1 gap-y-2 opacity-80 txt-small">
-                {brand.footerLinks.map((link) => (
+                {brand.footerLinks
+                  .filter((link) => isLive(link.href, pages ?? new Set()))
+                  .map((link) => (
                   <li key={link.href + link.label}>
                     <BrandLinkView
                       link={link}
