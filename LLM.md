@@ -5371,6 +5371,8 @@ A merchant that makes parts to order works like this: a customer orders, a suppl
 
 ## Native storefront checkout (api/store)
 
+- A way to pay is offered, and an order completes, only where `NativeCheckout` is test or live AND the org has its own Stripe keys of that mode. The manual sandbox provider is an extra of a test-mode org that has them.
+- A merchant's policy and contact pages are `page` records (`models/page`; admin CRUD `/v1/commerce/page`, public `GET /store/pages[/:handle]`, published only). The storefront routes `/policies/:handle`, `/contact`, `/customer-service` and links one only once it is published.
 - Off by default. `Organization.NativeCheckout` is "", "test" or "live"; anything else is off and `POST /store/carts/:id/complete` answers 403 `native_checkout_disabled`. Shopify-fronted stores stay that way.
 - A cart is owned: a signed-in customer's id, or a 256-bit guest secret issued once (`X-Cart-Token` header and HttpOnly cookie, only its SHA-256 stored). Every cart route 404s without it.
 - complete = re-price from the catalogue, hold stock (`models/stockledger`, kept on the variant or product so one swap moves count and hold), create the order (key `ord_<cart>_<attempt>`, state in `Metadata._checkout`), charge a PaymentIntent keyed `cd-<order>`, confirm once. Effects (stock sale, cart closed, Flow event `order.paid`, confirmation email) are claimed by swap and recorded on the order. Webhook `POST /store/webhooks/stripe` (signature + 5 min tolerance, org from the storefront host) confirms or releases the same way; `ReleaseExpiredOrders` closes abandoned ones.
