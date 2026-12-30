@@ -23,6 +23,8 @@ const VIEWPORT = process.env.VIEWPORT === "mobile" ? "mobile" : "desktop"
 const SCREEN = VIEWPORT === "mobile" ? { width: 390, height: 844 } : { width: 1440, height: 900 }
 const proof = shots(process.env.SHOTS, VIEWPORT)
 const shot = proof.shot
+// The live shop these links belong to.
+const CANONICAL = process.env.STORE_CANONICAL_ORIGIN || "https://carbondistrict.ie"
 async function step(name, run) {
   proof.begin(name)
   let line
