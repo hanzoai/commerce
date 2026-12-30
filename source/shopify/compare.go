@@ -25,20 +25,20 @@ import (
 const overlap = 5 * time.Minute
 
 type orderNode struct {
-	ID, Name, Email, CurrencyCode, UpdatedAt string
-	CancelledAt                              *string
-	Test                                     bool
-	Financial                                string `json:"displayFinancialStatus"`
-	Fulfillment                              string `json:"displayFulfillmentStatus"`
-	Total                                    money  `json:"totalPriceSet"`
-	Subtotal                                 money  `json:"subtotalPriceSet"`
-	Tax                                      money  `json:"totalTaxSet"`
-	Shipping                                 money  `json:"totalShippingPriceSet"`
-	Discounts                                money  `json:"totalDiscountsSet"`
-	Refunded                                 money  `json:"totalRefundedSet"`
-	Customer                                 *struct{ ID string }
-	Attributes                               []struct{ Key, Value string } `json:"customAttributes"`
-	Address                                  *struct {
+	ID, Name, Email, CurrencyCode, CreatedAt, UpdatedAt string
+	CancelledAt                                         *string
+	Test                                                bool
+	Financial                                           string `json:"displayFinancialStatus"`
+	Fulfillment                                         string `json:"displayFulfillmentStatus"`
+	Total                                               money  `json:"totalPriceSet"`
+	Subtotal                                            money  `json:"subtotalPriceSet"`
+	Tax                                                 money  `json:"totalTaxSet"`
+	Shipping                                            money  `json:"totalShippingPriceSet"`
+	Discounts                                           money  `json:"totalDiscountsSet"`
+	Refunded                                            money  `json:"totalRefundedSet"`
+	Customer                                            *struct{ ID string }
+	Attributes                                          []struct{ Key, Value string } `json:"customAttributes"`
+	Address                                             *struct {
 		Name, FirstName, LastName, Address1, Address2, City, ProvinceCode, Zip, CountryCodeV2 string
 	} `json:"shippingAddress"`
 	ShippingLine *struct{ Title string }
@@ -58,7 +58,7 @@ func (o orderNode) canonical(lines []lineNode) hub.CanonicalOrder {
 	fin := strings.ToUpper(o.Financial)
 	out := hub.CanonicalOrder{
 		ExternalId: stripGID(o.ID), Number: strings.TrimPrefix(o.Name, "#"), Email: strings.ToLower(o.Email),
-		Currency: cur, UpdatedAt: parseTime(o.UpdatedAt), Status: "open", Test: o.Test,
+		Currency: cur, CreatedAt: parseTime(o.CreatedAt), UpdatedAt: parseTime(o.UpdatedAt), Status: "open", Test: o.Test,
 		Paid:          fin == "PAID" || fin == "PARTIALLY_REFUNDED" || fin == "REFUNDED",
 		TotalCents:    centsOf(int(cents(o.Total))),
 		SubtotalCents: centsOf(int(cents(o.Subtotal))),

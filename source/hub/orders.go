@@ -26,6 +26,9 @@ import (
 
 const orderSourceTime = "source_updated_at"
 
+// OrderTakenAt is when another store took an order, in order metadata.
+const OrderTakenAt = "source_created_at"
+
 // Who an order another store took is delivered to, in order metadata.
 const (
 	orderShipFirst = "ship_first_name"
@@ -349,6 +352,9 @@ func describeOrder(db *datastore.Datastore, ord *order.Order, origin *StoreSourc
 	}
 	if in.ConsentUpdatedAt != "" {
 		ord.Metadata["consent_updated_at"] = in.ConsentUpdatedAt
+	}
+	if !in.CreatedAt.IsZero() {
+		ord.Metadata[OrderTakenAt] = in.CreatedAt.UTC().Format(time.RFC3339)
 	}
 	if !in.UpdatedAt.IsZero() {
 		ord.Metadata[orderSourceTime] = in.UpdatedAt.UTC().Format(time.RFC3339Nano)

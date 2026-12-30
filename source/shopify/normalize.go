@@ -287,6 +287,7 @@ func NormalizeOrder(raw []byte, defaultCurrency string) (hub.CanonicalOrder, err
 			Transactions []refundTransaction `json:"transactions"`
 		} `json:"refunds"`
 		Test           bool   `json:"test"`
+		CreatedAt      string `json:"created_at"`
 		UpdatedAt      string `json:"updated_at"`
 		SubtotalPrice  string `json:"subtotal_price"`
 		TotalTax       string `json:"total_tax"`
@@ -407,6 +408,7 @@ func NormalizeOrder(raw []byte, defaultCurrency string) (hub.CanonicalOrder, err
 		CartId:           cartID,
 		Test:             o.Test,
 		CancelledAt:      parseTime(o.CancelledAt),
+		CreatedAt:        parseTime(o.CreatedAt),
 		UpdatedAt:        parseTime(o.UpdatedAt),
 		SubtotalCents:    ParseMoneyCents(o.SubtotalPrice, cur),
 		ShippingCents:    shipping,

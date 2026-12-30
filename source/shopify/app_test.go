@@ -63,7 +63,7 @@ func TestTheDoubleAsShopifyAdmin(t *testing.T) {
 	if code != 200 || json.Unmarshal([]byte(body), &seen) != nil {
 		t.Fatalf("overview = %d %s", code, body)
 	}
-	if !seen.Connected || seen.Pixel || seen.Sales.Orders != 1 || seen.Sales.Net["eur"] != 1000 || !slices.Equal(seen.Writes, []string{"marketing"}) {
+	if !seen.Connected || seen.Pixel || seen.Sales.Orders != 1 || seen.Sales.Net["eur"] != 1000 || seen.Sales.Days[time.Now().UTC().Format("2006-01-02")] != 1 || !slices.Equal(seen.Writes, []string{"marketing"}) {
 		t.Fatalf("overview = %+v", seen)
 	}
 	if strings.Contains(body, "@") {

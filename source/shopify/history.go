@@ -33,7 +33,7 @@ const orderWindow = 60 * 24 * time.Hour
 // progressEvery is how often the place in a bulk result is kept.
 const progressEvery = 100
 
-const orderFields = `id test name email currencyCode updatedAt cancelledAt displayFinancialStatus displayFulfillmentStatus
+const orderFields = `id test name email currencyCode createdAt updatedAt cancelledAt displayFinancialStatus displayFulfillmentStatus
 	totalPriceSet { shopMoney { amount } } subtotalPriceSet { shopMoney { amount } } totalTaxSet { shopMoney { amount } }
 	totalShippingPriceSet { shopMoney { amount } } totalDiscountsSet { shopMoney { amount } } totalRefundedSet { shopMoney { amount } }
 	customer { id } customAttributes { key value }

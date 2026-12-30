@@ -37,6 +37,8 @@ type Sales struct {
 	FromStorefront int `json:"fromStorefront"`
 	// Net is what was paid less what was refunded, in minor units, by currency.
 	Net map[string]int64 `json:"net"`
+	// Days are orders by the day, in UTC, the shop took them.
+	Days map[string]int `json:"days"`
 }
 
 func (s *Service) handleOverview(c *zip.Ctx) error {
@@ -52,7 +54,7 @@ func (s *Service) handleOverview(c *zip.Ctx) error {
 }
 
 func (s *Service) overview(ctx context.Context, shop string) (Overview, error) {
-	out := Overview{Shop: shop, Writes: []string{}, Sales: Sales{Net: map[string]int64{}}}
+	out := Overview{Shop: shop, Writes: []string{}, Sales: Sales{Net: map[string]int64{}, Days: map[string]int{}}}
 	src, err := hub.LookupByShop(ctx, hub.ProviderShopify, shop)
 	if err != nil || src == nil || src.OrgId == "" || src.Status != hub.StatusActive {
 		return out, nil // not connected is an answer
@@ -76,6 +78,9 @@ func (s *Service) overview(ctx context.Context, shop string) (Overview, error) {
 			continue
 		}
 		out.Sales.Orders++
+		if at, ok := o.Metadata[hub.OrderTakenAt].(string); ok && len(at) >= len("2006-01-02") {
+			out.Sales.Days[at[:len("2006-01-02")]]++
+		}
 		if o.CartId != "" {
 			out.Sales.FromStorefront++
 		}

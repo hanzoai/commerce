@@ -114,6 +114,7 @@ type CanonicalOrder struct {
 	// Test marks a store's test order: no money moved.
 	Test            bool           `json:"test,omitempty"`
 	CancelledAt     time.Time      `json:"cancelledAt,omitempty"`
+	CreatedAt       time.Time      `json:"createdAt,omitempty"` // when the store took the order
 	UpdatedAt       time.Time      `json:"updatedAt,omitempty"`
 	SubtotalCents   currency.Cents `json:"subtotalCents,omitempty"`
 	ShippingCents   currency.Cents `json:"shippingCents,omitempty"`

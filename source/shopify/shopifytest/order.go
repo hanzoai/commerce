@@ -101,7 +101,7 @@ func (s *Shop) Payload(o Order) map[string]any {
 		"total_shipping_price_set": map[string]any{"shop_money": map[string]any{"amount": money(shippingCents), "currency_code": s.data.Currency}},
 		"shipping_lines":           []any{map[string]any{"title": ShippingTitle, "price": money(shippingCents)}},
 		"financial_status":         o.Financial, "fulfillment_status": nil, "cancelled_at": nil,
-		"updated_at": o.Updated.Format(time.RFC3339), "line_items": items, "discount_codes": []any{}, "note_attributes": []any{},
+		"created_at": o.Updated.Format(time.RFC3339), "updated_at": o.Updated.Format(time.RFC3339), "line_items": items, "discount_codes": []any{}, "note_attributes": []any{},
 		"buyer_accepts_marketing": false, "refunds": []any{},
 		"shipping_address": map[string]any{"first_name": to.FirstName, "last_name": to.LastName, "name": name,
 			"address1": to.Address1, "address2": nil, "city": to.City, "province": nil, "zip": to.Zip, "country_code": to.CountryCode},
