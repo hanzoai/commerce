@@ -11,9 +11,11 @@ import (
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/log"
 	"hanzo.ai/commerce/middleware/iammiddleware"
+	"hanzo.ai/commerce/models/mixin"
 	"hanzo.ai/commerce/models/organization"
 	orgpkg "hanzo.ai/commerce/pkg/org"
 	"hanzo.ai/commerce/secret"
+	"hanzo.ai/commerce/types/accesstoken"
 	"hanzo.ai/commerce/util/bit"
 	"hanzo.ai/commerce/util/json/http"
 	"hanzo.ai/commerce/util/permission"
@@ -187,7 +189,8 @@ func TokenRequired(masks ...bit.Mask) zip.Handler {
 		// Try to find organization using access token
 		tok, err := org.GetWithAccessToken(accessToken)
 		if err != nil {
-			return http.Fail(c, 401, "Unable to retrieve organization associated with access token: "+err.Error(), err)
+			status, msg := tokenFailure(accessToken, err)
+			return http.Fail(c, status, msg, err)
 		}
 
 		// Verify token signature
@@ -210,6 +213,22 @@ func TokenRequired(masks ...bit.Mask) zip.Handler {
 		c.Locals("token", tok)
 		return c.Next()
 	}
+}
+
+// tokenFailure answers a failed token lookup. A token that is malformed,
+// expired or unknown is the caller's fault (401). Anything else means the
+// lookup did not happen, and is 503: a 401 would tell a client its session had
+// ended when only the database was away. The cause is never sent.
+func tokenFailure(token string, err error) (int, string) {
+	rejected := errors.Is(err, mixin.ErrorExpiredToken) ||
+		errors.Is(err, mixin.TokenNotFound) ||
+		errors.Is(err, datastore.ErrNoSuchEntity) ||
+		errors.Is(err, datastore.ErrInvalidKey) ||
+		(&accesstoken.AccessToken{}).Peek(token) != nil
+	if rejected {
+		return 401, "Unable to retrieve organization associated with access token: " + err.Error()
+	}
+	return 503, "The store is briefly unavailable. Try again."
 }
 
 func GetAccessToken(c *zip.Ctx) string {

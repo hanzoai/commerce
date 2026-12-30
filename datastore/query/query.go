@@ -338,10 +338,15 @@ func (q *Query) ById(id string, dst interface{}) (iface.Key, bool, error) {
 	k, err := key.Decode(q.ctx, id)
 
 	// Try to fetch by key (can fail in rare edge cases)
+	// A failed read is not "not found": keep its error, and return it if no
+	// other way of finding the row succeeds.
+	var keyErr error
 	if err == nil {
-		if result, ok, _ := q.ByKey(k, dst); ok {
+		result, ok, readErr := q.ByKey(k, dst)
+		if ok {
 			return result, true, nil
 		}
+		keyErr = readErr
 	}
 
 	// An id that is not an encoded key may be the row's own string id: a
@@ -423,13 +428,17 @@ func (q *Query) ById(id string, dst interface{}) (iface.Key, bool, error) {
 		"retail-session", "guest-customer":
 		// These kinds are always identified by hashid-encoded keys only.
 		// If the key decode already failed, return not-found rather than error.
-		return nil, false, nil
+		return nil, false, keyErr
 	default:
 		return nil, false, errors.New(fmt.Sprintf("Not a valid kind for query: '%s'\nDecode error: '%s'", q.kind, err))
 	}
 
 	// Query by filter last
-	return q.Filter(filterField, id).First(dst)
+	result, ok, err := q.Filter(filterField, id).First(dst)
+	if !ok && err == nil {
+		err = keyErr
+	}
+	return result, ok, err
 }
 
 // dbKeyWrapper wraps iface.Key to implement db.Key
