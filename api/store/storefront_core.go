@@ -472,9 +472,6 @@ func StorefrontPaymentProviders(ctx context.Context, org *organization.Organizat
 		return providers, nil
 	}
 	providers = append(providers, StorePaymentProviderDTO{ID: paymentProviderStripe, IsEnabled: true})
-	if org.TestMode() && org.NativeCheckout == "test" {
-		providers = append(providers, StorePaymentProviderDTO{ID: paymentProviderSystemDefault, IsEnabled: true})
-	}
 	return providers, nil
 }
 

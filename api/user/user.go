@@ -3,7 +3,6 @@ package user
 import (
 	"zap-proto.io/zip"
 
-	"hanzo.ai/commerce/auth/password"
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/demo/tokentransaction"
 	"hanzo.ai/commerce/log"
@@ -18,33 +17,7 @@ import (
 	"hanzo.ai/commerce/models/transfer"
 	"hanzo.ai/commerce/models/user"
 	"hanzo.ai/commerce/util/json/http"
-	"hanzo.ai/commerce/util/rand"
 )
-
-type Password struct {
-	Password string `json:"password"`
-}
-
-func resetPassword(c *zip.Ctx) error {
-	org := middleware.GetOrganization(c)
-	db := datastore.New(org.Namespaced(c.Context()))
-	id := c.Param("userid")
-
-	u := user.New(db)
-	if err := u.GetById(id); err != nil {
-		return http.Fail(c, 400, "Could not query user", err)
-	}
-
-	newPassword := rand.ShortPassword()
-	if hash, err := password.Hash(newPassword); err != nil { // pragma: allowlist secret
-		return http.Fail(c, 400, "Password generation failed", err)
-	} else {
-		u.PasswordHash = hash
-	}
-
-	u.MustPut()
-	return http.Render(c, 200, Password{Password: newPassword})
-}
 
 func getReferrals(c *zip.Ctx) error {
 	org := middleware.GetOrganization(c)

@@ -303,7 +303,7 @@ func Route(r *zip.Group, args ...zip.Handler) {
 	// billing; per-user/per-org scoping is enforced in the handlers and by
 	// EdgeAuth's billing-subject lock at the edge. (Masked gates DO enforce their
 	// masks on the IAM path since v1.46.5 — see middleware/accesstoken.go.)
-	userRequired := middleware.TokenRequired()
+	userRequired := middleware.SignedIn()
 
 	user := r.Group("billing")
 	user.Use(userRequired)

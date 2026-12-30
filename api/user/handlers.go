@@ -18,7 +18,6 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	readReferrerRequired := middleware.TokenRequired(permission.Admin, permission.ReadReferrer)
 
 	api := rest.New(user.User{})
-	api.GET("/:userid/password/reset", writeUserRequired, resetPassword)
 	api.GET("/:userid/orders", readUserRequired, readOrderOrSubscriptionRequired, getOrders)
 	api.GET("/:userid/referrals", readUserRequired, readReferralRequired, getReferrals)
 	api.GET("/:userid/referrers", readUserRequired, readReferrerRequired, getReferrers)

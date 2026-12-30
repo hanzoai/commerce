@@ -221,7 +221,7 @@ func TestStoreCustomer_ShopperIsNotTheMerchant(t *testing.T) {
 			t.Errorf("%s reached with a shopper's token: %d %s", path, w.Code, w.Body.String())
 		}
 	}
-	for _, path := range []string{"/store/" + e.carbon.DefaultStore + "/charge", "/store/orders/x/tracking"} {
+	for _, path := range []string{"/store/orders/x/tracking"} {
 		w := doJSONReq(e.cl, http.MethodPost, path, "carbon.hanzo.app", "{}", map[string]string{"Authorization": hdr["Authorization"]})
 		if w.Code != http.StatusUnauthorized && w.Code != http.StatusForbidden {
 			t.Errorf("%s reached with a shopper's token: %d %s", path, w.Code, w.Body.String())

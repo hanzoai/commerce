@@ -71,8 +71,6 @@ func Defaults() *Config {
 	config.Bitcoin.TestNetPasswords = []string{os.Getenv("BITCOIN_TESTNET_PASSWORD")}
 	config.Bitcoin.WebhookPassword = os.Getenv("BITCOIN_WEBHOOK_PASSWORD")
 
-	config.Mercury.WebhookSecret = os.Getenv("MERCURY_WEBHOOK_SECRET")
-
 	config.Paypal.Email = "dev@hanzo.ai"
 	config.Paypal.Api = "https://svcs.sandbox.paypal.com"
 	config.Paypal.IpnUrl = "https://api.staging.hanzo.ai/paypal/ipn/"

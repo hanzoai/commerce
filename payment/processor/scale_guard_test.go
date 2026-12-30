@@ -42,9 +42,7 @@ func TestNoHardcodedMoneyScale(t *testing.T) {
 
 	// Sites that legitimately carry a 100 or a %.2f, each with the reason. A new
 	// entry here is a deliberate decision someone has to write down.
-	allowed := map[string]string{
-		"thirdparty/mercury/api/webhook.go": "a log line, not a wire — the amount it prints is already a float from Mercury's own JSON",
-	}
+	allowed := map[string]string{}
 
 	var offences []string
 	for _, root := range []string{"../../payment", "../../thirdparty"} {

@@ -55,7 +55,7 @@ var _ = BeforeSuite(func() {
 	})
 
 	// Add API routes to client
-	api.Route(cl.Router)
+	api.Route(cl.Router, cl.Router)
 })
 
 // Tear-down test context

@@ -1,6 +1,6 @@
 "use client"
 
-import { isManual, isStripeLike } from "@lib/constants"
+import { isStripeLike } from "@lib/constants"
 import { placeOrder } from "@lib/data/cart"
 import { HttpTypes } from "@hanzo/commerce-types"
 import { Button } from "@hanzo/commerce-ui"
@@ -37,10 +37,6 @@ const PaymentButton: React.FC<PaymentButtonProps> = ({
           cart={cart}
           data-testid={dataTestId}
         />
-      )
-    case isManual(paymentSession?.provider_id):
-      return (
-        <ManualTestPaymentButton notReady={notReady} data-testid={dataTestId} />
       )
     default:
       return <Button disabled>Select a payment method</Button>
@@ -167,43 +163,6 @@ const StripePaymentButton = ({
       <ErrorMessage
         error={errorMessage}
         data-testid="stripe-payment-error-message"
-      />
-    </>
-  )
-}
-
-const ManualTestPaymentButton = ({ notReady }: { notReady: boolean }) => {
-  const [submitting, setSubmitting] = useState(false)
-  const [errorMessage, setErrorMessage] = useState<string | null>(null)
-  const countryCode = useParams<{ countryCode?: string }>()?.countryCode
-  const lock = useRef({ busy: false })
-
-  const handlePayment = singleFlight(async () => {
-    setSubmitting(true)
-    setErrorMessage(null)
-    try {
-      setErrorMessage((await placeOrder(undefined, countryCode)) ?? null)
-    } catch (err: any) {
-      setErrorMessage(err.message)
-    } finally {
-      setSubmitting(false)
-    }
-  }, lock.current)
-
-  return (
-    <>
-      <Button
-        disabled={notReady}
-        isLoading={submitting}
-        onClick={handlePayment}
-        size="large"
-        data-testid="submit-order-button"
-      >
-        Place order
-      </Button>
-      <ErrorMessage
-        error={errorMessage}
-        data-testid="manual-payment-error-message"
       />
     </>
   )

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/gob"
 	"strings"
-	"time"
 
 	"hanzo.ai/commerce/log"
 	"hanzo.ai/commerce/models/order"
@@ -151,25 +150,6 @@ func orderMessage(settings email.Setting, ord *order.Order, usr *user.User, pay 
 	return m
 }
 
-// Send reset password email
-func SendResetPassword(c context.Context, org *organization.Organization, usr *user.User, tok *token.Token) {
-	// Get configuration for this email
-	settings := org.Email.Get(email.UserResetPassword)
-	if !settings.Enabled {
-		return
-	}
-
-	message := userMessage(settings, usr, org)
-	message.TemplateData["token"] = map[string]interface{}{
-		"id":     tok.Id(),
-		"email":  tok.Email,
-		"userId": tok.UserId,
-		"used":   tok.Used,
-	}
-
-	SendTemplate("password-reset", c, message, org)
-}
-
 func SendUpdatePassword(c context.Context, org *organization.Organization, usr *user.User, tok *token.Token) {
 	// Get configuration for this email
 	settings := org.Email.Get(email.UserResetPassword)
@@ -186,74 +166,6 @@ func SendUpdatePassword(c context.Context, org *organization.Organization, usr *
 	}
 
 	SendTemplate("password-update", c, message, org)
-}
-
-// Send email asking for user to confirm email address
-func SendUserConfirmEmail(c context.Context, org *organization.Organization, usr *user.User) {
-	settings := org.Email.Get(email.UserConfirmEmail)
-	log.Info("Try sending UserConfirmEmail with settings: %v", json.Encode(settings), c)
-	if !settings.Enabled {
-		log.Info("UserConfirmEmail disabled", c)
-		return
-	}
-
-	// Create token
-	tok := token.New(usr.Datastore())
-	tok.Email = usr.Email
-	tok.UserId = usr.Id()
-	tok.Expires = time.Now().Add(time.Hour * 24 * 7)
-
-	err := tok.Put()
-	if err != nil {
-		panic(err)
-	}
-
-	message := userMessage(settings, usr, org)
-	message.TemplateData["token"] = map[string]interface{}{
-		"id":     tok.Id(),
-		"email":  tok.Email,
-		"userId": tok.UserId,
-		"used":   tok.Used,
-	}
-
-	SendTemplate("user-email-confirmation", c, message, org)
-}
-
-// Send email confirming email address is confirmed
-func SendUserActivated(c context.Context, org *organization.Organization, usr *user.User) {
-	settings := org.Email.Get(email.UserActivated)
-	if !settings.Enabled {
-		return
-	}
-
-	message := userMessage(settings, usr, org)
-	SendTemplate("user-email-confirmed", c, message, org)
-}
-
-// Send welcome email to user
-func SendUserWelcome(c context.Context, org *organization.Organization, usr *user.User) {
-	settings := org.Email.Get(email.UserWelcome)
-	log.Info("Try sending UserWelcome with settings: %v", json.Encode(settings), c)
-	if !settings.Enabled {
-		log.Info("UserWelcome disabled", c)
-		return
-	}
-
-	message := userMessage(settings, usr, org)
-	SendTemplate("user-welcome", c, message, org)
-}
-
-// Send welcome email to user
-func SendAffiliateWelcome(c context.Context, org *organization.Organization, usr *user.User) {
-	settings := org.Email.Get(email.AffiliateWelcome)
-	log.Info("Try sending UserAffiliate with settings: %v", json.Encode(settings), c)
-	if !settings.Enabled {
-		log.Info("UserAffiliate disabled", c)
-		return
-	}
-
-	message := userMessage(settings, usr, org)
-	SendTemplate("affiliate-welcome", c, message, org)
 }
 
 func SendOrderConfirmation(c context.Context, org *organization.Organization, ord *order.Order, usr *user.User) {

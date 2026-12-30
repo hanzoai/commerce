@@ -21,11 +21,8 @@ import (
 	"hanzo.ai/commerce/util/rest"
 	"hanzo.ai/commerce/util/router"
 
-	accessTokenApi "hanzo.ai/commerce/api/accesstoken"
-	accountApi "hanzo.ai/commerce/api/account"
 	affiliateApi "hanzo.ai/commerce/api/affiliate"
 	apikeyApi "hanzo.ai/commerce/api/apikey"
-	authApi "hanzo.ai/commerce/api/auth"
 	b2bApi "hanzo.ai/commerce/api/b2b"
 	billingApi "hanzo.ai/commerce/api/billing"
 	cartApi "hanzo.ai/commerce/api/cart"
@@ -73,10 +70,6 @@ import (
 	xdApi "hanzo.ai/commerce/api/xd"
 	"hanzo.ai/commerce/source"
 
-	dashv2Api "hanzo.ai/commerce/api/dashv2"
-	bitcoinApi "hanzo.ai/commerce/thirdparty/bitcoin/api"
-	mercuryApi "hanzo.ai/commerce/thirdparty/mercury/api"
-	paypalApi "hanzo.ai/commerce/thirdparty/paypal/ipn"
 	reamazeApi "hanzo.ai/commerce/thirdparty/reamaze"
 	shipstationApi "hanzo.ai/commerce/thirdparty/shipstation"
 	shipwireApi "hanzo.ai/commerce/thirdparty/shipwire/api"
@@ -85,7 +78,9 @@ import (
 	_ "hanzo.ai/commerce/models/referrer/tasks"
 )
 
-func Route(api *zip.Group) {
+// Route mounts the commerce API on api (/v1/commerce) and billing on billing
+// (/v1).
+func Route(api, billing *zip.Group) {
 	tokenRequired := middleware.TokenRequired()
 	adminRequired := middleware.TokenRequired(permission.Admin)
 
@@ -138,8 +133,7 @@ func Route(api *zip.Group) {
 	paymentApi := rest.New(payment.Payment{})
 	paymentApi.Route(api, tokenRequired)
 
-	accountApi.Route(api, tokenRequired)
-	billingApi.Route(api, tokenRequired)
+	billingApi.Route(billing, tokenRequired)
 	costsApi.Route(api, tokenRequired)
 	metricsApi.Route(api, tokenRequired) // SaaS ops god-view (revenue/subs/usage/customers) — SuperAdmin gated inside
 
@@ -211,12 +205,6 @@ func Route(api *zip.Group) {
 	// Namespace API
 	namespaceApi.Route(api)
 
-	// Access token API
-	accessTokenApi.Route(api)
-
-	// OAuth API
-	authApi.Route(api)
-
 	// Reamaze custom store API endpoints
 	reamazeApi.Route(api)
 
@@ -227,7 +215,6 @@ func Route(api *zip.Group) {
 	shipwireApi.Route(api)
 
 	// Paypal IPN
-	paypalApi.Route(api)
 
 	// Data Api
 	dataApi.Route(api)
@@ -238,9 +225,6 @@ func Route(api *zip.Group) {
 	// Routes from deprecated cdn module
 	cdnApi.Route(api)
 
-	// dashv2
-	dashv2Api.Route(api)
-
 	// Counter Api (admin only)
 	counterApi.Route(api)
 
@@ -250,10 +234,8 @@ func Route(api *zip.Group) {
 	// Marketing routes moved to github.com/hanzoai/marketing
 
 	// Bitcoin webhook
-	bitcoinApi.Route(api)
 
 	// Mercury bank webhook
-	mercuryApi.Route(api)
 
 	// Storefront source connectors (/v1/source/{sources,publish,shopify,woocommerce})
 	source.Route(api)

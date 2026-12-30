@@ -131,15 +131,14 @@ func ensureIAMOrg(c *zip.Ctx) {
 
 // Parses token, default permissions check
 func TokenRequired(masks ...bit.Mask) zip.Handler {
-	// Any permissions acceptable by default (i.e., only valid token required)
-	permissions := permission.All
-
-	// Any arguments passed will be used as new permissions
-	if len(masks) > 0 {
-		permissions = permission.None
-		for _, mask := range masks {
-			permissions |= mask
-		}
+	// A route that names nothing is the store staff's: an admin, or a
+	// credential that may write the store. There is no "any token" class.
+	if len(masks) == 0 {
+		masks = []bit.Mask{permission.Admin, permission.WriteStore}
+	}
+	permissions := permission.None
+	for _, mask := range masks {
+		permissions |= mask
 	}
 
 	return func(c *zip.Ctx) error {
@@ -153,7 +152,7 @@ func TokenRequired(masks ...bit.Mask) zip.Handler {
 		// (TokenRequired()) still means "any authenticated principal" — the billing
 		// read path is unchanged; with masks the caller must actually hold them.
 		if iammiddleware.IsIAMAuthenticated(c) {
-			if len(masks) == 0 || hasScope(c, permissions) {
+			if hasScope(c, permissions) {
 				// Commerce derives the org from IAM, never its own table: resolve the
 				// validated X-Org-Id via the SAME cached GetOrCreate resolver the
 				// steady state uses, auto-projecting a thin billing record so an
@@ -199,12 +198,6 @@ func TokenRequired(masks ...bit.Mask) zip.Handler {
 			return http.Fail(c, 403, "Unable to verify token.", err)
 		}
 
-		// A publishable key is in every visitor's browser, so it reaches only the
-		// routes that name it. "Any token" means any token the store keeps to itself.
-		if len(masks) == 0 && publishable(tok.Permissions) {
-			return http.Fail(c, 403, "Token doesn't support this scope", errors.New("publishable key on a private route"))
-		}
-
 		// Verify permissions
 		if !tok.HasPermission(permissions) {
 			return http.Fail(c, 403, "Token doesn't support this scope", errors.New("Token doesn't support this scope"))
@@ -237,28 +230,29 @@ func tokenFailure(token string, err error) (int, string) {
 	return 503, "The store is briefly unavailable. Try again."
 }
 
-// publishable reports whether a token's permissions are those of a key meant to
-// be shown to the public.
-func publishable(perms bit.Field) bool {
-	return perms.Has(permission.Published) && !perms.Has(permission.Admin)
-}
-
-// Principal guards a route that acts on an org's records: whoever has already
-// been established for the request, else any token the org keeps to itself.
-// Never an anonymous caller, a publishable key or a shopper.
-// Given masks, one of them must be held.
-func Principal(masks ...bit.Mask) zip.Handler {
-	token := TokenRequired(masks...)
-	var need bit.Mask
-	for _, m := range masks {
-		need |= m
-	}
+// Principal guards a route that acts on an org's records: its staff, whether
+// already established for the request or presenting a token.
+func Principal() zip.Handler {
+	token := TokenRequired()
 	return func(c *zip.Ctx) error {
 		perms, _ := c.Locals("permissions").(bit.Field)
-		if _, ok := GetOrganizationOK(c); ok && iammiddleware.Shopper(c) == nil && !publishable(perms) && (need == 0 || perms.Has(need)) {
+		if _, ok := GetOrganizationOK(c); ok && iammiddleware.Shopper(c) == nil && perms.Has(permission.Admin|permission.WriteStore) {
 			return c.Next()
 		}
 		return token(c)
+	}
+}
+
+// SignedIn guards a person's own data: a principal IAM has signed in, else the
+// store's staff.
+func SignedIn() zip.Handler {
+	staff := TokenRequired()
+	return func(c *zip.Ctx) error {
+		if iammiddleware.IsIAMAuthenticated(c) && iammiddleware.Shopper(c) == nil {
+			ensureIAMOrg(c)
+			return c.Next()
+		}
+		return staff(c)
 	}
 }
 

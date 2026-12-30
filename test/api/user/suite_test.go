@@ -55,7 +55,7 @@ var _ = BeforeSuite(func() {
 	nsCtx := nscontext.WithNamespace(ctx, "_blockchains")
 	bcDb = datastore.New(nsCtx)
 	// Add API routes to client
-	api.Route(cl.Router)
+	api.Route(cl.Router, cl.Router)
 })
 
 // Tear-down test context

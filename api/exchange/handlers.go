@@ -13,18 +13,16 @@ import (
 	"hanzo.ai/commerce/middleware"
 	exchangeModel "hanzo.ai/commerce/models/exchange"
 	"hanzo.ai/commerce/util/json/http"
-	"hanzo.ai/commerce/util/permission"
 	"hanzo.ai/commerce/util/rest"
 )
 
 func Route(router *zip.Group, args ...zip.Handler) {
 	namespaced := middleware.Namespace()
-	// Changing a record needs the store's write permission.
-	writer := middleware.Principal(permission.Admin, permission.WriteStore)
+	principal := middleware.Principal()
 
 	api := rest.New(exchangeModel.Exchange{})
-	api.POST("/:exchangeid/confirm", writer, namespaced, Confirm)
-	api.POST("/:exchangeid/cancel", writer, namespaced, Cancel)
+	api.POST("/:exchangeid/confirm", principal, namespaced, Confirm)
+	api.POST("/:exchangeid/cancel", principal, namespaced, Cancel)
 	api.Route(router, args...)
 }
 

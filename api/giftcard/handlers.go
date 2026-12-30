@@ -22,7 +22,6 @@ import (
 	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/util/json"
 	"hanzo.ai/commerce/util/json/http"
-	"hanzo.ai/commerce/util/permission"
 	"hanzo.ai/commerce/util/rest"
 )
 
@@ -31,8 +30,6 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	// These act on the org's records: they need a principal of the org. Each
 	// money or staff action checks its own authority inside.
 	principal := middleware.Principal()
-	// Changing a record needs the store's write permission.
-	writer := middleware.Principal(permission.Admin, permission.WriteStore)
 
 	api := rest.New(giftcardModel.GiftCard{})
 	// The model kind is "gift-card", so the generated base-CRUD id param would be
@@ -43,8 +40,8 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	// "giftcardid" so base + subroutes agree (external URL /gift-card/<id>/… is
 	// unchanged — the param name is internal to ByName()).
 	api.ParamId = "giftcardid"
-	api.POST("/:giftcardid/redeem", writer, namespaced, Redeem)
-	api.POST("/:giftcardid/void", writer, namespaced, Void)
+	api.POST("/:giftcardid/redeem", principal, namespaced, Redeem)
+	api.POST("/:giftcardid/void", principal, namespaced, Void)
 	api.GET("/:giftcardid/balance", principal, namespaced, Balance)
 	api.GET("/:giftcardid/redemptions", principal, namespaced, ListRedemptions)
 	api.Route(router, args...)

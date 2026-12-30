@@ -55,7 +55,7 @@ type IAMConfig struct {
 
 	// AcceptedIssuers is a list of additional issuer URLs to accept.
 	// Useful when the IAM server is reachable under multiple domains
-	// (e.g., "https://hanzo.ai", "https://iam.hanzo.ai", and legacy "https://hanzo.id").
+	// (e.g., "https://hanzo.ai", "https://iam.hanzo.ai").
 	AcceptedIssuers []string
 
 	// JwksURI overrides the JWKS endpoint URL.

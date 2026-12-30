@@ -30,10 +30,6 @@ export const paymentInfoMap: Record<
     title: "PayPal",
     icon: <PayPal />,
   },
-  pp_system_default: {
-    title: "Manual Payment",
-    icon: <CreditCard />,
-  },
   // Add more payment providers here
 }
 
@@ -47,10 +43,6 @@ export const isStripeLike = (providerId?: string) => {
 export const isPaypal = (providerId?: string) => {
   return providerId?.startsWith("pp_paypal")
 }
-export const isManual = (providerId?: string) => {
-  return providerId?.startsWith("pp_system_default")
-}
-
 // Add currencies that don't need to be divided by 100
 export const noDivisionCurrencies = [
   "krw",

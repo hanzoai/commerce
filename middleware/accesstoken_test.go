@@ -66,8 +66,10 @@ func TestTokenRequired_IAMBranchEnforcesMasks(t *testing.T) {
 			bit.Field(0), http.StatusForbidden, false},
 		{"read-only scope denied a mint", published,
 			bit.Field(permission.ReadStore), http.StatusForbidden, false},
-		{"no-mask gate admits any authed principal (billing)", nil,
-			bit.Field(0), http.StatusOK, true},
+		{"a gate naming nothing refuses a member", nil,
+			bit.Field(0), http.StatusForbidden, false},
+		{"a gate naming nothing admits who may write the store", nil,
+			bit.Field(permission.WriteStore), http.StatusOK, true},
 	}
 
 	for _, tc := range cases {

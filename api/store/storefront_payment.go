@@ -32,9 +32,8 @@ import (
 const (
 	cartMetaPaymentCollection = "_payment_collection"
 
-	paymentProviderSystemDefault = "pp_system_default"
-	paymentProviderStripe        = "pp_stripe_stripe"
-	paymentProviderHanzoDefault  = "pp_hanzo-payments_default"
+	paymentProviderStripe       = "pp_stripe_stripe"
+	paymentProviderHanzoDefault = "pp_hanzo-payments_default"
 )
 
 // StorePaymentSessionDTO is a Medusa-compatible payment session inside a
@@ -241,19 +240,6 @@ func activeStripeIntentID(car *cart.Cart) string {
 			if id, ok := s.Data["id"].(string); ok && strings.HasPrefix(strings.TrimSpace(id), "pi_") {
 				return strings.TrimSpace(id)
 			}
-		}
-	}
-	return ""
-}
-
-func activeManualPaymentSessionID(car *cart.Cart) string {
-	pc := readStoredPaymentCollection(car)
-	if pc == nil {
-		return ""
-	}
-	for _, s := range pc.Sessions {
-		if (s.Status == "pending" || s.Status == "authorized") && s.ProviderID == paymentProviderSystemDefault {
-			return s.ID
 		}
 	}
 	return ""
@@ -493,13 +479,6 @@ func createStorePaymentSession(c *zip.Ctx) error {
 
 	sessData := map[string]any{}
 	switch {
-	case providerID == paymentProviderSystemDefault:
-		if org.NativeCheckout == "live" || (!org.TestMode() && resolveStripeKeysForSession(ctx, org).SecretKey != "") {
-			return http.Fail(c, 400, "Manual payment provider is not enabled for this live store", nil)
-		}
-		if resolveStripeKeysForSession(ctx, org).SecretKey == "" {
-			return http.Fail(c, 503, "Stripe payment provider is not configured for this store", ErrPaymentsNotConfigured)
-		}
 	case isStripePaymentProvider(providerID):
 		keys := resolveStripeKeysForSession(ctx, org)
 		if keys.SecretKey == "" {

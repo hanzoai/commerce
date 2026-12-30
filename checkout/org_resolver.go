@@ -187,10 +187,6 @@ func returnHostsFor(slug string) []string {
 			"https://s3.hanzo.ai",
 			"https://hanzo.ai",
 			"https://www.hanzo.ai",
-			// hanzo.id — sign-up onboarding. Its plan step sends a new customer
-			// here and completes only when checkout returns them to /onboarding
-			// paid.
-			"https://hanzo.id",
 			// hanzo.agency — the agency marketing/onboarding site. Its
 			// onboarding checkout mints a real Square link via the authed
 			// storefront BFF and bounces the buyer to
@@ -325,7 +321,6 @@ type domainBrand struct {
 
 var brandDomains = []domainBrand{
 	{"hanzo.ai", brandHanzo},
-	{"hanzo.id", brandHanzo},
 	{"hanzo.network", brandHanzo},
 	{"hanzo.chat", brandHanzo},
 	{"hanzo.computer", brandHanzo},

@@ -139,9 +139,4 @@ var credentials = []credential{
 	{"wire", "WIRE_BANK_ADDRESS", func(o *organization.Organization, v string) { o.Wire.BankAddress = v }},
 	{"wire", "WIRE_REFERENCE", func(o *organization.Organization, v string) { o.Wire.Reference = v }},
 	{"wire", "WIRE_INSTRUCTIONS", func(o *organization.Organization, v string) { o.Wire.Instructions = v }},
-
-	// Mercury
-	{"mercury", "MERCURY_API_TOKEN", func(o *organization.Organization, v string) { o.Mercury.APIToken = v }},
-	{"mercury", "MERCURY_WEBHOOK_SECRET", func(o *organization.Organization, v string) { o.Mercury.WebhookSecret = v }},
-	{"mercury", "MERCURY_ACCOUNT_ID", func(o *organization.Organization, v string) { o.Mercury.AccountID = v }},
 }

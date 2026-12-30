@@ -104,7 +104,7 @@ const (
 // Two layers, and BOTH are needed:
 //
 //   - the /v1 ledger ROUTE surface (billing + affiliate + the generic transaction
-//     router + the demo/account routers), so a mint that moves to a sibling
+//     router + the demo routers), so a mint that moves to a sibling
 //     package is still caught; and
 //   - the money ENGINE packages behind it. A handler mints by CALLING a service
 //     (husdledger.Default().Settle(...)) at least as often as by writing a ledger
@@ -112,7 +112,7 @@ const (
 //     graph has never heard of, and the mint is invisible — which is exactly how
 //     /husd/sync, /husd/settle and /husd/migrate stayed unseen.
 var mintPkgDirs = []string{
-	".", "../affiliate", "../transaction", "../../demo/tokentransaction", "../account",
+	".", "../affiliate", "../transaction", "../../demo/tokentransaction",
 	"../../billing/husdledger",    // chain-backed credit ledger: mint / settle / migrate
 	"../../billing/husdindex",     // on-chain transfer → ledger credit projection
 	"../../treasury",              // the treasury-signed on-chain mint

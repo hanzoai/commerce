@@ -23,7 +23,7 @@ import (
 )
 
 const (
-	defaultIAMURL   = "https://hanzo.id"
+	defaultIAMURL   = "https://hanzo.ai"
 	defaultAudience = "hanzo-egress"
 	tokenMargin     = 60 * time.Second
 )

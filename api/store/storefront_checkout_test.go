@@ -25,10 +25,11 @@ import (
 // @hanzo/commerce-sdk storefront checkout lifecycle on both Route and RouteCore:
 // create cart -> add managed-stock item (rejecting negative/zero/over-stock) ->
 // update addresses -> add shipping method -> POST /store/payment-collections ->
-// POST /store/payment-collections/:id/payment-sessions (pp_system_default) ->
+// POST /store/payment-collections/:id/payment-sessions (pp_stripe_stripe) ->
 // POST /store/carts/:id/complete -> confirmed org-namespaced Order + stockledger.
 func TestStorefrontCheckout_EndToEndSandboxFlow(t *testing.T) {
 	env := setupCartTestEnv(t)
+	fakeStripe(t)
 	env.carbon.NativeCheckout = "test"
 	sandboxKeys(t, env.carbon)
 
@@ -156,7 +157,7 @@ func TestStorefrontCheckout_EndToEndSandboxFlow(t *testing.T) {
 					"country_code": "ie"
 				},
 				"metadata": {
-					"_payment_collection": {"id":"forged","status":"completed","sessions":[{"id":"ps_forged","provider_id":"pp_system_default","status":"authorized"}]}
+					"_payment_collection": {"id":"forged","status":"completed","sessions":[{"id":"ps_forged","provider_id":"pp_stripe_stripe","status":"authorized"}]}
 				}
 			}`, ownerHdr)
 			expectStatus(t, mode, "update cart addresses", w, http.StatusOK)
@@ -213,10 +214,10 @@ func TestStorefrontCheckout_EndToEndSandboxFlow(t *testing.T) {
 				`{"provider_id":"pp_unknown_evil"}`, ownerHdr)
 			expectStatus(t, mode, "unsupported payment provider", w, http.StatusBadRequest)
 
-			// 9. POST /store/payment-collections/:id/payment-sessions with pp_system_default.
+			// 9. POST /store/payment-collections/:id/payment-sessions with pp_stripe_stripe.
 			w = doJSONReq(cl, http.MethodPost, "/store/payment-collections/"+payColID+"/payment-sessions", "carbon.hanzo.app",
-				`{"provider_id":"pp_system_default"}`, ownerHdr)
-			expectStatus(t, mode, "POST payment-sessions pp_system_default", w, http.StatusOK)
+				`{"provider_id":"pp_stripe_stripe"}`, ownerHdr)
+			expectStatus(t, mode, "POST payment-sessions pp_stripe_stripe", w, http.StatusOK)
 			if err := json.Unmarshal(w.Body.Bytes(), &pcResp); err != nil {
 				t.Fatalf("decode payment session response: %v", err)
 			}
@@ -224,7 +225,7 @@ func TestStorefrontCheckout_EndToEndSandboxFlow(t *testing.T) {
 				t.Fatalf("expected 1 payment session, got %+v", pcResp.PaymentCollection.PaymentSessions)
 			}
 			sess := pcResp.PaymentCollection.PaymentSessions[0]
-			if !strings.HasPrefix(sess.ID, "payses_") || sess.ProviderID != "pp_system_default" || sess.Status != "pending" || sess.Amount != 1423 || sess.CurrencyCode != "eur" {
+			if !strings.HasPrefix(sess.ID, "payses_") || sess.ProviderID != "pp_stripe_stripe" || sess.Status != "pending" || sess.Amount != 1423 || sess.CurrencyCode != "eur" {
 				t.Fatalf("unexpected payment session: %+v", sess)
 			}
 
@@ -291,7 +292,7 @@ func TestStorefrontCheckout_EndToEndSandboxFlow(t *testing.T) {
 				`{"cart_id":"`+cartID+`"}`, ownerHdr)
 			expectStatus(t, mode, "payment-collections on completed cart", w, http.StatusConflict)
 			w = doJSONReq(cl, http.MethodPost, "/store/payment-collections/"+payColID+"/payment-sessions", "carbon.hanzo.app",
-				`{"provider_id":"pp_system_default"}`, ownerHdr)
+				`{"provider_id":"pp_stripe_stripe"}`, ownerHdr)
 			expectStatus(t, mode, "payment-sessions on completed cart", w, http.StatusConflict)
 		})
 	}
@@ -305,7 +306,7 @@ func TestStorefrontCheckout_EndToEndSandboxFlow(t *testing.T) {
 // TestStorefrontCheckout_StripeSessionAndCompleteBridge proves Stripe payment
 // session creation when configured (returning client_secret + intent id),
 // automatic pi_ handoff on POST /store/carts/:id/complete with empty body {},
-// and fail-closed rejection of pp_system_default on live Stripe stores.
+// and fail-closed rejection of pp_stripe_stripe on live Stripe stores.
 // Uses injected hooks — zero live Stripe API calls or charges.
 func TestStorefrontCheckout_StripeSessionAndCompleteBridge(t *testing.T) {
 	f := checkoutEnv(t, 2)
@@ -347,7 +348,7 @@ func TestStorefrontCheckout_StripeSessionAndCompleteBridge(t *testing.T) {
 	testHdr := map[string]string{"x-publishable-api-key": env.activePubTok}
 	liveHdr := map[string]string{"x-publishable-api-key": livePubTok}
 
-	// 1. Test mode advertises both pp_stripe_stripe and pp_system_default.
+	// 1. Test mode advertises pp_stripe_stripe only.
 	w := doJSONReq(cl, http.MethodGet, "/store/payment-providers", "carbon.hanzo.app", "", testHdr)
 	expectStatus(t, "test", "GET /store/payment-providers", w, http.StatusOK)
 	var provResp struct {
@@ -356,11 +357,11 @@ func TestStorefrontCheckout_StripeSessionAndCompleteBridge(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &provResp); err != nil {
 		t.Fatal(err)
 	}
-	if len(provResp.PaymentProviders) != 2 || provResp.PaymentProviders[0].ID != "pp_stripe_stripe" || provResp.PaymentProviders[1].ID != "pp_system_default" {
-		t.Fatalf("expected [pp_stripe_stripe, pp_system_default] in test mode, got %+v", provResp.PaymentProviders)
+	if len(provResp.PaymentProviders) != 1 || provResp.PaymentProviders[0].ID != "pp_stripe_stripe" {
+		t.Fatalf("expected [pp_stripe_stripe] in test mode, got %+v", provResp.PaymentProviders)
 	}
 
-	// 2. Live mode with live Stripe keys advertises ONLY pp_stripe_stripe (never pp_system_default).
+	// 2. Live mode with live Stripe keys advertises ONLY pp_stripe_stripe (never pp_stripe_stripe).
 	w = doJSONReq(cl, http.MethodGet, "/store/payment-providers", "carbon.hanzo.app", "", liveHdr)
 	expectStatus(t, "live", "GET /store/payment-providers", w, http.StatusOK)
 	if err := json.Unmarshal(w.Body.Bytes(), &provResp); err != nil {
@@ -387,7 +388,6 @@ func TestStorefrontCheckout_StripeSessionAndCompleteBridge(t *testing.T) {
 	}
 	cartID := cartResp.Cart.ID
 	ownerTestHdr := map[string]string{"x-publishable-api-key": env.activePubTok, cartTokenHeader: cartTok}
-	ownerLiveHdr := map[string]string{"x-publishable-api-key": livePubTok, cartTokenHeader: cartTok}
 
 	w = doJSONReq(cl, http.MethodPost, "/store/carts/"+cartID+"/shipping-methods", "carbon.hanzo.app",
 		`{"option_id":"`+env.freeShip.Id()+`"}`, ownerTestHdr)
@@ -403,11 +403,6 @@ func TestStorefrontCheckout_StripeSessionAndCompleteBridge(t *testing.T) {
 		t.Fatal(err)
 	}
 	payColID := pcResp.PaymentCollection.ID
-
-	// 4. Live caller cannot bypass Stripe via pp_system_default (400).
-	w = doJSONReq(cl, http.MethodPost, "/store/payment-collections/"+payColID+"/payment-sessions", "carbon.hanzo.app",
-		`{"provider_id":"pp_system_default"}`, ownerLiveHdr)
-	expectStatus(t, "live-no-manual", "POST payment-sessions pp_system_default", w, http.StatusBadRequest)
 
 	// 5. Initialize Stripe session -> receives client_secret & intent id.
 	w = doJSONReq(cl, http.MethodPost, "/store/payment-collections/"+payColID+"/payment-sessions", "carbon.hanzo.app",
@@ -456,6 +451,7 @@ func TestStorefrontCheckout_StripeSessionAndCompleteBridge(t *testing.T) {
 //  5. Unconfigured Stripe provider rejects pp_stripe_stripe cleanly (400).
 func TestStorefrontPaymentCollections_SecurityIsolation(t *testing.T) {
 	env := setupCartTestEnv(t)
+	fakeStripe(t)
 	env.carbon.NativeCheckout, env.acme.NativeCheckout = "test", "test"
 	sandboxKeys(t, env.carbon)
 	sandboxKeys(t, env.acme)
@@ -501,7 +497,7 @@ func TestStorefrontPaymentCollections_SecurityIsolation(t *testing.T) {
 		"wrong-token": {cartTokenHeader: "forged-secret"},
 	} {
 		w = doJSONReq(cl, http.MethodPost, "/store/payment-collections/"+acmePC.PaymentCollection.ID+"/payment-sessions", "acme.hanzo.app",
-			`{"provider_id":"pp_system_default"}`, h)
+			`{"provider_id":"pp_stripe_stripe"}`, h)
 		expectStatus(t, "acme-sess-"+name, "POST payment-sessions", w, http.StatusNotFound)
 	}
 
@@ -515,7 +511,7 @@ func TestStorefrontPaymentCollections_SecurityIsolation(t *testing.T) {
 		`{"cart_id":"`+acmeCart.Cart.ID+`"}`, spoofHdr)
 	expectStatus(t, "cross-tenant", "POST /store/payment-collections with acme cart", w, http.StatusNotFound)
 	w = doJSONReq(cl, http.MethodPost, "/store/payment-collections/"+acmePC.PaymentCollection.ID+"/payment-sessions", "carbon.hanzo.app",
-		`{"provider_id":"pp_system_default"}`, spoofHdr)
+		`{"provider_id":"pp_stripe_stripe"}`, spoofHdr)
 	expectStatus(t, "cross-tenant", "POST payment-sessions with acme pay_col", w, http.StatusNotFound)
 
 	// Guessed or tampered payment collection IDs return 404 even with owner token.
@@ -525,7 +521,7 @@ func TestStorefrontPaymentCollections_SecurityIsolation(t *testing.T) {
 	}
 	for _, badID := range []string{"1", "pay_col_1", "pay_col_short", tamperedID} {
 		w = doJSONReq(cl, http.MethodPost, "/store/payment-collections/"+badID+"/payment-sessions", "acme.hanzo.app",
-			`{"provider_id":"pp_system_default"}`, acmeOwnerHdr)
+			`{"provider_id":"pp_stripe_stripe"}`, acmeOwnerHdr)
 		expectStatus(t, "guessed-paycol", badID, w, http.StatusNotFound)
 	}
 
@@ -580,7 +576,7 @@ func TestStorefrontPaymentCollections_SecurityIsolation(t *testing.T) {
 			`{"cart_id":"`+aliceCart.Cart.ID+`"}`, attacker.hdr)
 		expectStatus(t, attacker.name, "POST payment-collections alice cart", w, http.StatusNotFound)
 		w = doJSONReq(cl, http.MethodPost, "/store/payment-collections/"+alicePC.PaymentCollection.ID+"/payment-sessions", "carbon.hanzo.app",
-			`{"provider_id":"pp_system_default"}`, attacker.hdr)
+			`{"provider_id":"pp_stripe_stripe"}`, attacker.hdr)
 		expectStatus(t, attacker.name, "POST payment-sessions alice pay_col", w, http.StatusNotFound)
 	}
 

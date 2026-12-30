@@ -108,7 +108,6 @@ var word = map[string][2]string{
 	"adyen":        {"live", "test"},
 	"braintree":    {"production", "sandbox"},
 	"lemonsqueezy": {"live", "test"},
-	"mercury":      {"production", "sandbox"},
 }
 
 // Word is how one processor spells this kind. A processor nobody has taught us

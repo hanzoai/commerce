@@ -154,8 +154,8 @@ func TestOrgResolver_ReturnAllowlistCarriesAppHosts(t *testing.T) {
 		t.Fatalf("Resolve err = %v", err)
 	}
 	// Onboarding sends a new customer to checkout and completes only
-	// when pay returns them to /onboarding paid (hanzo.ai primary, hanzo.id passive).
-	for _, want := range []string{"https://playground.hanzo.bot", "https://hanzo.ai", "https://hanzo.id"} {
+	// when pay returns them to /onboarding paid.
+	for _, want := range []string{"https://playground.hanzo.bot", "https://hanzo.ai"} {
 		found := false
 		for _, h := range ten.ReturnURLAllowlist {
 			if h == want {

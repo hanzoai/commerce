@@ -6,6 +6,7 @@ import (
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/middleware"
 	"hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/payment"
 	"hanzo.ai/commerce/util/json"
 	"hanzo.ai/commerce/util/json/http"
 )
@@ -19,6 +20,8 @@ func Create(c *zip.Ctx) error {
 	if err := json.DecodeBytes(c.Body(), ord); err != nil {
 		return http.Fail(c, 400, "Failed decode request body", err)
 	}
+	// Payment is what the checkout saw happen, never what a request says.
+	keepPayment(ord, order.New(db))
 
 	// Update order with information from datastore and tally
 	if err := ord.UpdateAndTally(nil); err != nil {
@@ -45,6 +48,11 @@ func Update(c *zip.Ctx) error {
 		return http.Fail(c, 404, "No order found with id: "+id, err)
 	}
 
+	held := order.New(db)
+	if err := held.GetById(id); err != nil {
+		return http.Fail(c, 404, "No order found with id: "+id, err)
+	}
+
 	// Ensure id persists across updates
 	ord.SetKey(id)
 
@@ -52,6 +60,8 @@ func Update(c *zip.Ctx) error {
 	if err := json.DecodeBytes(c.Body(), ord); err != nil {
 		return http.Fail(c, 400, "Failed decode request body", err)
 	}
+
+	keepPayment(ord, held)
 
 	// Update order with information from datastore and tally
 	if err := ord.UpdateAndTally(nil); err != nil {
@@ -78,10 +88,14 @@ func Patch(c *zip.Ctx) error {
 		return http.Fail(c, 404, "No order found with id: "+id, err)
 	}
 
+	held := *ord
+
 	// Decode response body to create new order
 	if err := json.DecodeBytes(c.Body(), ord); err != nil {
 		return http.Fail(c, 400, "Failed decode request body", err)
 	}
+
+	keepPayment(ord, &held)
 
 	// Update order with information from datastore and tally
 	if err := ord.UpdateAndTally(nil); err != nil {
@@ -92,5 +106,13 @@ func Patch(c *zip.Ctx) error {
 		return http.Fail(c, 500, "Failed to update order", err)
 	} else {
 		return http.Render(c, 200, ord)
+	}
+}
+
+// keepPayment puts back on ord what was paid on it, as held has it.
+func keepPayment(ord, held *order.Order) {
+	ord.PaymentStatus, ord.Paid, ord.Refunded = held.PaymentStatus, held.Paid, held.Refunded
+	if ord.PaymentStatus == "" {
+		ord.PaymentStatus = payment.Unpaid
 	}
 }

@@ -8,6 +8,8 @@ import (
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/models/page"
+	"hanzo.ai/commerce/payment/processor"
+	stripeprovider "hanzo.ai/commerce/payment/providers/stripe"
 	"hanzo.ai/commerce/secrets"
 )
 
@@ -99,4 +101,15 @@ func TestNoPaymentOnAnEmptyTermsPage(t *testing.T) {
 	if got, err := StorefrontPaymentProviders(env.ctx, env.carbon); err != nil || len(got) != 0 {
 		t.Fatalf("providers over empty pages: %+v %v", got, err)
 	}
+}
+
+// fakeStripe is the suite's provider double, installed for one test.
+func fakeStripe(t *testing.T) {
+	t.Helper()
+	pay, prev := newFakePay(), PaymentsFor
+	PaymentsFor = func(context.Context, *organization.Organization) (Payments, error) { return pay, nil }
+	t.Cleanup(func() { PaymentsFor = prev })
+	t.Cleanup(setStripeCreateHook(func(_ context.Context, _ *organization.Organization, _ stripeprovider.Credentials, in processor.LocalIntent) (*processor.LocalIntentOut, error) {
+		return &processor.LocalIntentOut{ID: "pi_" + in.Metadata["cart_id"].(string), ClientSecret: "secret"}, nil
+	}))
 }

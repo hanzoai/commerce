@@ -10,7 +10,6 @@ import (
 	regionModel "hanzo.ai/commerce/models/region"
 	"hanzo.ai/commerce/util/json"
 	"hanzo.ai/commerce/util/json/http"
-	"hanzo.ai/commerce/util/permission"
 	"hanzo.ai/commerce/util/rest"
 )
 
@@ -19,14 +18,12 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	// These act on the org's records: they need a principal of the org. Each
 	// money or staff action checks its own authority inside.
 	principal := middleware.Principal()
-	// Changing a record needs the store's write permission.
-	writer := middleware.Principal(permission.Admin, permission.WriteStore)
 
 	api := rest.New(regionModel.Region{})
 
 	api.GET("/:regionid/countries", principal, namespaced, ListCountries)
-	api.POST("/:regionid/countries", writer, namespaced, AddCountry)
-	api.DELETE("/:regionid/countries/:countryCode", writer, namespaced, RemoveCountry)
+	api.POST("/:regionid/countries", principal, namespaced, AddCountry)
+	api.DELETE("/:regionid/countries/:countryCode", principal, namespaced, RemoveCountry)
 
 	api.Route(router, args...)
 }

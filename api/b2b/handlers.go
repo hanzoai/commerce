@@ -20,7 +20,6 @@ import (
 	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/util/json"
 	"hanzo.ai/commerce/util/json/http"
-	"hanzo.ai/commerce/util/permission"
 	"hanzo.ai/commerce/util/rest"
 )
 
@@ -29,8 +28,6 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	// These act on the org's records: they need a principal of the org. Each
 	// money or staff action checks its own authority inside.
 	principal := middleware.Principal()
-	// Changing a record needs the store's write permission.
-	writer := middleware.Principal(permission.Admin, permission.WriteStore)
 
 	rest.New(company.Company{}).Route(router, args...)
 
@@ -39,17 +36,17 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	employees.Route(router, args...)
 
 	quotes := rest.New(quote.Quote{})
-	quotes.POST("/:quoteid/accept", writer, namespaced, AcceptQuote)
-	quotes.POST("/:quoteid/reject", writer, namespaced, RejectQuote)
-	quotes.POST("/:quoteid/messages", writer, namespaced, AddQuoteMessage)
+	quotes.POST("/:quoteid/accept", principal, namespaced, AcceptQuote)
+	quotes.POST("/:quoteid/reject", principal, namespaced, RejectQuote)
+	quotes.POST("/:quoteid/messages", principal, namespaced, AddQuoteMessage)
 	quotes.GET("/:quoteid/messages", principal, namespaced, ListQuoteMessages)
 	quotes.Route(router, args...)
 
 	rest.New(quote.QuoteMessage{}).Route(router, args...)
 
 	approvals := rest.New(approval.Approval{})
-	approvals.POST("/:approvalid/approve", writer, namespaced, ApproveApproval)
-	approvals.POST("/:approvalid/reject", writer, namespaced, RejectApproval)
+	approvals.POST("/:approvalid/approve", principal, namespaced, ApproveApproval)
+	approvals.POST("/:approvalid/reject", principal, namespaced, RejectApproval)
 	approvals.Route(router, args...)
 }
 
