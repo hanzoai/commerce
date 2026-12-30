@@ -89,7 +89,7 @@ func (s *Shop) pollBulk(id string, r *http.Request) obj {
 		b.polls--
 		return obj{"bulkOperation": obj{"status": "RUNNING", "url": nil}}
 	}
-	return obj{"bulkOperation": obj{"status": "COMPLETED", "url": "http://" + r.Host + "/bulk/" + strconv.Itoa(number(id)) + ".jsonl"}}
+	return obj{"bulkOperation": obj{"status": "COMPLETED", "url": "http://" + r.Host + s.At + "/bulk/" + strconv.Itoa(number(id)) + ".jsonl"}}
 }
 
 // result is a finished bulk operation's JSONL: each record, then its children.

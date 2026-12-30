@@ -72,6 +72,15 @@ func (s *Service) appID(c *zip.Ctx) string {
 	return app.ID
 }
 
+// standIn is the test double's admin of the shop the page is asked for, "" when
+// Shopify is the real one.
+func (s *Service) standIn(c *zip.Ctx) string {
+	if shop := c.Query("shop"); s.Driver.Origin != "" && hub.IsShopifyShop(shop) {
+		return s.Driver.base(shop)
+	}
+	return ""
+}
+
 // MountRoutes registers /v1/source/shopify/{app,session,link,callback,pixel,webhook,flow}.
 func (s *Service) MountRoutes(group *zip.Group) {
 	sh := group.Group("/shopify")
@@ -89,7 +98,7 @@ func (s *Service) MountRoutes(group *zip.Group) {
 	sh.Raw(http.MethodGet, "/app", func(c *zip.Ctx) error {
 		csp(c)
 		c.SetHeader("Content-Type", "text/html; charset=utf-8")
-		return c.Bytes(http.StatusOK, []byte(renderAppIndex(s.appID(c), s.Driver.Origin)))
+		return c.Bytes(http.StatusOK, []byte(renderAppIndex(s.appID(c), s.standIn(c))))
 	})
 	sh.Raw(http.MethodGet, "/app/app.js", func(c *zip.Ctx) error {
 		csp(c)

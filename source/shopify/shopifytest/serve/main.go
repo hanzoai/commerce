@@ -1,40 +1,46 @@
 // Copyright (c) 2014-present Hanzo AI, Inc.
 // Licensed under MIT OR Apache-2.0. See LICENSE-MIT and LICENSE-APACHE.
 
-// Command serve runs the Shopify test double on a loopback port:
+// Command serve runs the Shopify test double on a loopback port, one for every
+// local shop:
 //
-//	SHOPIFY_DOUBLE_SECRET=<webhook secret> go run ./source/shopify/shopifytest/serve \
-//	  -data shop.json -listen 127.0.0.1:9651 \
-//	  -webhook http://127.0.0.1:8080/v1/commerce/source/shopify/webhook \
-//	  -return 'http://127.0.0.1:9642/order/{cart}/confirmed'
+//	SHOPIFY_DOUBLE_SECRET=<the app's client secret> go run ./source/shopify/shopifytest/serve \
+//	  -data <dir> -listen 127.0.0.1:9644 \
+//	  -webhook http://127.0.0.1:8080/v1/commerce/source/shopify/webhook
 //
-// The commerce it serves is started with SHOPIFY_ORIGIN=http://127.0.0.1:9651.
-// With -app and -client-id it is also the shop's admin, at /admin/apps/hanzo:
-// it frames the app and signs session tokens as Shopify does, and /admin/visit
-// runs the installed web pixel.
+// The commerce it serves is started with SHOPIFY_ORIGIN=http://127.0.0.1:9644.
+// Shop <name>.myshopify.com is <dir>/<name>.myshopify.com.json, read when the
+// shop is first asked for, and is served under /<name>.myshopify.com/. The file
+// is shopifytest.Data and may add:
 //
-// It listens on loopback only.
+//	"return"             storefront address after paying; {cart} is the cart id
+//	"webhookSecretFile"  what this shop signs webhooks with; else the secret
+//	"app", "clientId"    the embedded app framed at /<shop>/admin/apps/hanzo
+//
+// -app and -client-id are the defaults for those. It listens on loopback only.
 package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"log"
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"hanzo.ai/commerce/source/shopify/shopifytest"
 )
 
 func main() {
-	file := flag.String("data", "", "JSON file of the store's contents (shopifytest.Data)")
-	listen := flag.String("listen", "127.0.0.1:9651", "loopback address to serve on")
+	dir := flag.String("data", "", "directory of <shop>.myshopify.com.json files")
+	listen := flag.String("listen", "127.0.0.1:9644", "loopback address to serve on")
 	webhook := flag.String("webhook", "", "commerce's Shopify webhook address")
-	back := flag.String("return", "", "storefront address after paying; {cart} is the cart id")
-	app := flag.String("app", "", "the embedded app's address, to frame at /admin/apps/hanzo")
-	id := flag.String("client-id", "", "the app's client id; the secret is SHOPIFY_DOUBLE_SECRET")
+	app := flag.String("app", "", "the embedded app's address")
+	id := flag.String("client-id", "", "the app's client id")
 	flag.Parse()
 
 	host, _, err := net.SplitHostPort(*listen)
@@ -42,21 +48,44 @@ func main() {
 		log.Fatalf("shopify test double: -listen must be a loopback address, not %q", *listen)
 	}
 	secret := os.Getenv("SHOPIFY_DOUBLE_SECRET")
-	if secret == "" || *webhook == "" {
-		log.Fatal("shopify test double: SHOPIFY_DOUBLE_SECRET and -webhook are required")
+	if secret == "" || *webhook == "" || *dir == "" {
+		log.Fatal("shopify test double: SHOPIFY_DOUBLE_SECRET, -data and -webhook are required")
 	}
-	raw, err := os.ReadFile(*file)
-	if err != nil {
-		log.Fatal(err)
-	}
-	var data shopifytest.Data
-	if err := json.Unmarshal(raw, &data); err != nil {
-		log.Fatal(err)
-	}
-	shop := shopifytest.New(data, secret)
-	shop.Webhook, shop.Return = *webhook, *back
-	shop.App, shop.ClientID = *app, *id
-	log.Printf("shopify test double for %s on http://%s", data.Shop, *listen)
-	srv := &http.Server{Addr: *listen, Handler: shop, ReadHeaderTimeout: 10 * time.Second}
+	stores := &shopifytest.Stores{Load: func(name string) (*shopifytest.Shop, error) {
+		// name is a validated shop domain, so it names no other directory.
+		raw, err := os.ReadFile(filepath.Join(*dir, name+".json"))
+		if err != nil {
+			return nil, err
+		}
+		var file struct {
+			shopifytest.Data
+			Return            string `json:"return"`
+			WebhookSecretFile string `json:"webhookSecretFile"`
+			App               string `json:"app"`
+			ClientID          string `json:"clientId"`
+		}
+		file.App, file.ClientID = *app, *id
+		if err := json.Unmarshal(raw, &file); err != nil {
+			return nil, err
+		}
+		if file.Shop != name {
+			return nil, errors.New("shopify test double: " + name + ".json is for another shop")
+		}
+		signs := secret
+		if file.WebhookSecretFile != "" {
+			b, err := os.ReadFile(file.WebhookSecretFile)
+			if err != nil {
+				return nil, err
+			}
+			signs = strings.TrimSpace(string(b))
+		}
+		shop := shopifytest.New(file.Data, signs)
+		shop.ClientSecret, shop.Webhook, shop.Return = secret, *webhook, file.Return
+		shop.App, shop.ClientID = file.App, file.ClientID
+		log.Printf("shopify test double: serving %s", name)
+		return shop, nil
+	}}
+	log.Printf("shopify test double on http://%s, shops from %s", *listen, *dir)
+	srv := &http.Server{Addr: *listen, Handler: stores, ReadHeaderTimeout: 10 * time.Second}
 	log.Fatal(srv.ListenAndServe())
 }

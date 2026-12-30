@@ -318,7 +318,7 @@ func (s *Service) handleConfirm(c *zip.Ctx) error {
 	}
 	back := "https://admin.shopify.com/store/" + url.PathEscape(strings.TrimSuffix(l.Shop, ".myshopify.com")) + "/apps/hanzo"
 	if s.Driver.Origin != "" {
-		back = s.Driver.Origin + "/admin/apps/hanzo"
+		back = s.Driver.base(l.Shop) + "/admin/apps/hanzo"
 	}
 	return c.Redirect(http.StatusSeeOther, back)
 }

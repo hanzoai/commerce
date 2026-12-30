@@ -149,6 +149,11 @@ type Shop struct {
 	orders map[int]*Order
 	seq    int
 
+	// At is where this shop is under a stand-in serving several: "/<shop>".
+	At string
+	// ClientSecret is the app's, which signs session tokens; "" is Secret, the
+	// one this shop signs webhooks with.
+	ClientSecret string
 	// ClientID and App are the app framed by the admin page: its id and its
 	// address.
 	ClientID, App string
@@ -404,15 +409,15 @@ func (s *Shop) storefront(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.carts = append(s.carts, cart)
-	scheme, host := "http://", r.Host
+	scheme, host, at := "http://", r.Host, s.At
 	if r.TLS != nil || strings.HasSuffix(host, ".myshopify.com") {
 		scheme = "https://"
 	}
 	if s.data.CheckoutHost != "" {
-		scheme, host = "https://", s.data.CheckoutHost
+		scheme, host, at = "https://", s.data.CheckoutHost, ""
 	}
 	reply(w, map[string]any{"data": map[string]any{"cartCreate": map[string]any{
-		"cart": map[string]any{"id": "gid://shopify/Cart/" + cart.ID, "checkoutUrl": scheme + host + "/cart/c/" + cart.ID,
+		"cart": map[string]any{"id": "gid://shopify/Cart/" + cart.ID, "checkoutUrl": scheme + host + at + "/cart/c/" + cart.ID,
 			"lines": map[string]any{"nodes": held}},
 		"userErrors": errs, "warnings": warnings,
 	}}})

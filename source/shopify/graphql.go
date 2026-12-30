@@ -64,7 +64,8 @@ func (d *Driver) base(shop string) string {
 	case !hub.IsShopifyShop(shop):
 		return "https://invalid.invalid" // never a registered store
 	case d != nil && d.Origin != "":
-		return d.Origin
+		// One stand-in serves every shop, told apart by the validated name.
+		return d.Origin + "/" + shop
 	}
 	return "https://" + shop
 }

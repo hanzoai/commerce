@@ -32,21 +32,24 @@ func (s *Shop) SessionToken(now time.Time) (string, error) {
 	s.seq++
 	id := strconv.Itoa(s.seq)
 	s.mu.Unlock()
-	origin := "https://" + s.data.Shop
+	origin, secret := "https://"+s.data.Shop, s.ClientSecret
+	if secret == "" {
+		secret = s.Secret
+	}
 	return shopify.SignSessionToken(shopify.SessionClaims{
 		Issuer: origin + "/admin", Dest: origin, Audience: s.ClientID, Subject: "1",
 		Exp: now.Add(time.Minute).Unix(), Nbf: now.Unix(), Iat: now.Unix(), Jti: "jti-" + id, Sid: "sid-" + id,
-	}, s.Secret)
+	}, secret)
 }
 
 var framed = template.Must(template.New("framed").Parse(`<!doctype html><meta charset="utf-8">
 <title>Shopify test double</title>
 <h1>TEST DOUBLE: the admin of {{.Shop}}</h1>
-<p><a href="/admin/visit">Visit the shop</a> <a href="/admin/events">Events received</a></p>
+<p><a href="{{.At}}/admin/visit">Visit the shop</a> <a href="{{.At}}/admin/events">Events received</a></p>
 <iframe title="app" src="{{.App}}" style="width:100%;height:70vh"></iframe>`))
 
 const bridge = `(() => {
-  const at = new URL(document.currentScript.src).origin;
+  const at = document.currentScript.src.replace(/\/admin\/app-bridge\.js.*$/, '');
   window.shopify = {idToken: () => fetch(at + '/admin/token').then((r) => r.text())};
 })();
 `
@@ -54,7 +57,7 @@ const bridge = `(() => {
 var visit = template.Must(template.New("visit").Parse(`<!doctype html><meta charset="utf-8">
 <title>Shopify test double</title>
 <h1>TEST DOUBLE: a visit to {{.Shop}}</h1>
-<script type="importmap">{"imports":{"@shopify/web-pixels-extension":"/admin/pixel/register.js"}}</script>
+<script type="importmap">{"imports":{"@shopify/web-pixels-extension":"{{.At}}/admin/pixel/register.js"}}</script>
 <p id="state">{{if .Settings}}The pixel is installed.{{else}}No pixel is installed.{{end}}</p>
 <button data-event="product_viewed">view a product</button>
 <button data-event="product_added_to_cart">add to cart</button>
@@ -63,7 +66,7 @@ var visit = template.Must(template.New("visit").Parse(`<!doctype html><meta char
   // What Shopify's sandbox would hand the pixel, and where its events land.
   window.pixel = {settings: {{.Settings}}, shop: {{.Shop}}, heard: {}};
   const send = window.fetch;
-  window.fetch = (url, o) => String(url).startsWith('https://') ? send('/admin/events', o) : send(url, o);
+  window.fetch = (url, o) => String(url).startsWith('https://') ? send({{.Events}}, o) : send(url, o);
   document.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
     const name = b.dataset.event;
     (window.pixel.heard[name] || []).forEach((hear) => hear({
@@ -75,7 +78,7 @@ var visit = template.Must(template.New("visit").Parse(`<!doctype html><meta char
     }));
   }));
 </script>
-<script type="module" src="/admin/pixel/index.js"></script>{{end}}`))
+<script type="module" src="{{.At}}/admin/pixel/index.js"></script>{{end}}`))
 
 const registerShim = `export function register(start) {
   const p = window.pixel;
@@ -101,7 +104,7 @@ func (s *Shop) adminPages(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	switch path := r.URL.Path; {
 	case path == "/admin/apps/hanzo" && appURL != "":
-		html(framed, map[string]any{"Shop": shop, "App": appURL + "?shop=" + url.QueryEscape(shop) + "&embedded=1"})
+		html(framed, map[string]any{"At": s.At, "Shop": shop, "App": appURL + "?shop=" + url.QueryEscape(shop) + "&embedded=1"})
 	case path == "/admin/app-bridge.js":
 		script(bridge)
 	case path == "/admin/token" && appURL != "":
@@ -123,7 +126,7 @@ func (s *Shop) adminPages(w http.ResponseWriter, r *http.Request) {
 	case path == "/admin/visit":
 		var parsed map[string]any
 		_ = json.Unmarshal([]byte(settings), &parsed)
-		html(visit, map[string]any{"Shop": shop, "Currency": currency, "Settings": parsed})
+		html(visit, map[string]any{"At": s.At, "Events": s.At + "/admin/events", "Shop": shop, "Currency": currency, "Settings": parsed})
 	case path == "/admin/pixel/register.js":
 		script(registerShim)
 	case strings.HasPrefix(path, "/admin/pixel/"):

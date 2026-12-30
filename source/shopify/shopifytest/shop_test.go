@@ -32,7 +32,7 @@ func TestPayingOnThePageSendsTheWebhooks(t *testing.T) {
 	shop := shopifytest.New(shopifytest.Data{Shop: "d.myshopify.com", Products: []shopifytest.Product{{ID: 1, Title: "Tee",
 		Variants: []shopifytest.Variant{{ID: 2, SKU: "TEE", Title: "M", Price: "40.00", Stock: 3, InventoryItemID: 9}}}}}, "s3cret")
 	shop.Webhook, shop.Return = commerce.URL, "http://127.0.0.1:9642/order/{cart}/confirmed"
-	srv := httptest.NewServer(shop)
+	srv := httptest.NewServer(&shopifytest.Stores{Load: func(string) (*shopifytest.Shop, error) { return shop, nil }})
 	defer srv.Close()
 
 	t.Setenv("SHOPIFY_ORIGIN", srv.URL)
@@ -61,8 +61,8 @@ func TestPayingOnThePageSendsTheWebhooks(t *testing.T) {
 	if got := strings.Join(topics, " "); got != want {
 		t.Fatalf("webhooks = %s, want %s", got, want)
 	}
-	read(http.PostForm(srv.URL+"/_double/stock?variant=2&stock=7", nil))
-	read(http.PostForm(srv.URL+"/_double/sync", nil))
+	read(http.PostForm(srv.URL+"/d.myshopify.com/_double/stock?variant=2&stock=7", nil))
+	read(http.PostForm(srv.URL+"/d.myshopify.com/_double/sync", nil))
 	if got := strings.Join(topics[3:], " "); got != "inventory_levels/update products/create" {
 		t.Fatalf("controls sent %s", got)
 	}

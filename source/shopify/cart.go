@@ -82,7 +82,7 @@ func (d *Driver) ownCheckout(ctx context.Context, src *hub.StoreSource, address 
 	if err != nil || u.User != nil || u.Host == "" {
 		return false
 	}
-	if d.Origin != "" && u.Scheme+"://"+u.Host == d.Origin {
+	if d.Origin != "" && u.Scheme+"://"+u.Host == d.Origin && strings.HasPrefix(u.Path, "/"+src.Shop+"/") {
 		return true
 	}
 	if u.Scheme != "https" {
