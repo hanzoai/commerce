@@ -80,6 +80,8 @@ func route(router *zip.Group, withStorefront bool, args ...zip.Handler) {
 	api.DELETE("/carts/:cartid/line-items/:lineid", publicStorefrontCart, namespaced, deleteStoreCartLineItem)
 	api.POST("/carts/:cartid/shipping-methods", publicStorefrontCart, namespaced, addStoreCartShippingMethod)
 	api.POST("/carts/:cartid/complete", publicStorefrontCart, namespaced, completeStoreCart)
+	// The signed-in shopper's own orders.
+	api.GET("/orders", publicStorefrontCart, namespaced, listStoreOrders)
 	// An order, to the owner of the cart it came from.
 	api.GET("/orders/:orderid", publicStorefrontCart, namespaced, getStoreOrder)
 	// Storefront payment collection & payment session routes (@hanzo/commerce-sdk

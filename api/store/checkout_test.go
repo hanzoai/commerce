@@ -163,7 +163,13 @@ type fx struct {
 func checkoutEnv(t *testing.T, stock int) *fx {
 	t.Helper()
 	env := setupCartTestEnv(t)
-	f := &fx{t: t, env: env, cl: newCartClient(env.ctx, false), pay: newFakePay()}
+	return checkoutOn(t, env, newCartClient(env.ctx, false), stock)
+}
+
+// checkoutOn is checkoutEnv behind the client given.
+func checkoutOn(t *testing.T, env *cartTestEnv, cl *zipclient.Client, stock int) *fx {
+	t.Helper()
+	f := &fx{t: t, env: env, cl: cl, pay: newFakePay()}
 	env.carbon.NativeCheckout = "live"
 	if err := env.carbon.Update(); err != nil {
 		t.Fatal(err)

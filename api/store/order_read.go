@@ -1,6 +1,7 @@
 package store
 
 import (
+	"sort"
 	"strings"
 	"time"
 
@@ -70,9 +71,9 @@ func shippedTo(o *order.Order, car StoreCartDTO) any {
 	}
 }
 
-// getStoreOrder handles GET /store/orders/:orderid: an order, to whoever owns
-// the cart it came from (its signed-in customer, or the holder of the guest
-// cart's secret). Anyone else, and any order that is not there, gets 404.
+// getStoreOrder handles GET /store/orders/:orderid: an order, to the shopper who
+// paid for it while signed in, or to whoever owns the cart it came from (the
+// holder of the guest cart's secret). Anyone else, and any order that is not there, gets 404.
 func getStoreOrder(c *zip.Ctx) error {
 	setCartNoStoreHeaders(c)
 	org := middleware.GetOrganization(c)
@@ -90,7 +91,11 @@ func getStoreOrder(c *zip.Ctx) error {
 		ok = o != nil
 	}
 	if ok && o.CartId != "" {
-		if car, _, owned := findOwnedCart(c, org, o.CartId); owned {
+		car, _, owned := findOwnedCart(c, org, o.CartId)
+		if shopper := requestShopper(c); !owned && shopper != "" && o.UserId == shopper {
+			car, _, owned = findOrgCart(c.Context(), org, o.CartId)
+		}
+		if owned {
 			return http.Render(c, 200, map[string]any{"order": orderView(o, projectStoreCart(c.Context(), org, db, car))})
 		}
 	}
@@ -105,4 +110,40 @@ func placed(o *order.Order) bool {
 	}
 	_, external := orderMeta(o)["external_id"]
 	return external && (o.PaymentStatus == payment.Paid || o.PaymentStatus == payment.Refunded)
+}
+
+// listStoreOrders handles GET /store/orders: the signed-in shopper's own placed
+// orders, newest first. An order is theirs when they were signed in as they paid
+// for it; a guest's order is reached by the cart's secret alone.
+func listStoreOrders(c *zip.Ctx) error {
+	setCartNoStoreHeaders(c)
+	shopper := requestShopper(c)
+	if shopper == "" {
+		return http.Fail(c, 401, "Sign in to this store", nil)
+	}
+	org := middleware.GetOrganization(c)
+	db := orgNamespacedDB(c)
+	var all []*order.Order
+	if _, err := order.Query(db).Filter("UserId=", shopper).GetAll(&all); err != nil {
+		return http.Fail(c, 500, "Failed to list your orders", err)
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].CreatedAt.After(all[j].CreatedAt) })
+	limit, offset := parsePageParams(c)
+	out := []map[string]any{}
+	count := 0
+	for _, o := range all {
+		// A checkout not yet paid, or given up, is not an order the shopper placed.
+		if o.UserId != shopper || !placed(o) {
+			continue
+		}
+		if count++; count <= offset || len(out) >= limit {
+			continue
+		}
+		var view StoreCartDTO
+		if car, _, ok := findOrgCart(c.Context(), org, o.CartId); ok {
+			view = projectStoreCart(c.Context(), org, db, car)
+		}
+		out = append(out, orderView(o, view))
+	}
+	return http.Render(c, 200, map[string]any{"orders": out, "count": count, "limit": limit, "offset": offset})
 }

@@ -312,6 +312,16 @@ func completeStoreCart(c *zip.Ctx) error {
 	if err != nil {
 		return http.Fail(c, 500, "Failed to create order", err)
 	}
+	// An order paid for while signed in is that shopper's to list. The cart's
+	// secret still says who may complete it.
+	if shopper := requestShopper(c); shopper != "" && o.UserId == "" {
+		if o, _, err = mutateOrder(db, id, func(o *order.Order) bool {
+			o.UserId = shopper
+			return true
+		}); err != nil {
+			return http.Fail(c, 500, "Failed to update order", err)
+		}
+	}
 	switch stateOf(o) {
 	case stConfirmed:
 		if err := runConfirmEffects(ctx, org, db, id); err != nil {
