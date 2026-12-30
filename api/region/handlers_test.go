@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"hanzo.ai/commerce/util/bit"
+	"hanzo.ai/commerce/util/permission"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -35,6 +37,7 @@ func newRegionAPI(ns string) *regionAPI {
 	seed := func(c *zip.Ctx) error {
 		c.SetContext(base)
 		c.Locals("organization", org)
+		c.Locals("permissions", bit.Field(permission.WriteStore))
 		return c.Next()
 	}
 	app.Raw(http.MethodGet, "/:regionid/countries", seed, ListCountries)

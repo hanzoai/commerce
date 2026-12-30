@@ -3,6 +3,8 @@ package producttaxonomy
 import (
 	"context"
 	"encoding/json"
+	"hanzo.ai/commerce/util/bit"
+	"hanzo.ai/commerce/util/permission"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -30,6 +32,7 @@ func wire(t *testing.T, base context.Context, ns string) *zip.App {
 		org := &organization.Organization{}
 		org.Name = ns
 		c.Locals("organization", org)
+		c.Locals("permissions", bit.Field(permission.WriteStore))
 		c.SetContext(base)
 		return c.Next()
 	}))

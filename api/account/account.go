@@ -9,7 +9,6 @@ import (
 	"hanzo.ai/commerce/auth/password"
 	"hanzo.ai/commerce/log"
 	"hanzo.ai/commerce/middleware"
-	"hanzo.ai/commerce/models/user"
 	"hanzo.ai/commerce/thirdparty/mailchimp"
 	"hanzo.ai/commerce/util/json"
 	"hanzo.ai/commerce/util/json/http"
@@ -75,18 +74,14 @@ func patch(c *zip.Ctx) error {
 	said := *usr
 	req := &confirmPasswordReq{User: &said}
 
-	usr2 := user.New(usr.Datastore())
-	// Email can't already exist or if it does, can't have a password
-	if err := usr2.GetByEmail(req.Email); err == nil {
-		if usr2.Id() != usr.Id() {
-			return http.Fail(c, 400, "Email is already taken", err)
-		}
-	}
-
 	if err := json.DecodeBytes(c.Body(), req); err != nil {
 		return http.Fail(c, 400, "Failed decode request body", err)
 	}
 
+	// Checked on what was sent: an address another account holds is not taken.
+	if err := takeEmail(usr, &said); err != nil {
+		return http.Fail(c, 400, "Email is already taken", err)
+	}
 	setProfile(usr, &said)
 
 	if req.Password != "" {

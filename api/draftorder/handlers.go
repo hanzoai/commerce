@@ -22,6 +22,7 @@ import (
 	"hanzo.ai/commerce/models/order"
 	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/permission"
 	"hanzo.ai/commerce/util/rest"
 )
 
@@ -30,9 +31,11 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	// These act on the org's records: they need a principal of the org. Each
 	// money or staff action checks its own authority inside.
 	principal := middleware.Principal()
+	// Changing a record needs the store's write permission.
+	writer := middleware.Principal(permission.Admin, permission.WriteStore)
 
 	api := rest.New(draftorderModel.DraftOrder{})
-	api.POST("/:draftorderid/complete", principal, namespaced, Complete)
+	api.POST("/:draftorderid/complete", writer, namespaced, Complete)
 	api.GET("/:draftorderid/items", principal, namespaced, ListItems)
 	api.Route(router, args...)
 

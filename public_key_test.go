@@ -128,7 +128,7 @@ func TestPublishableKeyOpensOnlyTheseRoutes(t *testing.T) {
 		"POST /v1/store/carts", "GET /v1/store/carts/:cartid", "POST /v1/store/carts/:cartid",
 		"POST /v1/store/carts/:cartid/complete", "POST /v1/store/carts/:cartid/line-items",
 		"POST /v1/store/carts/:cartid/line-items/:lineid", "DELETE /v1/store/carts/:cartid/line-items/:lineid",
-		"POST /v1/store/carts/:cartid/shipping-methods",
+		"POST /v1/store/carts/:cartid/shipping-methods", "GET /v1/store/orders/:orderid",
 		"POST /v1/store/payment-collections", "POST /v1/store/payment-collections/:paycolid/payment-sessions",
 		// sign-up and the secrets mailed to an account's owner
 		"POST /v1/account/create", "POST /v1/account/reset", "POST /v1/account/login",
@@ -195,5 +195,43 @@ func TestPasswordResetAnswersOneWayAndIsLimited(t *testing.T) {
 	n, err := token.Query(db).Filter("Email=", "held@example.com").Count()
 	if err != nil || n != 3 {
 		t.Fatalf("reset tokens made: %d %v, want 3", n, err)
+	}
+}
+
+// A customer changes their address to one nobody holds, never to another's.
+func TestACustomerCannotTakeAnothersAddress(t *testing.T) {
+	s := bootKeyedShop(t)
+	db := datastore.New(s.org.Namespaced(context.Background()))
+	mk := func(email string) *user.User {
+		u := user.New(db)
+		u.Email, u.Enabled = email, true
+		if err := u.Create(); err != nil {
+			t.Fatal(err)
+		}
+		return u
+	}
+	victim, mallory := mk("victim@example.com"), mk("mallory@example.com")
+	session := s.org.MustGetTokenByName("storefront")
+	session.UserId = mallory.Id()
+	session.ExpirationTime = time.Now().Add(time.Hour).Unix()
+	code, body := s.call(t, "PATCH", "/v1/account", `{"email":"Victim@example.com"}`, session.Encode(s.org.SecretKey))
+	if code != http.StatusBadRequest {
+		t.Fatalf("got %d: %s", code, body)
+	}
+	kept := user.New(db)
+	if err := kept.GetById(mallory.Id()); err != nil || kept.Email == victim.Email {
+		t.Fatalf("the address was taken: %v %q", err, kept.Email)
+	}
+}
+
+// A member with no rights changes nothing.
+func TestAdjustingStockNeedsWritePermission(t *testing.T) {
+	s := bootKeyedShop(t)
+	key := s.org.AddToken("nobody", permission.ReadCoupon)
+	if err := s.org.Update(); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := s.call(t, "POST", "/v1/inventorylevel/x/adjust", `{"adjustment":5}`, key); code != http.StatusForbidden {
+		t.Fatalf("got %d: %s", code, body)
 	}
 }

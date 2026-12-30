@@ -11,6 +11,7 @@ import (
 	"hanzo.ai/commerce/models/customergroupmembership"
 	"hanzo.ai/commerce/util/json"
 	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/permission"
 	"hanzo.ai/commerce/util/rest"
 )
 
@@ -19,10 +20,12 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	// These act on the org's records: they need a principal of the org. Each
 	// money or staff action checks its own authority inside.
 	principal := middleware.Principal()
+	// Changing a record needs the store's write permission.
+	writer := middleware.Principal(permission.Admin, permission.WriteStore)
 
 	api := rest.New(customergroupModel.CustomerGroup{})
-	api.POST("/:customergroupid/members", principal, namespaced, AddMember)
-	api.DELETE("/:customergroupid/members/:userId", principal, namespaced, RemoveMember)
+	api.POST("/:customergroupid/members", writer, namespaced, AddMember)
+	api.DELETE("/:customergroupid/members/:userId", writer, namespaced, RemoveMember)
 	api.GET("/:customergroupid/members", principal, namespaced, ListMembers)
 	api.Route(router, args...)
 
