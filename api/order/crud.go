@@ -1,6 +1,9 @@
 package order
 
 import (
+	"maps"
+	"strings"
+
 	"zap-proto.io/zip"
 
 	"hanzo.ai/commerce/datastore"
@@ -89,6 +92,7 @@ func Patch(c *zip.Ctx) error {
 	}
 
 	held := *ord
+	held.Metadata = maps.Clone(ord.Metadata) // decoding writes into ord's map
 
 	// Decode response body to create new order
 	if err := json.DecodeBytes(c.Body(), ord); err != nil {
@@ -109,10 +113,24 @@ func Patch(c *zip.Ctx) error {
 	}
 }
 
-// keepPayment puts back on ord what was paid on it, as held has it.
+// keepPayment puts back on ord what was paid on it, as held has it: the payment
+// fields and the metadata a checkout keeps its state in.
 func keepPayment(ord, held *order.Order) {
 	ord.PaymentStatus, ord.Paid, ord.Refunded = held.PaymentStatus, held.Paid, held.Refunded
 	if ord.PaymentStatus == "" {
 		ord.PaymentStatus = payment.Unpaid
 	}
+	maps.DeleteFunc(ord.Metadata, func(k string, _ any) bool { return checkoutKey(k) })
+	for k, v := range held.Metadata {
+		if checkoutKey(k) {
+			if ord.Metadata == nil {
+				ord.Metadata = map[string]any{}
+			}
+			ord.Metadata[k] = v
+		}
+	}
 }
+
+// checkoutKey is a metadata key the server's checkouts own: "_…" of the native
+// checkout, and the retail core's.
+func checkoutKey(k string) bool { return strings.HasPrefix(k, "_") || k == "retail" }
