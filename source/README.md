@@ -1,6 +1,6 @@
 # `source/` — Multi-Store Bidirectional Storefront Connectors
 
-`source/` implements Hanzo Commerce's multi-store bidirectional sync engine (`1 Org : N Connected Stores`), mounted under `/v1/source/*`.
+`source/` implements Hanzo Commerce's multi-store bidirectional sync engine (`1 Org : N Connected Stores`), mounted under `/v1/commerce/source/*`.
 
 ## Packages
 
@@ -19,7 +19,7 @@ store's history, later repairs what never arrived, then writes what is switched 
 
 ## Endpoints
 
-- `GET|POST /v1/source/sources`, `GET|PATCH|DELETE /v1/source/sources/:sourceid`, `POST /v1/source/sources/:sourceid/reconcile`
-- `POST /v1/source/publish/:kind` (`product`, `coupon`, `inventory`, `fulfillment`, `refund`, `consent`, `campaign`)
-- `GET /v1/source/shopify/app`, `POST /v1/source/shopify/{session,link,pixel,webhook,flow}`, `GET|POST /v1/source/shopify/callback`
-- `POST /v1/source/woocommerce/{connect,ingest,sync,webhook,export,erase,outbound}`
+- `GET|POST /v1/commerce/source/sources`, `GET|PATCH|DELETE /v1/commerce/source/sources/:sourceid`, `POST /v1/commerce/source/sources/:sourceid/reconcile`
+- `POST /v1/commerce/source/publish/:kind` (`product`, `coupon`, `inventory`, `fulfillment`, `refund`, `consent`, `campaign`)
+- `GET /v1/commerce/source/shopify/app`, `POST /v1/commerce/source/shopify/{session,link,pixel,webhook,flow}`, `GET|POST /v1/commerce/source/shopify/callback`
+- `POST /v1/commerce/source/woocommerce/{connect,ingest,sync,webhook,export,erase,outbound}`

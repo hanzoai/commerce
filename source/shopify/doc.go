@@ -1,7 +1,7 @@
 // Copyright (c) 2014-present Hanzo AI, Inc.
 // Licensed under MIT OR Apache-2.0. See LICENSE-MIT and LICENSE-APACHE.
 
-// Package shopify implements Hanzo for Shopify (/v1/source/shopify/*):
+// Package shopify implements Hanzo for Shopify (/v1/commerce/source/shopify/*):
 // App Bridge session JWT verification, managed-installation token exchange,
 // HMAC-verified webhooks, Flow actions and triggers, web pixel activation, and
 // Admin GraphQL 2026-10 sync.

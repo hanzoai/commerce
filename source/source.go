@@ -2,7 +2,7 @@
 // Licensed under MIT OR Apache-2.0. See LICENSE-MIT and LICENSE-APACHE.
 
 // Package source mounts Hanzo Commerce's multi-store bidirectional storefront
-// connectors under source/* of the host's API group (/v1 standalone):
+// connectors under source/* of the host's API group (/v1/commerce):
 //   - source/sources       (1 Org : N StoreSource CRUD, health & reconcile)
 //   - source/publish/:kind (canonical catalog/coupon/inventory/fulfillment/refund/consent fan-out)
 //   - source/shopify/*     (App Home, session JWT, IAM link/callback, pixel, webhooks, Flow, GraphQL 2026-10)

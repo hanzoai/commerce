@@ -150,8 +150,8 @@ it.
   replaced, discount codes created and disabled. Orders are never written.
 - A store is bound to its shop with proof (session token or an Admin token that
   shop accepts), staff only. Addresses follow from `<shop>.myshopify.com`.
-- A host that embeds commerce mounts `source.Route` and `checkout.RouteSessions`
-  (and imports `api/store`); `Mount` serves neither.
+- A host that embeds commerce mounts `source.Route` and `api/checkout.Route` (the
+  session entry point alone) and imports `api/store`; `Mount` serves neither.
 - The one Shopify test double is `source/shopify/shopifytest`; `./serve` runs it on
   loopback for a local stack, and commerce reaches it when started with
   `SHOPIFY_ORIGIN` (loopback only). Sources need `COMMERCE_SECRET` or a KMS seal
