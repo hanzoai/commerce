@@ -31,7 +31,7 @@ func TestPayingOnThePageSendsTheWebhooks(t *testing.T) {
 
 	shop := shopifytest.New(shopifytest.Data{Shop: "d.myshopify.com", Products: []shopifytest.Product{{ID: 1, Title: "Tee",
 		Variants: []shopifytest.Variant{{ID: 2, SKU: "TEE", Title: "M", Price: "40.00", Stock: 3, InventoryItemID: 9}}}}}, "s3cret")
-	shop.Webhook, shop.Return = commerce.URL, "http://127.0.0.1:9642/order/{cart}"
+	shop.Webhook, shop.Return = commerce.URL, "http://127.0.0.1:9642/order/{cart}/confirmed"
 	srv := httptest.NewServer(shop)
 	defer srv.Close()
 
@@ -53,7 +53,7 @@ func TestPayingOnThePageSendsTheWebhooks(t *testing.T) {
 		t.Fatalf("checkout page: %s", page)
 	}
 	done := read(http.PostForm(at, url.Values{"deliver": {"reorder"}}))
-	if !strings.Contains(done, "http://127.0.0.1:9642/order/cart_1") {
+	if !strings.Contains(done, "http://127.0.0.1:9642/order/cart_1/confirmed") {
 		t.Fatalf("no way back: %s", done)
 	}
 	want := "inventory_levels/update orders/paid orders/updated"

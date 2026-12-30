@@ -6,7 +6,7 @@
 //	SHOPIFY_DOUBLE_SECRET=<webhook secret> go run ./source/shopify/shopifytest/serve \
 //	  -data shop.json -listen 127.0.0.1:9651 \
 //	  -webhook http://127.0.0.1:8080/v1/commerce/source/shopify/webhook \
-//	  -return 'http://127.0.0.1:9642/order/{cart}'
+//	  -return 'http://127.0.0.1:9642/order/{cart}/confirmed'
 //
 // The commerce it serves is started with SHOPIFY_ORIGIN=http://127.0.0.1:9651.
 // It listens on loopback only.

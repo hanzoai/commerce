@@ -95,7 +95,7 @@ type Shop struct {
 	Secret  string
 	Webhook string
 	// Return is the storefront address shown after paying; "{cart}" becomes
-	// commerce's cart id.
+	// commerce's cart id, which is the checkout session's id.
 	Return string
 	// Send delivers a webhook; nil is http.DefaultClient.
 	Send func(*http.Request) (*http.Response, error)

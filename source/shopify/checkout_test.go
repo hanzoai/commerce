@@ -50,8 +50,14 @@ func TestBasketBecomesAShopifyCheckout(t *testing.T) {
 	if got := e.shop.Mutations(); len(got) != 0 {
 		t.Fatalf("an ingest-only store was written: %v", got)
 	}
-	if code, body := (&buyer{e: e, cart: b.cart}).checkout(); code != http.StatusNotFound {
-		t.Fatalf("a stranger checks the cart out: %d %s", code, body)
+	// Knowing the cart id is not enough: the server wants the cart's secret.
+	for name, secret := range map[string]string{"none": "", "another cart's": e.basket("", 1, v).secret} {
+		if code, body := (&buyer{e: e, cart: b.cart, secret: secret}).checkout(); code != http.StatusNotFound {
+			t.Fatalf("secret %s: a stranger checks the cart out: %d %s", name, code, body)
+		}
+	}
+	if len(e.shop.Carts()) != 1 {
+		t.Fatalf("a stranger made a Shopify cart: %d", len(e.shop.Carts()))
 	}
 }
 
