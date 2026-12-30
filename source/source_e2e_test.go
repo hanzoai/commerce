@@ -40,8 +40,8 @@ type mockShopifyServer struct {
 
 // newMockShopifyServer is the test double holding the variant the stores sell:
 // 17 left once the paid order is counted.
-func newMockShopifyServer() *mockShopifyServer {
-	shop := shopifytest.New(shopifytest.Data{Products: []shopifytest.Product{{ID: 555, Variants: []shopifytest.Variant{
+func newMockShopifyServer(domain string) *mockShopifyServer {
+	shop := shopifytest.New(shopifytest.Data{Shop: domain, Products: []shopifytest.Product{{ID: 555, Variants: []shopifytest.Variant{
 		{ID: 777, SKU: "CD-HOODIE-ASH", Price: "120.00", Stock: 17, InventoryItemID: 31},
 	}}}}, "")
 	return &mockShopifyServer{Shop: shop, srv: httptest.NewServer(shop)}
@@ -78,9 +78,9 @@ func TestMultiStoreBidirectionalE2E(t *testing.T) {
 	})
 	_ = iammiddleware.Init(nil)
 
-	shopify1 := newMockShopifyServer()
+	shopify1 := newMockShopifyServer("carbondistrict-us.myshopify.com")
 	defer shopify1.srv.Close()
-	shopify2 := newMockShopifyServer()
+	shopify2 := newMockShopifyServer("carbondistrict-eu.myshopify.com")
 	defer shopify2.srv.Close()
 
 	const (
@@ -96,7 +96,9 @@ func TestMultiStoreBidirectionalE2E(t *testing.T) {
 	bundle := source.NewBundle(shopify.Config{
 		ClientID:     "abcdef0123456789abcdef0123456789",
 		ClientSecret: shopifySecret,
-	}, eng, shopify1.srv.Client())
+	}, eng, (&shopifytest.Network{Shops: map[string]string{
+		"carbondistrict-us.myshopify.com": shopify1.srv.URL, "carbondistrict-eu.myshopify.com": shopify2.srv.URL,
+	}}).Client())
 	bundle.Shopify.Now = func() time.Time { return now }
 	bundle.WooCommerce.Now = func() time.Time { return now }
 
@@ -133,7 +135,6 @@ func TestMultiStoreBidirectionalE2E(t *testing.T) {
 		"writes":             hub.WriteKinds,
 		"webhookSecret":      shopifySecret,
 		"externalLocationId": "gid://shopify/Location/101",
-		"endpointUrl":        shopify1.srv.URL,
 		"accessToken":        "shpat_us_secret",
 	})
 	if r1.StatusCode != http.StatusCreated {
@@ -150,7 +151,6 @@ func TestMultiStoreBidirectionalE2E(t *testing.T) {
 		"writes":             hub.WriteKinds,
 		"webhookSecret":      shopifySecret,
 		"externalLocationId": "gid://shopify/Location/202",
-		"endpointUrl":        shopify2.srv.URL,
 		"accessToken":        "shpat_eu_secret",
 	})
 	if r2.StatusCode != http.StatusCreated {
@@ -497,7 +497,7 @@ func TestBidirectionalWritebacksAndSignedWooPush(t *testing.T) {
 	})
 	_ = iammiddleware.Init(nil)
 
-	shopifySrv := newMockShopifyServer()
+	shopifySrv := newMockShopifyServer("wb.myshopify.com")
 	defer shopifySrv.srv.Close()
 
 	var wooPushOps []string
@@ -542,7 +542,7 @@ func TestBidirectionalWritebacksAndSignedWooPush(t *testing.T) {
 	bundle := source.NewBundle(shopify.Config{
 		ClientID:     "0123456789abcdef0123456789abcdef",
 		ClientSecret: "shpss_wb_secret",
-	}, eng, shopifySrv.srv.Client())
+	}, eng, (&shopifytest.Network{Shops: map[string]string{"wb.myshopify.com": shopifySrv.srv.URL}}).Client())
 
 	app := zip.New(zip.Config{DisableStartupMessage: true})
 	bundle.Mount(app.Group("/v1"))
@@ -568,7 +568,6 @@ func TestBidirectionalWritebacksAndSignedWooPush(t *testing.T) {
 		"shop":        "wb.myshopify.com",
 		"syncMode":    "bidirectional",
 		"writes":      hub.WriteKinds,
-		"endpointUrl": shopifySrv.srv.URL,
 		"accessToken": "shpat_wb",
 	})
 	connResp := postAdmin("/v1/source/woocommerce/connect", map[string]any{

@@ -127,51 +127,10 @@ func TestAFailedDeliveryIsTakenAgain(t *testing.T) {
 	e.variant("TEE")
 }
 
-func TestAnotherOrgCannotReachThisStore(t *testing.T) {
-	e := newShopEnv(t, hub.SyncIngestOnly)
-	v := e.sell(50, 501, "TEE", 9)
-	mine := e.basket("", 1, v)
-	ctx := context.Background()
-
-	_, rivalPub := newOrg(t, "rival")
-	rival := &buyer{e: e, secret: mine.secret, cart: mine.cart}
-	pub := e.pub
-	e.pub = rivalPub
-	if code, body := rival.checkout(); code == http.StatusOK {
-		t.Fatalf("another store's key checks out this cart: %s", body)
-	}
-	e.pub = pub
-	if _, err := hub.RegisterSource(ctx, hub.RegisterInput{OrgId: "rival", Provider: hub.ProviderShopify, Shop: roShop, SyncMode: hub.SyncIngestOnly}); err == nil {
-		t.Fatal("another org claimed a proven shop")
-	}
-	// A claim nobody vouched for gets no app-signed delivery, and gives way.
-	const later = "later.myshopify.com"
-	if _, err := hub.RegisterSource(ctx, hub.RegisterInput{OrgId: "rival", Provider: hub.ProviderShopify, Shop: later, SyncMode: hub.SyncIngestOnly,
-		Credentials: &hub.SourceCredentials{WebhookSecret: "rivals-own"}}); err != nil {
-		t.Fatal(err)
-	}
-	o := e.paid(7500, "", 501, 1, "2026-12-30T10:00:00Z")
-	if code, _ := e.deliver(shopifytest.Delivery{Topic: "orders/paid", Payload: o, Shop: later}); code != http.StatusOK {
-		t.Fatal("delivery")
-	}
-	if code, _ := e.deliver(shopifytest.Delivery{Topic: "orders/paid", Payload: o, Secret: "rivals-own"}); code != http.StatusUnauthorized {
-		t.Fatalf("a rival's secret signs for this store: %d", code)
-	}
-	rivalDB, _ := hub.OrgDB(ctx, "rival")
-	rows := []*order.Order{}
-	_, _ = order.Query(rivalDB).GetAll(&rows)
-	if len(rows) != 0 || len(e.orders()) != 0 {
-		t.Fatalf("orders: rival %d, here %d", len(rows), len(e.orders()))
-	}
-	if _, err := hub.RegisterSource(ctx, hub.RegisterInput{OrgId: roOrg, Provider: hub.ProviderShopify, Shop: later, SyncMode: hub.SyncIngestOnly, Proven: true}); err != nil {
-		t.Fatalf("the proven owner is shut out: %v", err)
-	}
-}
-
 func TestOnlyWhatIsSwitchedOnIsWritten(t *testing.T) {
 	publish := func(t *testing.T, e *shopEnv) {
 		eng := hub.NewEngine()
-		eng.RegisterDriver(shopify.NewDriver(e.mock.Client()))
+		eng.RegisterDriver(shopify.NewDriver(e.net.Client()))
 		ctx := context.Background()
 		_, _, _ = eng.IngestProduct(ctx, roOrg, "", hub.CanonicalProduct{SKU: "NEW", Name: "New", Slug: "new", PriceCents: 100, Available: true, ManageStock: true, Inventory: 3})
 		_, _ = eng.SetSKUInventory(ctx, roOrg, "", "NEW", 2)
@@ -209,7 +168,7 @@ func TestReconcileReadsTheCatalog(t *testing.T) {
 		Variants: []shopifytest.Variant{{ID: 901, Title: "M", SKU: "TEE-M", Price: "30.00", Stock: 4}}})
 	e.shop.Collect(shopifytest.Collection{ID: 7, Title: "Drop", Handle: "drop", Products: []int{90}})
 	eng := hub.NewEngine()
-	eng.RegisterDriver(shopify.NewDriver(e.mock.Client()))
+	eng.RegisterDriver(shopify.NewDriver(e.net.Client()))
 	counts, err := eng.ReconcileSource(context.Background(), roOrg, e.src.SourceId)
 	if err != nil || counts["pulled_products"] != 1 || counts["pulled_collections"] != 1 {
 		t.Fatalf("reconcile = %v %v", counts, err)

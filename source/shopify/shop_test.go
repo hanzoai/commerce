@@ -78,7 +78,7 @@ func newShopEnv(t *testing.T, mode string, writes ...string) *shopEnv {
 	e.db = datastore.NewNamespaced(e.org.Namespaced(context.Background()))
 
 	prev := storeApi.ShopifyCarts
-	storeApi.ShopifyCarts = shopify.NewDriver(h.mock.Client())
+	storeApi.ShopifyCarts = shopify.NewDriver(h.net.Client())
 	t.Cleanup(func() { storeApi.ShopifyCarts = prev })
 
 	h.app = zip.New(zip.Config{DisableStartupMessage: true})
@@ -88,7 +88,7 @@ func newShopEnv(t *testing.T, mode string, writes ...string) *shopEnv {
 	v1.Use(iammiddleware.IAMTokenRequired())
 	checkoutApi.Route(v1)
 	storeApi.RouteCore(v1, middleware.TokenRequired())
-	svc := shopify.NewService(shopify.Config{ClientID: roClientID, ClientSecret: roClientSecret}, hub.NewEngine(), h.mock.Client())
+	svc := shopify.NewService(shopify.Config{ClientID: roClientID, ClientSecret: roClientSecret}, hub.NewEngine(), h.net.Client())
 	svc.MountRoutes(v1.Group("/source"))
 	h.shop.Webhook = "/v1/source/shopify/webhook"
 	h.shop.Send = func(req *http.Request) (*http.Response, error) {
@@ -98,7 +98,7 @@ func newShopEnv(t *testing.T, mode string, writes ...string) *shopEnv {
 
 	e.src, err = hub.RegisterSource(context.Background(), hub.RegisterInput{
 		OrgId: roOrg, Provider: hub.ProviderShopify, Shop: roShop, SyncMode: mode, Currency: "EUR",
-		EndpointURL: h.mock.URL, Proven: true, Writes: &writes,
+		Proven: true, Writes: &writes,
 		Credentials: &hub.SourceCredentials{AccessToken: "shpat_token"},
 	})
 	if err != nil {
@@ -281,3 +281,5 @@ func (e *shopEnv) signedIn(sub string) string {
 	}
 	return s
 }
+
+func jsonBody(v any) ([]byte, error) { return json.Marshal(v) }

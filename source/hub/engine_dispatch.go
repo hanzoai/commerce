@@ -290,9 +290,7 @@ func (e *Engine) ReconcileSource(ctx context.Context, orgId, sourceId string) (m
 			counts["coupons"]++
 		}
 	}
-	src.LastBackfillStatus = "COMPLETED"
-	src.LastSyncedAt = time.Now().UTC()
-	_ = src.Put()
+	_ = Update(ctx, orgId, sourceId, func(s *StoreSource) { s.LastBackfillStatus, s.LastSyncedAt = "COMPLETED", time.Now().UTC() })
 	return counts, nil
 }
 
@@ -362,22 +360,22 @@ func MarkJobApplied(ctx context.Context, orgDB *datastore.Datastore, dst *StoreS
 	if job.CanonicalId != "" {
 		_ = RecordOutboundApplied(orgDB, dst.OrgId, dst.SourceId, job.EntityKind, job.CanonicalId, job.ExternalId, job.PayloadHash)
 	}
-	switch job.Operation {
-	case OpProductUpsert, OpProductDelete, OpCollectionUpsert:
-		dst.ProductsWritten++
-	case OpInventorySet:
-		dst.InventoryWritten++
-	case OpCouponUpsert:
-		dst.CouponsWritten++
-	case OpFulfillmentCreate, OpRefundCreate:
-		dst.OrdersWritten++
-	case OpCustomerConsent, OpCampaignActivity:
-		dst.CustomersWritten++
-	}
-	dst.LastSyncedAt = time.Now().UTC()
-	dst.LastError = ""
-	dst.SetId(StoreSourceStorageID(dst.SourceId))
-	return dst.Put()
+	// The source is changed as it is now stored: a disconnect meanwhile stays.
+	return Update(ctx, dst.OrgId, dst.SourceId, func(now *StoreSource) {
+		switch job.Operation {
+		case OpProductUpsert, OpProductDelete, OpCollectionUpsert:
+			now.ProductsWritten++
+		case OpInventorySet:
+			now.InventoryWritten++
+		case OpCouponUpsert:
+			now.CouponsWritten++
+		case OpFulfillmentCreate, OpRefundCreate:
+			now.OrdersWritten++
+		case OpCustomerConsent, OpCampaignActivity:
+			now.CustomersWritten++
+		}
+		now.LastSyncedAt, now.LastError = time.Now().UTC(), ""
+	})
 }
 
 func (e *Engine) upsertCanonicalInventory(orgDB *datastore.Datastore, sku, title, locationID string, qty int) {

@@ -5,6 +5,9 @@ package hub
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,6 +17,7 @@ import (
 	"hanzo.ai/commerce/models/cart"
 	"hanzo.ai/commerce/models/idempotencykey"
 	"hanzo.ai/commerce/models/lineitem"
+	"hanzo.ai/commerce/models/mixin"
 	"hanzo.ai/commerce/models/order"
 	"hanzo.ai/commerce/models/payment"
 	"hanzo.ai/commerce/models/types/currency"
@@ -23,9 +27,12 @@ import (
 const orderSourceTime = "source_updated_at"
 
 // IngestOrder records an order an external store took. Deliveries repeat and
-// arrive out of order, so what has happened to an order never un-happens here:
-// paid stays paid, cancelled stays cancelled, refunds only grow, and a payload
-// older than what is applied changes nothing else.
+// arrive out of order, on any server, so what has happened to an order never
+// un-happens here: paid stays paid, cancelled stays cancelled, refunds only
+// grow, and a payload older than what is applied changes nothing else.
+//
+// A Shopify order's id is made from the store and its id there, and it is
+// written only if unchanged since read: one order per Shopify order.
 //
 // An order that names a cart handed to the same store's checkout becomes that
 // cart's order, once, and belongs to the shopper who started it. The name is
@@ -48,9 +55,9 @@ func (e *Engine) IngestOrder(ctx context.Context, orgId, originSourceId string, 
 	if err != nil {
 		return nil, false, err
 	}
-
-	e.orderMu.Lock()
-	defer e.orderMu.Unlock()
+	if shopify && in.ExternalId == "" {
+		return nil, false, errors.New("source: an order needs its id")
+	}
 
 	hash := HashValue(struct {
 		Status   string         `json:"status"`
@@ -59,35 +66,131 @@ func (e *Engine) IngestOrder(ctx context.Context, orgId, originSourceId string, 
 		Refunded currency.Cents `json:"refunded"`
 	}{in.Status, in.Paid, in.TotalCents, in.RefundedCents})
 
-	cid := in.CanonicalId
-	if cid == "" && originSourceId != "" && in.ExternalId != "" {
-		cid, _ = ResolveCanonicalID(orgDB, originSourceId, EntityOrder, in.ExternalId)
-	}
 	var ord *order.Order
-	if cid != "" {
-		o := order.New(orgDB)
-		if err := o.GetById(cid); err == nil {
-			ord = o
+	isNew, written := false, false
+	for range mixin.Rounds() {
+		ord, isNew = nil, false
+		if shopify {
+			id := externalOrderID(originSourceId, in.ExternalId)
+			held := order.New(orgDB)
+			switch err := held.Get(orgDB.NewKey(held.Kind(), id, 0, nil)); {
+			case err == nil:
+				ord = held
+			case errors.Is(err, datastore.ErrNoSuchEntity):
+				ord, isNew = order.New(orgDB), true
+				if err := ord.SetKey(orgDB.NewKey(ord.Kind(), id, 0, nil)); err != nil {
+					return nil, false, err
+				}
+			default:
+				return nil, false, err
+			}
+		} else {
+			cid := in.CanonicalId
+			if cid == "" && originSourceId != "" && in.ExternalId != "" {
+				cid, _ = ResolveCanonicalID(orgDB, originSourceId, EntityOrder, in.ExternalId)
+			}
+			if cid != "" {
+				held := order.New(orgDB)
+				if err := held.GetById(cid); err == nil {
+					ord = held
+				}
+			}
+			if ord != nil && originSourceId != "" {
+				if echo, _ := CheckEcho(orgDB, orgId, originSourceId, EntityOrder, ord.Id(), in.ExternalId, hash); echo {
+					return ord, true, nil
+				}
+			}
+			if ord == nil {
+				ord, isNew = order.New(orgDB), true
+			}
 		}
+		if err := applyOrder(orgDB, ord, origin, originSourceId, in, isNew); err != nil {
+			return nil, false, err
+		}
+		if isNew && shopify && in.CartId != "" {
+			h, err := claimHandoff(orgDB, originSourceId, in, externalOrderID(originSourceId, in.ExternalId))
+			if err != nil {
+				return nil, false, err
+			}
+			if h != nil {
+				ord.CartId, ord.UserId = h.CartId, h.Shopper
+			}
+		}
+		if shopify {
+			ok, err := ord.Swap()
+			if err != nil {
+				return nil, false, err
+			}
+			if !ok {
+				continue // another server wrote it first: read it again
+			}
+		} else if isNew {
+			if err := ord.Create(); err != nil {
+				return nil, false, err
+			}
+		} else if err := ord.Put(); err != nil {
+			return nil, false, err
+		}
+		written = true
+		break
 	}
-	// Orders are never written to Shopify, so there is no echo of one.
-	if !shopify && originSourceId != "" && ord != nil {
-		if echo, _ := CheckEcho(orgDB, orgId, originSourceId, EntityOrder, ord.Id(), in.ExternalId, hash); echo {
-			return ord, true, nil
+	if !written {
+		return nil, false, errors.New("source: order changed too often to record")
+	}
+	if shopify && ord.CartId != "" && ord.PaymentStatus != payment.Unpaid {
+		if err := finishCart(orgDB, ord.CartId, ord.Id()); err != nil {
+			return nil, false, err
 		}
 	}
 
-	isNew := ord == nil
+	if originSourceId != "" {
+		if err := RecordInbound(orgDB, orgId, originSourceId, EntityOrder, ord.Id(), in.ExternalId, hash); err != nil {
+			return nil, false, err
+		}
+		_ = Update(ctx, orgId, originSourceId, func(s *StoreSource) {
+			if isNew && !in.Test {
+				s.OrdersRead++
+			}
+			s.LastSyncedAt = time.Now().UTC()
+		})
+	}
+
+	// Shopify owns its stock on hand and says so itself (inventory_levels). For
+	// another store a paid order moves the shared SKU stock, once.
+	if !shopify && in.Paid && !in.Test && len(in.Lines) > 0 {
+		guardKey := ord.Id()
+		if originSourceId != "" && in.ExternalId != "" {
+			guardKey = originSourceId + ":" + in.ExternalId
+		}
+		rec, replay, gerr := idempotencykey.Begin(orgDB, "source-order-stock", guardKey)
+		if gerr == nil && !replay {
+			for _, ln := range in.Lines {
+				if strings.TrimSpace(ln.SKU) == "" || ln.Quantity <= 0 {
+					continue
+				}
+				_, _ = e.AdjustSKUInventory(ctx, orgId, originSourceId, ln.SKU, -ln.Quantity)
+			}
+			_ = idempotencykey.Complete(rec, "applied")
+		}
+	}
+
+	return ord, false, nil
+}
+
+// externalOrderID is the commerce id of a store's order.
+func externalOrderID(sourceID, externalID string) string {
+	sum := sha256.Sum256([]byte(sourceID + "\x00" + externalID))
+	return "ord_ext_" + hex.EncodeToString(sum[:16])
+}
+
+// applyOrder merges what in says into ord.
+func applyOrder(db *datastore.Datastore, ord *order.Order, origin *StoreSource, sourceID string, in CanonicalOrder, isNew bool) error {
 	stale := false
 	if isNew {
-		ord = order.New(orgDB)
 		ord.Status = order.Open
-	} else {
-		// Init again would reset the loaded order's status to the defaults.
-		if at, ok := ord.Metadata[orderSourceTime].(string); ok && !in.UpdatedAt.IsZero() {
-			if seen, err := time.Parse(time.RFC3339Nano, at); err == nil {
-				stale = in.UpdatedAt.Before(seen)
-			}
+	} else if at, ok := ord.Metadata[orderSourceTime].(string); ok && !in.UpdatedAt.IsZero() {
+		if seen, err := time.Parse(time.RFC3339Nano, at); err == nil {
+			stale = in.UpdatedAt.Before(seen)
 		}
 	}
 	if ord.Metadata == nil {
@@ -95,10 +198,11 @@ func (e *Engine) IngestOrder(ctx context.Context, orgId, originSourceId string, 
 	}
 	paid := ord.PaymentStatus == payment.Paid || ord.PaymentStatus == payment.Refunded || in.Paid
 	if !stale {
-		if err := describeOrder(orgDB, ord, origin, originSourceId, in); err != nil {
-			return nil, false, err
+		if err := describeOrder(db, ord, origin, sourceID, in); err != nil {
+			return err
 		}
 	}
+	ord.Test = ord.Test || in.Test
 	switch status := strings.ToLower(in.Status); {
 	case ord.Status == order.Cancelled:
 	case status == "cancelled" || status == "canceled":
@@ -119,72 +223,32 @@ func (e *Engine) IngestOrder(ctx context.Context, orgId, originSourceId string, 
 			ord.PaymentStatus = payment.Refunded
 		}
 	}
+	return nil
+}
 
-	var handoff *Handoff
-	if isNew && shopify && in.CartId != "" {
-		if handoff, err = GetHandoff(orgDB, originSourceId, in.CartId); err != nil {
-			return nil, false, err
-		}
-		if handoff != nil && handoff.OrderId == "" && slices.ContainsFunc(in.Lines, func(l CanonicalOrderLine) bool {
-			return slices.Contains(handoff.Variants, l.ExternalVariantId)
+// claimHandoff gives the hand-off of in's cart to orderID, when the cart was
+// handed to this store and no other order has it.
+func claimHandoff(db *datastore.Datastore, sourceID string, in CanonicalOrder, orderID string) (*Handoff, error) {
+	for range mixin.Rounds() {
+		h, err := GetHandoff(db, sourceID, in.CartId)
+		if err != nil || h == nil || !slices.ContainsFunc(in.Lines, func(l CanonicalOrderLine) bool {
+			return slices.Contains(h.Variants, l.ExternalVariantId)
 		}) {
-			ord.CartId, ord.UserId = handoff.CartId, handoff.Shopper
-		} else {
-			handoff = nil
+			return nil, err
 		}
-	}
-
-	if isNew {
-		err = ord.Create()
-	} else {
-		err = ord.Put()
-	}
-	if err != nil {
-		return nil, false, err
-	}
-	if handoff != nil {
-		handoff.OrderId = ord.Id()
-		if err := handoff.Put(); err != nil {
-			return nil, false, err
-		}
-	}
-	if shopify && ord.CartId != "" && paid {
-		if err := finishCart(orgDB, ord.CartId, ord.Id()); err != nil {
-			return nil, false, err
-		}
-	}
-
-	if originSourceId != "" {
-		if err := RecordInbound(orgDB, orgId, originSourceId, EntityOrder, ord.Id(), in.ExternalId, hash); err != nil {
-			return nil, false, err
-		}
-		if isNew {
-			origin.OrdersRead++
-		}
-		origin.LastSyncedAt = time.Now().UTC()
-		_ = origin.Put()
-	}
-
-	// Shopify owns its stock on hand and says so itself (inventory_levels). For
-	// another store a paid order moves the shared SKU stock, once.
-	if !shopify && in.Paid && len(in.Lines) > 0 {
-		guardKey := ord.Id()
-		if originSourceId != "" && in.ExternalId != "" {
-			guardKey = originSourceId + ":" + in.ExternalId
-		}
-		rec, replay, gerr := idempotencykey.Begin(orgDB, "source-order-stock", guardKey)
-		if gerr == nil && !replay {
-			for _, ln := range in.Lines {
-				if strings.TrimSpace(ln.SKU) == "" || ln.Quantity <= 0 {
-					continue
-				}
-				_, _ = e.AdjustSKUInventory(ctx, orgId, originSourceId, ln.SKU, -ln.Quantity)
+		switch h.OrderId {
+		case orderID:
+			return h, nil
+		case "":
+			h.OrderId = orderID
+			if ok, err := h.Swap(); err != nil || ok {
+				return h, err
 			}
-			_ = idempotencykey.Complete(rec, "applied")
+		default:
+			return nil, nil
 		}
 	}
-
-	return ord, false, nil
+	return nil, errors.New("source: cart hand-off changed too often")
 }
 
 // describeOrder writes what the order is: who, what and how much.
@@ -255,15 +319,21 @@ func describeOrder(db *datastore.Datastore, ord *order.Order, origin *StoreSourc
 	return nil
 }
 
-// finishCart marks the cart ordered. A cart already ordered keeps its order.
+// finishCart marks the cart ordered, once: a cart already ordered keeps its
+// order.
 func finishCart(db *datastore.Datastore, cartID, orderID string) error {
-	car := cart.New(db)
-	if err := car.Get(db.NewKey(car.Kind(), cartID, 0, nil)); err != nil {
-		return err
+	for range mixin.Rounds() {
+		car := cart.New(db)
+		if err := car.Get(db.NewKey(car.Kind(), cartID, 0, nil)); err != nil {
+			return err
+		}
+		if car.Status == cart.Ordered {
+			return nil
+		}
+		car.Status, car.OrderId = cart.Ordered, orderID
+		if ok, err := car.Swap(); err != nil || ok {
+			return err
+		}
 	}
-	if car.Status == cart.Ordered {
-		return nil
-	}
-	car.Status, car.OrderId = cart.Ordered, orderID
-	return car.Update()
+	return errors.New("source: cart changed too often to finish")
 }

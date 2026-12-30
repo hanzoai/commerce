@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -17,6 +18,7 @@ import (
 
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/mixin"
 	"hanzo.ai/commerce/models/stocklocation"
 )
 
@@ -42,7 +44,9 @@ type RegisterInput struct {
 	Credentials        *SourceCredentials
 	// Writes replaces what may be written to the store; nil keeps it.
 	Writes *[]string
-	// Proven is set only by a path Shopify authenticated.
+	// Proven is set by a caller that authenticated the shop itself (Shopify's
+	// session token). Without it a Shopify store is bound only when its own
+	// access token is accepted by that shop.
 	Proven bool
 }
 
@@ -94,6 +98,45 @@ func checkReadOnly(ctx context.Context, src *StoreSource, token string) error {
 	return g(ctx, src, token)
 }
 
+var (
+	ErrBadShop   = errors.New("source: a Shopify shop is <name>.myshopify.com")
+	ErrFixedShop = errors.New("source: a store stays bound to its shop; connect another store instead")
+	ErrUnproven  = errors.New("source: connecting a shop needs an access token that shop accepts")
+	ErrNoAddress = errors.New("source: a Shopify store's address follows from its shop and cannot be set")
+)
+
+var shopifyShopRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*\.myshopify\.com$`)
+
+// IsShopifyShop reports whether shop is a shop's permanent domain, the only
+// name a Shopify address is ever built from.
+func IsShopifyShop(shop string) bool { return shopifyShopRe.MatchString(shop) }
+
+// ShopVerifier proves that token is accepted by shop.
+type ShopVerifier func(ctx context.Context, shop, token string) error
+
+var shopVerifiers = map[string]ShopVerifier{}
+
+// SetShopVerifier installs provider's ShopVerifier for the whole process.
+func SetShopVerifier(provider string, v ShopVerifier) {
+	readOnlyGuardsMu.Lock()
+	defer readOnlyGuardsMu.Unlock()
+	shopVerifiers[provider] = v
+}
+
+// prove refuses to bind a Shopify shop nobody has shown they run.
+func prove(ctx context.Context, shop string, creds *SourceCredentials) error {
+	readOnlyGuardsMu.RLock()
+	v := shopVerifiers[ProviderShopify]
+	readOnlyGuardsMu.RUnlock()
+	if v == nil || creds == nil || creds.AccessToken == "" {
+		return ErrUnproven
+	}
+	if err := v(ctx, shop, creds.AccessToken); err != nil {
+		return fmt.Errorf("%w: %v", ErrUnproven, err)
+	}
+	return nil
+}
+
 // RegisterSource creates or updates a StoreSource in (OrgId, SourceId), enforcing
 // that an external (Provider, Shop) cannot be bound to two different orgs while
 // allowing one org to connect arbitrarily many Shopify, WooCommerce, and Hanzo stores.
@@ -109,6 +152,14 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 	}
 	if in.Provider == "" || in.Shop == "" {
 		return nil, errors.New("source: provider and shop are required")
+	}
+	if in.Provider == ProviderShopify {
+		if !IsShopifyShop(in.Shop) {
+			return nil, ErrBadShop
+		}
+		if in.EndpointURL != "" {
+			return nil, ErrNoAddress
+		}
 	}
 	if in.SyncMode != "" && !ValidSyncMode(in.SyncMode) {
 		return nil, ErrBadSyncMode
@@ -130,12 +181,14 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 	}
 	sysDB := SystemDB(ctx)
 
-	// Enforce cross-org exclusivity on (provider, shop) in the system index.
+	// One (provider, shop) is bound to one store at a time.
 	lkID := LookupID(in.Provider, in.Shop)
 	lk := NewStoreSourceLookup(sysDB)
 	lkErr := lk.Get(sysDB.NewKey(lk.Kind(), lkID, 0, nil))
-	// A claim Shopify never vouched for gives way to one it did.
-	if lkErr == nil && lk.OrgId != "" && lk.OrgId != in.OrgId && lk.Status == StatusActive && (lk.Proven || !in.Proven) {
+	if lkErr != nil && !errors.Is(lkErr, datastore.ErrNoSuchEntity) {
+		return nil, lkErr
+	}
+	if lkErr == nil && lk.Status == StatusActive && lk.OrgId != "" && (lk.OrgId != in.OrgId || lk.SourceId != in.SourceId) {
 		return nil, ErrSourceConflict
 	}
 
@@ -144,6 +197,16 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 	getErr := src.Get(orgDB.NewKey(src.Kind(), srcID, 0, nil))
 	if getErr != nil && !errors.Is(getErr, datastore.ErrNoSuchEntity) {
 		return nil, getErr
+	}
+	if getErr == nil && src.Shop != "" && src.Shop != in.Shop {
+		return nil, ErrFixedShop
+	}
+	// Proof belongs to this store and this shop while it stays connected.
+	bound := getErr == nil && src.Status == StatusActive && lkErr == nil && lk.Status == StatusActive && lk.OrgId == in.OrgId && lk.SourceId == in.SourceId
+	if in.Provider == ProviderShopify && !bound && !in.Proven {
+		if err := prove(ctx, in.Shop, in.Credentials); err != nil {
+			return nil, err
+		}
 	}
 	// The direction is stated, or kept from a source that is still connected;
 	// never assumed. A disconnected or uninstalled store that comes back says
@@ -200,8 +263,10 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 	if in.Writes != nil && mode != SyncIngestOnly {
 		src.Writes = slices.Clone(*in.Writes)
 	}
-	src.Proven = src.Proven || in.Proven
 	src.SyncMode = mode
+	if in.Provider == ProviderShopify && (mode == SyncIngestOnly || mode == SyncBidirectional) {
+		src.Sold = true
+	}
 	if in.Status != "" {
 		src.Status = in.Status
 	} else if src.Status == "" || src.Status == StatusDisconnected || src.Status == StatusUninstalled {
@@ -210,7 +275,9 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 	if in.PixelKey != "" {
 		src.PixelKey = in.PixelKey
 	}
-	if in.EndpointURL != "" {
+	if in.Provider == ProviderShopify {
+		src.EndpointURL = ""
+	} else if in.EndpointURL != "" {
 		src.EndpointURL = in.EndpointURL
 	}
 
@@ -288,7 +355,6 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 	lk.OrgId = in.OrgId
 	lk.SourceId = in.SourceId
 	lk.Status = src.Status
-	lk.Proven = src.Proven
 	if err := lk.Put(); err != nil {
 		return nil, err
 	}
@@ -341,7 +407,42 @@ func LookupByShop(ctx context.Context, provider, shop string) (*StoreSource, err
 	if lk.OrgId == "" || lk.SourceId == "" {
 		return nil, ErrSourceNotFound
 	}
-	return GetSource(ctx, lk.OrgId, lk.SourceId)
+	src, err := GetSource(ctx, lk.OrgId, lk.SourceId)
+	if err != nil {
+		return nil, err
+	}
+	if !strings.EqualFold(src.Shop, shop) {
+		return nil, ErrSourceNotFound
+	}
+	return src, nil
+}
+
+// Update changes a source as it is now stored, never as a caller last read it.
+func Update(ctx context.Context, orgId, sourceId string, change func(*StoreSource)) error {
+	for range mixin.Rounds() {
+		s, err := GetSource(ctx, orgId, sourceId)
+		if err != nil {
+			return err
+		}
+		change(s)
+		if ok, err := s.Swap(); err != nil || ok {
+			return err
+		}
+	}
+	return errors.New("source: store changed too often to update")
+}
+
+// ReleaseCheckout is staff choosing that shoppers no longer pay on Shopify.
+// The store must be disconnected first.
+func ReleaseCheckout(ctx context.Context, orgId, sourceId string) error {
+	src, err := GetSource(ctx, orgId, sourceId)
+	if err != nil {
+		return err
+	}
+	if src.Status == StatusActive {
+		return errors.New("source: disconnect the store before choosing another checkout")
+	}
+	return Update(ctx, orgId, sourceId, func(s *StoreSource) { s.Sold = false })
 }
 
 // ListSources returns all StoreSources in orgId sorted by SourceId.
@@ -381,7 +482,6 @@ func DisconnectSource(ctx context.Context, orgId, sourceId, status string) error
 	src.Status = status
 	src.SealedCredential = ""
 	src.Writes = nil
-	src.Proven = false
 	src.LastSyncedAt = time.Now().UTC()
 	if err := src.Put(); err != nil {
 		return err
@@ -392,7 +492,6 @@ func DisconnectSource(ctx context.Context, orgId, sourceId, status string) error
 	if err := lk.Get(sysDB.NewKey(lk.Kind(), id, 0, nil)); err == nil && lk.OrgId == orgId {
 		lk.SetId(id)
 		lk.Status = status
-		lk.Proven = false
 		_ = lk.Put()
 	}
 	return nil

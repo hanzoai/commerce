@@ -103,8 +103,8 @@ func TestRegisterSourceRefusesEmptySyncMode(t *testing.T) {
 
 	_, err := hub.RegisterSource(ctx, hub.RegisterInput{
 		OrgId:    "carbon-district",
-		Provider: hub.ProviderShopify,
-		Shop:     "carbondistrict.myshopify.com",
+		Provider: hub.ProviderShopify, Proven: true,
+		Shop: "carbondistrict.myshopify.com",
 	})
 	if !errors.Is(err, hub.ErrBadSyncMode) {
 		t.Fatalf("RegisterSource with empty syncMode = %v, want ErrBadSyncMode", err)
@@ -118,15 +118,15 @@ func TestRegisterSourceRefusesEmptySyncMode(t *testing.T) {
 	t.Cleanup(func() { hub.SetReadOnlyGuard(hub.ProviderShopify, nil) })
 	if _, err := hub.RegisterSource(ctx, hub.RegisterInput{
 		OrgId:    "carbon-district",
-		Provider: hub.ProviderShopify,
+		Provider: hub.ProviderShopify, Proven: true,
 		Shop:     "carbondistrict.myshopify.com",
 		SyncMode: hub.SyncIngestOnly,
 	}); err != nil {
 		t.Fatalf("connect ingest_only: %v", err)
 	}
 	src, err := hub.RegisterSource(ctx, hub.RegisterInput{
-		OrgId:       "carbon-district",
-		Provider:    hub.ProviderShopify,
+		OrgId:    "carbon-district",
+		Provider: hub.ProviderShopify, Proven: true,
 		Shop:        "carbondistrict.myshopify.com",
 		Credentials: &hub.SourceCredentials{AccessToken: "shpat_read_only"},
 	})
@@ -147,8 +147,8 @@ func TestRegisterSourceRefusesEmptySyncMode(t *testing.T) {
 	}
 	if _, err := hub.RegisterSource(ctx, hub.RegisterInput{
 		OrgId:    "carbon-district",
-		Provider: hub.ProviderShopify,
-		Shop:     "carbondistrict.myshopify.com",
+		Provider: hub.ProviderShopify, Proven: true,
+		Shop: "carbondistrict.myshopify.com",
 	}); !errors.Is(err, hub.ErrBadSyncMode) {
 		t.Fatalf("reconnecting an uninstalled store without a mode = %v, want ErrBadSyncMode", err)
 	}
@@ -167,7 +167,7 @@ func TestIngestOnlyTokenIsCheckedOnEveryRegister(t *testing.T) {
 	// No guard installed: the token cannot be proved read-only.
 	hub.SetReadOnlyGuard(hub.ProviderShopify, nil)
 	_, err := hub.RegisterSource(ctx, hub.RegisterInput{
-		OrgId: org, Provider: hub.ProviderShopify, Shop: shop, SyncMode: hub.SyncIngestOnly,
+		OrgId: org, Provider: hub.ProviderShopify, Proven: true, Shop: shop, SyncMode: hub.SyncIngestOnly,
 		Credentials: &hub.SourceCredentials{AccessToken: "shpat_unknown"},
 	})
 	if !errors.Is(err, hub.ErrTokenUnverified) {
@@ -179,7 +179,7 @@ func TestIngestOnlyTokenIsCheckedOnEveryRegister(t *testing.T) {
 
 	var seen []string
 	hub.SetReadOnlyGuard(hub.ProviderShopify, func(_ context.Context, src *hub.StoreSource, token string) error {
-		seen = append(seen, token+"@"+src.EndpointURL)
+		seen = append(seen, token+"@"+src.Shop)
 		if token == "shpat_can_write" {
 			return hub.ErrTokenNotReadOnly
 		}
@@ -188,8 +188,8 @@ func TestIngestOnlyTokenIsCheckedOnEveryRegister(t *testing.T) {
 
 	// A bidirectional source needs write scopes and is not checked.
 	if _, err := hub.RegisterSource(ctx, hub.RegisterInput{
-		OrgId: org, Provider: hub.ProviderShopify, Shop: shop, SyncMode: hub.SyncBidirectional,
-		EndpointURL: "https://shop.test", Credentials: &hub.SourceCredentials{AccessToken: "shpat_can_write"},
+		OrgId: org, Provider: hub.ProviderShopify, Proven: true, Shop: shop, SyncMode: hub.SyncBidirectional,
+		Credentials: &hub.SourceCredentials{AccessToken: "shpat_can_write"},
 	}); err != nil {
 		t.Fatalf("bidirectional connect: %v", err)
 	}
@@ -200,7 +200,7 @@ func TestIngestOnlyTokenIsCheckedOnEveryRegister(t *testing.T) {
 	// Switching it to ingest-only is never refused: the held token, which
 	// can write, is checked at the stored endpoint and dropped.
 	src, err := hub.RegisterSource(ctx, hub.RegisterInput{
-		OrgId: org, Provider: hub.ProviderShopify, Shop: shop, SyncMode: hub.SyncIngestOnly,
+		OrgId: org, Provider: hub.ProviderShopify, Proven: true, Shop: shop, SyncMode: hub.SyncIngestOnly,
 	})
 	if err != nil {
 		t.Fatalf("switching to ingest-only = %v, want it applied", err)
@@ -208,7 +208,7 @@ func TestIngestOnlyTokenIsCheckedOnEveryRegister(t *testing.T) {
 	if src.SyncMode != hub.SyncIngestOnly {
 		t.Fatalf("switch left syncMode %q", src.SyncMode)
 	}
-	if len(seen) != 1 || seen[0] != "shpat_can_write@https://shop.test" {
+	if len(seen) != 1 || seen[0] != "shpat_can_write@"+shop {
 		t.Fatalf("guard saw %v, want the held token at the stored endpoint", seen)
 	}
 	if creds, _ := hub.OpenCredentials(ctx, org, src.SourceId, src.SealedCredential); creds.AccessToken != "" {
@@ -217,7 +217,7 @@ func TestIngestOnlyTokenIsCheckedOnEveryRegister(t *testing.T) {
 
 	// An unrelated edit of an ingest-only source does not ask the store again.
 	if _, err := hub.RegisterSource(ctx, hub.RegisterInput{
-		OrgId: org, Provider: hub.ProviderShopify, Shop: shop, Name: "Carbon District",
+		OrgId: org, Provider: hub.ProviderShopify, Proven: true, Shop: shop, Name: "Carbon District",
 	}); err != nil {
 		t.Fatalf("rename: %v", err)
 	}
@@ -227,7 +227,7 @@ func TestIngestOnlyTokenIsCheckedOnEveryRegister(t *testing.T) {
 
 	// A new token that can write is refused, and nothing changes.
 	if _, err := hub.RegisterSource(ctx, hub.RegisterInput{
-		OrgId: org, Provider: hub.ProviderShopify, Shop: shop,
+		OrgId: org, Provider: hub.ProviderShopify, Proven: true, Shop: shop,
 		Credentials: &hub.SourceCredentials{AccessToken: "shpat_can_write"},
 	}); !errors.Is(err, hub.ErrTokenNotReadOnly) {
 		t.Fatalf("a write token on an ingest-only source = %v, want ErrTokenNotReadOnly", err)
@@ -242,7 +242,7 @@ func TestIngestOnlyTokenIsCheckedOnEveryRegister(t *testing.T) {
 
 	// A read-only token is accepted.
 	if _, err := hub.RegisterSource(ctx, hub.RegisterInput{
-		OrgId: org, Provider: hub.ProviderShopify, Shop: shop, SyncMode: hub.SyncIngestOnly,
+		OrgId: org, Provider: hub.ProviderShopify, Proven: true, Shop: shop, SyncMode: hub.SyncIngestOnly,
 		Credentials: &hub.SourceCredentials{AccessToken: "shpat_read_only"},
 	}); err != nil {
 		t.Fatalf("ingest-only with a read-only token: %v", err)
@@ -262,7 +262,7 @@ func TestIngestOnlySourceEnqueuesNoOutboundJobs(t *testing.T) {
 		{"shopify_sandbox", "carbondistrict-dev.myshopify.com", hub.SyncBidirectional},
 	} {
 		if _, err := hub.RegisterSource(ctx, hub.RegisterInput{
-			OrgId: org, SourceId: s.id, Provider: hub.ProviderShopify, Shop: s.shop, SyncMode: s.mode,
+			OrgId: org, SourceId: s.id, Provider: hub.ProviderShopify, Proven: true, Shop: s.shop, SyncMode: s.mode,
 			Writes: &hub.WriteKinds,
 		}); err != nil {
 			t.Fatalf("connect %s: %v", s.id, err)

@@ -108,7 +108,9 @@ type CanonicalOrder struct {
 	ConsentUpdatedAt string               `json:"consentUpdatedAt,omitempty"`
 	// CartId is the commerce cart the order says it came from. It is believed
 	// only for a cart that was handed to this store.
-	CartId          string         `json:"cartId,omitempty"`
+	CartId string `json:"cartId,omitempty"`
+	// Test marks a store's test order: no money moved.
+	Test            bool           `json:"test,omitempty"`
 	UpdatedAt       time.Time      `json:"updatedAt,omitempty"`
 	SubtotalCents   currency.Cents `json:"subtotalCents,omitempty"`
 	ShippingCents   currency.Cents `json:"shippingCents,omitempty"`

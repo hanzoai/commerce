@@ -20,12 +20,12 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"hanzo.ai/commerce/secrets"
+	"hanzo.ai/commerce/source/hub"
 )
 
 const APIVersion = "2026-10"
@@ -36,8 +36,6 @@ var (
 	ErrBadHMAC      = errors.New("shopify: invalid webhook hmac")
 	ErrBadShop      = errors.New("shopify: invalid shop domain")
 )
-
-var shopDomainRe = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$`)
 
 // Config holds optional deployment overrides; empty fields read live from KMS/env.
 type Config struct {
@@ -97,12 +95,12 @@ func (cfg Config) publicBaseURL() string {
 	return "https://api.hanzo.ai"
 }
 
-// NormalizeShop validates and normalizes a Shopify store domain (e.g. "acme.myshopify.com").
+// NormalizeShop validates and normalizes a shop's permanent domain (e.g. "acme.myshopify.com").
 func NormalizeShop(raw string) (string, error) {
 	s := strings.ToLower(strings.TrimSpace(raw))
 	s = strings.TrimPrefix(s, "https://")
 	s = strings.TrimSuffix(s, "/")
-	if !shopDomainRe.MatchString(s) || strings.Contains(s, "..") {
+	if !hub.IsShopifyShop(s) {
 		return "", ErrBadShop
 	}
 	return s, nil

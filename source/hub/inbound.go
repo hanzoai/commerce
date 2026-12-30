@@ -5,9 +5,11 @@ package hub
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 
+	"hanzo.ai/commerce/models/mixin"
 	"hanzo.ai/commerce/models/order"
 	"hanzo.ai/commerce/models/payment"
 	"hanzo.ai/commerce/models/types/currency"
@@ -81,56 +83,61 @@ func (e *Engine) SetStockFromSource(ctx context.Context, orgId, sourceId, extern
 	return RecordInbound(orgDB, orgId, sourceId, EntityInventory, v.SKU, "", HashInventory(v.SKU, qty))
 }
 
-// externalOrder is the order sourceId knows as externalId, or nil.
-func (e *Engine) externalOrder(ctx context.Context, orgId, sourceId, externalId string) (*order.Order, error) {
+// changeOrder applies change to the order sourceId knows as externalId, again
+// from a fresh read while another server writes it. An order not yet known is
+// left alone: its own payload carries what happened to it.
+func (e *Engine) changeOrder(ctx context.Context, orgId, sourceId, externalId string, change func(*order.Order) bool) error {
 	orgDB, err := OrgDB(ctx, orgId)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	cid, ok := ResolveCanonicalID(orgDB, sourceId, EntityOrder, externalId)
 	if !ok {
-		return nil, nil
+		return nil
 	}
-	o := order.New(orgDB)
-	if err := o.GetById(cid); err != nil {
-		return nil, err
-	}
-	if o.Metadata == nil {
-		o.Metadata = make(types.Map)
-	}
-	return o, nil
-}
-
-// ApplyRefund records a refund the store made, once per refund id. An order not
-// yet known is left alone: its own payload carries its refunds.
-func (e *Engine) ApplyRefund(ctx context.Context, orgId, sourceId, orderExternalId, refundId string, amount currency.Cents) error {
-	e.orderMu.Lock()
-	defer e.orderMu.Unlock()
-	o, err := e.externalOrder(ctx, orgId, sourceId, orderExternalId)
-	if o == nil || err != nil {
-		return err
-	}
-	seen, _ := o.Metadata["refunds"].(map[string]any)
-	if seen == nil {
-		seen = map[string]any{}
-	}
-	seen[refundId] = int64(amount)
-	var sum currency.Cents
-	for _, v := range seen {
-		switch n := v.(type) {
-		case float64:
-			sum += currency.Cents(n)
-		case int64:
-			sum += currency.Cents(n)
+	for range mixin.Rounds() {
+		o := order.New(orgDB)
+		if err := o.Get(orgDB.NewKey(o.Kind(), cid, 0, nil)); err != nil {
+			return err
+		}
+		if o.Metadata == nil {
+			o.Metadata = make(types.Map)
+		}
+		if !change(o) {
+			return nil
+		}
+		if ok, err := o.Swap(); err != nil || ok {
+			return err
 		}
 	}
-	o.Metadata["refunds"] = seen
-	// The sum, never added on top: a refund Hanzo asked for is already counted.
-	o.Refunded = max(o.Refunded, sum)
-	if o.Total > 0 && o.Refunded >= o.Total {
-		o.PaymentStatus = payment.Refunded
-	}
-	return o.Put()
+	return errors.New("source: order changed too often to record")
+}
+
+// ApplyRefund records a refund the store made, once per refund id.
+func (e *Engine) ApplyRefund(ctx context.Context, orgId, sourceId, orderExternalId, refundId string, amount currency.Cents) error {
+	return e.changeOrder(ctx, orgId, sourceId, orderExternalId, func(o *order.Order) bool {
+		seen, _ := o.Metadata["refunds"].(map[string]any)
+		if seen == nil {
+			seen = map[string]any{}
+		}
+		seen[refundId] = int64(amount)
+		var sum currency.Cents
+		for _, v := range seen {
+			switch n := v.(type) {
+			case float64:
+				sum += currency.Cents(n)
+			case int64:
+				sum += currency.Cents(n)
+			}
+		}
+		o.Metadata["refunds"] = seen
+		// The sum, never added on top: a refund Hanzo asked for is already counted.
+		o.Refunded = max(o.Refunded, sum)
+		if o.Total > 0 && o.Refunded >= o.Total {
+			o.PaymentStatus = payment.Refunded
+		}
+		return true
+	})
 }
 
 // ExternalFulfillment is a shipment the store reports.
@@ -148,34 +155,33 @@ type ExternalFulfillment struct {
 // Hanzo asked for is not listed twice. A cancelled shipment's tracking is
 // removed and stays removed.
 func (e *Engine) ApplyFulfillment(ctx context.Context, orgId, sourceId string, in ExternalFulfillment) error {
-	e.orderMu.Lock()
-	defer e.orderMu.Unlock()
-	o, err := e.externalOrder(ctx, orgId, sourceId, in.OrderExternalId)
-	if o == nil || err != nil {
-		return err
-	}
-	gone, _ := o.Metadata["cancelled_fulfillments"].(map[string]any)
-	if gone == nil {
-		gone = map[string]any{}
-	}
-	if in.Cancelled {
-		gone[in.Id] = true
-		o.Metadata["cancelled_fulfillments"] = gone
-	}
-	trackings := slices.DeleteFunc(o.Fulfillment.Trackings, func(t fulfillment.Tracking) bool {
-		return t.ExternalId == in.Id || (in.TrackingNumber != "" && t.Number == in.TrackingNumber)
-	})
-	if gone[in.Id] == nil && in.TrackingNumber != "" {
-		trackings = append(trackings, fulfillment.Tracking{
-			Number: in.TrackingNumber, Carrier: in.Carrier, Url: in.TrackingURL,
-			ExternalId: in.Id, CreatedAt: in.UpdatedAt,
+	return e.changeOrder(ctx, orgId, sourceId, in.OrderExternalId, func(o *order.Order) bool {
+		if o.Test {
+			return false // a test order ships nothing
+		}
+		gone, _ := o.Metadata["cancelled_fulfillments"].(map[string]any)
+		if gone == nil {
+			gone = map[string]any{}
+		}
+		if in.Cancelled {
+			gone[in.Id] = true
+			o.Metadata["cancelled_fulfillments"] = gone
+		}
+		trackings := slices.DeleteFunc(o.Fulfillment.Trackings, func(t fulfillment.Tracking) bool {
+			return t.ExternalId == in.Id || (in.TrackingNumber != "" && t.Number == in.TrackingNumber)
 		})
-		o.Fulfillment.Carrier = in.Carrier
-	}
-	o.Fulfillment.Trackings = trackings
-	o.Fulfillment.Status = fulfillment.Pending
-	if len(trackings) > 0 {
-		o.Fulfillment.Status = fulfillment.Tracked
-	}
-	return o.Put()
+		if gone[in.Id] == nil && in.TrackingNumber != "" {
+			trackings = append(trackings, fulfillment.Tracking{
+				Number: in.TrackingNumber, Carrier: in.Carrier, Url: in.TrackingURL,
+				ExternalId: in.Id, CreatedAt: in.UpdatedAt,
+			})
+			o.Fulfillment.Carrier = in.Carrier
+		}
+		o.Fulfillment.Trackings = trackings
+		o.Fulfillment.Status = fulfillment.Pending
+		if len(trackings) > 0 {
+			o.Fulfillment.Status = fulfillment.Tracked
+		}
+		return true
+	})
 }

@@ -17,7 +17,6 @@ import (
 	"zap-proto.io/zip"
 
 	"hanzo.ai/commerce/log"
-	"hanzo.ai/commerce/middleware"
 	"hanzo.ai/commerce/middleware/iammiddleware"
 	"hanzo.ai/commerce/source/hub"
 )
@@ -47,6 +46,7 @@ func NewService(cfg Config, engine *hub.Engine, httpClient *http.Client) *Servic
 		Now:    time.Now,
 	}
 	hub.SetReadOnlyGuard(hub.ProviderShopify, svc.checkReadOnlyToken)
+	hub.SetShopVerifier(hub.ProviderShopify, svc.verifyShop)
 	return svc
 }
 
@@ -83,8 +83,8 @@ func (s *Service) MountRoutes(group *zip.Group) {
 
 	sh.Raw(http.MethodPost, "/session", s.handleSession)
 	sh.Raw(http.MethodPost, "/link", s.handleLink)
-	sh.Raw(http.MethodGet, "/callback", iammiddleware.IAMTokenRequired(), s.handleCallback)
-	sh.Raw(http.MethodPost, "/callback", iammiddleware.IAMTokenRequired(), middleware.TokenRequired(), s.handleCallback)
+	sh.Raw(http.MethodGet, "/callback", iammiddleware.IAMTokenRequired(), hub.Staff(), s.handleCallback)
+	sh.Raw(http.MethodPost, "/callback", iammiddleware.IAMTokenRequired(), hub.Staff(), s.handleCallback)
 	sh.Raw(http.MethodPost, "/pixel", s.handlePixel)
 	sh.Raw(http.MethodPost, "/webhook", s.handleWebhook)
 	sh.Raw(http.MethodPost, "/flow", s.handleFlow)
@@ -171,7 +171,7 @@ func (s *Service) handleSession(c *zip.Ctx) error {
 		if _, err := s.credentials(ctx, src); err != nil {
 			secretsList := s.Config.clientSecrets(ctx)
 			if cid := s.Config.clientID(ctx); cid != "" && len(secretsList) > 0 {
-				if tok, exErr := s.Driver.ExchangeOfflineToken(ctx, claims.Shop, src.EndpointURL, cid, secretsList[0], rawJWT); exErr == nil {
+				if tok, exErr := s.Driver.ExchangeOfflineToken(ctx, claims.Shop, cid, secretsList[0], rawJWT); exErr == nil {
 					updated, err := hub.RegisterSource(ctx, hub.RegisterInput{
 						OrgId:       src.OrgId,
 						SourceId:    src.SourceId,
@@ -240,7 +240,6 @@ func (s *Service) handleCallback(c *zip.Ctx) error {
 		StockLocationId    string `json:"stockLocationId"`
 		ExternalLocationId string `json:"externalLocationId"`
 		Currency           string `json:"currency"`
-		EndpointURL        string `json:"endpointUrl"`
 		AccessToken        string `json:"accessToken"`
 	}
 	if len(c.Body()) > 0 {
@@ -288,7 +287,6 @@ func (s *Service) handleCallback(c *zip.Ctx) error {
 		StockLocationId:    bodyReq.StockLocationId,
 		ExternalLocationId: bodyReq.ExternalLocationId,
 		Currency:           bodyReq.Currency,
-		EndpointURL:        bodyReq.EndpointURL,
 		Credentials:        creds,
 		Proven:             true, // the state came from Shopify's session token
 	})
@@ -343,8 +341,9 @@ func (s *Service) handlePixel(c *zip.Ctx) error {
 	}
 	src.PixelKey = pk
 	src.PixelExternalId = pixelID
-	src.SetId(hub.StoreSourceStorageID(src.SourceId))
-	_ = src.Put()
+	if err := hub.Update(ctx, src.OrgId, src.SourceId, func(now *hub.StoreSource) { now.PixelKey, now.PixelExternalId = pk, pixelID }); err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]any{"message": "Could not record the pixel."})
+	}
 
 	return c.JSON(http.StatusOK, s.sessionStatusJSON(ctx, claims.Shop, src))
 }
@@ -380,6 +379,23 @@ func (s *Service) grantedScopes(ctx context.Context, src *hub.StoreSource, token
 		out = append(out, sc.Handle)
 	}
 	return out, nil
+}
+
+// verifyShop asks shop, at its own address, whether it accepts token.
+func (s *Service) verifyShop(ctx context.Context, shop, token string) error {
+	const q = `query shopIdentity { shop { myshopifyDomain } }`
+	var res struct {
+		Shop struct {
+			Domain string `json:"myshopifyDomain"`
+		} `json:"shop"`
+	}
+	if err := s.Driver.GraphQL(ctx, &hub.StoreSource{Shop: shop}, token, q, nil, &res); err != nil {
+		return err
+	}
+	if !strings.EqualFold(res.Shop.Domain, shop) {
+		return errors.New("shopify: the token is for another shop")
+	}
+	return nil
 }
 
 // checkReadOnlyToken is Shopify's hub.ReadOnlyGuard: it reads the token's

@@ -53,12 +53,13 @@ func loopbackOrigin(raw string) string {
 	return u.Scheme + "://" + u.Host
 }
 
-// base is the address of a store: its own endpoint, else the stand-in, else
-// the shop itself.
-func (d *Driver) base(shop, endpoint string) string {
+// base is where a shop's API is: the shop itself, from its permanent domain
+// alone, or the stand-in this deployment names. Nothing a tenant sets chooses
+// where a secret or a token is sent.
+func (d *Driver) base(shop string) string {
 	switch {
-	case endpoint != "":
-		return strings.TrimRight(endpoint, "/")
+	case !hub.IsShopifyShop(shop):
+		return "https://invalid.invalid" // never a registered store
 	case d != nil && d.Origin != "":
 		return d.Origin
 	}
@@ -82,11 +83,11 @@ func (d *Driver) client(target string) *http.Client {
 }
 
 func (d *Driver) graphqlEndpoint(src *hub.StoreSource) string {
-	return d.base(src.Shop, src.EndpointURL) + "/admin/api/" + APIVersion + "/graphql.json"
+	return d.base(src.Shop) + "/admin/api/" + APIVersion + "/graphql.json"
 }
 
-func (d *Driver) oauthEndpoint(shop, overrideBase string) string {
-	return d.base(shop, overrideBase) + "/admin/oauth/access_token"
+func (d *Driver) oauthEndpoint(shop string) string {
+	return d.base(shop) + "/admin/oauth/access_token"
 }
 
 // GraphQL executes a single Shopify Admin GraphQL query or mutation.

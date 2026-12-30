@@ -45,9 +45,6 @@ func (s *Service) authentic(ctx context.Context, src *hub.StoreSource, signature
 	if !VerifyWebhookHMAC(signature, body, s.Config.clientSecrets(ctx)...) {
 		return nil, false
 	}
-	if src != nil && !src.Proven {
-		return nil, true
-	}
 	return src, true
 }
 
@@ -109,6 +106,8 @@ func (s *Service) handleWebhook(c *zip.Ctx) error {
 func (s *Service) apply(ctx context.Context, src *hub.StoreSource, topic string, body []byte) (map[string]any, error) {
 	var ref struct {
 		ID              any                 `json:"id"`
+		ShopDomain      string              `json:"shop_domain"`
+		MyshopifyDomain string              `json:"myshopify_domain"`
 		OrderID         any                 `json:"order_id"`
 		InventoryItemID any                 `json:"inventory_item_id"`
 		Status          string              `json:"status"`
@@ -130,6 +129,13 @@ func (s *Service) apply(ctx context.Context, src *hub.StoreSource, topic string,
 	dec.UseNumber()
 	_ = dec.Decode(&ref) // the typed cases below decode and refuse for themselves
 	linked := src != nil && src.OrgId != ""
+
+	// The topic header is not signed. What destroys also needs the signed body
+	// to name this shop.
+	if linked && (topic == "shop/redact" || topic == "app/uninstalled") &&
+		!strings.EqualFold(ref.ShopDomain, src.Shop) && !strings.EqualFold(ref.MyshopifyDomain, src.Shop) {
+		return map[string]any{"ignored": "not this shop"}, nil
+	}
 
 	// Compliance topics succeed even when the shop is already unlinked.
 	switch topic {
@@ -162,16 +168,13 @@ func (s *Service) apply(ctx context.Context, src *hub.StoreSource, topic string,
 
 	switch topic {
 	case "app_subscriptions/update":
-		src.PlanHandle = strings.ToLower(strings.ReplaceAll(strings.TrimSpace(ref.AppSubscription.Name), " ", "_"))
-		src.PlanActive = strings.EqualFold(ref.AppSubscription.Status, "ACTIVE")
-		src.SetId(hub.StoreSourceStorageID(source))
-		return nil, src.Put()
+		return nil, hub.Update(ctx, org, source, func(s *hub.StoreSource) {
+			s.PlanHandle = strings.ToLower(strings.ReplaceAll(strings.TrimSpace(ref.AppSubscription.Name), " ", "_"))
+			s.PlanActive = strings.EqualFold(ref.AppSubscription.Status, "ACTIVE")
+		})
 
 	case "bulk_operations/finish":
-		src.LastBackfillStatus = "COMPLETED"
-		src.LastSyncedAt = s.now().UTC()
-		src.SetId(hub.StoreSourceStorageID(source))
-		return nil, src.Put()
+		return nil, hub.Update(ctx, org, source, func(now *hub.StoreSource) { now.LastSyncedAt = s.now().UTC() })
 
 	case "products/create", "products/update":
 		cp, err := NormalizeProduct(body, src.Currency)
@@ -182,12 +185,9 @@ func (s *Service) apply(ctx context.Context, src *hub.StoreSource, topic string,
 		return map[string]any{"echo": echo}, err
 
 	case "orders/paid", "orders/updated", "orders/cancelled":
-		co, err := NormalizeOrder(body, src.Currency, topic == "orders/paid")
+		co, err := NormalizeOrder(body, src.Currency)
 		if err != nil {
 			return nil, err
-		}
-		if topic == "orders/cancelled" {
-			co.Status = "cancelled"
 		}
 		_, echo, err := s.Engine.IngestOrder(ctx, org, source, co)
 		return map[string]any{"echo": echo}, err

@@ -75,13 +75,11 @@ func Allows(s *StoreSource, op string) bool {
 	return true
 }
 
-// SellsOnShopify reports whether s is where orgs's shoppers pay. It stays true
-// after Shopify uninstalls the app: checkout then stops, it does not move to a
-// native payment. Only the merchant's own disconnect releases the store.
+// SellsOnShopify reports whether s is where the org's shoppers pay. It stays
+// true through an uninstall and a disconnect: checkout then stops. Only staff
+// choosing another way to pay (ReleaseCheckout) ends it.
 func SellsOnShopify(s *StoreSource) bool {
-	return s != nil && s.Provider == ProviderShopify &&
-		(s.SyncMode == SyncIngestOnly || s.SyncMode == SyncBidirectional) &&
-		s.Status != StatusDisconnected && s.Status != StatusUnlinked
+	return s != nil && s.Provider == ProviderShopify && s.Sold
 }
 
 // ShopifySellers is the org's stores whose checkout is Shopify's. An error

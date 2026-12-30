@@ -76,7 +76,7 @@ func TestShopifySessionLinkPixelAndComplianceWebhooks(t *testing.T) {
 	svc := shopify.NewService(shopify.Config{
 		ClientID:     clientID,
 		ClientSecret: clientSecret,
-	}, eng, mockShopify.Client())
+	}, eng, (&shopifytest.Network{Shops: map[string]string{shop: mockShopify.URL}}).Client())
 	svc.Now = func() time.Time { return now }
 	svc.MountRoutes(srcGrp)
 
@@ -132,9 +132,8 @@ func TestShopifySessionLinkPixelAndComplianceWebhooks(t *testing.T) {
 
 	// Complete /callback as org admin of "carbon-district".
 	cbBody, _ := json.Marshal(map[string]any{
-		"state":       linkData.State,
-		"syncMode":    hub.SyncBidirectional,
-		"endpointUrl": mockShopify.URL,
+		"state":    linkData.State,
+		"syncMode": hub.SyncBidirectional,
 	})
 	cbReq := httptest.NewRequest(http.MethodPost, "/v1/source/shopify/callback", bytes.NewReader(cbBody))
 	cbReq.Header.Set("Content-Type", "application/json")

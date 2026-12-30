@@ -197,10 +197,11 @@ type StoreSource struct {
 	// Writes names what Hanzo may change on a Shopify store (see Allows). Empty
 	// until the merchant switches a kind on.
 	Writes []string `json:"writes,omitempty" datastore:",noindex"`
-	// Proven is set when Shopify itself vouched that whoever connected the
-	// store runs it. Deliveries signed with the app's secret, which every
-	// install shares, reach only a proven source.
-	Proven bool `json:"proven,omitempty"`
+	// Sold is set once shoppers paid on Shopify through this store, and only
+	// staff choosing another way to pay clears it. CheckoutDomain is the
+	// shop's own domain as Shopify reports it.
+	Sold           bool   `json:"sold,omitempty"`
+	CheckoutDomain string `json:"checkoutDomain,omitempty"`
 
 	PixelKey        string `json:"pixelKey,omitempty"`
 	PixelExternalId string `json:"pixelExternalId,omitempty"`
@@ -252,7 +253,6 @@ type StoreSourceLookup struct {
 	OrgId    string `json:"orgId"`
 	SourceId string `json:"sourceId"`
 	Status   string `json:"status"`
-	Proven   bool   `json:"proven,omitempty"`
 }
 
 func (l *StoreSourceLookup) Load(ps []datastore.Property) error  { return datastore.LoadStruct(l, ps) }

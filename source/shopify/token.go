@@ -29,9 +29,9 @@ func (d *Driver) now() time.Time {
 	return time.Now()
 }
 
-func (d *Driver) grant(ctx context.Context, shop, overrideBase string, params map[string]string) (hub.SourceCredentials, error) {
+func (d *Driver) grant(ctx context.Context, shop string, params map[string]string) (hub.SourceCredentials, error) {
 	payload, _ := json.Marshal(params)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.oauthEndpoint(shop, overrideBase), bytes.NewReader(payload))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.oauthEndpoint(shop), bytes.NewReader(payload))
 	if err != nil {
 		return hub.SourceCredentials{}, err
 	}
@@ -63,8 +63,8 @@ func (d *Driver) grant(ctx context.Context, shop, overrideBase string, params ma
 
 // ExchangeOfflineToken exchanges an App Bridge session JWT for an expiring
 // offline access token.
-func (d *Driver) ExchangeOfflineToken(ctx context.Context, shop, overrideBase, clientID, clientSecret, sessionJWT string) (hub.SourceCredentials, error) {
-	return d.grant(ctx, shop, overrideBase, map[string]string{
+func (d *Driver) ExchangeOfflineToken(ctx context.Context, shop, clientID, clientSecret, sessionJWT string) (hub.SourceCredentials, error) {
+	return d.grant(ctx, shop, map[string]string{
 		"client_id":            clientID,
 		"client_secret":        clientSecret,
 		"grant_type":           "urn:ietf:params:oauth:grant-type:token-exchange",
@@ -105,7 +105,7 @@ func (d *Driver) fresh(ctx context.Context, src *hub.StoreSource, creds hub.Sour
 	if len(secretList) == 0 {
 		return creds, errNoToken
 	}
-	next, err := d.grant(ctx, held.Shop, held.EndpointURL, map[string]string{
+	next, err := d.grant(ctx, held.Shop, map[string]string{
 		"client_id":     d.Config.clientID(ctx),
 		"client_secret": secretList[0],
 		"grant_type":    "refresh_token",

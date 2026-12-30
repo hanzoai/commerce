@@ -35,8 +35,9 @@ func TestPayingOnThePageSendsTheWebhooks(t *testing.T) {
 	srv := httptest.NewServer(shop)
 	defer srv.Close()
 
-	driver := shopify.NewDriver(srv.Client())
-	at, err := driver.CreateCart(t.Context(), &hub.StoreSource{Shop: "d.myshopify.com", EndpointURL: srv.URL}, shopify.CartRequest{
+	t.Setenv("SHOPIFY_ORIGIN", srv.URL)
+	driver := shopify.NewDriver(nil)
+	at, err := driver.CreateCart(t.Context(), &hub.StoreSource{Shop: "d.myshopify.com"}, shopify.CartRequest{
 		CartID: "cart_1", Email: "a@b.ie", Lines: []shopify.CartLine{{VariantID: "2", Quantity: 2}}})
 	if err != nil {
 		t.Fatal(err)

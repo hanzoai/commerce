@@ -15,6 +15,7 @@ import (
 	"hanzo.ai/commerce/middleware/iammiddleware"
 	pkgAuth "hanzo.ai/commerce/pkg/auth"
 	"hanzo.ai/commerce/secret"
+	"hanzo.ai/commerce/util/permission"
 )
 
 // ResolveRequestOrg extracts the authenticated organization slug from a request
@@ -34,6 +35,12 @@ func ResolveRequestOrg(c *zip.Ctx) string {
 	return ""
 }
 
+// Staff lets through the org's store staff: admin, or the store write right.
+// A member without it neither reads nor changes a connected store.
+func Staff() zip.Handler {
+	return middleware.TokenRequired(permission.Admin, permission.WriteStore)
+}
+
 // MountRoutes registers /v1/source/sources and /v1/source/publish/* on group.
 func MountRoutes(group *zip.Group, engine *Engine) {
 	if engine == nil {
@@ -41,7 +48,7 @@ func MountRoutes(group *zip.Group, engine *Engine) {
 	}
 	authed := group.Group("")
 	authed.Use(iammiddleware.IAMTokenRequired())
-	authed.Use(middleware.TokenRequired())
+	authed.Use(Staff())
 
 	authed.Raw(http.MethodGet, "/sources", func(c *zip.Ctx) error {
 		orgID := ResolveRequestOrg(c)
@@ -172,9 +179,20 @@ func MountRoutes(group *zip.Group, engine *Engine) {
 			ConsumerKey        string    `json:"consumerKey"`
 			ConsumerSecret     string    `json:"consumerSecret"`
 			Writes             *[]string `json:"writes"`
+			Checkout           string    `json:"checkout"`
 		}
 		if err := json.Unmarshal(c.Body(), &req); err != nil {
 			return c.JSON(http.StatusBadRequest, map[string]any{"error": "invalid json"})
+		}
+		// Choosing another way to pay changes nothing else.
+		if req.Checkout != "" {
+			if req.Checkout != "native" {
+				return c.JSON(http.StatusBadRequest, map[string]any{"error": "checkout is native"})
+			}
+			if err := ReleaseCheckout(c.Context(), orgID, existing.SourceId); err != nil {
+				return c.JSON(http.StatusConflict, map[string]any{"error": err.Error()})
+			}
+			return c.JSON(http.StatusOK, map[string]any{"checkout": "native"})
 		}
 		var creds *SourceCredentials
 		if req.AccessToken != "" || req.ConsumerKey != "" || req.ConsumerSecret != "" {
@@ -321,7 +339,7 @@ func registerStatus(err error) int {
 	switch {
 	case errors.Is(err, ErrSourceConflict):
 		return http.StatusConflict
-	case errors.Is(err, ErrTokenNotReadOnly):
+	case errors.Is(err, ErrTokenNotReadOnly), errors.Is(err, ErrUnproven):
 		return http.StatusForbidden
 	case errors.Is(err, ErrTokenUnverified):
 		return http.StatusBadGateway

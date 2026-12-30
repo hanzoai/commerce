@@ -74,6 +74,45 @@ func variantGID(id string) string {
 	return "gid://shopify/ProductVariant/" + id
 }
 
+// ownCheckout reports whether a buyer may be sent to address: the shop's
+// permanent domain or the domain Shopify reports as its own, over TLS; or the
+// stand-in of this deployment.
+func (d *Driver) ownCheckout(ctx context.Context, src *hub.StoreSource, address string) bool {
+	u, err := url.Parse(address)
+	if err != nil || u.User != nil || u.Host == "" {
+		return false
+	}
+	if d.Origin != "" && u.Scheme+"://"+u.Host == d.Origin {
+		return true
+	}
+	if u.Scheme != "https" {
+		return false
+	}
+	if strings.EqualFold(u.Host, src.Shop) || (src.CheckoutDomain != "" && strings.EqualFold(u.Host, src.CheckoutDomain)) {
+		return true
+	}
+	// A domain not seen yet: ask the shop for it, with its Admin token.
+	creds, err := hub.OpenCredentials(ctx, src.OrgId, src.SourceId, src.SealedCredential)
+	if err != nil {
+		return false
+	}
+	if creds, err = d.fresh(ctx, src, creds); err != nil {
+		return false
+	}
+	var res struct {
+		Shop struct {
+			Primary struct{ Host string } `json:"primaryDomain"`
+		} `json:"shop"`
+	}
+	const q = `query shopDomain { shop { primaryDomain { host } } }`
+	if d.GraphQL(ctx, src, creds.AccessToken, q, nil, &res) != nil || !strings.EqualFold(u.Host, res.Shop.Primary.Host) {
+		return false
+	}
+	src.CheckoutDomain = res.Shop.Primary.Host
+	_ = hub.Update(ctx, src.OrgId, src.SourceId, func(s *hub.StoreSource) { s.CheckoutDomain = src.CheckoutDomain })
+	return true
+}
+
 // CreateCart makes a Shopify cart and returns its checkout address. Any line
 // Shopify refuses or cannot fill in full fails the whole request, and no
 // address is returned.
@@ -106,7 +145,7 @@ func (d *Driver) CreateCart(ctx context.Context, src *hub.StoreSource, in CartRe
 	if err != nil {
 		return "", err
 	}
-	base := d.base(src.Shop, src.EndpointURL)
+	base := d.base(src.Shop)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/"+APIVersion+"/graphql.json", bytes.NewReader(body))
 	if err != nil {
 		return "", err
@@ -183,10 +222,8 @@ func (d *Driver) CreateCart(ctx context.Context, src *hub.StoreSource, in CartRe
 		}
 		held[id] -= l.Quantity
 	}
-	// The buyer is sent only over TLS, or to the very address the store was
-	// called at.
-	if u, err := url.Parse(cc.Cart.CheckoutURL); err != nil || u.Host == "" || (u.Scheme != "https" && !strings.HasPrefix(cc.Cart.CheckoutURL, base+"/")) {
-		return "", errors.New("shopify storefront: no checkout address")
+	if !d.ownCheckout(ctx, src, cc.Cart.CheckoutURL) {
+		return "", errors.New("shopify storefront: the checkout address is not this shop's")
 	}
 	return cc.Cart.CheckoutURL, nil
 }

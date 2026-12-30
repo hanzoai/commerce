@@ -37,6 +37,7 @@ type readOnlyHarness struct {
 	app  *zip.App
 	shop *shopifytest.Shop
 	mock *httptest.Server
+	net  *shopifytest.Network
 	jwt  string
 }
 
@@ -49,11 +50,12 @@ func newReadOnlyHarness(t *testing.T, scopes []string) *readOnlyHarness {
 	h := &readOnlyHarness{t: t, shop: shopifytest.New(shopifytest.Data{Shop: roShop, Scopes: scopes}, roClientSecret)}
 	h.mock = httptest.NewServer(h.shop)
 	t.Cleanup(h.mock.Close)
+	h.net = &shopifytest.Network{Shops: map[string]string{roShop: h.mock.URL}}
 
 	h.app = zip.New(zip.Config{DisableStartupMessage: true})
 	v1 := h.app.Group("/v1")
 	v1.Use(middleware.RequestContext())
-	svc := shopify.NewService(shopify.Config{ClientID: roClientID, ClientSecret: roClientSecret}, hub.NewEngine(), h.mock.Client())
+	svc := shopify.NewService(shopify.Config{ClientID: roClientID, ClientSecret: roClientSecret}, hub.NewEngine(), h.net.Client())
 	svc.Now = func() time.Time { return now }
 	svc.MountRoutes(v1.Group("/source"))
 
@@ -96,7 +98,7 @@ func (h *readOnlyHarness) connect(fields map[string]any) (int, string) {
 		State string `json:"state"`
 	}
 	_ = json.Unmarshal([]byte(body), &link)
-	cb := map[string]any{"state": link.State, "endpointUrl": h.mock.URL}
+	cb := map[string]any{"state": link.State}
 	for k, v := range fields {
 		cb[k] = v
 	}

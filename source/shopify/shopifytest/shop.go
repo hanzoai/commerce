@@ -29,6 +29,12 @@ type Data struct {
 	Products    []Product    `json:"products"`
 	Collections []Collection `json:"collections,omitempty"`
 	Customers   []Customer   `json:"customers,omitempty"`
+	// Token, when set, is the only Admin token the store accepts.
+	Token string `json:"token,omitempty"`
+	// PrimaryDomain is the shop's own domain; CheckoutHost, when set, is where
+	// cartCreate sends the buyer instead of the address it was asked on.
+	PrimaryDomain string `json:"primaryDomain,omitempty"`
+	CheckoutHost  string `json:"checkoutHost,omitempty"`
 }
 
 // Product is one product.
@@ -115,6 +121,13 @@ func New(data Data, secret string) *Shop {
 		data.Currency = "EUR"
 	}
 	return &Shop{data: data, Secret: secret, orders: map[int]*Order{}}
+}
+
+// Change changes the store's settings.
+func (s *Shop) Change(f func(*Data)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f(&s.data)
 }
 
 // Domain is the store's myshopify domain.
@@ -269,6 +282,10 @@ func (s *Shop) admin(w http.ResponseWriter, r *http.Request) {
 	q := readQuery(r)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.data.Token != "" && r.Header.Get("X-Shopify-Access-Token") != s.data.Token {
+		http.Error(w, "[API] Invalid API key or access token", http.StatusUnauthorized)
+		return
+	}
 	s.log = append(s.log, q.Query)
 	s.seq++
 	data := map[string]any{}
@@ -277,6 +294,10 @@ func (s *Shop) admin(w http.ResponseWriter, r *http.Request) {
 		data[field] = map[string]any{object: map[string]any{"id": id}, "userErrors": []any{}}
 	}
 	switch {
+	case has("query shopIdentity"):
+		data["shop"] = map[string]any{"myshopifyDomain": s.data.Shop}
+	case has("query shopDomain"):
+		data["shop"] = map[string]any{"primaryDomain": map[string]any{"host": s.data.PrimaryDomain}}
 	case has("accessScopes"):
 		scopes := []any{}
 		for _, sc := range s.data.Scopes {
@@ -403,12 +424,15 @@ func (s *Shop) storefront(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.carts = append(s.carts, cart)
-	scheme := "http://"
-	if r.TLS != nil {
+	scheme, host := "http://", r.Host
+	if r.TLS != nil || strings.HasSuffix(host, ".myshopify.com") {
 		scheme = "https://"
 	}
+	if s.data.CheckoutHost != "" {
+		scheme, host = "https://", s.data.CheckoutHost
+	}
 	reply(w, map[string]any{"data": map[string]any{"cartCreate": map[string]any{
-		"cart": map[string]any{"id": "gid://shopify/Cart/" + cart.ID, "checkoutUrl": scheme + r.Host + "/cart/c/" + cart.ID,
+		"cart": map[string]any{"id": "gid://shopify/Cart/" + cart.ID, "checkoutUrl": scheme + host + "/cart/c/" + cart.ID,
 			"lines": map[string]any{"nodes": held}},
 		"userErrors": errs, "warnings": warnings,
 	}}})

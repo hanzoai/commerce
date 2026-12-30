@@ -254,7 +254,7 @@ func NormalizeProduct(raw []byte, defaultCurrency string) (hub.CanonicalProduct,
 }
 
 // NormalizeOrder normalizes a Shopify order webhook payload into hub.CanonicalOrder.
-func NormalizeOrder(raw []byte, defaultCurrency string, forcePaid bool) (hub.CanonicalOrder, error) {
+func NormalizeOrder(raw []byte, defaultCurrency string) (hub.CanonicalOrder, error) {
 	dec := json.NewDecoder(strings.NewReader(string(raw)))
 	dec.UseNumber()
 	var o struct {
@@ -290,6 +290,7 @@ func NormalizeOrder(raw []byte, defaultCurrency string, forcePaid bool) (hub.Can
 		Refunds []struct {
 			Transactions []refundTransaction `json:"transactions"`
 		} `json:"refunds"`
+		Test           bool   `json:"test"`
 		UpdatedAt      string `json:"updated_at"`
 		SubtotalPrice  string `json:"subtotal_price"`
 		TotalTax       string `json:"total_tax"`
@@ -327,7 +328,8 @@ func NormalizeOrder(raw []byte, defaultCurrency string, forcePaid bool) (hub.Can
 		extID = stripGID(stringifyID(o.ID))
 	}
 	fin := strings.ToLower(o.FinancialStatus)
-	paid := forcePaid || fin == "paid" || fin == "partially_refunded" || fin == "refunded"
+	// Paid is what the signed body says, whatever the delivery was called.
+	paid := fin == "paid" || fin == "partially_refunded" || fin == "refunded"
 	status := "open"
 	if o.CancelledAt != "" || fin == "voided" {
 		status = "cancelled"
@@ -397,6 +399,7 @@ func NormalizeOrder(raw []byte, defaultCurrency string, forcePaid bool) (hub.Can
 	}
 	return hub.CanonicalOrder{
 		CartId:           cartID,
+		Test:             o.Test,
 		UpdatedAt:        parseTime(o.UpdatedAt),
 		SubtotalCents:    ParseMoneyCents(o.SubtotalPrice, cur),
 		ShippingCents:    shipping,

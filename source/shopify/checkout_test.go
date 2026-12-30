@@ -28,7 +28,7 @@ func TestBasketBecomesAShopifyCheckout(t *testing.T) {
 		SessionID   string `json:"sessionId"`
 	}
 	_ = json.Unmarshal([]byte(body), &r)
-	if code != http.StatusOK || !strings.HasPrefix(r.CheckoutURL, e.mock.URL+"/cart/c/") || r.SessionID != b.cart {
+	if code != http.StatusOK || !strings.HasPrefix(r.CheckoutURL, "https://"+roShop+"/cart/c/") || r.SessionID != b.cart {
 		t.Fatalf("checkout = %d: %s", code, body)
 	}
 	if len(e.shop.Carts()) != 1 {
@@ -241,7 +241,14 @@ func TestNoNativePaymentForAShopifyStore(t *testing.T) {
 		t.Fatalf("wire hint = %d: %s", code, got)
 	}
 	// Uninstalling the app stops checkout; it does not turn payments on here.
-	e.ok("app/uninstalled", map[string]any{})
+	// The topic is not signed: a signed body about something else destroys nothing.
+	for _, topic := range []string{"app/uninstalled", "shop/redact"} {
+		e.ok(topic, map[string]any{"id": 1})
+	}
+	if src, _ := hub.GetSource(context.Background(), roOrg, e.src.SourceId); src.Status != hub.StatusActive {
+		t.Fatalf("a forged topic disconnected the store: %s", src.Status)
+	}
+	e.ok("app/uninstalled", map[string]any{"myshopify_domain": roShop})
 	refused("uninstalled")
 	if code, got := b.checkout(); code != http.StatusServiceUnavailable {
 		t.Fatalf("checkout after uninstall = %d: %s", code, got)
@@ -249,7 +256,15 @@ func TestNoNativePaymentForAShopifyStore(t *testing.T) {
 	if err := hub.DisconnectSource(context.Background(), roOrg, e.src.SourceId, hub.StatusDisconnected); err != nil {
 		t.Fatal(err)
 	}
+	// Disconnecting stops checkout; it does not reopen another way to pay.
+	refused("disconnected")
+	if code, got := b.checkout(); code != http.StatusServiceUnavailable {
+		t.Fatalf("checkout after disconnect = %d: %s", code, got)
+	}
+	if err := hub.ReleaseCheckout(context.Background(), roOrg, e.src.SourceId); err != nil {
+		t.Fatal(err)
+	}
 	if sellers, err := hub.ShopifySellers(context.Background(), roOrg); err != nil || len(sellers) != 0 {
-		t.Fatalf("the merchant's disconnect releases the store: %v %v", sellers, err)
+		t.Fatalf("staff choosing releases the store: %v %v", sellers, err)
 	}
 }

@@ -40,7 +40,6 @@ type Engine struct {
 	mu      sync.RWMutex
 	drivers map[string]OutboundDriver
 	skuMu   sync.Mutex
-	orderMu sync.Mutex
 }
 
 // NewEngine constructs a new bidirectional multi-store Engine.
@@ -269,9 +268,7 @@ func (e *Engine) IngestProduct(ctx context.Context, orgId, originSourceId string
 		if err := recordSourceTime(orgDB, originSourceId, EntityProduct, canonicalID, in.UpdatedAt); err != nil {
 			return nil, false, err
 		}
-		origin.ProductsRead++
-		origin.LastSyncedAt = time.Now().UTC()
-		_ = origin.Put()
+		_ = Update(ctx, orgId, originSourceId, func(s *StoreSource) { s.ProductsRead++; s.LastSyncedAt = time.Now().UTC() })
 	}
 
 	if err := e.FanOutProduct(ctx, orgId, originSourceId, CanonicalFromProduct(prod, in.ManageStock, in.Variants)); err != nil {
@@ -370,8 +367,7 @@ func (e *Engine) FanOutProduct(ctx context.Context, orgId, originSourceId string
 			}
 		}
 		if err := e.enqueueAndDeliver(ctx, orgDB, dst, OpProductUpsert, EntityProduct, cp.CanonicalId, extID, cp.SKU, outCopy, hash); err != nil {
-			dst.LastError = err.Error()
-			_ = dst.Put()
+			_ = Update(ctx, orgId, dst.SourceId, func(s *StoreSource) { s.LastError = err.Error() })
 		}
 	}
 	return nil
@@ -557,9 +553,7 @@ func (e *Engine) IngestCustomer(ctx context.Context, orgId, originSourceId strin
 	}
 	if originSourceId != "" {
 		_ = RecordInbound(orgDB, orgId, originSourceId, EntityCustomer, u.Id(), in.ExternalId, hash)
-		origin.CustomersRead++
-		origin.LastSyncedAt = time.Now().UTC()
-		_ = origin.Put()
+		_ = Update(ctx, orgId, originSourceId, func(s *StoreSource) { s.CustomersRead++; s.LastSyncedAt = time.Now().UTC() })
 	}
 	if in.MarketingConsent == "subscribed" || in.MarketingConsent == "unsubscribed" {
 		in.CanonicalId = u.Id()

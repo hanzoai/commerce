@@ -12,7 +12,6 @@ import (
 
 	"zap-proto.io/zip"
 
-	"hanzo.ai/commerce/middleware"
 	"hanzo.ai/commerce/middleware/iammiddleware"
 	"hanzo.ai/commerce/models/idempotencykey"
 	"hanzo.ai/commerce/source/hub"
@@ -50,7 +49,7 @@ func (s *Service) now() time.Time {
 func (s *Service) MountRoutes(group *zip.Group) {
 	wc := group.Group("/woocommerce")
 
-	wc.Raw(http.MethodPost, "/connect", iammiddleware.IAMTokenRequired(), middleware.TokenRequired(), s.handleConnect)
+	wc.Raw(http.MethodPost, "/connect", iammiddleware.IAMTokenRequired(), hub.Staff(), s.handleConnect)
 	wc.Raw(http.MethodPost, "/ingest", s.handleIngest)
 	wc.Raw(http.MethodPost, "/sync", s.handleIngest)
 	wc.Raw(http.MethodPost, "/webhook", s.handleWebhook)
