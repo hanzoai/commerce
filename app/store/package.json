@@ -44,6 +44,7 @@
     "react-native-web": "catalog:"
   },
   "devDependencies": {
+    "@hanzo/browser": "0.1.0",
     "@hanzo/commerce-types": "workspace:*",
     "@playwright/test": "catalog:",
     "@types/lodash": "catalog:",

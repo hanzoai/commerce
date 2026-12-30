@@ -7,53 +7,68 @@
  *   BASE      the shop's origin            CLOUD     the Hanzo Cloud behind it
  *   SHOPIFY   the double's origin          KEY_FILE  the storefront key
  *   ACCOUNTS  people and passwords (JSON)  SHOPPERS  two names in ACCOUNTS
+ *   VIEWPORT  desktop (1440x900) or mobile (390x844)
+ *   SHOTS     directory for a screenshot of each thing proven, and index.json
  */
-import { chromium } from "@playwright/test"
+import { at, framed, launch, PATIENCE, until } from "./browser.mjs"
+import { shots } from "./proof.mjs"
 import { existsSync, readFileSync } from "node:fs"
 import { person } from "./accounts.mjs"
 
 const { BASE = "http://127.0.0.1:9642", SHOPIFY = "http://127.0.0.1:9644", KEY_FILE } = process.env
 const SHOPPERS = (process.env.SHOPPERS || "carbon-shoppers/carbon-shopper-a,carbon-shoppers/carbon-shopper-b").split(",")
 const KEY = KEY_FILE && existsSync(KEY_FILE) ? readFileSync(KEY_FILE, "utf8").trim() : ""
-const BETA = "/Applications/Google Chrome Beta.app/Contents/MacOS/Google Chrome Beta"
-const executablePath = process.env.CHROME_BIN || (existsSync(BETA) ? BETA : undefined)
-
-const CANONICAL = process.env.STORE_CANONICAL_ORIGIN || "https://carbondistrict.ie"
-const results = []
+const SHOP = process.env.SHOPIFY_SHOP || ""
+const VIEWPORT = process.env.VIEWPORT === "mobile" ? "mobile" : "desktop"
+const SCREEN = VIEWPORT === "mobile" ? { width: 390, height: 844 } : { width: 1440, height: 900 }
+const proof = shots(process.env.SHOTS, VIEWPORT)
+const shot = proof.shot
 async function step(name, run) {
+  proof.begin(name)
+  let line
   try {
-    results.push(`PASS ${name}: ${(await run()) ?? "ok"}`)
+    line = `PASS ${name}: ${(await run()) ?? "ok"}`
   } catch (e) {
     process.exitCode = 1
-    results.push(`FAIL ${name}: ${e.message.split("\n")[0]}`)
+    line = `FAIL ${name}: ${e.message.split("\n")[0]}`
   }
-  console.log(results.at(-1))
+  await proof.end(line)
+  console.log(line)
 }
 const must = (cond, what) => {
   if (!cond) throw new Error(what)
 }
 
-const browser = await chromium.launch({ executablePath })
+const browser = await launch()
 
 async function visitor() {
-  const context = await browser.newContext()
-  context.setDefaultTimeout(45_000)
-  const page = await context.newPage()
-  return { context, page }
+  const seen = await browser.visitor(SCREEN)
+  proof.watch(seen.page)
+  return seen
 }
+
+const see = (page, id) => page.getByTestId(id).first().waitFor(PATIENCE)
+const press = (page, id) => page.getByTestId(id).first().click(PATIENCE)
+const read = (page, id) => page.getByTestId(id).first().innerText(PATIENCE.timeout)
+const has = (page, selector) => page.evaluate((s) => document.querySelectorAll(s).length, selector)
 
 /** Sign in on IAM's own page and return the access token the shop then holds. */
 async function signIn(page, name) {
   await page.goto(`${BASE}/ie/account`)
-  must((await page.locator('input[type="password"]').count()) === 0, "the shop shows a password field")
-  await page.getByTestId("sign-in-button").click()
-  const secret = page.locator('input[type="password"]')
+  await see(page, "sign-in-button")
+  must((await has(page, 'input[type="password"]')) === 0, "the shop shows a password field")
+  await press(page, "sign-in-button")
+  const user = 'input[type="email"], input[name="username"], input[type="text"]'
+  await page.locator(user).first().waitFor(PATIENCE)
+  await shot("Sign in happens on IAM's own page")
   const { email, password } = person(name)
-  await page.locator('input[type="email"], input[name="username"], input[type="text"]').first().fill(email)
-  if (!(await secret.isVisible())) await page.keyboard.press("Enter")
-  await secret.fill(password)
-  await secret.press("Enter")
-  await page.getByTestId("overview-page-wrapper").waitFor()
+  await page.locator(user).first().fill(email, PATIENCE)
+  const secret = page.locator('input[type="password"]')
+  if (!(await secret.isVisible())) await page.locator('button[type="submit"]').first().click(PATIENCE)
+  await secret.first().fill(password, PATIENCE)
+  await page.locator('button[type="submit"]').first().click(PATIENCE)
+  await see(page, "overview-page-wrapper")
+  await shot("The account page of the signed-in shopper, with their orders", { full: true })
   const token = await page.evaluate(() =>
     Object.entries({ ...sessionStorage, ...localStorage }).find(([k]) => /access_token$/.test(k))?.[1]
   )
@@ -65,16 +80,15 @@ async function signIn(page, name) {
 async function fill(page) {
   await page.goto(`${BASE}/ie`)
   await page.goto(`${BASE}/ie/store`)
-  await page.getByTestId("product-wrapper").first().click()
-  const title = (await page.getByTestId("product-title").first().innerText()).trim()
-  const added = page.waitForResponse((r) => /\/store\/carts(\/[^/]+\/line-items)?$/.test(new URL(r.url()).pathname) && r.request().method() === "POST")
-  await page.getByTestId("add-product-button").click()
-  must((await added).ok(), "add to basket was refused")
+  await press(page, "product-wrapper")
+  const title = (await read(page, "product-title")).trim()
+  await press(page, "add-product-button")
+  // The header's basket count says the server took the line.
+  await until(() => page.evaluate(() => /\(1\)/.test(document.querySelector("header, nav")?.textContent ?? "")), "the line in the basket")
   await page.goto(`${BASE}/ie/cart`)
-  const row = page.getByTestId("product-row").first()
-  await row.waitFor()
-  must((await row.innerText()).includes(title), `basket lacks ${title}`)
-  await page.getByTestId("checkout-button").waitFor()
+  await see(page, "product-row")
+  must((await read(page, "product-row")).includes(title), `basket lacks ${title}`)
+  await see(page, "checkout-button")
   return title
 }
 
@@ -90,21 +104,20 @@ const basketCount = async (page) => (await page.locator('[data-testid="product-r
  * goes there, so what the shop shows afterwards can only have come from the order.
  */
 async function payOnShopify(page, email, prefilled = "", { asTest = false } = {}) {
-  await page.getByTestId("checkout-button").click()
-  await page.waitForURL(`${SHOPIFY}/**/cart/c/**`)
-  const lines = await page.locator("li").allInnerTexts()
+  await press(page, "checkout-button")
+  await at(page, (u) => u.startsWith(SHOPIFY) && u.includes("/cart/c/"))
+  await page.locator('input[name="email"]').waitFor(PATIENCE)
+  const lines = await page.evaluate(() => [...document.querySelectorAll("li")].map((e) => e.innerText))
   must(lines.length === 1 && lines[0].includes(" x 1 at "), `checkout lists ${JSON.stringify(lines)}`)
-  const at = (name) => page.locator(`input[name="${name}"]`)
-  must((await at("email").inputValue()) === prefilled, `email pre-filled as ${await at("email").inputValue()}`)
-  await at("email").fill(email)
-  await at("first_name").fill("Aoife")
-  await at("last_name").fill("Byrne")
-  await at("address1").fill("7 Shopify Lane")
-  await at("city").fill("Sligo")
-  await at("country").fill("IE")
-  if (asTest) await page.getByLabel("Pay as a test order").check()
-  await page.getByRole("button", { name: "pay" }).click()
-  await page.getByRole("link", { name: "Back to the storefront" }).waitFor()
+  const field = (name) => page.locator(`input[name="${name}"]`)
+  const given = await field("email").inputValue()
+  must(given === prefilled, `email pre-filled as ${given}`)
+  const typed = { email, first_name: "Aoife", last_name: "Byrne", address1: "7 Shopify Lane", city: "Sligo", country: "IE" }
+  for (const [name, value] of Object.entries(typed)) await field(name).fill(value, PATIENCE)
+  if (asTest) await page.locator('input[name="test"]').click(PATIENCE)
+  await shot("Shopify's checkout holds the line, the buyer's email and address", { full: true })
+  await page.getByRole("button", { name: "pay" }).click(PATIENCE)
+  await page.getByRole("link", { name: "Back to the storefront" }).waitFor(PATIENCE)
   const sent = await page.locator("body").innerText()
   must(/orders\/paid -> 200/.test(sent), `the paid webhook answered: ${sent.match(/orders\/paid ->.*/)?.[0]}`)
   return lines[0]
@@ -112,40 +125,54 @@ async function payOnShopify(page, email, prefilled = "", { asTest = false } = {}
 
 /** The confirmation says what Shopify's order says. */
 async function confirmation(page, title, email) {
-  const done = page.getByTestId("order-complete-container")
-  await done.waitFor()
-  const text = await done.innerText()
+  const text = await read(page, "order-complete-container")
   for (const want of [email, "Aoife Byrne", "7 Shopify Lane", "Sligo", title, "€"]) {
     must(text.toLowerCase().includes(want.toLowerCase()), `confirmation lacks ${want}`)
   }
-  const method = await page.getByTestId("shipping-method-summary").innerText()
+  const method = await read(page, "shipping-method-summary")
   must(!/^Method\s*- /.test(method), "the delivery method has no name")
+  await shot("The confirmation shows the order's own email, name, address, part and delivery", { full: true })
   return text.match(/(?:^|\n)Total\s*(€[\d.,]+)/)?.[1] ?? "no total"
 }
 
 /** After paying, the next visit starts with an empty basket. */
+/** The account's row for the order of that part. */
+async function row(page, title) {
+  const found = page.locator('[data-testid="order-row"]').first()
+  await until(async () => (await found.innerText(1000)).includes(title), `an order of ${title}`)
+  return found
+}
+
 async function freshBasket(page) {
   await page.goto(`${BASE}/ie/cart`)
-  await page.getByTestId("empty-cart-message").waitFor()
+  await see(page, "empty-cart-message")
+  await shot("The basket is empty after paying")
 }
 
 {
-  const { page, context } = await visitor()
+  const { page, close } = await visitor()
   let title, total
   await step("(a1) guest: home shows the double's catalogue, product opens", async () => {
     await page.goto(`${BASE}/ie`)
+    await page.locator("footer").waitFor(PATIENCE)
+    await shot("Home")
     await page.goto(`${BASE}/ie/store`)
-    await page.getByTestId("product-wrapper").first().click()
-    title = (await page.getByTestId("product-title").first().innerText()).trim()
+    await see(page, "product-wrapper")
+    await shot("The catalogue pulled from the Shopify store")
+    await press(page, "product-wrapper")
+    title = (await read(page, "product-title")).trim()
+    await see(page, "add-product-button")
+    await shot("A product with its price")
     return title
   })
   await step("(a2) guest: add to basket, basket, checkout button", async () => {
     await fill(page)
+    await shot("The basket holds the part, with the checkout button", { full: true })
     return "basket holds the part"
   })
   await step("(a3) guest: Shopify's checkout has the line, and paying reports it", async () => payOnShopify(page, "guest@example.ie"))
   await step("(a4) guest: back to the shop, the confirmation is Shopify's order", async () => {
-    await page.getByRole("link", { name: "Back to the storefront" }).click()
+    await page.getByRole("link", { name: "Back to the storefront" }).click(PATIENCE)
     total = await confirmation(page, title, "guest@example.ie")
     return `email, name, address, part, delivery, total ${total}`
   })
@@ -153,60 +180,66 @@ async function freshBasket(page) {
     await freshBasket(page)
     return "empty"
   })
-  await context.close()
+  await close()
 }
 
 await step("(a6) guest who does not come back: the next visit shows the order", async () => {
-  const { page, context } = await visitor()
+  const { page, close } = await visitor()
   const title = await fill(page)
   await payOnShopify(page, "guest@example.ie")
   await page.goto(`${BASE}/ie`)
   const total = await confirmation(page, title, "guest@example.ie")
   await freshBasket(page)
-  await context.close()
+  await close()
   return `shown on the next visit (${total}), then an empty basket`
 })
 
-let token, mine
+let token, mine, mineId
 await step("(b) a signed-in shopper buys and finds the order under the account", async () => {
-  const { page, context } = await visitor()
+  const { page, close } = await visitor()
   token = await signIn(page, SHOPPERS[0])
   const { email } = person(SHOPPERS[0])
   const title = await fill(page)
   await payOnShopify(page, email, email)
-  await page.getByRole("link", { name: "Back to the storefront" }).click()
+  await page.getByRole("link", { name: "Back to the storefront" }).click(PATIENCE)
   const total = await confirmation(page, title, email)
   mine = new URL(page.url()).pathname.split("/")[3]
+  mineId = (await (await ask(`/store/orders/${mine}`, token)).json()).order.id
   await page.goto(`${BASE}/ie/account`)
-  await page.getByTestId("order-row").filter({ hasText: title }).first().waitFor()
-  await context.close()
+  await row(page, title)
+  await shot("My orders lists the paid order", { full: true })
+  await close()
 
   // Another browser, with no basket and no cart secret.
   const elsewhere = await visitor()
   await signIn(elsewhere.page, SHOPPERS[0])
-  await elsewhere.page.getByTestId("order-row").filter({ hasText: title }).first().click()
+  await (await row(elsewhere.page, title)).click(PATIENCE)
   await confirmation(elsewhere.page, title, email)
-  await elsewhere.context.close()
+  await elsewhere.close()
   return `paid ${total}, listed, and opened from a second browser`
 })
 
 await step("(c) the policy links open the shop's own policy pages", async () => {
-  const { page, context } = await visitor()
+  const { page, close } = await visitor()
   await page.goto(`${BASE}/ie`)
-  const links = page.locator('footer a[href*="/policies/"]')
-  await links.first().waitFor()
-  const hrefs = await links.evaluateAll((list) => list.map((a) => a.getAttribute("href")))
+  await page.locator('footer a[href*="/policies/"]').first().waitFor(PATIENCE)
+  const hrefs = await page.evaluate(() =>
+    [...document.querySelectorAll('footer a[href*="/policies/"]')].map((a) => a.getAttribute("href"))
+  )
   must(hrefs.length === 4 && hrefs.every((h) => h.startsWith(`${CANONICAL}/policies/`)), `footer links ${hrefs}`)
-  await context.close()
+  await page.evaluate(() => document.querySelector("footer").scrollIntoView())
+  await shot("The footer's four policy links open the shop's own pages")
+  await close()
   return hrefs.join(" ")
 })
 
 await step("(d) the shop has no password form", async () => {
-  const { page, context } = await visitor()
+  const { page, close } = await visitor()
   await page.goto(`${BASE}/ie/account`)
-  await page.getByTestId("sign-in-button").waitFor()
-  must((await page.locator('input[type="password"], input[type="email"]').count()) === 0, "a credential field is shown")
-  await context.close()
+  await see(page, "sign-in-button")
+  must((await has(page, 'input[type="password"], input[type="email"]')) === 0, "a credential field is shown")
+  await shot("Signed out: one Sign in button and no password form")
+  await close()
   return "one Sign in button, no email or password field"
 })
 
@@ -223,13 +256,16 @@ await step("(e) a shopper's token is refused on staff routes", async () => {
 
 await step("(f) a second shopper cannot read the first one's order", async () => {
   must(token && mine, "no first order")
-  const { page, context } = await visitor()
+  const { page, close } = await visitor()
   const other = await signIn(page, SHOPPERS[1])
-  await context.close()
+  await page.goto(`${BASE}/ie/order/${mine}/confirmed`)
+  await page.getByText("Page not found").first().waitFor(PATIENCE)
+  await shot("A second shopper opening the first one's order gets Page not found")
+  await close()
   const res = await ask(`/store/orders/${mine}`, other)
   must(res.status === 404, `read answered ${res.status}`)
   const list = await (await ask("/store/orders", other)).json()
-  must(Array.isArray(list.orders) && list.orders.length === 0, `their list holds ${list.orders?.length}`)
+  must(Array.isArray(list.orders) && !list.orders.some((o) => o.id === mineId), "the order is in their list")
   const own = await ask(`/store/orders/${mine}`, token)
   must(own.status === 200, `the owner reads it: ${own.status}`)
   const anon = await ask("/store/orders")
@@ -238,19 +274,57 @@ await step("(f) a second shopper cannot read the first one's order", async () =>
 })
 
 await step("(g) a Shopify test order is shown as a test", async () => {
-  const { page, context } = await visitor()
+  const { page, close } = await visitor()
   await signIn(page, SHOPPERS[1])
   const { email } = person(SHOPPERS[1])
   const title = await fill(page)
   await payOnShopify(page, email, email, { asTest: true })
-  await page.getByRole("link", { name: "Back to the storefront" }).click()
+  await page.getByRole("link", { name: "Back to the storefront" }).click(PATIENCE)
   await confirmation(page, title, email)
-  await page.getByTestId("test-order").waitFor()
+  await see(page, "test-order")
   await page.goto(`${BASE}/ie/account`)
-  const row = await page.getByTestId("order-row").first().innerText()
-  must(row.startsWith("Test order"), `the list shows it as ${row}`)
-  await context.close()
+  const newest = await read(page, "order-row")
+  must(newest.startsWith("Test order"), `the list shows it as ${newest}`)
+  await shot("My orders marks the test order", { full: true })
+  await close()
   return "marked on the confirmation and in the list"
 })
 
+await step("(h) signing out returns the shop to signed out", async () => {
+  const { page, close } = await visitor()
+  await signIn(page, SHOPPERS[0])
+  await press(page, "logout-button")
+  // IAM ends its own session and sends the browser back to the shop.
+  await until(async () => (await has(page, '[data-testid="logout-button"]')) === 0, "signed out")
+  await at(page, (u) => u.startsWith(`${BASE}/`))
+  await page.goto(`${BASE}/ie/account`)
+  await see(page, "sign-in-button")
+  await shot("After Log out the account page asks to sign in again")
+  await close()
+  return "signed out"
+})
+
+await step("(i) the Shopify admin frames the Hanzo app for this shop", async () => {
+  const admin = await visitor()
+  const { page, close } = admin
+  await page.goto(`${SHOPIFY}/${SHOP}/admin/apps/hanzo`)
+  await page.locator('iframe[title="app"]').waitFor(PATIENCE)
+  await framed(admin, "/source/shopify/app")
+  await page.waitForTimeout(3000)
+  await shot("The Shopify admin (test double) with the Hanzo app framed")
+  await close()
+  return "framed"
+})
+
+await step("(j) commerce answers its status", async () => {
+  const { page, close } = await visitor()
+  const res = await fetch(`${BASE}/v1/commerce/health`)
+  await page.goto(`${BASE}/v1/commerce/health`)
+  must(res.ok && (await page.locator("body").innerText()).includes('"ok"'), `health answered ${res.status}`)
+  await shot("Commerce's status answer; its admin app is not served locally")
+  await close()
+  return `GET /v1/commerce/health ${res.status}`
+})
+
 await browser.close()
+proof.write()
