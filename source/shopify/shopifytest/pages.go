@@ -50,6 +50,10 @@ type view struct {
 }
 
 func (s *Shop) pages(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/admin/") {
+		s.adminPages(w, r)
+		return
+	}
 	if id, ok := strings.CutPrefix(r.URL.Path, "/cart/c/"); ok {
 		s.checkout(w, r, id)
 		return

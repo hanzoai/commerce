@@ -61,14 +61,20 @@ func (s *Service) now() time.Time {
 func (s *Service) MountRoutes(group *zip.Group) {
 	sh := group.Group("/shopify")
 
+	// On this machine the test double is the admin that frames the app, and
+	// serves what Shopify's CDN would.
+	frames := "frame-ancestors https://admin.shopify.com https://*.myshopify.com"
+	if s.Driver.Origin != "" {
+		frames += " " + s.Driver.Origin
+	}
 	csp := func(c *zip.Ctx) {
-		c.SetHeader("Content-Security-Policy", "frame-ancestors https://admin.shopify.com https://*.myshopify.com;")
+		c.SetHeader("Content-Security-Policy", frames+";")
 	}
 
 	sh.Raw(http.MethodGet, "/app", func(c *zip.Ctx) error {
 		csp(c)
 		c.SetHeader("Content-Type", "text/html; charset=utf-8")
-		return c.Bytes(http.StatusOK, []byte(renderAppIndex(s.Config.clientID(c.Context()))))
+		return c.Bytes(http.StatusOK, []byte(renderAppIndex(s.Config.clientID(c.Context()), s.Driver.Origin)))
 	})
 	sh.Raw(http.MethodGet, "/app/app.js", func(c *zip.Ctx) error {
 		csp(c)
@@ -82,6 +88,7 @@ func (s *Service) MountRoutes(group *zip.Group) {
 	})
 
 	sh.Raw(http.MethodPost, "/session", s.handleSession)
+	sh.Raw(http.MethodGet, "/app/overview", s.handleOverview)
 	sh.Raw(http.MethodPost, "/link", s.handleLink)
 	sh.Raw(http.MethodGet, "/callback", iammiddleware.IAMTokenRequired(), hub.Staff(), s.handleCallback)
 	sh.Raw(http.MethodPost, "/callback", iammiddleware.IAMTokenRequired(), hub.Staff(), s.handleCallback)

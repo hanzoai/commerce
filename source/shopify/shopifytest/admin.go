@@ -127,6 +127,7 @@ func (s *Shop) answer(q query, name string, r *http.Request) (obj, string) {
 		}
 		return obj{"customer": nil}, ""
 	case "webPixelCreate", "webPixelUpdate":
+		s.pixel = vars[struct{ Settings string }](q, "webPixel").Settings
 		return obj{"webPixelCreate": payload("webPixel", obj{"id": gid("WebPixel", s.seq)}, nil)}, ""
 	case "marketingActivityUpsertExternal", "flowTriggerReceive":
 		return obj{}, ""

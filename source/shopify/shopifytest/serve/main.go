@@ -9,6 +9,10 @@
 //	  -return 'http://127.0.0.1:9642/order/{cart}/confirmed'
 //
 // The commerce it serves is started with SHOPIFY_ORIGIN=http://127.0.0.1:9651.
+// With -app and -client-id it is also the shop's admin, at /admin/apps/hanzo:
+// it frames the app and signs session tokens as Shopify does, and /admin/visit
+// runs the installed web pixel.
+//
 // It listens on loopback only.
 package main
 
@@ -29,6 +33,8 @@ func main() {
 	listen := flag.String("listen", "127.0.0.1:9651", "loopback address to serve on")
 	webhook := flag.String("webhook", "", "commerce's Shopify webhook address")
 	back := flag.String("return", "", "storefront address after paying; {cart} is the cart id")
+	app := flag.String("app", "", "the embedded app's address, to frame at /admin/apps/hanzo")
+	id := flag.String("client-id", "", "the app's client id; the secret is SHOPIFY_DOUBLE_SECRET")
 	flag.Parse()
 
 	host, _, err := net.SplitHostPort(*listen)
@@ -49,6 +55,7 @@ func main() {
 	}
 	shop := shopifytest.New(data, secret)
 	shop.Webhook, shop.Return = *webhook, *back
+	shop.App, shop.ClientID = *app, *id
 	log.Printf("shopify test double for %s on http://%s", data.Shop, *listen)
 	srv := &http.Server{Addr: *listen, Handler: shop, ReadHeaderTimeout: 10 * time.Second}
 	log.Fatal(srv.ListenAndServe())

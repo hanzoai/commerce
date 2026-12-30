@@ -135,6 +135,11 @@ type Shop struct {
 	orders map[int]*Order
 	seq    int
 
+	// ClientID and App are the app framed by the admin page: its id and its
+	// address.
+	ClientID, App string
+	pixel         string // the installed web pixel's settings
+	captured      []json.RawMessage
 	// Throttle answers that many Admin calls with THROTTLED first.
 	Throttle int
 	// Shipments and Refunds are what the store recorded.

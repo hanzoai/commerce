@@ -177,6 +177,13 @@ export function key(v) {
 }
 `
 
-func renderAppIndex(clientID string) string {
-	return strings.ReplaceAll(appIndexHTML, "%SHOPIFY_API_KEY%", clientID)
+// renderAppIndex is the app's page. admin, when set, is the loopback test
+// double standing in for Shopify and its CDN.
+func renderAppIndex(clientID, admin string) string {
+	page := strings.ReplaceAll(appIndexHTML, "%SHOPIFY_API_KEY%", clientID)
+	if admin != "" {
+		page = strings.ReplaceAll(page, "https://cdn.shopify.com/shopifycloud/app-bridge.js", admin+"/admin/app-bridge.js")
+		page = strings.ReplaceAll(page, `<script src="https://cdn.shopify.com/shopifycloud/polaris-2.js"></script>`, "")
+	}
+	return page
 }
