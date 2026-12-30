@@ -26,6 +26,10 @@ func RouteCore(router *zip.Group, args ...zip.Handler) {
 func route(router *zip.Group, withStorefront bool, args ...zip.Handler) {
 	adminRequired := middleware.TokenRequired(permission.Admin)
 	publishedRequired := middleware.TokenRequired(permission.Admin, permission.Published)
+	// Charge, authorize and capture take the order, the buyer and the way of
+	// payment from the body, so they are the store admin's. A shopper pays through
+	// /store/carts, never here: the publishable key is in every visitor's browser.
+	merchant := middleware.TokenRequired(permission.Admin, permission.WriteStore)
 	// A store's listings are the org's own merchandising: its admin reads and
 	// writes them with the store bits it already holds for the store itself.
 	// Admin alone shut every org admin out of its own listings, since the
@@ -109,22 +113,22 @@ func route(router *zip.Group, withStorefront bool, args ...zip.Handler) {
 	}
 
 	// API for getting a full product/variant/bundle for a specific store
-	api.POST("/:storeid/authorize", publishedRequired, namespaced, authorize)
-	api.POST("/:storeid/authorize/:orderid", publishedRequired, namespaced, authorize)
-	api.POST("/:storeid/capture/:orderid", publishedRequired, namespaced, capture)
-	api.POST("/:storeid/charge", publishedRequired, namespaced, charge)
-	api.POST("/:storeid/paypal/pay", publishedRequired, namespaced, authorize)
-	api.POST("/:storeid/paypal/confirm/:payKey", publishedRequired, namespaced, confirm)
-	api.POST("/:storeid/paypal/cancel/:payKey", publishedRequired, namespaced, cancel)
+	api.POST("/:storeid/authorize", merchant, namespaced, authorize)
+	api.POST("/:storeid/authorize/:orderid", merchant, namespaced, authorize)
+	api.POST("/:storeid/capture/:orderid", merchant, namespaced, capture)
+	api.POST("/:storeid/charge", merchant, namespaced, charge)
+	api.POST("/:storeid/paypal/pay", merchant, namespaced, authorize)
+	api.POST("/:storeid/paypal/confirm/:payKey", merchant, namespaced, confirm)
+	api.POST("/:storeid/paypal/cancel/:payKey", merchant, namespaced, cancel)
 
 	// Support new checkout prefixed methods
-	api.POST("/:storeid/checkout/authorize", publishedRequired, namespaced, authorize)
-	api.POST("/:storeid/checkout/authorize/:orderid", publishedRequired, namespaced, authorize)
-	api.POST("/:storeid/checkout/capture/:orderid", publishedRequired, namespaced, capture)
-	api.POST("/:storeid/checkout/charge", publishedRequired, namespaced, charge)
-	api.POST("/:storeid/checkout/paypal/pay", publishedRequired, namespaced, authorize)
-	api.POST("/:storeid/checkout/paypal/confirm/:payKey", publishedRequired, namespaced, confirm)
-	api.POST("/:storeid/checkout/paypal/cancel/:payKey", publishedRequired, namespaced, cancel)
+	api.POST("/:storeid/checkout/authorize", merchant, namespaced, authorize)
+	api.POST("/:storeid/checkout/authorize/:orderid", merchant, namespaced, authorize)
+	api.POST("/:storeid/checkout/capture/:orderid", merchant, namespaced, capture)
+	api.POST("/:storeid/checkout/charge", merchant, namespaced, charge)
+	api.POST("/:storeid/checkout/paypal/pay", merchant, namespaced, authorize)
+	api.POST("/:storeid/checkout/paypal/confirm/:payKey", merchant, namespaced, confirm)
+	api.POST("/:storeid/checkout/paypal/cancel/:payKey", merchant, namespaced, cancel)
 
 	// API for getting a full product/variant/bundle for a specific store
 	api.GET("/:storeid/bundle/:key", publishedRequired, namespaced, getItem("bundle"))
