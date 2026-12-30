@@ -135,13 +135,14 @@ func Route(router *zip.Group, args ...zip.Handler) {
 		return c.Next()
 	}))
 
-	publishedRequired := middleware.TokenRequired(permission.Admin, permission.Published)
+	// The store's own admin: these read or change orders, payments or customers.
+	merchant := middleware.TokenRequired(permission.Admin, permission.WriteStore)
 
 	// Charge Payment API
-	api.Raw(nethttp.MethodPost, "/subscribe", publishedRequired, Subscribe)
-	api.Raw(nethttp.MethodGet, "/subscribe/:subscriptionid", publishedRequired, GetSubscribe)
-	api.Raw(nethttp.MethodPatch, "/subscribe/:subscriptionid", publishedRequired, UpdateSubscribe)
-	api.Raw(nethttp.MethodDelete, "/subscribe/:subscriptionid", publishedRequired, Unsubscribe)
+	api.Raw(nethttp.MethodPost, "/subscribe", merchant, Subscribe)
+	api.Raw(nethttp.MethodGet, "/subscribe/:subscriptionid", merchant, GetSubscribe)
+	api.Raw(nethttp.MethodPatch, "/subscribe/:subscriptionid", merchant, UpdateSubscribe)
+	api.Raw(nethttp.MethodDelete, "/subscribe/:subscriptionid", merchant, Unsubscribe)
 }
 
 // refused reports whether err is a write this API never makes: a provider only

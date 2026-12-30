@@ -11,7 +11,8 @@ import (
 
 func Route(router *zip.Group, args ...zip.Handler) {
 	adminRequired := middleware.TokenRequired(permission.Admin)
-	publishedRequired := middleware.TokenRequired(permission.Admin, permission.Published)
+	// The store's own admin: these read or change orders, payments or customers.
+	merchant := middleware.TokenRequired(permission.Admin, permission.WriteStore)
 
 	namespaced := middleware.Namespace()
 	origin := middleware.AccessControl("*")
@@ -21,6 +22,6 @@ func Route(router *zip.Group, args ...zip.Handler) {
 
 	api.Raw(http.MethodPost, "", adminRequired, namespaced, search)
 	api.Raw(http.MethodPost, "/dashboard/daily", adminRequired, namespaced, daily)
-	api.Raw(http.MethodGet, "/product/:productid", publishedRequired, namespaced, searchProduct)
-	api.Raw(http.MethodGet, "/topline", publishedRequired, namespaced, topLine)
+	api.Raw(http.MethodGet, "/product/:productid", merchant, namespaced, searchProduct)
+	api.Raw(http.MethodGet, "/topline", merchant, namespaced, topLine)
 }

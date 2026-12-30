@@ -22,6 +22,7 @@ import (
 	"hanzo.ai/commerce/util/counter"
 	"hanzo.ai/commerce/util/json"
 	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/permission"
 )
 
 var emailRegex = regexp.MustCompile(`(\w[-._\w]*@\w[-._\w]*\w\.\w{2,20})`)
@@ -100,7 +101,9 @@ func create(c *zip.Ctx) error {
 	usr2 := user.New(db)
 	// Email can't already exist or if it does, can't have a password
 	if err := usr2.GetByEmail(usr.Email); err == nil {
-		if len(usr2.PasswordHash) > 0 {
+		// Only the merchant may complete a record the shop already holds: to anyone
+		// else its names, addresses and sign-in token are another person's.
+		if len(usr2.PasswordHash) > 0 || !middleware.GetPermissions(c).Has(permission.Admin) {
 			return http.Fail(c, 400, "Email is in use", errors.New("email is in use"))
 		} else {
 			// Transfer name from request user to queried out user if successful

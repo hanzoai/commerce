@@ -73,3 +73,19 @@ func TestLegacyChargeRoutesStillServeTheStoreAdmin(t *testing.T) {
 		t.Fatalf("admin charge: got %d: %s", w.Code, w.Body.String())
 	}
 }
+
+// Another store's admin is refused, not answered with a server error.
+func TestLegacyChargeRoutesRefuseAnotherStoresAdmin(t *testing.T) {
+	env := setupCartTestEnv(t)
+	key := env.acme.AddToken("merchant", permission.Admin)
+	if err := env.acme.Update(); err != nil {
+		t.Fatalf("mint key: %v", err)
+	}
+	for _, path := range []string{"/authorize", "/charge", "/capture/x"} {
+		w := doJSONReq(newCartClient(env.ctx, false), http.MethodPost, "/store/"+env.carbon.DefaultStore+path,
+			"carbon.hanzo.app", "{}", map[string]string{"Authorization": "Bearer " + key})
+		if w.Code != http.StatusForbidden {
+			t.Errorf("%s: got %d, want 403: %s", path, w.Code, w.Body.String())
+		}
+	}
+}
