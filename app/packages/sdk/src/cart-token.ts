@@ -6,7 +6,7 @@
 export const CART_TOKEN_HEADER = "x-cart-token"
 export const CART_TOKEN_KEY = "hanzo_commerce_cart_token"
 
-const CART_ROUTE = /\/store\/(carts|payment-collections)(\/|$)/
+const CART_ROUTE = /\/store\/(carts|payment-collections|orders)(\/|$)/
 
 export type TokenStore = {
   getItem: (key: string) => string | null
