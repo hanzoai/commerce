@@ -482,18 +482,17 @@ func (p *Provider) GetTransaction(ctx context.Context, txID string) (*processor.
 // key as Stripe's Idempotency-Key.
 func (p *Provider) IdempotentAuthorize() bool { return true }
 
-// Captured reports whether the PaymentIntent authorized for capture has been
-// captured: it is "succeeded" (Stripe reports raw statuses, which is why
-// processor.Settled does not apply) or money has been received on it.
-func (p *Provider) Captured(ctx context.Context, authID string) (bool, error) {
+// Captured is processor.CaptureReader: what Stripe has received on the
+// PaymentIntent, in the intent's currency.
+func (p *Provider) Captured(ctx context.Context, authID string) (currency.Cents, currency.Type, error) {
 	if authID == "" {
-		return false, processor.ErrInvalidPaymentRequest
+		return 0, "", processor.ErrInvalidPaymentRequest
 	}
 	var pi paymentIntent
 	if err := p.get(ctx, "/payment_intents/"+authID, nil, &pi); err != nil {
-		return false, err
+		return 0, "", err
 	}
-	return pi.Status == "succeeded" || pi.AmountReceived > 0, nil
+	return currency.Cents(pi.AmountReceived), currency.Type(strings.ToLower(pi.Currency)), nil
 }
 
 // Authorization is processor.AuthorizationReader, from the PaymentIntent's status:

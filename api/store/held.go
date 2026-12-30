@@ -81,7 +81,7 @@ func finishHeld(ctx context.Context, org *organization.Organization, pays Paymen
 			return nil, errUnknownPayment
 		}
 		if st == processor.AuthCaptured {
-			return confirmOrder(ctx, org, pays, db, o.Id(), intent, int64(o.Total), string(o.Currency), now)
+			return confirmOrder(ctx, org, pays, db, o.Id(), intent, now)
 		}
 	}
 	q, qerr := quoteCart(db, car)
@@ -166,7 +166,7 @@ func finishHeld(ctx context.Context, org *organization.Organization, pays Paymen
 			_ = releaseOrder(ctx, org, pays, db, id, "payment_mode_mismatch", false)
 			return refuse(&checkoutError{402, "payment_mode_mismatch", "payment mode does not match store environment"})
 		}
-		o, err = confirmOrder(ctx, org, pays, db, id, res.TransactionID, int64(q.total), string(q.cur), now)
+		o, err = confirmOrder(ctx, org, pays, db, id, res.TransactionID, now)
 		if err != nil {
 			return nil, err
 		}
@@ -219,6 +219,6 @@ func settle(ctx context.Context, org *organization.Organization, pays Payments, 
 	case st != processor.AuthCaptured:
 		return false, nil
 	}
-	_, err = confirmOrder(ctx, org, pays, db, orderID, pi, int64(o.Total), string(o.Currency), time.Now())
+	_, err = confirmOrder(ctx, org, pays, db, orderID, pi, time.Now())
 	return err == nil, err
 }

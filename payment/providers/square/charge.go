@@ -5,6 +5,7 @@ import (
 
 	"hanzo.ai/money"
 
+	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/payment/processor"
 )
 
@@ -47,10 +48,10 @@ func (p *Provider) GetTransaction(ctx context.Context, txID string) (*processor.
 // key as Square's idempotency_key.
 func (p *Provider) IdempotentAuthorize() bool { return true }
 
-// Captured reports whether the payment has been captured (its status is COMPLETED).
-func (p *Provider) Captured(ctx context.Context, paymentID string) (bool, error) {
+// Captured is processor.CaptureReader, from the payment's status and amount.
+func (p *Provider) Captured(ctx context.Context, paymentID string) (currency.Cents, currency.Type, error) {
 	if err := p.checkAvailable(); err != nil {
-		return false, err
+		return 0, "", err
 	}
 	return p.inner.Captured(ctx, paymentID)
 }

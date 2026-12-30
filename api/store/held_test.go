@@ -13,6 +13,8 @@ import (
 	"hanzo.ai/commerce/models/cart"
 	orderm "hanzo.ai/commerce/models/order"
 	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/payment"
+	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/models/variant"
 	"hanzo.ai/commerce/payment/processor"
 )
@@ -22,6 +24,7 @@ import (
 type holdPay struct {
 	*fakePay
 	amount    int64
+	cur       currency.Type
 	status    string
 	captured  int
 	cancelled []string
@@ -74,7 +77,7 @@ func paidInBrowser(t *testing.T) (*fx, *holdPay, string) {
 	if qerr != nil {
 		t.Fatal(qerr)
 	}
-	hp.amount = int64(q.total)
+	hp.amount, hp.cur = int64(q.total), q.cur
 	writeStoredPaymentCollection(car, &storedPaymentCollection{ID: "pay_col_x", CartID: id, Sessions: []storedPaymentSession{{
 		ID: "payses_x", ProviderID: paymentProviderStripe, Status: "pending", Data: map[string]any{"id": "pi_held"},
 	}}})
@@ -159,6 +162,17 @@ func TestClosedTabIsFinishedByTheWebhook(t *testing.T) {
 	if w := f.webhook(event, time.Now(), testHook); w.code != 200 || hp.captured != 1 {
 		t.Fatalf("replay: %d, captured %d", w.code, hp.captured)
 	}
+}
+
+// Captured is what the intent was authorized for, once captured.
+func (p *holdPay) Captured(context.Context, string) (currency.Cents, currency.Type, error) {
+	if p.unread {
+		return 0, "", errors.New("stripe does not answer")
+	}
+	if p.status != "succeeded" {
+		return 0, "", nil
+	}
+	return currency.Cents(p.amount), p.cur, nil
 }
 
 func (p *holdPay) Authorization(_ context.Context, id string) (processor.AuthState, error) {
@@ -265,5 +279,21 @@ func TestAStrayHoldIsCancelled(t *testing.T) {
 	}
 	if len(hp.cancelled) != 1 || hp.cancelled[0] != "pi_other" {
 		t.Fatalf("cancelled %v", hp.cancelled)
+	}
+}
+
+// The provider's captured amount is what a confirmation is checked against: an
+// order that says it costs twice what was taken stays unpaid.
+func TestConfirmationChecksTheCapturedAmount(t *testing.T) {
+	f, hp, _, orderID := paidAndUnanswered(t)
+	o, _, err := mutateOrder(f.db, orderID, func(o *orderm.Order) bool { o.Total *= 2; return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := confirmOrder(f.env.ctx, f.env.carbon, hp, f.db, o.Id(), "pi_held", time.Now()); err == nil {
+		t.Fatal("confirmed an order for twice what was captured")
+	}
+	if got := f.order(orderID); got.PaymentStatus == payment.Paid {
+		t.Fatalf("order is %s", got.PaymentStatus)
 	}
 }

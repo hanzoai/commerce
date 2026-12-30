@@ -15,6 +15,7 @@ import (
 	"hanzo.ai/commerce/models/pricerule"
 	"hanzo.ai/commerce/models/promotion"
 	"hanzo.ai/commerce/models/refund"
+	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/payment/processor"
 )
 
@@ -34,7 +35,7 @@ type readerOnly struct {
 	r processor.CaptureReader
 }
 
-func (r readerOnly) Captured(ctx context.Context, id string) (bool, error) {
+func (r readerOnly) Captured(ctx context.Context, id string) (currency.Cents, currency.Type, error) {
 	return r.r.Captured(ctx, id)
 }
 
@@ -83,7 +84,7 @@ type noAuthRead struct {
 	c *card
 }
 
-func (n noAuthRead) Captured(ctx context.Context, id string) (bool, error) {
+func (n noAuthRead) Captured(ctx context.Context, id string) (currency.Cents, currency.Type, error) {
 	return n.c.Captured(ctx, id)
 }
 func (noAuthRead) IdempotentAuthorize() bool { return true }

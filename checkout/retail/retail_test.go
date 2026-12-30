@@ -64,7 +64,8 @@ type card struct {
 	refunds   []processor.RefundRequest
 	refunded  map[string]*processor.RefundResult
 	voids     []string
-	txDown    int // Captured fails this many more times
+	txDown    int   // Captured fails this many more times
+	short     int64 // Capture takes this much less than asked
 	voided    map[string]bool
 	cached    map[string]*processor.PaymentResult // "processing-cached": the answer a key got first
 	pending   map[string]bool                     // authorizations the processor has not decided
@@ -196,15 +197,20 @@ func (c *card) GetTransaction(_ context.Context, id string) (*processor.Transact
 	return &processor.Transaction{ID: id, Status: st}, nil
 }
 
-// Captured is the CaptureReader contract: from the processor's own statuses.
-func (c *card) Captured(_ context.Context, id string) (bool, error) {
+// Captured is the CaptureReader contract: what the processor took.
+func (c *card) Captured(_ context.Context, id string) (currency.Cents, currency.Type, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.txDown > 0 {
 		c.txDown--
-		return false, errors.New("lookup failed")
+		return 0, "", errors.New("lookup failed")
 	}
-	return c.captured[id], nil
+	for _, t := range c.captures {
+		if t.ID == id {
+			return currency.Cents(t.Cents - c.short), currency.Type(strings.ToLower(t.Currency)), nil
+		}
+	}
+	return 0, "", nil
 }
 
 // Authorization is the AuthorizationReader contract: where the authorization

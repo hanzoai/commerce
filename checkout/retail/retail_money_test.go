@@ -488,3 +488,15 @@ func newShopOnTwoHandles(t *testing.T) *shop {
 	t.Cleanup(func() { datastore.SetOrgDBResolver(nil) })
 	return newShop(t)
 }
+
+// An order is paid only for what the processor says it took.
+func TestCaptureOfAnotherAmountDoesNotPayTheOrder(t *testing.T) {
+	s := newShop(t)
+	s.card.mu.Lock()
+	s.card.short = 100
+	s.card.mu.Unlock()
+	o, err := s.place("k-short", s.cart()...)
+	if !errors.Is(err, ErrPaymentUnknown) || (o != nil && o.PaymentStatus == PayPaid) {
+		t.Fatalf("a capture of less than the total: %+v %v", o, err)
+	}
+}

@@ -457,18 +457,25 @@ func (sp *SquareProcessor) GetTransaction(ctx context.Context, txID string) (*pr
 // key as Square's idempotency_key.
 func (sp *SquareProcessor) IdempotentAuthorize() bool { return true }
 
-// Captured reports whether the payment has been captured: Square's COMPLETED. An
-// APPROVED payment is an authorization only, and a CANCELED or FAILED one holds
-// nothing.
-func (sp *SquareProcessor) Captured(ctx context.Context, paymentID string) (bool, error) {
+// Captured is processor.CaptureReader: the amount of a payment Square says is
+// COMPLETED. An APPROVED payment is an authorization only, and a CANCELED or
+// FAILED one holds nothing.
+func (sp *SquareProcessor) Captured(ctx context.Context, paymentID string) (currency.Cents, currency.Type, error) {
 	resp, err := sp.paymentsClient.Get(ctx, &square.GetPaymentsRequest{PaymentID: paymentID})
 	if err != nil {
-		return false, err
+		return 0, "", err
 	}
 	if resp == nil || resp.Payment == nil || resp.Payment.Status == nil {
-		return false, fmt.Errorf("payment %s: no status", paymentID)
+		return 0, "", fmt.Errorf("payment %s: no status", paymentID)
 	}
-	return processor.Settled(*resp.Payment.Status), nil
+	if !processor.Settled(*resp.Payment.Status) {
+		return 0, "", nil
+	}
+	m := resp.Payment.AmountMoney
+	if m == nil || m.Amount == nil || m.Currency == nil {
+		return 0, "", fmt.Errorf("payment %s: no amount", paymentID)
+	}
+	return currency.Cents(*m.Amount), currency.Type(strings.ToLower(string(*m.Currency))), nil
 }
 
 // Authorization is processor.AuthorizationReader, from the payment's status:

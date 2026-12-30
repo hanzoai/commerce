@@ -59,6 +59,7 @@ type Card struct {
 	grant     *processor.Grant
 	grantErr  error
 	captured  map[string]bool
+	took      map[string]money.Amount
 }
 
 // Type is Square: the card declares what Square declares, an authorization that honours
@@ -70,11 +71,15 @@ func (*Card) Type() processor.ProcessorType { return processor.Square }
 // ("lost" included, where the hold is made and the answer is not).
 func (*Card) IdempotentAuthorize() bool { return true }
 
-// Captured implements processor.CaptureReader: whether Capture took the authorization.
-func (c *Card) Captured(_ context.Context, authID string) (bool, error) {
+// Captured implements processor.CaptureReader: what Capture took.
+func (c *Card) Captured(_ context.Context, authID string) (currency.Cents, currency.Type, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.captured[authID], nil
+	if !c.captured[authID] {
+		return 0, "", nil
+	}
+	amount := c.took[authID]
+	return currency.Cents(amount.Minor().Int64()), currency.Type(strings.ToLower(amount.Currency().Code)), nil
 }
 func (*Card) IsAvailable(context.Context) bool { return true }
 func (*Card) SupportedCurrencies() []currency.Type {
@@ -123,6 +128,10 @@ func (c *Card) Capture(_ context.Context, id string, amount money.Amount) (*proc
 		return &processor.PaymentResult{Success: false, Error: err}, err
 	}
 	c.captured[id] = true
+	if c.took == nil {
+		c.took = map[string]money.Amount{}
+	}
+	c.took[id] = amount
 	c.Taken = append(c.Taken, amount.Minor().Int64())
 	return &processor.PaymentResult{Success: true, TransactionID: id, Status: "captured"}, nil
 }
@@ -198,7 +207,9 @@ type reader struct {
 	c *Card
 }
 
-func (r reader) Captured(ctx context.Context, id string) (bool, error) { return r.c.Captured(ctx, id) }
+func (r reader) Captured(ctx context.Context, id string) (currency.Cents, currency.Type, error) {
+	return r.c.Captured(ctx, id)
+}
 
 // ReaderOnly presents the card as a processor that reads captures but does not honour
 // an authorize idempotency key.

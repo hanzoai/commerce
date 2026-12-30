@@ -46,7 +46,8 @@ type fakePay struct {
 	decide   func(req processor.PaymentRequest) (*processor.PaymentResult, error)
 	cancels  []string
 	refunds  []string
-	refunded map[string]bool // distinct refunds the provider made: one per idempotency key
+	refunded map[string]bool                      // distinct refunds the provider made: one per idempotency key
+	took     map[string]*processor.PaymentRequest // what each payment moved
 }
 
 func newFakePay() *fakePay {
@@ -70,12 +71,49 @@ func (f *fakePay) Charge(_ context.Context, req processor.PaymentRequest) (*proc
 		}
 		f.byKey[req.IdempotencyKey] = r
 		f.moved++
+		f.record(r.TransactionID, req)
 		return r, nil
 	}
 	r := &processor.PaymentResult{Success: true, TransactionID: "pi_" + req.IdempotencyKey, Status: "succeeded"}
 	f.byKey[req.IdempotencyKey] = r
 	f.moved++
+	f.record(r.TransactionID, req)
 	return r, nil
+}
+
+// ValidateWebhook is the real provider's. What Stripe reports of an intent is
+// also what a read of it answers.
+func (f *fakePay) ValidateWebhook(ctx context.Context, payload []byte, signature string) (*processor.WebhookEvent, error) {
+	evt, err := f.Provider.ValidateWebhook(ctx, payload, signature)
+	if err != nil || evt.Type != "payment.completed" {
+		return evt, err
+	}
+	id, _ := evt.Data["id"].(string)
+	amount, _ := evt.Data["amount"].(float64)
+	cur, _ := evt.Data["currency"].(string)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.took[id] == nil {
+		f.record(id, processor.PaymentRequest{Amount: currency.Cents(amount), Currency: currency.Type(cur)})
+	}
+	return evt, nil
+}
+
+// record notes what a payment moved; the caller holds f.mu.
+func (f *fakePay) record(id string, req processor.PaymentRequest) {
+	if f.took == nil {
+		f.took = map[string]*processor.PaymentRequest{}
+	}
+	f.took[id] = &req
+}
+
+func (f *fakePay) Captured(_ context.Context, id string) (currency.Cents, currency.Type, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if r := f.took[id]; r != nil {
+		return r.Amount, r.Currency, nil
+	}
+	return 0, "", nil
 }
 
 func (f *fakePay) CancelIntent(_ context.Context, id string) error {

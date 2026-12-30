@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"testing"
 
+	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/payment/processor"
 )
 
@@ -22,13 +23,13 @@ var (
 func TestCapturedReadsThePaymentIntent(t *testing.T) {
 	for _, c := range []struct {
 		body string
-		want bool
+		want currency.Cents
 	}{
-		{`{"id":"pi_1","status":"requires_capture","amount":1000,"amount_received":0}`, false},
-		{`{"id":"pi_1","status":"processing","amount":1000}`, false},
-		{`{"id":"pi_1","status":"canceled","amount":1000}`, false},
-		{`{"id":"pi_1","status":"succeeded","amount":1000,"amount_received":1000}`, true},
-		{`{"id":"pi_1","status":"requires_capture","amount":1000,"amount_received":400}`, true},
+		{`{"id":"pi_1","status":"requires_capture","amount":1000,"amount_received":0}`, 0},
+		{`{"id":"pi_1","status":"processing","amount":1000}`, 0},
+		{`{"id":"pi_1","status":"canceled","amount":1000}`, 0},
+		{`{"id":"pi_1","status":"succeeded","amount":1000,"amount_received":1000,"currency":"eur"}`, 1000},
+		{`{"id":"pi_1","status":"requires_capture","amount":1000,"amount_received":400}`, 400},
 	} {
 		p := newInterceptingProvider(t, func(w http.ResponseWriter, r *http.Request) {
 			if r.Method != http.MethodGet || r.URL.Path != "/v1/payment_intents/pi_1" {
@@ -36,7 +37,7 @@ func TestCapturedReadsThePaymentIntent(t *testing.T) {
 			}
 			_, _ = w.Write([]byte(c.body))
 		})
-		got, err := p.Captured(context.Background(), "pi_1")
+		got, _, err := p.Captured(context.Background(), "pi_1")
 		if err != nil || got != c.want {
 			t.Fatalf("%s: captured = %v, %v; want %v", c.body, got, err, c.want)
 		}
@@ -49,10 +50,10 @@ func TestCapturedReadFailureIsAnError(t *testing.T) {
 		w.WriteHeader(http.StatusBadGateway)
 		_, _ = w.Write([]byte(`{"error":{"message":"upstream"}}`))
 	})
-	if got, err := p.Captured(context.Background(), "pi_1"); err == nil || got {
-		t.Fatalf("captured = %v, %v; want false and an error", got, err)
+	if got, _, err := p.Captured(context.Background(), "pi_1"); err == nil || got != 0 {
+		t.Fatalf("captured = %v, %v; want zero and an error", got, err)
 	}
-	if _, err := p.Captured(context.Background(), ""); err == nil {
+	if _, _, err := p.Captured(context.Background(), ""); err == nil {
 		t.Fatal("an empty id was read")
 	}
 }

@@ -37,13 +37,13 @@ func squareAPI(url string) *SquareProcessor {
 func TestCapturedReadsThePayment(t *testing.T) {
 	for _, c := range []struct {
 		status string
-		want   bool
-	}{{"APPROVED", false}, {"PENDING", false}, {"CANCELED", false}, {"FAILED", false}, {"COMPLETED", true}} {
+		want   currency.Cents
+	}{{"APPROVED", 0}, {"PENDING", 0}, {"CANCELED", 0}, {"FAILED", 0}, {"COMPLETED", 1000}} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"payment":{"id":"p_1","status":"` + c.status + `","amount_money":{"amount":1000,"currency":"EUR"}}}`))
 		}))
-		got, err := squareAPI(srv.URL).Captured(context.Background(), "p_1")
+		got, _, err := squareAPI(srv.URL).Captured(context.Background(), "p_1")
 		srv.Close()
 		if err != nil || got != c.want {
 			t.Fatalf("%s: captured = %v, %v; want %v", c.status, got, err, c.want)
@@ -54,8 +54,8 @@ func TestCapturedReadsThePayment(t *testing.T) {
 func TestCapturedReadFailureIsAnError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusInternalServerError) }))
 	defer srv.Close()
-	if got, err := squareAPI(srv.URL).Captured(context.Background(), "p_1"); err == nil || got {
-		t.Fatalf("captured = %v, %v; want false and an error", got, err)
+	if got, _, err := squareAPI(srv.URL).Captured(context.Background(), "p_1"); err == nil || got != 0 {
+		t.Fatalf("captured = %v, %v; want zero and an error", got, err)
 	}
 }
 

@@ -350,7 +350,7 @@ func completeStoreCart(c *zip.Ctx) error {
 			_ = bumpAttempt(car)
 			return failWith(c, &checkoutError{402, "payment_mode_mismatch", "payment mode does not match store environment"})
 		}
-		o, err = confirmOrder(ctx, org, pays, db, id, res.TransactionID, int64(q.total), string(q.cur), now)
+		o, err = confirmOrder(ctx, org, pays, db, id, res.TransactionID, now)
 		if err != nil {
 			return http.Fail(c, 500, "Payment taken but the order is not finished; it will be completed", err)
 		}
@@ -456,10 +456,8 @@ func stripeWebhook(c *zip.Ctx) error {
 		if st, ok := evt.Data["status"].(string); ok && st != "" && st != "succeeded" {
 			return http.Render(c, 200, map[string]any{"ignored": st})
 		}
-		amount, _ := evt.Data["amount"].(float64)
-		cur, _ := evt.Data["currency"].(string)
 		pi, _ := evt.Data["id"].(string)
-		_, err = confirmOrder(ctx, org, pays, db, orderID, pi, int64(amount), cur, time.Now())
+		_, err = confirmOrder(ctx, org, pays, db, orderID, pi, time.Now())
 	case "payment.failed", "payment.canceled":
 		// The cancellation of a payment we replaced says nothing about the one in use.
 		if pi, _ := evt.Data["id"].(string); pi != "" && evt.Type == "payment.canceled" {

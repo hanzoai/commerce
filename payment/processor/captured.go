@@ -1,6 +1,10 @@
 package processor
 
-import "context"
+import (
+	"context"
+
+	"hanzo.ai/commerce/models/types/currency"
+)
 
 // CaptureReader is a processor that can say, from its own statuses, whether an
 // authorization has been captured. It is the ONE contract a caller reconciles a
@@ -11,8 +15,9 @@ import "context"
 // the moment it is authorized; its ProcessorRef is the authorization id, which is
 // what Capture and this read take.)
 //
-// Captured reports true only when money was actually captured. A read that fails
-// returns the error and false, and the caller must treat the outcome as unknown:
+// Captured answers the money actually captured, zero when none was: what a caller
+// checks against what it asked for before recording anything as paid. A read that
+// fails returns the error, and the caller must treat the outcome as unknown:
 // neither paid nor refused. A processor that does not implement CaptureReader
 // leaves a capture whose answer was lost unknown.
 //
@@ -21,7 +26,7 @@ import "context"
 // PayPal does not implement it: its documented API does not say which capture an
 // authorization became, nor whether that capture is COMPLETED rather than PENDING.
 type CaptureReader interface {
-	Captured(ctx context.Context, authID string) (bool, error)
+	Captured(ctx context.Context, authID string) (currency.Cents, currency.Type, error)
 }
 
 // AuthorizeIdempotent is a processor whose Authorize honours

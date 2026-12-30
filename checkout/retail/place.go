@@ -585,22 +585,25 @@ func (s *Service) capture(ctx context.Context, db *datastore.Datastore, id strin
 
 	total := summary(st).TotalCents
 	cur := currency.Type(strings.ToLower(st.Currency))
-	if taken, _ := s.taken(ctx, st.AuthID); taken {
-		return s.settle(db, id, st.AuthID, st.AuthID, total)
+	ref := st.AuthID
+	var res *processor.PaymentResult
+	var err error
+	got, in, known := s.taken(ctx, st.AuthID)
+	if got == 0 {
+		res, err = s.Processor.Capture(ctx, st.AuthID, cur.Amount(currency.Cents(total)))
+		if err == nil && res != nil && res.Success {
+			ref = firstOf(res.TransactionID, ref)
+		}
+		got, in, known = s.taken(ctx, st.AuthID)
 	}
 
-	res, err := s.Processor.Capture(ctx, st.AuthID, cur.Amount(currency.Cents(total)))
-	if err == nil && res != nil && res.Success {
-		return s.settle(db, id, st.AuthID, firstOf(res.TransactionID, st.AuthID), total)
-	}
-
-	// Not a clean success. Ask before deciding anything: an "already captured"
-	// refusal, a lost reply and a timeout all come here and are settled by what the
-	// processor says became of the authorization.
-	taken, known := s.taken(ctx, st.AuthID)
+	// Only what the processor says it took makes an order paid: an "already
+	// captured" refusal, a lost reply and a success all end here.
 	switch {
-	case taken:
-		return s.settle(db, id, st.AuthID, st.AuthID, total)
+	case got > 0 && (int64(got) != total || !strings.EqualFold(string(in), string(cur))):
+		return fmt.Errorf("%w: capture of %s took %d %s for an order of %d %s", ErrPaymentUnknown, st.AuthID, got, in, total, cur)
+	case got > 0:
+		return s.settle(db, id, st.AuthID, ref, total)
 	case !known:
 		return fmt.Errorf("%w: capture of %s, and its state could not be read: %v", ErrPaymentUnknown, st.AuthID, err)
 	case (err != nil && answered(err)) || (err == nil && res != nil && res.Error != nil && answered(res.Error)):
@@ -615,21 +618,20 @@ func (s *Service) capture(ctx context.Context, db *datastore.Datastore, id strin
 	return fmt.Errorf("%w: the capture is not done (status %q)", ErrPaymentUnknown, status)
 }
 
-// taken asks the processor whether the authorization has been captured. known is
+// taken asks the processor what it has captured on the authorization. known is
 // false when it could not say: it holds no CaptureReader, or the read failed.
-func (s *Service) taken(ctx context.Context, authID string) (taken, known bool) {
+func (s *Service) taken(ctx context.Context, authID string) (got currency.Cents, cur currency.Type, known bool) {
 	r, ok := s.Processor.(processor.CaptureReader)
 	if !ok {
-		return false, false
+		return 0, "", false
 	}
-	taken, err := r.Captured(ctx, authID)
+	got, cur, err := r.Captured(ctx, authID)
 	if err != nil {
-		return false, false
+		return 0, "", false
 	}
-	return taken, true
+	return got, cur, true
 }
 
-// settle records a captured payment and ends the order paid.
 func (s *Service) settle(db *datastore.Datastore, id, authID, ref string, captured int64) error {
 	_, _, err := mutate(db, id, func(_ *order.Order, cur *state) error {
 		if cur.Stage == stagePaid || cur.Stage == stageFailed {

@@ -75,6 +75,7 @@ type Payments interface {
 	Charge(ctx context.Context, req processor.PaymentRequest) (*processor.PaymentResult, error)
 	CancelIntent(ctx context.Context, id string) error
 	Authorization(ctx context.Context, id string) (processor.AuthState, error)
+	processor.CaptureReader
 	Capture(ctx context.Context, id string, amount money.Amount) (*processor.PaymentResult, error)
 	Refund(ctx context.Context, req processor.RefundRequest) (*processor.RefundResult, error)
 	ValidateWebhook(ctx context.Context, payload []byte, signature string) (*processor.WebhookEvent, error)
@@ -414,17 +415,21 @@ var (
 	errOrderRefunded  = errors.New("order was refunded")
 )
 
-// confirmOrder makes the order a paid order, once. The order must name the amount
-// the provider reports. It may run any number of times for one order, from the
+// confirmOrder makes the order a paid order, once. The amount and currency the
+// provider says it captured on piID must be the order's. It may run any number of times for one order, from the
 // synchronous charge, a webhook, or a retry of either: the state moves by one swap
 // and every effect after it is recorded once done.
-func confirmOrder(ctx context.Context, org *organization.Organization, pays Payments, db *datastore.Datastore, orderID, piID string, paidCents int64, cur string, now time.Time) (*order.Order, error) {
+func confirmOrder(ctx context.Context, org *organization.Organization, pays Payments, db *datastore.Datastore, orderID, piID string, now time.Time) (*order.Order, error) {
 	o, ok := loadOrder(db, orderID)
 	if !ok {
 		return nil, fmt.Errorf("order %s not found", orderID)
 	}
-	if int64(o.Total) != paidCents || !strings.EqualFold(string(o.Currency), cur) {
-		return nil, fmt.Errorf("payment of %d %s does not match order total %d %s", paidCents, cur, o.Total, o.Currency)
+	paid, cur, err := pays.Captured(ctx, piID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", errPaymentUnread, err)
+	}
+	if paid != o.Total || !strings.EqualFold(string(cur), string(o.Currency)) {
+		return nil, fmt.Errorf("payment of %d %s does not match order total %d %s", paid, cur, o.Total, o.Currency)
 	}
 	if stateOf(o) == stRefunded {
 		return nil, errOrderRefunded
@@ -441,7 +446,6 @@ func confirmOrder(ctx context.Context, org *organization.Organization, pays Paym
 			}
 			return nil, errLateOutOfStock
 		}
-		var err error
 		o, _, err = mutateOrder(db, orderID, func(o *order.Order) bool {
 			if stateOf(o) == stConfirmed || stateOf(o) == stRefunded {
 				return false
