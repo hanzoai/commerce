@@ -129,6 +129,30 @@ it and every storefront's checkout stops authenticating. IAM does not currently
 issue per-org, org-admin-mintable, revocable scoped keys, so folding this into IAM
 is a migration that needs that capability first — not a cleanup.
 
+## Shopify sells: one owner per field
+
+A store with a Shopify source that reads (`ingest_only` or `bidirectional`) checks
+out on Shopify and takes no payment here (`hub.ShopifySellers`; unknown refuses
+too). Uninstalling the app stops checkout; only the merchant's disconnect releases
+it.
+
+- Shopify owns orders, payments, refunds, tax, shipping and stock on hand.
+- Commerce writes nothing until a kind is named in the source's `writes`
+  (`hub.Allows`): products, prices, stock, fulfilment, refunds, discounts, marketing.
+- Checkout: `POST /checkout/sessions {cartId}` -> tokenless Storefront `cartCreate`
+  -> Shopify `checkoutUrl`. Only the cart id travels (`_hanzo_cart`). Read
+  `GET /store/orders/<cart id>`: 202 until the paid order arrives, then 200.
+- Webhooks repeat and reorder: order state is monotonic, stock and collections are
+  read back from Shopify.
+- Outbound product, stock, fulfilment and refund mutations are not verified against
+  Admin API 2026-10; do not switch them on for a live shop.
+- A host that embeds commerce mounts `source.Route` and the checkout routes itself;
+  `Mount` serves neither.
+- The one Shopify test double is `source/shopify/shopifytest`; `./serve` runs it on
+  loopback for a local stack, and commerce reaches it when started with
+  `SHOPIFY_ORIGIN` (loopback only). Sources need `COMMERCE_SECRET` or a KMS seal
+  key; with none, no credential is sealed.
+
 ## Multi-Tenancy
 
 - Namespace-based: `Organization.Name` IS the namespace

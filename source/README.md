@@ -11,6 +11,12 @@
 | `source/woocommerce` | Server half of `hanzo/woocommerce`: per-shop secret connect (`/connect`), `Client::sign` HMAC-SHA256 ingest/sync/webhook (`/ingest`, `/sync`, `/webhook`), GDPR export & erase (`/export`, `/erase`, including `guest:<order_id>`), and bidirectional outbound push/pull (`/outbound`) |
 | `source` | Composition bundle & REST observers (`ObserveCouponREST`, `SyncCanonicalProductByID`) |
 
+## Ownership
+
+A Shopify store that is read from sells on Shopify: see `source/hub/owner.go`.
+Writes are off until the source's `writes` names them. `reconcile` reads the whole
+catalog in, then writes out what is switched on.
+
 ## Endpoints
 
 - `GET|POST /v1/source/sources`, `GET|PATCH|DELETE /v1/source/sources/:sourceid`, `POST /v1/source/sources/:sourceid/reconcile`

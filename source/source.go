@@ -2,11 +2,30 @@
 // Licensed under MIT OR Apache-2.0. See LICENSE-MIT and LICENSE-APACHE.
 
 // Package source mounts Hanzo Commerce's multi-store bidirectional storefront
-// connectors under /v1/source/*:
-//   - /v1/source/sources       (1 Org : N StoreSource CRUD, health & reconcile)
-//   - /v1/source/publish/:kind (canonical catalog/coupon/inventory/fulfillment/refund/consent fan-out)
-//   - /v1/source/shopify/*     (App Home, session JWT, IAM link/callback, pixel, webhooks, Flow, GraphQL 2026-10)
-//   - /v1/source/woocommerce/* (connect, signed ingest/sync/webhook, GDPR export/erase, outbound push/pull)
+// connectors under source/* of the host's API group (/v1 standalone):
+//   - source/sources       (1 Org : N StoreSource CRUD, health & reconcile)
+//   - source/publish/:kind (canonical catalog/coupon/inventory/fulfillment/refund/consent fan-out)
+//   - source/shopify/*     (App Home, session JWT, IAM link/callback, pixel, webhooks, Flow, GraphQL 2026-10)
+//   - source/woocommerce/* (connect, signed ingest/sync/webhook, GDPR export/erase, outbound push/pull)
+//
+// # Checkout for a store that sells on Shopify
+//
+// What a storefront may rely on:
+//
+//   - POST checkout/sessions {cartId, sourceId?, couponCode?, customer.email?},
+//     by the cart's owner (publishable key or the storefront's host, plus the
+//     X-Cart-Token secret), answers {checkoutUrl, sessionId: cartId} with
+//     Shopify's hosted checkout. A line Shopify cannot sell answers 409 naming
+//     it, and no address is given.
+//   - GET store/orders/<cartId> answers 202 {order: null, status: "pending"}
+//     from that moment until Shopify reports the order paid, and 200 {order}
+//     after. Before any session it answers 404.
+//   - The IAM subject of a shopper signed in when the session starts is kept by
+//     commerce, never sent to Shopify, and stamped on the order (order.UserId).
+//     A guest's order carries none.
+//   - No native payment answers for such a store.
+//
+// Field ownership and the write switches are in source/hub/owner.go.
 package source
 
 import (
