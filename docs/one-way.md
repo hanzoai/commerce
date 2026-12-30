@@ -28,9 +28,11 @@ Lines are as counted before this branch. Cloud imports none of `api/checkout`,
 | Server-side charge from `payment_method_id` inside `complete` | `api/store/checkout.go` | tests only | BLOCKED: not done here; the storefront uses intents. CTO may order it removed with its tests rewritten. |
 | Standalone `/v1/...` bundle beside `/v1/commerce/...` | `commerce.go` | Cloud mounts commerce only under `/v1/commerce` (`apps/commerce/use.go`, as of its 16 Nov checkout); the duplicates were standalone only | DELETED: one tree under `/v1/commerce`. Billing stays at `/v1/billing`, where Cloud serves it too and the admin UI calls it. |
 | "Any token" route class | `middleware/accesstoken.go` | merchant integrations, Cloud | DELETED: a gate that names nothing is staff only. Listed below. |
-| Second charging path | `checkout/retail` (its own `Authorize` and `Capture`, marks orders paid), `agentic/mpp` (its own Stripe charge) | `agentic/basket`, `acp`, `ucp`; `api/fulfillment` asks `retail.Owns`; Cloud may host `agentic` (not in its 16 Nov checkout) | ON THE DELETE LIST, not done: the protocols are built on it. |
+| Second charging path | `checkout/retail` (its own `Authorize` and `Capture`, marks orders paid), `agentic/mpp` (its own Stripe charge) | `agentic/basket`, `acp`, `ucp`; `api/fulfillment` asks `retail.Owns`; Cloud mounts `agentic` and `checkout/retail` (main, 30 Dec) | ON THE DELETE LIST, not done: the protocols are built on it. |
 | Legacy cart and order routes | `api/cart`, `api/order`, `cloud` cart ops | Cloud `/v1/commerce/cart` | BLOCKED: Cloud must move to `/store/carts`. |
 | Mercury bank webhook (marked an order paid on any matching reference, whatever the amount: a defect) | `thirdparty/mercury` | the bank, only if pointed at a standalone commerce; no caller in this repository or Cloud, no deployment setting; whether any store takes wire transfers this way cannot be seen from the code | DELETED |
+| ShipStation export and notify, gated by commerce passwords | `thirdparty/shipstation`, `middleware/basicauth.go` | none can sign in: there are no passwords | DELETED |
+| Shared sign-in token rows | `/v1/commerce/c/token` | nothing writes them | DELETED |
 
 Features that stay behind staff sign-in: gift cards, exchanges, quotes,
 inventory, subscriptions, billing.
@@ -39,12 +41,12 @@ inventory, subscriptions, billing.
 
 | Path | Where |
 |---|---|
-| Native checkout, after the provider says the money was captured | `api/store/checkout.go:451` (`confirmOrder`) |
+| Native checkout: the amount and currency the provider says it captured equal the order's | `api/store/checkout.go:454` (`confirmOrder`) |
 | A Shopify order's paid state, for Shopify-sourced stores | `source/hub/engine_ops.go:201` |
-| Retail core under `agentic` (on the delete list) | `checkout/retail/state.go:126` |
+| Retail core (Cloud `/v1/commerce/retail`, `agentic`), on the same check | `checkout/retail/state.go:126` |
 
 Staff writes of an order record (`/v1/commerce/order`) keep the payment fields
-the record already had. `billing` marks its own invoices paid, not orders.
+the record already had, and the checkout state in its metadata. `billing` marks its own invoices paid, not orders.
 
 ## Before release
 
@@ -53,7 +55,7 @@ operator.
 
 The generated SDKs live in other repositories and are not regenerated here: this
 repository has no generator. `openapi.yaml` is written by hand and no longer
-lists the removed routes.
+lists the removed routes. The removed addresses are in `docs/retired-routes.txt`.
 
 ## Stripe
 
@@ -67,7 +69,7 @@ Nothing here is deleted yet. "Cloud" is `hanzo.ai/cloud`, which imports
 | Provider and routing layer | `payment/*`, `types/integration` | billing, checkout | Cloud (`payment/processor`, `payment/routing`) | DELETE-BLOCKED: Cloud |
 | Billing webhooks | `/v1/commerce/webhooks/:provider` | `api/billing` | Stripe's configured endpoints | DELETE-BLOCKED with billing |
 | Payouts and affiliates | `api/billing` payouts, `cron/payout`, `api/affiliate` | billing | Cloud | DELETE-BLOCKED with billing |
-| Agent payment protocols | `agentic/*` | nothing outside `agentic` | none seen (Cloud does not import it) | DELETE-BLOCKED: CTO: is agent commerce a product? |
+| Agent payment protocols and the retail core | `agentic/*`, `checkout/retail` | `api/fulfillment` | Cloud mounts both: `apps/commerce/retail.go` (`/v1/commerce/retail/*`, staff only to place, fulfil and refund) and `acp.go`, open to buyers' agents on hosts an operator names | DELETE-BLOCKED: CTO: is agent commerce a product? |
 
 The terms-and-privacy precondition (`api/store/payable.go`) guards the native
 checkout only: a Shopify store shows its own legal pages at Shopify's checkout.

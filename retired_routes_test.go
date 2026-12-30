@@ -9,30 +9,27 @@ import (
 	"testing"
 )
 
-// Each purpose has one way (docs/one-way.md). These addresses were second ways
-// and are not to be registered again.
+// Each purpose has one way (docs/one-way.md). Every address that was removed or
+// moved is listed in docs/retired-routes.txt and is not to be registered again.
 func TestRetiredRoutesStayGone(t *testing.T) {
-	app := bootTestCommerce(t)
-	retired := []*regexp.Regexp{
-		// commerce's own accounts, passwords and tokens: Hanzo IAM only
-		regexp.MustCompile(`^/v1(/commerce)?/(account|auth|access|dashv2)(/|$)`),
-		// charging outside the native checkout
-		regexp.MustCompile(`^/v1(/commerce)?/(checkout/)?(authorize|capture|charge)(/|$)`),
-		regexp.MustCompile(`^/v1(/commerce)?/(store|order)/:[a-z]+/(checkout/)?(authorize|capture|charge)(/|$)`),
-		regexp.MustCompile(`/(bitcoin|mercury)/webhook$`),
-		// PayPal, wire credit and crypto lookup of the old checkout
-		regexp.MustCompile(`/(paypal|wire|ethereum)/(pay|confirm|cancel|credit|ipn|lookup)(/|$)`),
-		regexp.MustCompile(`^/v1(/commerce)?/(checkout/)?(confirm|cancel|paypal)(/|$)`),
-		regexp.MustCompile(`/(password/reset|publicwithdrawableaccounts/password)$`),
-		// one tree: nothing of commerce but billing answers outside /v1/commerce
-		regexp.MustCompile(`^/v1/(store|order|checkout|product|cart|user)(/|$)`),
+	text, err := os.ReadFile("docs/retired-routes.txt")
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, r := range app.Router.Routes() {
-		for _, re := range retired {
-			if re.MatchString(r.Pattern) {
-				t.Errorf("%s %s is registered again", r.Method, r.Pattern)
-			}
+	served := servedRoutes(bootTestCommerce(t))
+	param := regexp.MustCompile(`[:*+][A-Za-z_]*`)
+	listed := 0
+	for _, line := range strings.Split(string(text), "\n") {
+		if line == "" || line[0] == '#' {
+			continue
 		}
+		listed++
+		if served[strings.TrimSuffix(param.ReplaceAllString(line, ":"), "/")] {
+			t.Errorf("%s is registered again", line)
+		}
+	}
+	if listed == 0 {
+		t.Fatal("the list is empty")
 	}
 }
 
