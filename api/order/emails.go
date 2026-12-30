@@ -1,6 +1,8 @@
 package order
 
 import (
+	"errors"
+
 	"zap-proto.io/zip"
 
 	"hanzo.ai/commerce/datastore"
@@ -9,7 +11,10 @@ import (
 	"hanzo.ai/commerce/models/order"
 	"hanzo.ai/commerce/models/payment"
 	"hanzo.ai/commerce/models/user"
+	"hanzo.ai/commerce/util/json/http"
 )
+
+var errTestOrder = errors.New("test order")
 
 func SendOrderConfirmation(c *zip.Ctx) error {
 	org := middleware.GetOrganization(c)
@@ -21,6 +26,9 @@ func SendOrderConfirmation(c *zip.Ctx) error {
 	o := order.New(db)
 	id := c.Param("orderid")
 	o.MustGetById(id)
+	if o.Test {
+		return http.Fail(c, 409, "A test order sends no email", errTestOrder)
+	}
 
 	u := user.New(db)
 	u.MustGetById(o.UserId)
@@ -40,6 +48,9 @@ func SendFulfillmentConfirmation(c *zip.Ctx) error {
 	o := order.New(db)
 	id := c.Param("orderid")
 	o.MustGetById(id)
+	if o.Test {
+		return http.Fail(c, 409, "A test order sends no email", errTestOrder)
+	}
 
 	u := user.New(db)
 	u.MustGetById(o.UserId)
@@ -62,6 +73,9 @@ func SendRefundConfirmation(c *zip.Ctx) error {
 	o := order.New(db)
 	id := c.Param("orderid")
 	o.MustGetById(id)
+	if o.Test {
+		return http.Fail(c, 409, "A test order sends no email", errTestOrder)
+	}
 
 	u := user.New(db)
 	u.MustGetById(o.UserId)

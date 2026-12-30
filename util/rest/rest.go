@@ -469,6 +469,14 @@ func (r Rest) listBasic(c *zip.Ctx, entity mixin.Entity, pageStr, displayStr, li
 	if err != nil {
 		return r.Fail(c, 500, "Could not count the models.", err)
 	}
+	// Test orders are listed, marked, and counted in no total.
+	if r.Kind == "order" {
+		tests, err := entity.Query().All().Filter("Test=", true).Count()
+		if err != nil {
+			return r.Fail(c, 500, "Could not count the models.", err)
+		}
+		count -= tests
+	}
 
 	if limitStr != "" {
 		if limit, err := strconv.Atoi(limitStr); err == nil && limit > 0 {

@@ -12,7 +12,9 @@ export type Today =
 
 const day = (d: Date, tz?: string) => d.toLocaleDateString('en-CA', tz ? { timeZone: tz } : undefined)
 
-export function today(rows: { createdAt?: unknown }[], total: number, now: Date, tz?: string): Today {
+// A test order is listed but counted nowhere; the server's total leaves it out too.
+export function today(all: { createdAt?: unknown; test?: unknown }[], total: number, now: Date, tz?: string): Today {
+  const rows = all.filter((r) => r.test !== true)
   if (total === 0 && rows.length === 0) return { kind: 'empty' }
   if (total > rows.length) return { kind: 'partial', shown: rows.length, total }
   const today = day(now, tz)

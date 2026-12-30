@@ -88,6 +88,7 @@ export const RESOURCES: Resource[] = [
       { key: 'total', header: 'Total', as: 'money' },
       { key: 'status', header: 'Status', as: 'status' },
       { key: 'paymentStatus', header: 'Payment', as: 'status' },
+      { key: 'test', header: 'Mode', as: 'flag', on: 'test', off: 'live' },
       { key: 'createdAt', header: 'Date', as: 'date' },
     ],
   },

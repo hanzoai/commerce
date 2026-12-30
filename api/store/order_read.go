@@ -32,7 +32,7 @@ func orderView(o *order.Order, car StoreCartDTO) map[string]any {
 		})
 	}
 	return map[string]any{
-		"id": o.Id(), "display_id": o.Number, "email": o.Email,
+		"id": o.Id(), "display_id": o.Number, "email": o.Email, "test": o.Test,
 		"status": string(o.Status), "payment_status": string(o.PaymentStatus),
 		"fulfillment_status": string(o.Fulfillment.Status),
 		"created_at":         o.CreatedAt.UTC().Format(time.RFC3339),
