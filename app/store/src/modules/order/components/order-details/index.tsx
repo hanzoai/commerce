@@ -1,5 +1,6 @@
 import { HttpTypes } from "@hanzo/commerce-types"
 import { Text } from "@hanzo/commerce-ui"
+import { isTestOrder, shown } from "@modules/order/lib/shown"
 
 type OrderDetailsProps = {
   order: HttpTypes.StoreOrder
@@ -15,13 +16,18 @@ const OrderDetails = ({ order, showStatus }: OrderDetailsProps) => {
 
   return (
     <div>
+      {isTestOrder(order) && (
+        <Text className="mb-2 font-semibold" data-testid="test-order">
+          Test order
+        </Text>
+      )}
       <Text>
         We have sent the order confirmation details to{" "}
         <span
           className="font-semibold"
           data-testid="order-email"
         >
-          {order.email}
+          {shown(order.email)}
         </span>
         .
       </Text>

@@ -3,6 +3,7 @@ import { HttpTypes } from "@hanzo/commerce-types"
 import { Heading, Text } from "@hanzo/commerce-ui"
 
 import Divider from "@modules/common/components/divider"
+import { shown } from "@modules/order/lib/shown"
 
 type ShippingDetailsProps = {
   order: HttpTypes.StoreOrder
@@ -23,12 +24,10 @@ const ShippingDetails = ({ order }: ShippingDetailsProps) => {
             Shipping Address
           </Text>
           <Text className="txt-medium text-ui-fg-subtle">
-            {order.shipping_address?.first_name}{" "}
-            {order.shipping_address?.last_name}
+            {shown(order.shipping_address?.first_name, order.shipping_address?.last_name)}
           </Text>
           <Text className="txt-medium text-ui-fg-subtle">
-            {order.shipping_address?.address_1}{" "}
-            {order.shipping_address?.address_2}
+            {shown(order.shipping_address?.address_1, order.shipping_address?.address_2)}
           </Text>
           <Text className="txt-medium text-ui-fg-subtle">
             {order.shipping_address?.postal_code},{" "}
@@ -45,9 +44,9 @@ const ShippingDetails = ({ order }: ShippingDetailsProps) => {
         >
           <Text className="txt-medium-plus text-ui-fg-base mb-1">Contact</Text>
           <Text className="txt-medium text-ui-fg-subtle">
-            {order.shipping_address?.phone}
+            {shown(order.shipping_address?.phone)}
           </Text>
-          <Text className="txt-medium text-ui-fg-subtle">{order.email}</Text>
+          <Text className="txt-medium text-ui-fg-subtle">{shown(order.email)}</Text>
         </div>
 
         <div
@@ -56,7 +55,7 @@ const ShippingDetails = ({ order }: ShippingDetailsProps) => {
         >
           <Text className="txt-medium-plus text-ui-fg-base mb-1">Method</Text>
           <Text className="txt-medium text-ui-fg-subtle">
-            {(order as any).shipping_methods[0]?.name} (
+            {shown((order as any).shipping_methods?.[0]?.name)} (
             {convertToLocale({
               amount: order.shipping_methods?.[0].total ?? 0,
               currency_code: order.currency_code,

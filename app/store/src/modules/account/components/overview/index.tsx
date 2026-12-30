@@ -1,6 +1,7 @@
 import { signout } from "@lib/data/customer"
 import { convertToLocale } from "@lib/util/money"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
+import { isTestOrder } from "@modules/order/lib/shown"
 import { HttpTypes } from "@hanzo/commerce-types"
 
 const Overview = ({
@@ -49,6 +50,7 @@ const Overview = ({
             className="text-base-regular underline"
             data-testid="order-row"
           >
+            {isTestOrder(order) && "Test order · "}
             {new Date(order.created_at).toLocaleDateString()} ·{" "}
             {order.items?.map((i) => i.product_title).join(", ")} ·{" "}
             {convertToLocale({
