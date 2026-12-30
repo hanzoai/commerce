@@ -99,6 +99,17 @@ NEXT_PUBLIC_STRIPE_KEY=<your-stripe-public-key>
 - [GitHub](https://github.com/vercel/next.js)
 - [Documentation](https://nextjs.org/docs)
 
+# Shopper sign-in
+
+Shoppers sign in with Hanzo IAM (authorization code with PKCE). The storefront keeps no password.
+
+| Variable | Meaning |
+|---|---|
+| `STORE_IAM_CLIENT_ID` | The shop's IAM application, `<org>-store`. Unset: no sign-in and no account entry. |
+| `STORE_IAM_URL` | IAM issuer, default `https://hanzo.ai`. |
+
+The application is a public client (grant `authorization_code`, PKCE S256, sign-up on) with redirect URI `<origin>/auth/callback` and post-logout redirect URI `<origin>/` for each origin the shop is served from. A standalone commerce (not behind cloud) also lists the client id in `IAM_ACCEPTED_AUDIENCES`.
+
 # Search identity and sitemap
 
 A storefront that fronts a shop whose canonical site lives elsewhere configures that site, and never competes with it (`src/lib/seo.ts`):

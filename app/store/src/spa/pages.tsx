@@ -14,7 +14,6 @@ import { listMenuCollections } from "@lib/data/menu-collections"
 import {
   acceptTransferRequest,
   declineTransferRequest,
-  listOrders,
   retrieveOrder,
 } from "@lib/data/orders"
 import { listProducts } from "@lib/data/products"
@@ -26,15 +25,7 @@ import { usePathname, useSearchParams } from "@lib/router"
 import { getRuntimeEnv } from "@lib/runtime-env"
 import { applySeo, resolveSeo } from "@lib/seo"
 import { parseCatalogState } from "@lib/util/catalog-url"
-import AddressBook from "@modules/account/components/address-book"
-import OrderOverview from "@modules/account/components/order-overview"
 import Overview from "@modules/account/components/overview"
-import ProfileBillingAddress from "@modules/account/components/profile-billing-address"
-import ProfileEmail from "@modules/account/components/profile-email"
-import ProfileName from "@modules/account/components/profile-name"
-import ProfilePassword from "@modules/account/components/profile-password"
-import ProfilePhone from "@modules/account/components/profile-phone"
-import TransferRequestForm from "@modules/account/components/transfer-request-form"
 import CartTemplate from "@modules/cart/templates"
 import CategoryTemplate from "@modules/categories/templates"
 import PaymentWrapper from "@modules/checkout/components/payment-wrapper"
@@ -63,7 +54,6 @@ import Hero from "@modules/home/components/hero"
 import TransferActions from "@modules/order/components/transfer-actions"
 import TransferImage from "@modules/order/components/transfer-image"
 import OrderCompletedTemplate from "@modules/order/templates/order-completed-template"
-import OrderDetailsTemplate from "@modules/order/templates/order-details-template"
 import { productPageImages } from "@modules/products/lib/page-data"
 import {
   buildProductJsonLd,
@@ -591,130 +581,13 @@ export function BuildPage({ countryCode }: { countryCode: string }) {
 }
 export function AccountOverviewPage() {
   useDocumentTitle("Account")
-  const { data } = useStoreData(
-    async () => {
-      const [customer, orders] = await Promise.all([
-        retrieveCustomer().catch(() => null),
-        listOrders().catch(() => null),
-      ])
-      return { customer, orders }
-    },
+  const { data: customer } = useStoreData(
+    () => retrieveCustomer(),
     [],
-    ["customers", "orders"]
+    ["customers"]
   )
-  if (!data?.customer) return null
-  return <Overview customer={data.customer} orders={data.orders} />
-}
-
-export function AccountProfilePage() {
-  useDocumentTitle("Profile")
-  const { data } = useStoreData(
-    async () => {
-      const [customer, regions] = await Promise.all([
-        retrieveCustomer().catch(() => null),
-        listRegions().catch(() => []),
-      ])
-      return { customer, regions }
-    },
-    [],
-    ["customers", "regions"]
-  )
-  if (!data?.customer) return null
-  return (
-    <div className="w-full" data-testid="profile-page-wrapper">
-      <div className="mb-8 flex flex-col gap-y-4">
-        <h1 className="text-2xl-semi">Profile</h1>
-        <p className="text-base-regular">
-          View and update your profile information, including your name, email,
-          and phone number. You can also update your billing address, or change
-          your password.
-        </p>
-      </div>
-      <div className="flex flex-col gap-y-8 w-full">
-        <ProfileName customer={data.customer} />
-        <div className="w-full h-px bg-gray-200" />
-        <ProfileEmail customer={data.customer} />
-        <div className="w-full h-px bg-gray-200" />
-        <ProfilePhone customer={data.customer} />
-        <div className="w-full h-px bg-gray-200" />
-        <ProfilePassword customer={data.customer} />
-        <div className="w-full h-px bg-gray-200" />
-        <ProfileBillingAddress customer={data.customer} regions={data.regions} />
-      </div>
-    </div>
-  )
-}
-
-export function AccountAddressesPage({ countryCode }: { countryCode: string }) {
-  useDocumentTitle("Addresses")
-  const { data } = useStoreData(
-    async () => {
-      const [customer, region] = await Promise.all([
-        retrieveCustomer().catch(() => null),
-        getRegion(countryCode).catch(() => null),
-      ])
-      return { customer, region }
-    },
-    [countryCode],
-    ["customers", "regions"]
-  )
-  if (!data?.customer || !data.region) return null
-  return (
-    <div className="w-full" data-testid="addresses-page-wrapper">
-      <div className="mb-8 flex flex-col gap-y-4">
-        <h1 className="text-2xl-semi">Shipping Addresses</h1>
-        <p className="text-base-regular">
-          View and update your shipping addresses, you can add as many as you
-          like. Saving your addresses will make them available during checkout.
-        </p>
-      </div>
-      <AddressBook customer={data.customer} region={data.region} />
-    </div>
-  )
-}
-
-export function AccountOrdersPage() {
-  useDocumentTitle("Orders")
-  const { data: orders } = useStoreData(
-    () => listOrders().catch(() => []),
-    [],
-    ["orders"]
-  )
-  if (!orders) return null
-  return (
-    <div className="w-full" data-testid="orders-page-wrapper">
-      <div className="mb-8 flex flex-col gap-y-4">
-        <h1 className="text-2xl-semi">Orders</h1>
-        <p className="text-base-regular">
-          View your previous orders and their status. You can also create
-          returns or exchanges for your orders if needed.
-        </p>
-      </div>
-      <div>
-        <OrderOverview orders={orders} />
-        <Divider className="my-16" />
-        <TransferRequestForm />
-      </div>
-    </div>
-  )
-}
-
-export function AccountOrderDetailPage({ id }: { id: string }) {
-  const { data: order, loading } = useStoreData(
-    () => retrieveOrder(id).catch(() => null),
-    [id],
-    ["orders"]
-  )
-  useDocumentTitle(order ? `Order #${order.display_id}` : "Order")
-  if (loading && order === undefined) {
-    return (
-      <div className="flex items-center justify-center py-12">
-        <Spinner size={36} />
-      </div>
-    )
-  }
-  if (!order) return <NotFoundPage />
-  return <OrderDetailsTemplate order={order} />
+  if (!customer) return null
+  return <Overview customer={customer} />
 }
 
 export function OrderConfirmedPage({ id }: { id: string }) {

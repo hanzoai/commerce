@@ -1,3 +1,4 @@
+import { signInEnabled } from "@lib/iam"
 import { getBrand } from "@lib/brand"
 import { listMenuCollections, type MenuCollection } from "@lib/data/menu-collections"
 import { listRegions } from "@lib/data/regions"
@@ -105,13 +106,15 @@ export default function Nav() {
                 Search
               </LocalizedClientLink>
             )}
-            <LocalizedClientLink
-              className="hidden small:inline hover:opacity-75 transition-opacity"
-              href="/account"
-              data-testid="nav-account-link"
-            >
-              Account
-            </LocalizedClientLink>
+            {signInEnabled() && (
+              <LocalizedClientLink
+                className="hidden small:inline hover:opacity-75 transition-opacity"
+                href="/account"
+                data-testid="nav-account-link"
+              >
+                Account
+              </LocalizedClientLink>
+            )}
             <CartButton />
           </div>
         </nav>

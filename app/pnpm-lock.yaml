@@ -466,6 +466,9 @@ importers:
       '@hanzo/gui':
         specifier: 8.3.0
         version: 8.3.0(react-dom@19.2.8(react@19.2.8))(react-native@0.87.1(@babel/core@8.0.5)(@react-native/metro-config@0.86.2(@babel/core@8.0.5))(@types/react@19.2.18)(react@19.2.8))(react@19.2.8)
+      '@hanzo/iam':
+        specifier: 'catalog:'
+        version: 0.21.17(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@hanzo/logo':
         specifier: 'catalog:'
         version: 1.0.26(react@19.2.8)

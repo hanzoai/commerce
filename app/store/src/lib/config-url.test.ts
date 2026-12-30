@@ -6,7 +6,7 @@ import {
   resolveCommerceApiUrl,
   resolveConfiguredBaseUrl,
   resolveDefaultRegion,
-  resolveIamAccountUrl,
+  resolveStoreClientId,
   resolveIamUrl,
   resolvePublishableKey,
 } from "./config-url.ts"
@@ -48,19 +48,16 @@ test("runtime STORE_* keys override NEXT_PUBLIC_* fallbacks for container deploy
   )
 })
 
-test("resolves canonical Hanzo IAM account URL with runtime overrides", () => {
-  assert.equal(DEFAULT_IAM_URL, "https://hanzo.id")
-  assert.equal(resolveIamUrl({} as NodeJS.ProcessEnv), "https://hanzo.id")
-  assert.equal(resolveIamAccountUrl({} as NodeJS.ProcessEnv), "https://hanzo.id/account")
+test("resolves the IAM issuer and the shop's application", () => {
+  assert.equal(DEFAULT_IAM_URL, "https://hanzo.ai")
+  assert.equal(resolveIamUrl({} as NodeJS.ProcessEnv), "https://hanzo.ai")
   assert.equal(
-    resolveIamAccountUrl({ NEXT_PUBLIC_IAM_SERVER_URL: "https://id.example.org///" } as NodeJS.ProcessEnv),
-    "https://id.example.org/account"
+    resolveIamUrl({ STORE_IAM_URL: "  https://id.example.org///  " } as NodeJS.ProcessEnv),
+    "https://id.example.org"
   )
+  assert.equal(resolveStoreClientId({} as NodeJS.ProcessEnv), undefined)
   assert.equal(
-    resolveIamAccountUrl({
-      STORE_IAM_URL: "  https://custom.hanzo.id/  ",
-      NEXT_PUBLIC_IAM_URL: "https://ignored.hanzo.id",
-    } as NodeJS.ProcessEnv),
-    "https://custom.hanzo.id/account"
+    resolveStoreClientId({ STORE_IAM_CLIENT_ID: " carbon-store " } as NodeJS.ProcessEnv),
+    "carbon-store"
   )
 })

@@ -203,6 +203,19 @@ Tests: `auth/superadmin_test.go`, `auth/sudo_test.go`,
 `middleware/iammiddleware/sudo_test.go`, `middleware/platformonly_test.go`,
 `middleware/edgeauth_test.go`.
 
+### Shoppers (storefront sign-in)
+
+A bearer whose audience ends in `-store` and whose subject is the edge's
+`X-User-Id` is a SHOPPER, not a member: `IAMTokenRequired` never authenticates it
+and `TokenRequired` refuses it, so no merchant route answers it. Storefront
+routes take the shop from the publishable key or verified host, as for a guest.
+`GET /store/customers/me` (`api/store/customer.go`) requires issuer
+`https://hanzo.ai`, audience `<org>-store` and a live expiry, then finds the
+customer by `user.Subject`, claims one by VERIFIED email, or creates it under a
+key derived from the subject. Addresses and orders for shoppers do not exist yet.
+The rule covers commerce's routes only: cloud and other services still read a
+shopper whose IAM account sits in the merchant org as a member of it.
+
 ### EdgeAuth tenancy (middleware/edgeauth.go)
 
 At the standalone edge (COMMERCE_EDGE_AUTH=true) `tenancy` resolves a verified

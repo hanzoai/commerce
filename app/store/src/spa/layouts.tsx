@@ -5,7 +5,6 @@ import { getBrand } from "@lib/brand"
 import { useStoreData } from "@lib/hooks/use-store-data"
 import { StoreCartShippingOption } from "@hanzo/commerce-types"
 import { Toaster } from "@hanzo/commerce-ui"
-import CartMismatchBanner from "@modules/layout/components/cart-mismatch-banner"
 import Footer from "@modules/layout/templates/footer"
 import Nav from "@modules/layout/templates/nav"
 import FreeShippingPriceNudge from "@modules/shipping/components/free-shipping-price-nudge"
@@ -43,9 +42,6 @@ export function MainLayout({ children }: { children: React.ReactNode }) {
     <>
       <AnalyticsIdentify personId={customer?.id} />
       <Nav />
-      {customer && cart && (
-        <CartMismatchBanner customer={customer} cart={cart} />
-      )}
       {cart && (
         <FreeShippingPriceNudge
           variant="popup"
@@ -110,7 +106,7 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
   )
 
   return (
-    <AccountLayout customer={customer ?? null}>
+    <AccountLayout>
       {loading && customer === undefined ? (
         <div className="flex items-center justify-center w-full h-full py-12 text-ui-fg-base">
           <Spinner size={36} />

@@ -59,6 +59,9 @@ type User struct {
 	// Id of this user in the default namespace
 	Cid string `json:"-"`
 
+	// Subject is the IAM subject who signs in as this customer.
+	Subject string `json:"subject,omitempty"`
+
 	Username         string   `json:"username,omitempty"`
 	FirstName        string   `json:"firstName"`
 	LastName         string   `json:"lastName"`

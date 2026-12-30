@@ -2,6 +2,7 @@ import ItemsTemplate from "./items"
 import Summary from "./summary"
 import EmptyCartMessage from "../components/empty-cart-message"
 import SignInPrompt from "../components/sign-in-prompt"
+import { signInEnabled } from "@lib/iam"
 import Divider from "@modules/common/components/divider"
 import { HttpTypes } from "@hanzo/commerce-types"
 
@@ -18,7 +19,7 @@ const CartTemplate = ({
         {cart?.items?.length ? (
           <div className="grid grid-cols-1 small:grid-cols-[1fr_360px] gap-x-40">
             <div className="flex flex-col bg-white py-6 gap-y-6">
-              {!customer && (
+              {!customer && signInEnabled() && (
                 <>
                   <SignInPrompt />
                   <Divider />

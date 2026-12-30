@@ -12,11 +12,12 @@ import { HttpTypes } from "@hanzo/commerce-types"
 import { Locale } from "@lib/data/locales"
 import { offersLanguages } from "@lib/util/languages"
 import type { BrandLink } from "@lib/brand"
+import { signInEnabled } from "@lib/iam"
 import BrandLinkView from "../brand-link"
 import type { MenuCollection } from "@lib/data/menu-collections"
 
-const FixedItems: BrandLink[] = [
-  { label: "Account", href: "/account" },
+const fixedItems = (): BrandLink[] => [
+  ...(signInEnabled() ? [{ label: "Account", href: "/account" }] : []),
   { label: "Cart", href: "/cart" },
 ]
 
@@ -89,7 +90,7 @@ const SideMenu = ({
               </div>
               <nav aria-label="Mobile" className="overflow-y-auto">
                 <ul className="grid gap-4 justify-items-start content-start">
-                  {[{ label: "Home", href: "/" }, ...nav, ...FixedItems].map(
+                  {[{ label: "Home", href: "/" }, ...nav, ...fixedItems()].map(
                     (link) => (
                       <li key={link.href + link.label}>
                         <BrandLinkView

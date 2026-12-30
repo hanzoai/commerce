@@ -79,7 +79,7 @@ test("account pages are linked only where configured", () => {
 })
 
 test("no account screen links to a page the storefront does not serve", () => {
-  for (const file of ["templates/account-layout.tsx", "components/register/index.tsx"]) {
+  for (const file of ["templates/account-layout.tsx", "templates/login-template.tsx"]) {
     const source = readFileSync(new URL(`../modules/account/${file}`, import.meta.url), "utf8")
     assert.doesNotMatch(source, /\/customer-service|\/content\//)
   }

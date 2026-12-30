@@ -12,13 +12,11 @@ import {
 import { AnalyticsRoot } from "@modules/analytics"
 import SkipLink from "@modules/layout/components/skip-link"
 import Providers from "./providers"
+import { CALLBACK_PATH, signInEnabled } from "@lib/iam"
+import CallbackTemplate from "@modules/account/templates/callback-template"
 import { AccountShell, CheckoutLayout, MainLayout } from "./layouts"
 import {
-  AccountAddressesPage,
-  AccountOrderDetailPage,
-  AccountOrdersPage,
   AccountOverviewPage,
-  AccountProfilePage,
   BuildPage,
   CartPage,
   CategoryPage,
@@ -75,14 +73,17 @@ function StoreRoutes() {
   const defaultRegion = resolveDefaultRegion()
   const countryCode = hasCountryCode ? first! : defaultRegion
 
+  // IAM's return address is registered without a country prefix.
+  const isCallback = rawPathname === CALLBACK_PATH && signInEnabled()
+
   useEffect(() => {
-    if (!hasCountryCode) {
+    if (!hasCountryCode && !isCallback) {
       const rest = rawPathname === "/" ? "" : rawPathname
       const qs = searchParams.toString()
       const target = `/${defaultRegion}${rest}${qs ? `?${qs}` : ""}`
       navigate(target, "replace", false)
     }
-  }, [hasCountryCode, rawPathname, searchParams, defaultRegion])
+  }, [hasCountryCode, isCallback, rawPathname, searchParams, defaultRegion])
 
   const sub = hasCountryCode ? segments.slice(1) : segments
 
@@ -95,6 +96,16 @@ function StoreRoutes() {
       resolveSeo({ pathname: rawPathname, selfOrigin: window.location.origin, env: getRuntimeEnv() })
     )
   }, [ownsSeo, hasCountryCode, rawPathname])
+
+  if (isCallback) {
+    return (
+      <RouteParamsProvider params={{ countryCode }}>
+        <MainLayout>
+          <CallbackTemplate />
+        </MainLayout>
+      </RouteParamsProvider>
+    )
+  }
 
   // Checkout has its own minimal chrome
   if (sub.length === 1 && sub[0] === "checkout") {
@@ -130,23 +141,12 @@ function StoreRoutes() {
     page = <GaragePage />
   } else if (sub.length === 2 && sub[0] === "garage" && sub[1] === "build") {
     page = <BuildPage countryCode={countryCode} />
-  } else if (sub[0] === "account") {
-    let accountChild: React.ReactNode
-    if (sub.length === 1) {
-      accountChild = <AccountOverviewPage />
-    } else if (sub.length === 2 && sub[1] === "profile") {
-      accountChild = <AccountProfilePage />
-    } else if (sub.length === 2 && sub[1] === "addresses") {
-      accountChild = <AccountAddressesPage countryCode={countryCode} />
-    } else if (sub.length === 2 && sub[1] === "orders") {
-      accountChild = <AccountOrdersPage />
-    } else if (sub.length === 4 && sub[1] === "orders" && sub[2] === "details") {
-      params = { countryCode, id: sub[3] }
-      accountChild = <AccountOrderDetailPage id={sub[3]} />
-    } else {
-      accountChild = <NotFoundPage />
-    }
-    page = <AccountShell>{accountChild}</AccountShell>
+  } else if (sub.length === 1 && sub[0] === "account" && signInEnabled()) {
+    page = (
+      <AccountShell>
+        <AccountOverviewPage />
+      </AccountShell>
+    )
   } else if (sub.length === 3 && sub[0] === "order" && sub[2] === "confirmed") {
     params = { countryCode, id: sub[1] }
     page = <OrderConfirmedPage id={sub[1]} />
