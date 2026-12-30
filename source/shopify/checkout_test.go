@@ -274,3 +274,17 @@ func TestNoNativePaymentForAShopifyStore(t *testing.T) {
 		t.Fatalf("staff choosing releases the store: %v %v", sellers, err)
 	}
 }
+
+// Raising a paid order in Shopify collects nothing by itself.
+func TestAnEditedShopifyOrderKeepsWhatWasPaid(t *testing.T) {
+	e := newShopEnv(t, hub.SyncIngestOnly)
+	e.sell(50, 501, "TEE", 9)
+	e.ok("orders/paid", e.paid(7950, "", 501, 1, "2026-12-30T10:00:00Z"))
+	raised := e.paid(7950, "", 501, 2, "2026-12-30T11:00:00Z")
+	raised["financial_status"] = "partially_paid"
+	e.ok("orders/updated", raised)
+	rows := e.orders()
+	if len(rows) != 1 || rows[0].Total != 9000 || rows[0].Paid != 5000 {
+		t.Fatalf("total %d paid %d", rows[0].Total, rows[0].Paid)
+	}
+}

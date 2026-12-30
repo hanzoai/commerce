@@ -235,9 +235,13 @@ func applyOrder(db *datastore.Datastore, ord *order.Order, origin *StoreSource, 
 	}
 	ord.Refunded = max(ord.Refunded, in.RefundedCents)
 	if paid {
-		ord.Paid = ord.Total
+		// What was paid is what the store said was paid when it said so. A later
+		// edit that raises the total collects nothing.
+		if in.Paid && (!stale || ord.Paid == 0) {
+			ord.Paid = in.TotalCents
+		}
 		ord.PaymentStatus = payment.Paid
-		if ord.Total > 0 && ord.Refunded >= ord.Total {
+		if ord.Paid > 0 && ord.Refunded >= ord.Paid {
 			ord.PaymentStatus = payment.Refunded
 		}
 	}

@@ -189,6 +189,15 @@ func (s *Service) handleWebhook(c *zip.Ctx) error {
 	if err != nil || !VerifyWCWebhookSignature(creds.HMACSecret, wcSig, c.Body()) {
 		return c.JSON(http.StatusUnauthorized, map[string]any{"error": "invalid webhook hmac"})
 	}
+	// A native webhook's signature covers its body and not its topic. Only the
+	// store's own resources are taken this way, and a deletion only from a body
+	// that says nothing but which.
+	switch resource, event, _ := strings.Cut(wcTopic, "."); {
+	case resource != "product" && resource != "order" && resource != "customer",
+		event != "created" && event != "updated" && event != "restored" && event != "deleted",
+		event == "deleted" && !onlyAnID(c.Body()):
+		return c.JSON(http.StatusBadRequest, map[string]any{"error": "unsupported topic"})
+	}
 	mappedTopic := wcTopic
 	switch wcTopic {
 	case "product.created", "product.restored":
@@ -199,6 +208,16 @@ func (s *Service) handleWebhook(c *zip.Ctx) error {
 		mappedTopic = "customer.updated"
 	}
 	return s.applyTopic(c, src, mappedTopic, wcDelivery, c.Body())
+}
+
+// onlyAnID reports whether body is a deletion's: an object naming an id.
+func onlyAnID(body []byte) bool {
+	var fields map[string]any
+	if json.Unmarshal(body, &fields) != nil {
+		return false
+	}
+	_, has := fields["id"]
+	return has && len(fields) == 1
 }
 
 func (s *Service) applyTopic(c *zip.Ctx, src *hub.StoreSource, topic, delivery string, rawBody []byte) error {
