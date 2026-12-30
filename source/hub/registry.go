@@ -26,6 +26,8 @@ import (
 
 // RegisterInput describes the parameters to create or update a connected StoreSource.
 type RegisterInput struct {
+	// App is the Shopify app the request came through; "" for staff.
+	App                string
 	OrgId              string
 	SourceId           string
 	Provider           string
@@ -105,6 +107,7 @@ var (
 	ErrFixedShop = errors.New("source: a store stays bound to its shop; connect another store instead")
 	ErrUnproven  = errors.New("source: connecting a shop needs an access token that shop accepts")
 	ErrNoAddress = errors.New("source: a Shopify store's address follows from its shop and cannot be set")
+	ErrOtherApp  = errors.New("source: this shop is connected through another app")
 )
 
 var shopifyShopRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*\.myshopify\.com$`)
@@ -279,6 +282,16 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 	src.OrgId = in.OrgId
 	src.Provider = in.Provider
 	src.Shop = in.Shop
+	// A connected shop belongs to one app; one no longer connected, to none.
+	if !bound {
+		src.App = ""
+	}
+	if in.App != "" {
+		if src.App != "" && src.App != in.App {
+			return nil, ErrOtherApp
+		}
+		src.App = in.App
+	}
 	if in.Domain != "" {
 		src.Domain = in.Domain
 	} else if src.Domain == "" {

@@ -95,8 +95,7 @@ func TestMultiStoreBidirectionalE2E(t *testing.T) {
 
 	eng := hub.NewEngine()
 	bundle := source.NewBundle(shopify.Config{
-		ClientID:     "abcdef0123456789abcdef0123456789",
-		ClientSecret: shopifySecret,
+		Apps: []shopify.App{{ID: "abcdef0123456789abcdef0123456789", Secrets: []string{shopifySecret}}},
 	}, eng, (&shopifytest.Network{Shops: map[string]string{
 		"carbondistrict-us.myshopify.com": shopify1.srv.URL, "carbondistrict-eu.myshopify.com": shopify2.srv.URL,
 	}}).Client())
@@ -542,8 +541,7 @@ func TestBidirectionalWritebacksAndSignedWooPush(t *testing.T) {
 
 	eng := hub.NewEngine()
 	bundle := source.NewBundle(shopify.Config{
-		ClientID:     "0123456789abcdef0123456789abcdef",
-		ClientSecret: "shpss_wb_secret",
+		Apps: []shopify.App{{ID: "0123456789abcdef0123456789abcdef", Secrets: []string{"shpss_wb_secret"}}},
 	}, eng, (&shopifytest.Network{Shops: map[string]string{"wb.myshopify.com": shopifySrv.srv.URL}}).Client())
 
 	app := zip.New(zip.Config{DisableStartupMessage: true})

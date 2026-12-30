@@ -4,22 +4,16 @@
 package shopify
 
 import (
-	"context"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/url"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
-	"hanzo.ai/commerce/secrets"
 	"hanzo.ai/commerce/source/hub"
 )
 
@@ -34,50 +28,12 @@ var (
 
 // Config holds optional deployment overrides; empty fields read live from KMS/env.
 type Config struct {
-	ClientID         string
-	ClientSecret     string
-	ClientSecretPrev string
-	AppID            string
-	IAMAuthorizeURL  string
-	IAMClientID      string
-	PublicBaseURL    string
-}
-
-func (cfg Config) clientID(ctx context.Context) string {
-	if cfg.ClientID != "" {
-		return cfg.ClientID
-	}
-	if v := secrets.String(ctx, "orgs/hanzo/shopify/CLIENT_ID"); v != "" {
-		return v
-	}
-	return strings.TrimSpace(os.Getenv("SHOPIFY_CLIENT_ID"))
-}
-
-func (cfg Config) clientSecrets(ctx context.Context) []string {
-	var out []string
-	add := func(s string) {
-		s = strings.TrimSpace(s)
-		if s == "" {
-			return
-		}
-		for _, existing := range out {
-			if existing == s {
-				return
-			}
-		}
-		out = append(out, s)
-	}
-	add(cfg.ClientSecret)
-	add(cfg.ClientSecretPrev)
-	if v, err := secrets.Read(ctx, "orgs/hanzo/shopify/CLIENT_SECRET"); err == nil {
-		add(v)
-	}
-	if v, err := secrets.Read(ctx, "orgs/hanzo/shopify/CLIENT_SECRET_PREV"); err == nil {
-		add(v)
-	}
-	add(os.Getenv("SHOPIFY_CLIENT_SECRET"))
-	add(os.Getenv("SHOPIFY_CLIENT_SECRET_PREV"))
-	return out
+	Apps  []App
+	AppID string
+	// Issuer is the IAM staff sign in with; "" is what SetIssuer named.
+	Issuer        string
+	IAMClientID   string
+	PublicBaseURL string
 }
 
 func (cfg Config) publicBaseURL() string {
@@ -115,11 +71,29 @@ type SessionClaims struct {
 	Shop     string `json:"-"`
 }
 
+// audience is the app a session token says it is for: which secret to verify it
+// with, never a claim to trust.
+func audience(rawToken string) string {
+	parts := strings.Split(rawToken, ".")
+	if len(parts) != 3 {
+		return ""
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return ""
+	}
+	var c struct {
+		Audience string `json:"aud"`
+	}
+	_ = json.Unmarshal(raw, &c)
+	return c.Audience
+}
+
 // VerifySessionToken verifies a Shopify App Bridge session JWT (HS256) against
 // clientSecrets and returns the verified shop domain.
 func VerifySessionToken(rawToken, expectedClientID string, clientSecrets []string, now time.Time) (*SessionClaims, error) {
 	rawToken = strings.TrimSpace(strings.TrimPrefix(rawToken, "Bearer "))
-	if rawToken == "" || len(clientSecrets) == 0 {
+	if rawToken == "" || expectedClientID == "" || len(clientSecrets) == 0 {
 		return nil, ErrMissingToken
 	}
 	parts := strings.Split(rawToken, ".")
@@ -166,7 +140,7 @@ func VerifySessionToken(rawToken, expectedClientID string, clientSecrets []strin
 	if err := json.Unmarshal(payloadJSON, &claims); err != nil {
 		return nil, ErrBadToken
 	}
-	if expectedClientID != "" && claims.Audience != expectedClientID {
+	if claims.Audience != expectedClientID {
 		return nil, ErrBadToken
 	}
 	unix := now.Unix()
@@ -237,56 +211,4 @@ func VerifyWebhookHMAC(headerB64 string, body []byte, candidateSecrets ...string
 		}
 	}
 	return false
-}
-
-// SignLinkState mints an HMAC-signed OAuth state token binding (shop, exp).
-func SignLinkState(shop, secret string, now time.Time) (string, error) {
-	var nonce [12]byte
-	if _, err := rand.Read(nonce[:]); err != nil {
-		return "", err
-	}
-	exp := now.Add(15 * time.Minute).Unix()
-	msg := fmt.Sprintf("%s|%d|%s", shop, exp, hex.EncodeToString(nonce[:]))
-	mac := hmac.New(sha256.New, []byte(secret))
-	mac.Write([]byte(msg))
-	sig := hex.EncodeToString(mac.Sum(nil))
-	return base64.RawURLEncoding.EncodeToString([]byte(msg + "|" + sig)), nil
-}
-
-// VerifyLinkState verifies a state token minted by SignLinkState and returns the shop domain.
-func VerifyLinkState(state string, secrets []string, now time.Time) (string, error) {
-	raw, err := base64.RawURLEncoding.DecodeString(strings.TrimSpace(state))
-	if err != nil {
-		return "", ErrBadToken
-	}
-	parts := strings.Split(string(raw), "|")
-	if len(parts) != 4 {
-		return "", ErrBadToken
-	}
-	shop, expStr, nonce, sigHex := parts[0], parts[1], parts[2], parts[3]
-	exp, err := strconv.ParseInt(expStr, 10, 64)
-	if err != nil || now.Unix() > exp {
-		return "", ErrBadToken
-	}
-	sig, err := hex.DecodeString(sigHex)
-	if err != nil {
-		return "", ErrBadToken
-	}
-	msg := []byte(shop + "|" + expStr + "|" + nonce)
-	ok := false
-	for _, sec := range secrets {
-		if sec == "" {
-			continue
-		}
-		mac := hmac.New(sha256.New, []byte(sec))
-		mac.Write(msg)
-		if hmac.Equal(sig, mac.Sum(nil)) {
-			ok = true
-			break
-		}
-	}
-	if !ok {
-		return "", ErrBadToken
-	}
-	return NormalizeShop(shop)
 }

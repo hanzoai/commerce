@@ -45,7 +45,7 @@ func TestOnlyStaffManageAStore(t *testing.T) {
 	double := shopifytest.New(shopifytest.Data{Shop: shop, Scopes: []string{"read_products"}}, "s")
 	srv := httptest.NewServer(double)
 	defer srv.Close()
-	bundle := source.NewBundle(shopify.Config{ClientID: "id", ClientSecret: "s"}, hub.NewEngine(),
+	bundle := source.NewBundle(shopify.Config{Apps: []shopify.App{{ID: "id", Secrets: []string{"s"}}}}, hub.NewEngine(),
 		(&shopifytest.Network{Shops: map[string]string{shop: srv.URL}}).Client())
 	app := zip.New(zip.Config{DisableStartupMessage: true})
 	bundle.Mount(app.Group("/v1"))

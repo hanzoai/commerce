@@ -17,7 +17,6 @@ import (
 	"zap-proto.io/zip"
 
 	"hanzo.ai/commerce/log"
-	"hanzo.ai/commerce/middleware/iammiddleware"
 	"hanzo.ai/commerce/source/hub"
 )
 
@@ -57,6 +56,22 @@ func (s *Service) now() time.Time {
 	return time.Now()
 }
 
+// appID is the client id the app page is served for: the one Shopify names in
+// the query, when it is held.
+func (s *Service) appID(c *zip.Ctx) string {
+	// Shopify opens the app with a session token in the query; an app's address
+	// may also name it (?client_id=), which a second app's must.
+	id := audience(c.Query("id_token"))
+	if id == "" {
+		id = c.Query("client_id")
+	}
+	app, ok := s.Config.app(c.Context(), id)
+	if !ok {
+		return ""
+	}
+	return app.ID
+}
+
 // MountRoutes registers /v1/source/shopify/{app,session,link,callback,pixel,webhook,flow}.
 func (s *Service) MountRoutes(group *zip.Group) {
 	sh := group.Group("/shopify")
@@ -74,7 +89,7 @@ func (s *Service) MountRoutes(group *zip.Group) {
 	sh.Raw(http.MethodGet, "/app", func(c *zip.Ctx) error {
 		csp(c)
 		c.SetHeader("Content-Type", "text/html; charset=utf-8")
-		return c.Bytes(http.StatusOK, []byte(renderAppIndex(s.Config.clientID(c.Context()), s.Driver.Origin)))
+		return c.Bytes(http.StatusOK, []byte(renderAppIndex(s.appID(c), s.Driver.Origin)))
 	})
 	sh.Raw(http.MethodGet, "/app/app.js", func(c *zip.Ctx) error {
 		csp(c)
@@ -90,26 +105,41 @@ func (s *Service) MountRoutes(group *zip.Group) {
 	sh.Raw(http.MethodPost, "/session", s.handleSession)
 	sh.Raw(http.MethodGet, "/app/overview", s.handleOverview)
 	sh.Raw(http.MethodPost, "/link", s.handleLink)
-	sh.Raw(http.MethodGet, "/callback", iammiddleware.IAMTokenRequired(), hub.Staff(), s.handleCallback)
-	sh.Raw(http.MethodPost, "/callback", iammiddleware.IAMTokenRequired(), hub.Staff(), s.handleCallback)
+	sh.Raw(http.MethodGet, "/callback", s.handleCallback)
+	sh.Raw(http.MethodPost, "/callback", s.handleConfirm)
 	sh.Raw(http.MethodPost, "/pixel", s.handlePixel)
 	sh.Raw(http.MethodPost, "/webhook", s.handleWebhook)
 	sh.Raw(http.MethodPost, "/flow", s.handleFlow)
 }
 
+// verifyAppSession checks a session token with the secret of the app it names,
+// and that the shop belongs to no other app.
 func (s *Service) verifyAppSession(c *zip.Ctx) (*SessionClaims, string, error) {
 	ctx := c.Context()
 	rawTok := strings.TrimSpace(strings.TrimPrefix(c.Header("Authorization"), "Bearer "))
-	claims, err := VerifySessionToken(rawTok, s.Config.clientID(ctx), s.Config.clientSecrets(ctx), s.now())
+	app, ok := s.Config.app(ctx, audience(rawTok))
+	if !ok {
+		return nil, "", ErrBadToken
+	}
+	claims, err := VerifySessionToken(rawTok, app.ID, app.Secrets, s.now())
 	if err != nil {
 		return nil, "", err
+	}
+	if heldByAnother(ctx, claims.Shop, app.ID) {
+		return nil, "", hub.ErrOtherApp
 	}
 	return claims, rawTok, nil
 }
 
-func (s *Service) sessionStatusJSON(ctx context.Context, shop string, src *hub.StoreSource) map[string]any {
+func refuseSession(c *zip.Ctx, err error) error {
+	if errors.Is(err, hub.ErrOtherApp) {
+		return c.JSON(http.StatusConflict, map[string]any{"message": "This store is connected through another app."})
+	}
+	return c.JSON(http.StatusUnauthorized, map[string]any{"message": "Invalid Shopify session token."})
+}
+
+func (s *Service) sessionStatusJSON(ctx context.Context, shop, clientID string, src *hub.StoreSource) map[string]any {
 	storeSlug := strings.TrimSuffix(shop, ".myshopify.com")
-	clientID := s.Config.clientID(ctx)
 	embedURL := ""
 	if clientID != "" {
 		embedURL = "https://" + shop + "/admin/themes/current/editor?context=apps&activateAppId=" + url.QueryEscape(clientID+"/hanzo")
@@ -168,7 +198,7 @@ func (s *Service) sessionStatusJSON(ctx context.Context, shop string, src *hub.S
 func (s *Service) handleSession(c *zip.Ctx) error {
 	claims, rawJWT, err := s.verifyAppSession(c)
 	if err != nil {
-		return c.JSON(http.StatusUnauthorized, map[string]any{"message": "Invalid Shopify session token."})
+		return refuseSession(c, err)
 	}
 	ctx := c.Context()
 	src, _ := hub.LookupByShop(ctx, hub.ProviderShopify, claims.Shop)
@@ -176,15 +206,15 @@ func (s *Service) handleSession(c *zip.Ctx) error {
 	// one is reconnected through /link, which states its mode again.
 	if src != nil && src.OrgId != "" && src.Status == hub.StatusActive {
 		if _, err := s.credentials(ctx, src); err != nil {
-			secretsList := s.Config.clientSecrets(ctx)
-			if cid := s.Config.clientID(ctx); cid != "" && len(secretsList) > 0 {
-				if tok, exErr := s.Driver.ExchangeOfflineToken(ctx, claims.Shop, cid, secretsList[0], rawJWT); exErr == nil {
+			if app, ok := s.Config.app(ctx, claims.Audience); ok {
+				if tok, exErr := s.Driver.ExchangeOfflineToken(ctx, claims.Shop, app.ID, app.Secrets[0], rawJWT); exErr == nil {
 					updated, err := hub.RegisterSource(ctx, hub.RegisterInput{
 						OrgId:       src.OrgId,
 						SourceId:    src.SourceId,
 						Provider:    hub.ProviderShopify,
 						Shop:        claims.Shop,
 						Credentials: &tok,
+						App:         claims.Audience,
 						Proven:      true,
 					})
 					if err != nil {
@@ -199,124 +229,13 @@ func (s *Service) handleSession(c *zip.Ctx) error {
 			}
 		}
 	}
-	return c.JSON(http.StatusOK, s.sessionStatusJSON(ctx, claims.Shop, src))
-}
-
-func (s *Service) handleLink(c *zip.Ctx) error {
-	claims, _, err := s.verifyAppSession(c)
-	if err != nil {
-		return c.JSON(http.StatusUnauthorized, map[string]any{"message": "Invalid Shopify session token."})
-	}
-	secretsList := s.Config.clientSecrets(c.Context())
-	if len(secretsList) == 0 {
-		return c.JSON(http.StatusServiceUnavailable, map[string]any{"message": "Shopify app secret is not configured."})
-	}
-	state, err := SignLinkState(claims.Shop, secretsList[0], s.now())
-	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]any{"message": "Could not create link state."})
-	}
-	authURL := s.Config.IAMAuthorizeURL
-	if authURL == "" {
-		authURL = "https://hanzo.ai/login/oauth/authorize"
-	}
-	iamClient := s.Config.IAMClientID
-	if iamClient == "" {
-		iamClient = "hanzo-shopify"
-	}
-	// Beside this route, wherever the host mounted it.
-	redirectURI := s.Config.publicBaseURL() + strings.TrimSuffix(c.Path(), "link") + "callback"
-	u, _ := url.Parse(authURL)
-	q := u.Query()
-	q.Set("client_id", iamClient)
-	q.Set("response_type", "code")
-	q.Set("scope", "openid profile email")
-	q.Set("redirect_uri", redirectURI)
-	q.Set("state", state)
-	u.RawQuery = q.Encode()
-	return c.JSON(http.StatusOK, map[string]any{"url": u.String(), "state": state})
-}
-
-func (s *Service) handleCallback(c *zip.Ctx) error {
-	ctx := c.Context()
-	state := c.Query("state")
-	var bodyReq struct {
-		State              string `json:"state"`
-		Org                string `json:"org"`
-		SourceId           string `json:"sourceId"`
-		SyncMode           string `json:"syncMode"`
-		StockLocationId    string `json:"stockLocationId"`
-		ExternalLocationId string `json:"externalLocationId"`
-		Currency           string `json:"currency"`
-		AccessToken        string `json:"accessToken"`
-	}
-	if len(c.Body()) > 0 {
-		_ = json.Unmarshal(c.Body(), &bodyReq)
-		if state == "" {
-			state = bodyReq.State
-		}
-	}
-	shop, err := VerifyLinkState(state, s.Config.clientSecrets(ctx), s.now())
-	if err != nil {
-		return c.JSON(http.StatusUnauthorized, map[string]any{"message": "Invalid or expired link state."})
-	}
-
-	orgID := hub.ResolveRequestOrg(c)
-	if orgID == "" {
-		return c.JSON(http.StatusUnauthorized, map[string]any{"message": "Sign in to a Hanzo organization to complete store linking."})
-	}
-
-	// The IAM redirect that completes linking carries no body, so no mode. A
-	// store linked without one is read, never written: it keeps the mode it
-	// was connected with while still connected; otherwise it is connected
-	// ingest-only. A relink keeps the shop's one source.
-	mode, sourceID := bodyReq.SyncMode, bodyReq.SourceId
-	if prior, err := hub.LookupByShop(ctx, hub.ProviderShopify, shop); err == nil && prior.OrgId == orgID {
-		if sourceID == "" {
-			sourceID = prior.SourceId
-		}
-		if mode == "" && prior.Status == hub.StatusActive && hub.ValidSyncMode(prior.SyncMode) {
-			mode = prior.SyncMode
-		}
-	}
-	if mode == "" {
-		mode = hub.SyncIngestOnly
-	}
-	var creds *hub.SourceCredentials
-	if bodyReq.AccessToken != "" {
-		creds = &hub.SourceCredentials{AccessToken: bodyReq.AccessToken}
-	}
-	src, err := hub.RegisterSource(ctx, hub.RegisterInput{
-		OrgId:              orgID,
-		SourceId:           sourceID,
-		Provider:           hub.ProviderShopify,
-		Shop:               shop,
-		SyncMode:           mode,
-		StockLocationId:    bodyReq.StockLocationId,
-		ExternalLocationId: bodyReq.ExternalLocationId,
-		Currency:           bodyReq.Currency,
-		Credentials:        creds,
-		Proven:             true, // the state came from Shopify's session token
-	})
-	if err != nil {
-		if errors.Is(err, hub.ErrSourceConflict) {
-			return c.JSON(http.StatusConflict, map[string]any{"message": "This Shopify store is already connected to another Hanzo organization."})
-		}
-		if errors.Is(err, hub.ErrTokenNotReadOnly) || errors.Is(err, hub.ErrTokenUnverified) {
-			return s.refuseToken(c, err)
-		}
-		return c.JSON(http.StatusBadRequest, map[string]any{"message": err.Error()})
-	}
-	if c.Method() == http.MethodPost {
-		return c.JSON(http.StatusOK, s.sessionStatusJSON(ctx, shop, src))
-	}
-	storeSlug := strings.TrimSuffix(shop, ".myshopify.com")
-	return c.Redirect(http.StatusFound, "https://admin.shopify.com/store/"+url.PathEscape(storeSlug)+"/apps/hanzo")
+	return c.JSON(http.StatusOK, s.sessionStatusJSON(ctx, claims.Shop, claims.Audience, src))
 }
 
 func (s *Service) handlePixel(c *zip.Ctx) error {
 	claims, _, err := s.verifyAppSession(c)
 	if err != nil {
-		return c.JSON(http.StatusUnauthorized, map[string]any{"message": "Invalid Shopify session token."})
+		return refuseSession(c, err)
 	}
 	var req struct {
 		Key string `json:"key"`
@@ -352,7 +271,7 @@ func (s *Service) handlePixel(c *zip.Ctx) error {
 		return c.JSON(http.StatusInternalServerError, map[string]any{"message": "Could not record the pixel."})
 	}
 
-	return c.JSON(http.StatusOK, s.sessionStatusJSON(ctx, claims.Shop, src))
+	return c.JSON(http.StatusOK, s.sessionStatusJSON(ctx, claims.Shop, claims.Audience, src))
 }
 
 // readOnlyScope reports whether a granted Shopify scope only reads. It is an

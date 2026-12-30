@@ -4,9 +4,7 @@
 package shopify_test
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -33,6 +31,9 @@ const (
 // readOnlyHarness is the Shopify app mounted against the test double, which
 // grants the given access scopes.
 type readOnlyHarness struct {
+	at   time.Time
+	iam  *iamDouble
+	svc  *shopify.Service
 	t    *testing.T
 	app  *zip.App
 	shop *shopifytest.Shop
@@ -51,11 +52,13 @@ func newReadOnlyHarness(t *testing.T, scopes []string) *readOnlyHarness {
 	h.mock = httptest.NewServer(h.shop)
 	t.Cleanup(h.mock.Close)
 	h.net = &shopifytest.Network{Shops: map[string]string{roShop: h.mock.URL}}
+	h.at, h.iam = now, newIAM(t, func() time.Time { return now })
 
 	h.app = zip.New(zip.Config{DisableStartupMessage: true})
 	v1 := h.app.Group("/v1")
 	v1.Use(middleware.RequestContext())
-	svc := shopify.NewService(shopify.Config{ClientID: roClientID, ClientSecret: roClientSecret}, hub.NewEngine(), h.net.Client())
+	svc := shopify.NewService(shopify.Config{Apps: []shopify.App{{ID: roClientID, Secrets: []string{roClientSecret}}}, Issuer: h.iam.url}, hub.NewEngine(), h.net.Client())
+	h.svc = svc
 	svc.Now = func() time.Time { return now }
 	svc.MountRoutes(v1.Group("/source"))
 
@@ -86,30 +89,35 @@ func (h *readOnlyHarness) appRequest(path, body string) *http.Request {
 	return req
 }
 
-// connect runs /link then /callback as the org admin; fields are merged into
-// the callback body beside the link state and the mock endpoint.
+// connect links the shop as its org admin and then does what staff do with the
+// source: set its mode and token.
 func (h *readOnlyHarness) connect(fields map[string]any) (int, string) {
 	h.t.Helper()
-	code, body := h.do(h.appRequest("/v1/source/shopify/link", `{}`))
+	code, page := h.link()
 	if code != http.StatusOK {
-		h.t.Fatalf("/link = %d: %s", code, body)
+		return code, page
 	}
-	var link struct {
-		State string `json:"state"`
+	code, body := h.confirm(page)
+	if code != http.StatusSeeOther {
+		return code, body
 	}
-	_ = json.Unmarshal([]byte(body), &link)
-	cb := map[string]any{"state": link.State}
-	for k, v := range fields {
-		cb[k] = v
+	if len(fields) == 0 {
+		return http.StatusOK, body
 	}
-	raw, _ := json.Marshal(cb)
-	req := httptest.NewRequest(http.MethodPost, "/v1/source/shopify/callback", bytes.NewReader(raw))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Org-Id", roOrg)
-	req.Header.Set("X-User-Id", "usr_1")
-	req.Header.Set("X-User-Owner", roOrg)
-	req.Header.Set("X-User-IsOrgAdmin", "true")
-	return h.do(req)
+	in := hub.RegisterInput{OrgId: roOrg, Provider: hub.ProviderShopify, Shop: roShop}
+	in.SyncMode, _ = fields["syncMode"].(string)
+	if tok, ok := fields["accessToken"].(string); ok {
+		in.Credentials = &hub.SourceCredentials{AccessToken: tok}
+	}
+	src, err := hub.LookupByShop(context.Background(), hub.ProviderShopify, roShop)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	in.SourceId = src.SourceId
+	if _, err := hub.RegisterSource(context.Background(), in); err != nil {
+		return http.StatusForbidden, err.Error()
+	}
+	return http.StatusOK, body
 }
 
 func (h *readOnlyHarness) sawQuery(text string) bool { return h.shop.Count(text) > 0 }
@@ -178,8 +186,9 @@ func TestIngestOnlyConnectRefusesWriteScopedToken(t *testing.T) {
 	if !h.sawQuery("accessScopes") {
 		t.Fatal("connect did not read the token's granted scopes")
 	}
-	if _, err := hub.LookupByShop(context.Background(), hub.ProviderShopify, roShop); err == nil {
-		t.Fatal("a refused connect stored the source")
+	src, _ := hub.LookupByShop(context.Background(), hub.ProviderShopify, roShop)
+	if creds, _ := hub.OpenCredentials(context.Background(), src.OrgId, src.SourceId, src.SealedCredential); creds.AccessToken != "" {
+		t.Fatal("a refused token was stored")
 	}
 }
 

@@ -88,7 +88,7 @@ func newShopEnv(t *testing.T, mode string, writes ...string) *shopEnv {
 	v1.Use(iammiddleware.IAMTokenRequired())
 	checkoutApi.Route(v1)
 	storeApi.RouteCore(v1, middleware.TokenRequired())
-	svc := shopify.NewService(shopify.Config{ClientID: roClientID, ClientSecret: roClientSecret}, hub.NewEngine(), h.net.Client())
+	svc := shopify.NewService(shopify.Config{Apps: []shopify.App{{ID: roClientID, Secrets: []string{roClientSecret}}}}, hub.NewEngine(), h.net.Client())
 	svc.MountRoutes(v1.Group("/source"))
 	h.shop.Webhook = "/v1/source/shopify/webhook"
 	h.shop.Send = func(req *http.Request) (*http.Response, error) {

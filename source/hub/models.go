@@ -203,6 +203,8 @@ type StoreSource struct {
 	Sold           bool   `json:"sold,omitempty"`
 	CheckoutDomain string `json:"checkoutDomain,omitempty"`
 
+	// App is the client id of the one Shopify app the shop is connected through.
+	App             string `json:"app,omitempty"`
 	PixelKey        string `json:"pixelKey,omitempty"`
 	PixelExternalId string `json:"pixelExternalId,omitempty"`
 	PlanHandle      string `json:"planHandle,omitempty"`

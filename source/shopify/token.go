@@ -101,13 +101,14 @@ func (d *Driver) fresh(ctx context.Context, src *hub.StoreSource, creds hub.Sour
 		src.SealedCredential = held.SealedCredential
 		return creds, nil
 	}
-	secretList := d.Config.clientSecrets(ctx)
-	if len(secretList) == 0 {
+	// The token is renewed by the app that was granted it.
+	app, ok := d.Config.app(ctx, held.App)
+	if !ok {
 		return creds, errNoToken
 	}
 	next, err := d.grant(ctx, held.Shop, map[string]string{
-		"client_id":     d.Config.clientID(ctx),
-		"client_secret": secretList[0],
+		"client_id":     app.ID,
+		"client_secret": app.Secrets[0],
 		"grant_type":    "refresh_token",
 		"refresh_token": creds.RefreshToken,
 	})

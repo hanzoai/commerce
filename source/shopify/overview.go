@@ -42,7 +42,7 @@ type Sales struct {
 func (s *Service) handleOverview(c *zip.Ctx) error {
 	claims, _, err := s.verifyAppSession(c)
 	if err != nil {
-		return c.JSON(http.StatusUnauthorized, map[string]any{"message": "Invalid Shopify session token."})
+		return refuseSession(c, err)
 	}
 	out, err := s.overview(c.Context(), claims.Shop)
 	if err != nil {

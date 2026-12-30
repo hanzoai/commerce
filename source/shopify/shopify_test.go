@@ -73,9 +73,11 @@ func TestShopifySessionLinkPixelAndComplianceWebhooks(t *testing.T) {
 	v1.Use(middleware.RequestContext())
 	srcGrp := v1.Group("/source")
 	eng := hub.NewEngine()
+	iam := newIAM(t, func() time.Time { return now })
+	iam.org = "carbon-district"
 	svc := shopify.NewService(shopify.Config{
-		ClientID:     clientID,
-		ClientSecret: clientSecret,
+		Apps:   []shopify.App{{ID: clientID, Secrets: []string{clientSecret}}},
+		Issuer: iam.url,
 	}, eng, (&shopifytest.Network{Shops: map[string]string{shop: mockShopify.URL}}).Client())
 	svc.Now = func() time.Time { return now }
 	svc.MountRoutes(srcGrp)
@@ -115,36 +117,18 @@ func TestShopifySessionLinkPixelAndComplianceWebhooks(t *testing.T) {
 		t.Fatalf("bad session token = %d, want 401", badSessResp.StatusCode)
 	}
 
-	linkReq := httptest.NewRequest(http.MethodPost, "/v1/source/shopify/link", strings.NewReader(`{}`))
-	linkReq.Header.Set("Authorization", "Bearer "+jwt)
-	linkResp, _ := app.Test(linkReq)
-	if linkResp.StatusCode != http.StatusOK {
-		t.Fatalf("/link = %d", linkResp.StatusCode)
+	linking := &readOnlyHarness{t: t, app: app, iam: iam, jwt: jwt}
+	status, confirmPage := linking.link()
+	if status != http.StatusOK {
+		t.Fatalf("/callback = %d: %s", status, confirmPage)
 	}
-	var linkData struct {
-		URL   string `json:"url"`
-		State string `json:"state"`
+	if status, body := linking.confirm(confirmPage); status != http.StatusSeeOther {
+		t.Fatalf("confirm = %d: %s", status, body)
 	}
-	_ = json.NewDecoder(linkResp.Body).Decode(&linkData)
-	if linkData.State == "" || !strings.Contains(linkData.URL, "hanzo-shopify") {
-		t.Fatalf("unexpected /link response: %+v", linkData)
-	}
-
-	// Complete /callback as org admin of "carbon-district".
-	cbBody, _ := json.Marshal(map[string]any{
-		"state":    linkData.State,
-		"syncMode": hub.SyncBidirectional,
-	})
-	cbReq := httptest.NewRequest(http.MethodPost, "/v1/source/shopify/callback", bytes.NewReader(cbBody))
-	cbReq.Header.Set("Content-Type", "application/json")
-	cbReq.Header.Set("X-Org-Id", "carbon-district")
-	cbReq.Header.Set("X-User-Id", "usr_1")
-	cbReq.Header.Set("X-User-Owner", "carbon-district")
-	cbReq.Header.Set("X-User-IsOrgAdmin", "true")
-	cbResp, _ := app.Test(cbReq)
-	if cbResp.StatusCode != http.StatusOK {
-		b, _ := io.ReadAll(cbResp.Body)
-		t.Fatalf("/callback = %d: %s", cbResp.StatusCode, string(b))
+	if _, err := hub.RegisterSource(context.Background(), hub.RegisterInput{
+		OrgId: "carbon-district", Provider: hub.ProviderShopify, Shop: shop, SyncMode: hub.SyncBidirectional,
+	}); err != nil {
+		t.Fatalf("staff set the mode: %v", err)
 	}
 
 	// /session exchanges offline token & returns multi-store org binding.

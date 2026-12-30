@@ -42,10 +42,17 @@ func (s *Service) authentic(ctx context.Context, src *hub.StoreSource, signature
 			return src, true
 		}
 	}
-	if !VerifyWebhookHMAC(signature, body, s.Config.clientSecrets(ctx)...) {
-		return nil, false
+	// A connected shop is heard from its own app only; one no app holds yet,
+	// from any of them.
+	for _, app := range s.Config.apps(ctx) {
+		if src != nil && src.Status == hub.StatusActive && src.App != "" && src.App != app.ID {
+			continue
+		}
+		if VerifyWebhookHMAC(signature, body, app.Secrets...) {
+			return src, true
+		}
 	}
-	return src, true
+	return nil, false
 }
 
 func (s *Service) handleWebhook(c *zip.Ctx) error {
