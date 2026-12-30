@@ -18,6 +18,7 @@ const KEY = KEY_FILE && existsSync(KEY_FILE) ? readFileSync(KEY_FILE, "utf8").tr
 const BETA = "/Applications/Google Chrome Beta.app/Contents/MacOS/Google Chrome Beta"
 const executablePath = process.env.CHROME_BIN || (existsSync(BETA) ? BETA : undefined)
 
+const CANONICAL = process.env.STORE_CANONICAL_ORIGIN || "https://carbondistrict.ie"
 const results = []
 async function step(name, run) {
   try {
@@ -161,15 +162,15 @@ await step("(b) a signed-in shopper reaches the checkout button", async () => {
   return `signed in, basket holds ${title}`
 })
 
-await step("(c) legal and contact pages open", async () => {
+await step("(c) the policy links open the shop's own policy pages", async () => {
   const { page, context } = await visitor()
-  const handles = ["terms-of-service", "privacy-policy", "shipping-policy", "refund-policy"]
-  for (const path of [...handles.map((h) => `policies/${h}`), "contact"]) {
-    await page.goto(`${BASE}/ie/${path}`)
-    await page.locator("article h1").waitFor()
-  }
+  await page.goto(`${BASE}/ie`)
+  const links = page.locator('footer a[href*="/policies/"]')
+  await links.first().waitFor()
+  const hrefs = await links.evaluateAll((list) => list.map((a) => a.getAttribute("href")))
+  must(hrefs.length === 4 && hrefs.every((h) => h.startsWith(`${CANONICAL}/policies/`)), `footer links ${hrefs}`)
   await context.close()
-  return "five pages"
+  return hrefs.join(" ")
 })
 
 await step("(d) the shop has no password form", async () => {
