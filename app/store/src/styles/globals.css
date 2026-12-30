@@ -4,9 +4,11 @@
    2. ./tokens.css (:root / .dark tokens + Zen @font-face)
    3. ./reset.css (@layer base element reset)
    4. @hanzo/commerce-ui/kit.css (plain CSS storefront kit)
-   5. ./utilities.css (zero-specificity type scale + deterministic utilities & keyframes) */
+   5. ./utilities-*.css (zero-specificity type scale + deterministic utilities & keyframes) */
 
 @import "./tokens.css";
 @import "./reset.css";
 @import "@hanzo/commerce-ui/kit.css";
-@import "./utilities.css";
+@import "./utilities-1.css";
+@import "./utilities-2.css";
+@import "./utilities-3.css";

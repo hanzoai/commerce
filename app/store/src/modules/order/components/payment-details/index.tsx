@@ -11,6 +11,8 @@ type PaymentDetailsProps = {
 
 const PaymentDetails = ({ order }: PaymentDetailsProps) => {
   const payment = order.payment_collections?.[0].payments?.[0]
+  // An order paid elsewhere records no payment here: no heading over nothing.
+  if (!payment) return null
 
   return (
     <div>

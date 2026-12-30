@@ -56,10 +56,10 @@ mv .env.template .env.local
 
 ### Install dependencies
 
-Use Yarn to install all dependencies.
+Install from `app/` with pnpm, the workspace's one package manager.
 
 ```shell
-yarn
+pnpm install
 ```
 
 ### Start developing
@@ -67,7 +67,7 @@ yarn
 You are now ready to start up your project.
 
 ```shell
-yarn dev
+pnpm dev
 ```
 
 ### Open the code and start customizing
@@ -121,4 +121,4 @@ A storefront that fronts a shop whose canonical site lives elsewhere configures 
 | `STORE_CANONICAL_ROUTES` | JSON `[{"from":"/collections/:handle","to":"/collections/:handle"}]`: pages that also exist there (country prefix removed). |
 | `STORE_CANONICAL_PRODUCT_KEY` | Product metadata key holding the product's canonical URL. A product without it is `noindex`. |
 
-With a canonical origin, a page with a counterpart carries `rel=canonical` to it; every other page, and cart, checkout, account and order always, carries `noindex, follow`. `yarn build` then runs `scripts/seo.mjs`, which reads the live catalogue and writes `dist/sitemap.xml` and `dist/robots.txt`, listing only pages that carry a canonical. An unreadable catalogue fails the build. The hero takes an optional one-line `promise` under its button (`STORE_BRAND_HERO`).
+With a canonical origin, a page with a counterpart carries `rel=canonical` to it; every other page, and cart, checkout, account and order always, carries `noindex, follow`. `pnpm build` then runs `scripts/seo.mjs`, which reads the live catalogue and writes `dist/sitemap.xml` and `dist/robots.txt`, listing only pages that carry a canonical. An unreadable catalogue fails the build. The hero takes an optional one-line `promise` under its button (`STORE_BRAND_HERO`).
