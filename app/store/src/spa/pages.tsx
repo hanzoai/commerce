@@ -7,7 +7,13 @@ import { retrieveCart } from "@lib/data/cart"
 import { listProductsByIds } from "@lib/data/catalog"
 import { fetchCategoryByHandle } from "@lib/data/categories"
 import { fetchCollectionByHandle } from "@lib/data/collections"
-import { readBrowserCookie } from "@lib/data/cookies"
+import {
+  getCartId,
+  readBrowserCookie,
+  removeCartId,
+  revalidateCacheTag,
+} from "@lib/data/cookies"
+import { startCheckout } from "@lib/data/checkout"
 import { retrieveCustomer } from "@lib/data/customer"
 import { retrievePage } from "@lib/data/pages"
 import { listEligible, listVehicles } from "@lib/data/fitment"
@@ -28,6 +34,9 @@ import { getRuntimeEnv } from "@lib/runtime-env"
 import { applySeo, resolveSeo } from "@lib/seo"
 import { parseCatalogState } from "@lib/util/catalog-url"
 import Overview from "@modules/account/components/overview"
+import ErrorMessage from "@modules/checkout/components/error-message"
+import OrderPending from "@modules/order/components/pending"
+import { awaitOrder } from "@modules/order/lib/await-order"
 import CartTemplate from "@modules/cart/templates"
 import CategoryTemplate from "@modules/categories/templates"
 import PaymentWrapper from "@modules/checkout/components/payment-wrapper"
@@ -457,14 +466,47 @@ export function CheckoutPage() {
     ["carts", "customers"]
   )
 
-  if (loading && !data) {
+  // The server says where this cart is paid, before this page offers to take payment.
+  const [here, setHere] = React.useState(false)
+  const [refused, setRefused] = React.useState<string | null>(null)
+  const cart = data?.cart
+
+  useEffect(() => {
+    if (!cart?.id || !cart.items?.length) return
+    let gone = false
+    setRefused(null)
+    startCheckout(cart).then(
+      (address) => {
+        if (gone) return
+        // replace: Back from the hosted checkout lands on the basket, not here.
+        if (address) window.location.replace(address)
+        else setHere(true)
+      },
+      (e: Error) => {
+        if (!gone) setRefused(e.message)
+      }
+    )
+    return () => {
+      gone = true
+    }
+  }, [cart?.id])
+
+  if (refused) {
+    return (
+      <div className="flex flex-col gap-4 items-center justify-center py-24">
+        <ErrorMessage error={refused} data-testid="checkout-error-message" />
+        <InteractiveLink href="/cart">Go to cart</InteractiveLink>
+      </div>
+    )
+  }
+  if ((loading && !data) || (cart?.items?.length && !here)) {
     return (
       <div className="flex items-center justify-center py-24">
         <Spinner size={36} />
       </div>
     )
   }
-  if (!data?.cart) {
+  if (!data?.cart?.items?.length) {
     return (
       <div className="flex flex-col gap-4 items-center justify-center min-h-[calc(100vh-64px)]">
         <h1 className="text-2xl-semi text-ui-fg-base">Your cart is empty</h1>
@@ -622,13 +664,43 @@ export function AccountOverviewPage() {
 
 export function OrderConfirmedPage({ id }: { id: string }) {
   useDocumentTitle("Order Confirmed")
-  const { data: order, loading } = useStoreData(
-    () => retrieveOrder(id).catch(() => null),
-    [id],
-    ["orders"]
-  )
-  if (loading && order === undefined) {
+  const [order, setOrder] = React.useState<
+    Awaited<ReturnType<typeof retrieveOrder>> | null | "pending" | undefined
+  >(undefined)
+  const [waiting, setWaiting] = React.useState(true)
+  const [round, setRound] = React.useState(0)
+
+  useEffect(() => {
+    let gone = false
+    setWaiting(true)
+    awaitOrder(
+      async () => {
+        const got = await retrieveOrder(id)
+          .then((o) => o ?? ("pending" as const))
+          .catch(() => null)
+        if (!gone) setOrder(got)
+        return got
+      },
+      { stopped: () => gone }
+    ).then(async (got) => {
+      if (gone) return
+      setWaiting(false)
+      // Paid: the basket that became this order is done with.
+      if (got && got !== "pending" && (await getCartId()) === id) {
+        await removeCartId()
+        await revalidateCacheTag("carts")
+      }
+    })
+    return () => {
+      gone = true
+    }
+  }, [id, round])
+
+  if (order === undefined) {
     return <SkeletonOrderConfirmed />
+  }
+  if (order === "pending") {
+    return <OrderPending waiting={waiting} again={() => setRound((n) => n + 1)} />
   }
   if (!order) return <NotFoundPage />
   return <OrderCompletedTemplate order={order} />
