@@ -50,8 +50,6 @@ tags:
     description: Search users, orders, and notes
   - name: Affiliates
     description: Affiliate management
-  - name: Marketing
-    description: Ads and campaign management
   - name: Counters
     description: Analytics counters and metrics
 
@@ -1699,31 +1697,13 @@ paths:
                 type: object
 
   # ============ MARKETING ============
-  /marketing:
-    post:
-      tags:
-        - Marketing
-      summary: Create marketing campaign
-      operationId: createMarketingCampaign
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-      responses:
-        '201':
-          description: Campaign created
-        '400':
-          $ref: '#/components/responses/BadRequest'
-
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: JWT token obtained from /auth endpoint
+      description: Hanzo IAM access token
 
   parameters:
     page:
