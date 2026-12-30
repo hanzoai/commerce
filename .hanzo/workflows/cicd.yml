@@ -19,9 +19,11 @@ on:
   workflow_dispatch:
 jobs:
   cicd:
+    # A fork's code does not run: the runner is a host runner on a production server.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: write
       packages: write
       id-token: write
-    uses: hanzoai/ci/.github/workflows/build.yml@v2
+    uses: hanzoai/ci/.hanzo/workflows/build.yml@3f832ceb1b5299d07953b4d0191eb17da911b90a # v2
     secrets: inherit
