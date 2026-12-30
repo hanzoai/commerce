@@ -63,6 +63,7 @@ func create(c *zip.Ctx) error {
 	org := middleware.GetOrganization(c)
 	db := datastore.New(org.Namespaced(c.Context()))
 
+	// The body is read into a record of its own; only the profile is taken from it.
 	req := &createReq{}
 	req.User = user.New(db)
 
@@ -78,9 +79,12 @@ func create(c *zip.Ctx) error {
 		return http.Fail(c, 400, "Failed decode request body", err)
 	}
 
-	// Pull out user
-	usr := req.User
-	usr.Email = req.Email
+	// The new record: an id the server assigns, and the caller's profile.
+	usr := user.New(db)
+	req.User.Email = req.Email
+	setProfile(usr, req.User)
+	isAffiliate := req.User.IsAffiliate
+	adopted := false
 
 	log.Info("Fetching User Request: %v", json.Encode(usr), c)
 	// Email is required
@@ -107,7 +111,7 @@ func create(c *zip.Ctx) error {
 			return http.Fail(c, 400, "Email is in use", errors.New("email is in use"))
 		} else {
 			// Transfer name from request user to queried out user if successful
-			req.User = usr2
+			adopted = true
 			if usr.FirstName != "" && usr.FirstName != "☺" {
 				usr2.FirstName = usr.FirstName
 			}
@@ -138,8 +142,8 @@ func create(c *zip.Ctx) error {
 	}
 
 	if org.SignUpOptions.AllowAffiliateSignup {
-		log.Info("Signing up as Affiliate? %v", req.User.IsAffiliate, c)
-		usr.IsAffiliate = req.User.IsAffiliate
+		log.Info("Signing up as Affiliate? %v", isAffiliate, c)
+		usr.IsAffiliate = isAffiliate
 	}
 
 	if un == "☺" {
@@ -256,7 +260,8 @@ func create(c *zip.Ctx) error {
 
 	tokStr := ""
 
-	if org.SignUpOptions.ImmediateLogin || usr.PreApproved {
+	// Never for a record that was already there: a token is its owner's.
+	if !adopted && (org.SignUpOptions.ImmediateLogin || usr.PreApproved) {
 		log.Info("User is being immediately logged in", c)
 		loginTok := middleware.GetToken(c)
 		loginTok.UserId = usr.Id()

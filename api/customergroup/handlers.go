@@ -16,11 +16,14 @@ import (
 
 func Route(router *zip.Group, args ...zip.Handler) {
 	namespaced := middleware.Namespace()
+	// These act on the org's records: they need a principal of the org. Each
+	// money or staff action checks its own authority inside.
+	principal := middleware.Principal()
 
 	api := rest.New(customergroupModel.CustomerGroup{})
-	api.POST("/:customergroupid/members", namespaced, AddMember)
-	api.DELETE("/:customergroupid/members/:userId", namespaced, RemoveMember)
-	api.GET("/:customergroupid/members", namespaced, ListMembers)
+	api.POST("/:customergroupid/members", principal, namespaced, AddMember)
+	api.DELETE("/:customergroupid/members/:userId", principal, namespaced, RemoveMember)
+	api.GET("/:customergroupid/members", principal, namespaced, ListMembers)
 	api.Route(router, args...)
 
 	rest.New(customergroupmembership.CustomerGroupMembership{}).Route(router, args...)

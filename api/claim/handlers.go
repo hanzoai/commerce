@@ -31,12 +31,15 @@ import (
 
 func Route(router *zip.Group, args ...zip.Handler) {
 	namespaced := middleware.Namespace()
+	// These act on the org's records: they need a principal of the org. Each
+	// money or staff action checks its own authority inside.
+	principal := middleware.Principal()
 
 	api := rest.New(claimModel.Claim{})
 	api.Create = Create
-	api.POST("/:claimid/accept", namespaced, Accept)
-	api.POST("/:claimid/reject", namespaced, Reject)
-	api.GET("/:claimid/items", namespaced, Items)
+	api.POST("/:claimid/accept", principal, namespaced, Accept)
+	api.POST("/:claimid/reject", principal, namespaced, Reject)
+	api.GET("/:claimid/items", principal, namespaced, Items)
 	api.Route(router, args...)
 }
 

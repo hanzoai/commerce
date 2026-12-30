@@ -117,3 +117,9 @@ func findOwnedCart(c *zip.Ctx, org *organization.Organization, cartID string) (*
 	}
 	return car, db, true
 }
+
+// OwnsCart is the org's cart of that id, if the caller holds its credential.
+func OwnsCart(c *zip.Ctx, org *organization.Organization, cartID string) (*cart.Cart, bool) {
+	car, _, ok := findOwnedCart(c, org, cartID)
+	return car, ok
+}

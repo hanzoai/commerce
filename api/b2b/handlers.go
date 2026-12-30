@@ -25,25 +25,28 @@ import (
 
 func Route(router *zip.Group, args ...zip.Handler) {
 	namespaced := middleware.Namespace()
+	// These act on the org's records: they need a principal of the org. Each
+	// money or staff action checks its own authority inside.
+	principal := middleware.Principal()
 
 	rest.New(company.Company{}).Route(router, args...)
 
 	employees := rest.New(employee.Employee{})
-	employees.GET("/:employeeid/spending", namespaced, EmployeeSpending)
+	employees.GET("/:employeeid/spending", principal, namespaced, EmployeeSpending)
 	employees.Route(router, args...)
 
 	quotes := rest.New(quote.Quote{})
-	quotes.POST("/:quoteid/accept", namespaced, AcceptQuote)
-	quotes.POST("/:quoteid/reject", namespaced, RejectQuote)
-	quotes.POST("/:quoteid/messages", namespaced, AddQuoteMessage)
-	quotes.GET("/:quoteid/messages", namespaced, ListQuoteMessages)
+	quotes.POST("/:quoteid/accept", principal, namespaced, AcceptQuote)
+	quotes.POST("/:quoteid/reject", principal, namespaced, RejectQuote)
+	quotes.POST("/:quoteid/messages", principal, namespaced, AddQuoteMessage)
+	quotes.GET("/:quoteid/messages", principal, namespaced, ListQuoteMessages)
 	quotes.Route(router, args...)
 
 	rest.New(quote.QuoteMessage{}).Route(router, args...)
 
 	approvals := rest.New(approval.Approval{})
-	approvals.POST("/:approvalid/approve", namespaced, ApproveApproval)
-	approvals.POST("/:approvalid/reject", namespaced, RejectApproval)
+	approvals.POST("/:approvalid/approve", principal, namespaced, ApproveApproval)
+	approvals.POST("/:approvalid/reject", principal, namespaced, RejectApproval)
 	approvals.Route(router, args...)
 }
 

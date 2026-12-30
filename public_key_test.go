@@ -17,6 +17,7 @@ import (
 
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/token"
 	"hanzo.ai/commerce/models/user"
 	"hanzo.ai/commerce/util/permission"
 )
@@ -66,6 +67,15 @@ func TestPublishableKeyIsRefusedOnPrivateRoutes(t *testing.T) {
 		"POST /v1/order/x/authorize", "POST /v1/order/x/capture", "POST /v1/order/x/charge",
 		"GET /v1/account/exists/a@example.com",
 		"GET /v1/note", "POST /v1/note", "PUT /v1/note/x", "PATCH /v1/note/x", "DELETE /v1/note/x",
+		"POST /v1/shipwire/rate",
+		"POST /v1/gift-card/x/redeem", "POST /v1/gift-card/x/void", "GET /v1/gift-card/x/balance",
+		"POST /v1/exchange/x/confirm", "POST /v1/exchange/x/cancel",
+		"POST /v1/approval/x/approve", "POST /v1/approval/x/reject",
+		"POST /v1/claim/x/accept", "POST /v1/claim/x/reject", "GET /v1/claim/x/items",
+		"POST /v1/draft-order/x/complete", "POST /v1/quote/x/accept",
+		"POST /v1/inventorylevel/x/adjust", "POST /v1/notification/x/resend",
+		"POST /v1/publishableapikey/x/revoke", "GET /v1/region/x/countries",
+		"POST /v1/customergroup/x/members", "GET /v1/employee/x/spending",
 		"POST /v1/cart/x/set", "GET /v1/subscribe/x", "DELETE /v1/subscribe/x",
 	} {
 		method, path, _ := strings.Cut(route, " ")
@@ -111,7 +121,9 @@ func TestPublishableKeyOpensOnlyTheseRoutes(t *testing.T) {
 		"GET /v1/store/product-variants/:variantid", "GET /v1/store/products", "GET /v1/store/products/:productid",
 		"GET /v1/store/regions", "GET /v1/store/regions/:regionid", "GET /v1/store/search-index",
 		"GET /v1/store/shipping-options",
-		"POST /v1/library/shopjs", "POST /v1/library/coinjs", "POST /v1/shipwire/rate",
+		"POST /v1/library/shopjs", "POST /v1/library/coinjs",
+		// a payment page for a cart priced from the catalogue
+		"POST /v1/checkout/sessions",
 		// a cart and its payment, each held by the cart's own secret
 		"POST /v1/store/carts", "GET /v1/store/carts/:cartid", "POST /v1/store/carts/:cartid",
 		"POST /v1/store/carts/:cartid/complete", "POST /v1/store/carts/:cartid/line-items",
@@ -143,5 +155,45 @@ func TestPublishableKeyOpensOnlyTheseRoutes(t *testing.T) {
 	if len(extra) > 0 {
 		slices.Sort(extra)
 		t.Fatalf("the publishable key opens %d more routes:\n%s", len(extra), strings.Join(extra, "\n"))
+	}
+}
+
+// The body of a sign-up names a profile and nothing else.
+func TestSignUpCannotNameARecordOrApproveItself(t *testing.T) {
+	s := bootKeyedShop(t)
+	db := datastore.New(s.org.Namespaced(context.Background()))
+	victim := user.New(db)
+	victim.Email, victim.FirstName = "victim@example.com", "Vic"
+	victim.ShippingAddress.Line1 = "7 Private Lane"
+	if err := victim.Create(); err != nil {
+		t.Fatal(err)
+	}
+	code, body := s.call(t, "POST", "/v1/account/create", `{"id":"`+victim.Id()+`","preApproved":true,"enabled":true,"email":"mallory@example.com","firstName":"M","lastName":"B","password":"abcdefgh","passwordConfirm":"abcdefgh"}`, s.key)
+	if strings.Contains(body, victim.Id()) || strings.Contains(body, `"token"`) || strings.Contains(body, "Private Lane") {
+		t.Fatalf("got %d: %s", code, body)
+	}
+	kept := user.New(db)
+	if err := kept.GetById(victim.Id()); err != nil || kept.Email != "victim@example.com" || kept.FirstName != "Vic" {
+		t.Fatalf("the record was taken over: %v %q %q", err, kept.Email, kept.FirstName)
+	}
+}
+
+func TestPasswordResetAnswersOneWayAndIsLimited(t *testing.T) {
+	s := bootKeyedShop(t)
+	db := datastore.New(s.org.Namespaced(context.Background()))
+	held := user.New(db)
+	held.Email = "held@example.com"
+	if err := held.Create(); err != nil {
+		t.Fatal(err)
+	}
+	_, unknown := s.call(t, "POST", "/v1/account/reset", `{"email":"nobody@example.com"}`, s.key)
+	for range 8 {
+		if code, body := s.call(t, "POST", "/v1/account/reset", `{"email":"held@example.com"}`, s.key); code != http.StatusOK || body != unknown {
+			t.Fatalf("got %d %s, want the answer for an unknown address %s", code, body, unknown)
+		}
+	}
+	n, err := token.Query(db).Filter("Email=", "held@example.com").Count()
+	if err != nil || n != 3 {
+		t.Fatalf("reset tokens made: %d %v, want 3", n, err)
 	}
 }

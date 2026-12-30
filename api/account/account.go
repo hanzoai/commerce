@@ -72,7 +72,8 @@ func patch(c *zip.Ctx) error {
 
 	usr.Email = strings.ToLower(strings.TrimSpace(usr.Email))
 
-	req := &confirmPasswordReq{User: usr}
+	said := *usr
+	req := &confirmPasswordReq{User: &said}
 
 	usr2 := user.New(usr.Datastore())
 	// Email can't already exist or if it does, can't have a password
@@ -85,6 +86,8 @@ func patch(c *zip.Ctx) error {
 	if err := json.DecodeBytes(c.Body(), req); err != nil {
 		return http.Fail(c, 400, "Failed decode request body", err)
 	}
+
+	setProfile(usr, &said)
 
 	if req.Password != "" {
 		if !password.HashAndCompare(usr.PasswordHash, req.CurrentPassword) {
