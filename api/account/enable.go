@@ -57,11 +57,14 @@ func enable(c *zip.Ctx) error {
 	if org.SignUpOptions.TwoStageEnabled {
 		usr.Email = strings.ToLower(strings.TrimSpace(usr.Email))
 
-		req := &twoStageEnableReq{User: usr}
+		said := *usr
+		req := &twoStageEnableReq{User: &said}
 
 		if err := json.DecodeBytes(c.Body(), req); err != nil {
 			return http.Fail(c, 400, "Failed decode request body", err)
 		}
+
+		setProfile(usr, &said)
 
 		if req.Password != "" {
 			if err := resetPassword(usr, req); err != nil {

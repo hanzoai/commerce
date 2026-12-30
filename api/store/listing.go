@@ -37,7 +37,7 @@ func listListing(c *zip.Ctx) error {
 		return http.Fail(c, 404, fmt.Sprintf("Failed to retrieve store '%v': %v", id, err), err)
 	}
 
-	return http.Render(c, 200, stor.Listings)
+	return http.Render(c, 200, visibleListings(c, stor.Listings))
 }
 
 // Get single store listing for given product/variant
@@ -66,7 +66,7 @@ func getListing(c *zip.Ctx) error {
 	}
 
 	// Do not override on create, user should explicitly update instead
-	if !ok {
+	if !ok || (publicCaller(c) && hidden(listing)) {
 		msg := fmt.Sprintf("No listing exists for '%v' in store '%v'", key, id)
 		return http.Fail(c, 404, msg, errors.New(msg))
 	}

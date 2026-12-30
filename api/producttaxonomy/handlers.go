@@ -25,6 +25,9 @@ import (
 
 func Route(router *zip.Group, args ...zip.Handler) {
 	namespaced := middleware.Namespace()
+	// These act on the org's records: they need a principal of the org. Each
+	// money or staff action checks its own authority inside.
+	principal := middleware.Principal()
 
 	// Options + their values (the variant builder's raw material).
 	// The nested param reuses rest's derived ParamId ("productoptionid" =
@@ -34,8 +37,8 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	// at wiring. The dash lives only in the internal param name, never in the
 	// URL path a client sends.
 	options := rest.New(productoption.ProductOption{})
-	options.GET("/:productoptionid/values", namespaced, ListOptionValues)
-	options.POST("/:productoptionid/values", namespaced, AddOptionValue)
+	options.GET("/:productoptionid/values", principal, namespaced, ListOptionValues)
+	options.POST("/:productoptionid/values", principal, namespaced, AddOptionValue)
 	options.Route(router, args...)
 
 	rest.New(productoptionvalue.ProductOptionValue{}).Route(router, args...)
@@ -43,7 +46,7 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	// Hierarchical categories. Same wildcard-slot reasoning as options above:
 	// the children subroute reuses the derived "product-categoryid" ParamId.
 	categories := rest.New(productcategory.ProductCategory{})
-	categories.GET("/:product-categoryid/children", namespaced, ListCategoryChildren)
+	categories.GET("/:product-categoryid/children", principal, namespaced, ListCategoryChildren)
 	categories.Route(router, args...)
 
 	rest.New(producttag.ProductTag{}).Route(router, args...)

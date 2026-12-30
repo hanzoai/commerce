@@ -364,7 +364,7 @@ func StorefrontCategories(ctx context.Context, org *organization.Organization, h
 		}
 		var meta map[string]any
 		if len(cat.Metadata) > 0 {
-			meta = cat.Metadata
+			meta = publicMetadata(cat.Metadata)
 		}
 		out = append(out, StoreCategoryDTO{
 			ID:               cat.Id(),

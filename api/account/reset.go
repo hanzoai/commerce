@@ -1,6 +1,8 @@
 package account
 
 import (
+	"context"
+	"strings"
 	"time"
 
 	"zap-proto.io/zip"
@@ -10,9 +12,17 @@ import (
 	"hanzo.ai/commerce/log"
 	"hanzo.ai/commerce/middleware"
 	"hanzo.ai/commerce/models/token"
+	"hanzo.ai/commerce/models/types/client"
 	"hanzo.ai/commerce/models/user"
 	"hanzo.ai/commerce/util/json"
 	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/limit"
+)
+
+// How often a reset mail may be asked for.
+var (
+	resetByAddress = limit.New(3, time.Hour)
+	resetByCaller  = limit.New(20, time.Hour)
 )
 
 type resetReq struct {
@@ -32,12 +42,18 @@ func reset(c *zip.Ctx) error {
 		return http.Fail(c, 400, "Failed decode request body", err)
 	}
 
-	emailAddress := req.Email
+	// One answer whatever happens, so it says nothing about who has an account.
+	ok := func() error { return http.Render(c, 200, map[string]any{"status": "ok"}) }
+
+	emailAddress := strings.ToLower(strings.TrimSpace(req.Email))
+	if !resetByAddress.Allow(org.Name+"/"+emailAddress) || !resetByCaller.Allow(client.New(c).Ip) {
+		log.Warn("Password reset limit reached", c)
+		return ok()
+	}
 
 	if err := usr.GetByEmail(emailAddress); err != nil {
-		// If user doesn't exist, we pretend like it's ok
 		log.Warn("Email doesn't exist, unable to reset password: %v", emailAddress, c)
-		return http.Render(c, 200, map[string]any{"status": "ok"})
+		return ok()
 	}
 
 	// Create token
@@ -47,12 +63,12 @@ func reset(c *zip.Ctx) error {
 	tok.Expires = time.Now().Add(time.Hour * 72)
 
 	if err := tok.Put(); err != nil {
-		return http.Fail(c, 500, "Unable to create reset token", err)
+		log.Error("Unable to create reset token: %v", err, c)
+		return ok()
 	}
 
-	// Send email
-	ctx := c.Context()
-	email.SendResetPassword(ctx, org, usr, tok)
+	// Sent off the request, so the time it takes says nothing either.
+	go email.SendResetPassword(context.WithoutCancel(c.Context()), org, usr, tok)
 
-	return http.Render(c, 200, map[string]any{"status": "ok"})
+	return ok()
 }

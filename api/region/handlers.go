@@ -15,12 +15,15 @@ import (
 
 func Route(router *zip.Group, args ...zip.Handler) {
 	namespaced := middleware.Namespace()
+	// These act on the org's records: they need a principal of the org. Each
+	// money or staff action checks its own authority inside.
+	principal := middleware.Principal()
 
 	api := rest.New(regionModel.Region{})
 
-	api.GET("/:regionid/countries", namespaced, ListCountries)
-	api.POST("/:regionid/countries", namespaced, AddCountry)
-	api.DELETE("/:regionid/countries/:countryCode", namespaced, RemoveCountry)
+	api.GET("/:regionid/countries", principal, namespaced, ListCountries)
+	api.POST("/:regionid/countries", principal, namespaced, AddCountry)
+	api.DELETE("/:regionid/countries/:countryCode", principal, namespaced, RemoveCountry)
 
 	api.Route(router, args...)
 }

@@ -16,9 +16,12 @@ import (
 
 func Route(router *zip.Group, args ...zip.Handler) {
 	namespaced := middleware.Namespace()
+	// These act on the org's records: they need a principal of the org. Each
+	// money or staff action checks its own authority inside.
+	principal := middleware.Principal()
 
 	api := rest.New(publishableapikey.PublishableApiKey{})
-	api.POST("/:publishableapikeyid/revoke", namespaced, Revoke)
+	api.POST("/:publishableapikeyid/revoke", principal, namespaced, Revoke)
 	api.Route(router, args...)
 
 	// RBAC CRUD

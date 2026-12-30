@@ -164,7 +164,7 @@ var _ = Describe("account", func() {
 			Expect(res.User.Email).To(Equal("newuser@hanzo.ai"))
 		})
 
-		It("Should create an account if it already exists but has no password", func() {
+		It("Should not hand a record the shop holds to a publishable key", func() {
 			req := `{
 				"firstName": "Zack",
 				"lastName": "Taylor",
@@ -173,12 +173,8 @@ var _ = Describe("account", func() {
 				"passwordConfirm": "Z0rd0N"
 			}`
 
-			res := createRes{}
-
-			log.Debug("Response %s", cl.Post("/account/create", req, &res))
-			Expect(res.FirstName).To(Equal("Zack"))
-			Expect(res.LastName).To(Equal("Taylor"))
-			Expect(res.Email).To(Equal("zack@taylor.edu"))
+			res := cl.Post("/account/create", req, nil, 400)
+			Expect(res.Body.String()).To(ContainSubstring("Email is in use"))
 		})
 
 		It("Should create not create account if it already exists and has a password", func() {

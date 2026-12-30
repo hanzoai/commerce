@@ -243,6 +243,20 @@ func publishable(perms bit.Field) bool {
 	return perms.Has(permission.Published) && !perms.Has(permission.Admin)
 }
 
+// Principal guards a route that acts on an org's records: whoever has already
+// been established for the request, else any token the org keeps to itself.
+// Never an anonymous caller, a publishable key or a shopper.
+func Principal() zip.Handler {
+	token := TokenRequired()
+	return func(c *zip.Ctx) error {
+		perms, _ := c.Locals("permissions").(bit.Field)
+		if _, ok := GetOrganizationOK(c); ok && iammiddleware.Shopper(c) == nil && !publishable(perms) {
+			return c.Next()
+		}
+		return token(c)
+	}
+}
+
 func GetAccessToken(c *zip.Ctx) string {
 	tok := c.Locals("access-token")
 	if tok == nil {

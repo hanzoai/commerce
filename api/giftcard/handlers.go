@@ -27,6 +27,9 @@ import (
 
 func Route(router *zip.Group, args ...zip.Handler) {
 	namespaced := middleware.Namespace()
+	// These act on the org's records: they need a principal of the org. Each
+	// money or staff action checks its own authority inside.
+	principal := middleware.Principal()
 
 	api := rest.New(giftcardModel.GiftCard{})
 	// The model kind is "gift-card", so the generated base-CRUD id param would be
@@ -37,10 +40,10 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	// "giftcardid" so base + subroutes agree (external URL /gift-card/<id>/… is
 	// unchanged — the param name is internal to ByName()).
 	api.ParamId = "giftcardid"
-	api.POST("/:giftcardid/redeem", namespaced, Redeem)
-	api.POST("/:giftcardid/void", namespaced, Void)
-	api.GET("/:giftcardid/balance", namespaced, Balance)
-	api.GET("/:giftcardid/redemptions", namespaced, ListRedemptions)
+	api.POST("/:giftcardid/redeem", principal, namespaced, Redeem)
+	api.POST("/:giftcardid/void", principal, namespaced, Void)
+	api.GET("/:giftcardid/balance", principal, namespaced, Balance)
+	api.GET("/:giftcardid/redemptions", principal, namespaced, ListRedemptions)
 	api.Route(router, args...)
 
 	// The redemption ledger is also exposed read-only for audit/reconciliation.

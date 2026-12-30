@@ -27,10 +27,13 @@ import (
 
 func Route(router *zip.Group, args ...zip.Handler) {
 	namespaced := middleware.Namespace()
+	// These act on the org's records: they need a principal of the org. Each
+	// money or staff action checks its own authority inside.
+	principal := middleware.Principal()
 
 	api := rest.New(draftorderModel.DraftOrder{})
-	api.POST("/:draftorderid/complete", namespaced, Complete)
-	api.GET("/:draftorderid/items", namespaced, ListItems)
+	api.POST("/:draftorderid/complete", principal, namespaced, Complete)
+	api.GET("/:draftorderid/items", principal, namespaced, ListItems)
 	api.Route(router, args...)
 
 	// Line items are a first-class sub-resource: the builder adds/removes them

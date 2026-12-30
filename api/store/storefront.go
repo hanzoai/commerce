@@ -311,7 +311,7 @@ func projectRegion(r *region.Region) storeRegionDTO {
 	}
 	var meta map[string]any
 	if len(r.Metadata) > 0 {
-		meta = r.Metadata
+		meta = publicMetadata(r.Metadata)
 	}
 	return storeRegionDTO{
 		ID:             id,
@@ -595,7 +595,7 @@ func projectProduct(p *product.Product, variants []*variant.Variant, collectionI
 		Options:      opts,
 		Variants:     vDTOs,
 		Tags:         tags,
-		Metadata:     meta,
+		Metadata:     publicMetadata(meta),
 	}
 	if !p.CreatedAt.IsZero() {
 		dto.CreatedAt = p.CreatedAt.UTC().Format(time.RFC3339)

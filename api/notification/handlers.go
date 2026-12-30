@@ -12,9 +12,12 @@ import (
 
 func Route(router *zip.Group, args ...zip.Handler) {
 	namespaced := middleware.Namespace()
+	// These act on the org's records: they need a principal of the org. Each
+	// money or staff action checks its own authority inside.
+	principal := middleware.Principal()
 
 	api := rest.New(notificationModel.Notification{})
-	api.POST("/:notificationid/resend", namespaced, Resend)
+	api.POST("/:notificationid/resend", principal, namespaced, Resend)
 	api.Route(router, args...)
 }
 

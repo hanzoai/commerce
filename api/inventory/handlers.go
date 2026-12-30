@@ -17,13 +17,16 @@ import (
 
 func Route(router *zip.Group, args ...zip.Handler) {
 	namespaced := middleware.Namespace()
+	// These act on the org's records: they need a principal of the org. Each
+	// money or staff action checks its own authority inside.
+	principal := middleware.Principal()
 
 	// Inventory Items - standard CRUD
 	rest.New(inventoryModel.InventoryItem{}).Route(router, args...)
 
 	// Inventory Levels with stock adjustment endpoint
 	levelApi := rest.New(inventorylevel.InventoryLevel{})
-	levelApi.POST("/:inventorylevelid/adjust", namespaced, AdjustStock)
+	levelApi.POST("/:inventorylevelid/adjust", principal, namespaced, AdjustStock)
 	levelApi.Route(router, args...)
 
 	// Reservations

@@ -162,6 +162,7 @@ func route(router *zip.Group, prefix string) {
 	// These take the order, the buyer and the way of payment from the body, so they
 	// are the merchant's: the publishable key is in every visitor's browser.
 	merchant := middleware.TokenRequired(permission.Admin, permission.WriteStore)
+	publishedRequired := middleware.TokenRequired(permission.Admin, permission.Published)
 
 	api := router.Group(prefix)
 	api.Use(middleware.AccessControl("*"))
@@ -172,7 +173,7 @@ func route(router *zip.Group, prefix string) {
 	// path to mint a payment link — the org is taken from the validated token,
 	// never the request body.
 	if prefix == "/checkout" {
-		api.Raw(nethttp.MethodPost, "/sessions", merchant, Sessions)
+		api.Raw(nethttp.MethodPost, "/sessions", publishedRequired, Sessions)
 	}
 
 	// Auth and Capture Flow (Two-step Payment)

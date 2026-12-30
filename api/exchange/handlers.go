@@ -18,10 +18,13 @@ import (
 
 func Route(router *zip.Group, args ...zip.Handler) {
 	namespaced := middleware.Namespace()
+	// These act on the org's records: they need a principal of the org. Each
+	// money or staff action checks its own authority inside.
+	principal := middleware.Principal()
 
 	api := rest.New(exchangeModel.Exchange{})
-	api.POST("/:exchangeid/confirm", namespaced, Confirm)
-	api.POST("/:exchangeid/cancel", namespaced, Cancel)
+	api.POST("/:exchangeid/confirm", principal, namespaced, Confirm)
+	api.POST("/:exchangeid/cancel", principal, namespaced, Cancel)
 	api.Route(router, args...)
 }
 
