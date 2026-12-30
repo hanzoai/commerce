@@ -358,6 +358,9 @@ func PlanOrder(c *zip.Ctx) error {
 	if !ord.CancelledAt.IsZero() {
 		return http.Fail(c, 409, "Order is cancelled", errors.New("order cancelled"))
 	}
+	if ord.Test {
+		return http.Fail(c, 409, "A test order is not produced or shipped", errors.New("test order"))
+	}
 
 	var req planRequest
 	if len(c.Body()) > 0 {

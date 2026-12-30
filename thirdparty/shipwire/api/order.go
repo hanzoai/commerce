@@ -137,6 +137,10 @@ func createOrder(c *zip.Ctx) error {
 		return http.Fail(c, 404, fmt.Errorf("Unable to find order '%s'", id), err)
 	}
 
+	if ord.Test {
+		return http.Fail(c, 409, "A test order is not sent to the warehouse", fmt.Errorf("test order %s", id))
+	}
+
 	// Fetch user
 	usr := user.New(db)
 	if err := usr.GetById(ord.UserId); err != nil {

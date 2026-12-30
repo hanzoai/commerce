@@ -26,8 +26,18 @@ func abandon(ctx context.Context, pays Payments, car *cart.Cart, intent string) 
 		log.Warn("cart %s: payment intent %s not cancelled: %v", car.Id(), intent, err, ctx)
 		return
 	}
-	writeStoredPaymentCollection(car, nil)
-	if err := bumpAttempt(car); err != nil {
+	// Written over a fresh read: a stale copy would reopen a cart paid meanwhile.
+	fresh := cart.New(car.Datastore())
+	if err := fresh.GetById(car.Id()); err != nil {
+		log.Error("cart %s: not read: %v", car.Id(), err, ctx)
+		return
+	}
+	if fresh.Status == cart.Ordered {
+		return
+	}
+	writeStoredPaymentCollection(fresh, nil)
+	countCancelled(fresh)
+	if err := bumpAttempt(fresh); err != nil {
 		log.Error("cart %s: new attempt not recorded: %v", car.Id(), err, ctx)
 	}
 }
@@ -54,6 +64,16 @@ func finishHeld(ctx context.Context, org *organization.Organization, pays Paymen
 	refuse := func(why error) (*order.Order, error) {
 		abandon(ctx, pays, car, intent)
 		return nil, why
+	}
+	// A paid cart starts no other payment: one still on the card is given back.
+	if o, ok := paidOrder(db, car); ok {
+		settleCart(ctx, db, car)
+		if orderMeta(o)[omPI] != intent {
+			if err := pays.CancelIntent(ctx, intent); err != nil {
+				log.Warn("order %s: second payment intent %s not cancelled: %v", o.Id(), intent, err, ctx)
+			}
+		}
+		return o, nil
 	}
 	if o, ok := loadOrder(db, orderIDOf(car)); ok && orderMeta(o)[omPI] == intent {
 		st, err := pays.Authorization(ctx, intent)
@@ -186,6 +206,13 @@ func settle(ctx context.Context, org *organization.Organization, pays Payments, 
 		return false, errPaymentUnread
 	}
 	st, err := pays.Authorization(ctx, pi)
+	// A bank check nobody finished is still pending. At expiry it is cancelled: the
+	// provider cancels only what it has taken nothing for.
+	if err == nil && st == processor.AuthPending && reason == "expired" {
+		if cerr := pays.CancelIntent(ctx, pi); cerr == nil {
+			return false, nil
+		}
+	}
 	switch {
 	case err != nil || st == processor.AuthPending:
 		return false, errPaymentUnread

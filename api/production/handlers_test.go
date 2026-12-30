@@ -647,3 +647,24 @@ func TestTimeline_CustomerAndMerchantViews(t *testing.T) {
 		t.Fatalf("unknown audience = %d, want 400", code)
 	}
 }
+
+// A test order opens no work.
+func TestPlanOrder_SkipsATestOrder(t *testing.T) {
+	tc := ae.NewContext()
+	defer tc.Close()
+	f := seedFixture(t, "acme")
+	o := order.New(dbFor("acme"))
+	if err := o.GetById(f.order.Id()); err != nil {
+		t.Fatal(err)
+	}
+	o.Test = true
+	if err := o.Update(); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := plan(t, "acme", f.order.Id(), nil); code != http.StatusConflict {
+		t.Fatalf("got %d, want 409", code)
+	}
+	if jobs, err := loadJobs(dbFor("acme"), f.order.Id()); err != nil || len(jobs) != 0 {
+		t.Fatalf("jobs: %d %v", len(jobs), err)
+	}
+}

@@ -24,7 +24,7 @@ var CaptureAsync = delay.Func("capture-async", func(ctx context.Context, orgId s
 	ord.MustGetById(ordId)
 	usr.MustGetById(ord.UserId)
 
-	if !ord.Test || usr.Test {
+	if !ord.Test {
 		util.UpdateMailchimp(ctx, org, ord, usr)
 	}
 

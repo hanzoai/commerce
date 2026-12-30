@@ -6,6 +6,7 @@ package store
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	stdjson "encoding/json"
@@ -396,12 +397,12 @@ func createStorePaymentCollection(c *zip.Ctx) error {
 		return http.Fail(c, 400, "cart_id is required", nil)
 	}
 
-	car, _, ok := findOwnedCart(c, org, cartID)
+	car, db, ok := findOwnedCart(c, org, cartID)
 	if !ok {
 		return http.Fail(c, 404, fmt.Sprintf("Cart %q not found", cartID), nil)
 	}
 	if car.Status == cart.Ordered {
-		return http.Fail(c, 409, "Cart is already completed", nil)
+		return alreadyOrdered(c, db, car)
 	}
 
 	ctx := c.Context()
@@ -462,7 +463,7 @@ func createStorePaymentSession(c *zip.Ctx) error {
 		return http.Fail(c, 404, fmt.Sprintf("Payment collection %q not found", payColID), nil)
 	}
 	if car.Status == cart.Ordered {
-		return http.Fail(c, 409, "Cart is already completed", nil)
+		return alreadyOrdered(c, db, car)
 	}
 
 	var req storeCreatePaymentSessionReq
@@ -520,12 +521,21 @@ func createStorePaymentSession(c *zip.Ctx) error {
 				saveOffSession = true
 			}
 		}
+		// The same basket asked again is the same intent. Anything else gets a key
+		// that counts the intents cancelled so far, so none of them comes back.
+		basket := basketHash(q, car.Email, saveOffSession)
+		key := fmt.Sprintf("storefront-pi:%s:%s:%d:%d:%s", car.Id(), pc.ID, cartAttempt(car), cancelledIntents(car), basket)
+		if d := activeStripeData(car); d["basket"] == basket {
+			if used, ok := d["key"].(string); ok && used != "" {
+				key = used
+			}
+		}
 		createFn := getStripeCreateHook()
 		out, err := createFn(ctx, org, keys, processor.LocalIntent{
 			Amount:            int64(q.total),
 			Currency:          cur,
 			Hold:              true,
-			Key:               fmt.Sprintf("storefront-pi:%s:%s:%d:%d:%s", car.Id(), pc.ID, cartAttempt(car), car.Total, cur),
+			Key:               key,
 			Desc:              fmt.Sprintf("Storefront cart %s", car.Id()),
 			ReceiptEmail:      car.Email,
 			SaveForOffSession: saveOffSession,
@@ -545,6 +555,8 @@ func createStorePaymentSession(c *zip.Ctx) error {
 		sessData = map[string]any{
 			"id":            out.ID,
 			"client_secret": out.ClientSecret,
+			"basket":        basket,
+			"key":           key,
 		}
 	default:
 		return http.Fail(c, 400, fmt.Sprintf("Unsupported payment provider %q", providerID), nil)
@@ -562,6 +574,7 @@ func createStorePaymentSession(c *zip.Ctx) error {
 	}
 	// The payment this replaces is given back, so no stray hold stays on a card.
 	if old := activeStripeIntentID(car); old != "" && old != sessData["id"] {
+		countCancelled(car)
 		if pays, err := PaymentsFor(ctx, org); err != nil {
 			log.Warn("replaced payment intent %s not cancelled: %v", old, err, ctx)
 		} else if err := pays.CancelIntent(ctx, old); err != nil {
@@ -581,4 +594,43 @@ func createStorePaymentSession(c *zip.Ctx) error {
 
 	dto := projectPaymentCollection(ctx, org, car, pc)
 	return http.Render(c, 200, map[string]any{"payment_collection": dto})
+}
+
+// basketHash is what an intent was made for.
+func basketHash(q *quote, email string, saveOffSession bool) string {
+	h := sha256.New()
+	for _, li := range q.lines {
+		fmt.Fprintf(h, "%s|%d|%d\n", lineSource(li), li.Quantity, li.Price)
+	}
+	fmt.Fprintf(h, "%d|%d|%s|%s|%t", q.shipping, q.total, q.cur, email, saveOffSession)
+	return hex.EncodeToString(h.Sum(nil)[:16])
+}
+
+const cartMetaCancelled = "_intents_cancelled"
+
+func cancelledIntents(car *cart.Cart) int {
+	switch v := car.Metadata[cartMetaCancelled].(type) {
+	case int:
+		return v
+	case float64:
+		return int(v)
+	}
+	return 0
+}
+
+func countCancelled(car *cart.Cart) {
+	ensureCartMeta(car)
+	car.Metadata[cartMetaCancelled] = cancelledIntents(car) + 1
+}
+
+// activeStripeData is what the cart's live payment session holds.
+func activeStripeData(car *cart.Cart) map[string]any {
+	if pc := readStoredPaymentCollection(car); pc != nil {
+		for _, s := range pc.Sessions {
+			if isStripePaymentProvider(s.ProviderID) {
+				return s.Data
+			}
+		}
+	}
+	return nil
 }

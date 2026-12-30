@@ -1062,7 +1062,7 @@ func updateStoreCart(c *zip.Ctx) error {
 		return http.Fail(c, 404, fmt.Sprintf("Cart %q not found", cartID), nil)
 	}
 	if car.Status == cart.Ordered {
-		return http.Fail(c, 409, "Cart is already completed", nil)
+		return alreadyOrdered(c, db, car)
 	}
 
 	var req storeUpdateCartReq
@@ -1145,7 +1145,7 @@ func addStoreCartLineItem(c *zip.Ctx) error {
 		return http.Fail(c, 404, fmt.Sprintf("Cart %q not found", cartID), nil)
 	}
 	if car.Status == cart.Ordered {
-		return http.Fail(c, 409, "Cart is already completed", nil)
+		return alreadyOrdered(c, db, car)
 	}
 
 	var req storeAddLineItemReq
@@ -1188,7 +1188,7 @@ func updateStoreCartLineItem(c *zip.Ctx) error {
 		return http.Fail(c, 404, fmt.Sprintf("Cart %q not found", cartID), nil)
 	}
 	if car.Status == cart.Ordered {
-		return http.Fail(c, 409, "Cart is already completed", nil)
+		return alreadyOrdered(c, db, car)
 	}
 
 	var req storeUpdateLineItemReq
@@ -1261,7 +1261,7 @@ func deleteStoreCartLineItem(c *zip.Ctx) error {
 		return http.Fail(c, 404, fmt.Sprintf("Cart %q not found", cartID), nil)
 	}
 	if car.Status == cart.Ordered {
-		return http.Fail(c, 409, "Cart is already completed", nil)
+		return alreadyOrdered(c, db, car)
 	}
 
 	idx := -1
@@ -1314,7 +1314,7 @@ func addStoreCartShippingMethod(c *zip.Ctx) error {
 		return http.Fail(c, 404, fmt.Sprintf("Cart %q not found", cartID), nil)
 	}
 	if car.Status == cart.Ordered {
-		return http.Fail(c, 409, "Cart is already completed", nil)
+		return alreadyOrdered(c, db, car)
 	}
 
 	var req storeAddShippingMethodReq

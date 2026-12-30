@@ -602,6 +602,10 @@ func runConfirmEffects(ctx context.Context, org *organization.Organization, db *
 		return err
 	}
 	if err := once(db, orderID, "flow", func(o *order.Order) error {
+		// Suppliers are fulfilled from this event: a test order is not sent.
+		if o.Test {
+			return nil
+		}
 		return EmitOrderEvent(ctx, org.Name, "order.paid", orderEvent(o))
 	}); err != nil {
 		return err
@@ -834,6 +838,11 @@ func completeStoreCart(c *zip.Ctx) error {
 		return http.Render(c, 200, orderEnvelope(o))
 	}
 
+	if o, ok := paidOrder(db, car); ok {
+		settleCart(ctx, db, car)
+		return http.Render(c, 200, orderEnvelope(o))
+	}
+
 	q, qerr := quoteCart(db, car)
 	if qerr != nil {
 		return failWith(c, qerr)
@@ -1059,6 +1068,9 @@ func authorizedWebhook(c *zip.Ctx, org *organization.Organization, pays Payments
 	cartID, _ := md["cart_id"].(string)
 	intent, _ := evt.Data["id"].(string)
 	car, _, ok := findOrgCart(ctx, org, cartID)
+	if ok {
+		settleCart(ctx, db, car)
+	}
 	if ok && intent != "" && car.Status == cart.Ordered {
 		// Paid already: a second authorization must not stay on the card.
 		if o, found := loadOrder(db, car.OrderId); found && orderMeta(o)[omPI] != intent {
@@ -1122,6 +1134,9 @@ func recordTracking(c *zip.Ctx) error {
 	o, ok := loadOrder(db, id)
 	if !ok || stateOf(o) != stConfirmed {
 		return http.Fail(c, 404, "Order not found", nil)
+	}
+	if o.Test {
+		return http.Fail(c, 409, "A test order is not shipped", nil)
 	}
 	num := strings.TrimSpace(req.TrackingNumber)
 	if _, _, err := mutateOrder(db, id, func(o *order.Order) bool {

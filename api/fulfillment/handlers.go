@@ -208,6 +208,9 @@ func CreateShipment(c *zip.Ctx) error {
 	if !ord.CancelledAt.IsZero() {
 		return http.Fail(c, 409, "Order is cancelled", errors.New("order cancelled"))
 	}
+	if ord.Test {
+		return http.Fail(c, 409, "A test order is not produced or shipped", errors.New("test order"))
+	}
 	if retail.Owns(ord) {
 		// The retail core keeps this order's shipments and its stock; a parcel
 		// recorded here would be counted against neither.

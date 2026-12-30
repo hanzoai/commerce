@@ -115,6 +115,7 @@ func findOwnedCart(c *zip.Ctx, org *organization.Organization, cartID string) (*
 	if !ok || !ownsCart(c, car) {
 		return nil, db, false
 	}
+	settleCart(c.Context(), db, car)
 	return car, db, true
 }
 

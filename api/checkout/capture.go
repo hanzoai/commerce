@@ -80,7 +80,9 @@ func capture(c *zip.Ctx, org *organization.Organization, ord *order.Order) error
 
 	email.SendOrderConfirmation(org.Context(), org, ord, usr)
 
-	webhook.Emit(ctx, org.Name, "order.paid", ord)
+	if !ord.Test {
+		webhook.Emit(ctx, org.Name, "order.paid", ord)
+	}
 
 	// Publish order.completed to NATS/JetStream with GA4 + Facebook CAPI (fire and forget)
 	if pub := c.Locals("publisher"); pub != nil {

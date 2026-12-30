@@ -295,8 +295,9 @@ func TestStorefrontCheckout_EndToEndSandboxFlow(t *testing.T) {
 			expectStatus(t, mode, "payment-sessions on completed cart", w, http.StatusConflict)
 		})
 	}
-	if len(emittedEvents) != 2 || len(sentMails) != 2 {
-		t.Fatalf("expected 2 emitted events and 2 confirmation mails (one per subtest), got events=%d mails=%d",
+	// A test order reaches the buyer's mail and no supplier.
+	if len(emittedEvents) != 0 || len(sentMails) != 2 {
+		t.Fatalf("expected no supplier events and 2 confirmation mails (one per subtest), got events=%d mails=%d",
 			len(emittedEvents), len(sentMails))
 	}
 }

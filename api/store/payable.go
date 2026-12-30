@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strings"
 
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/models/organization"
@@ -10,6 +11,10 @@ import (
 
 // checkout asks the buyer to accept these, so no store is paid without them.
 var requiredPages = []string{"terms-of-service", "privacy-policy"}
+
+// minPageBody is the least text a required page holds. Its words are the
+// merchant's; this only tells a written page from an empty one.
+const minPageBody = 100
 
 // payable reports whether org's shoppers may pay here: checkout is on and the
 // pages they accept by paying are published.
@@ -24,7 +29,7 @@ func payable(ctx context.Context, org *organization.Organization) bool {
 	}
 	have := map[string]bool{}
 	for _, p := range all {
-		if p.Published && !p.Deleted {
+		if p.Published && !p.Deleted && len(strings.TrimSpace(p.Body)) >= minPageBody {
 			have[p.Handle] = true
 		}
 	}

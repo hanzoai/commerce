@@ -347,7 +347,9 @@ func BitcoinProcessPaymentImpl(
 		tasks.CaptureAsync.Call(org.Context(), org.Id(), ord.Id())
 		tasks.SendOrderConfirmation.Call(org.Context(), org.Id(), ord.Id(), buyer.Email, buyer.FirstName, buyer.LastName)
 
-		webhook.Emit(ctx, orgName, "order.paid", ord)
+		if !ord.Test {
+			webhook.Emit(ctx, orgName, "order.paid", ord)
+		}
 
 		return nil
 	}, nil); err != nil {
