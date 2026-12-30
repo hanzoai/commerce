@@ -223,6 +223,21 @@ type StoreSource struct {
 	CouponsWritten   int `json:"couponsWritten"`
 	InventoryWritten int `json:"inventoryWritten"`
 
+	// History import: the stage reached ("done" when complete), the bulk
+	// operation running, how many of its records are in, and what has arrived.
+	ImportStage       string    `json:"importStage,omitempty"`
+	ImportSince       time.Time `json:"importSince,omitempty"`
+	ImportBulkId      string    `json:"importBulkId,omitempty"`
+	ImportOffset      int       `json:"importOffset,omitempty"`
+	ImportedOrders    int       `json:"importedOrders,omitempty"`
+	ImportedCustomers int       `json:"importedCustomers,omitempty"`
+	// Cursor is up to when the store has been compared; Repaired counts what
+	// comparing found missing.
+	Cursor   time.Time `json:"cursor,omitempty"`
+	Repaired int       `json:"repaired,omitempty"`
+	// WebhookURL is where the store's subscriptions deliver.
+	WebhookURL string `json:"webhookUrl,omitempty" datastore:",noindex"`
+
 	LastBackfillStatus string    `json:"lastBackfillStatus,omitempty"`
 	LastSyncedAt       time.Time `json:"lastSyncedAt,omitempty"`
 	LastError          string    `json:"lastError,omitempty" datastore:",noindex"`

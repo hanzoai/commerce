@@ -26,6 +26,13 @@ type Order struct {
 	Financial string
 	Updated   time.Time
 	Cancelled time.Time
+	Customer  int
+	Test      bool
+	// What has happened since.
+	Shipped       map[int]int // variant -> units
+	Trackings     []string
+	Returned      map[int]int // variant -> units refunded
+	RefundedCents int
 }
 
 const shippingCents = 1000

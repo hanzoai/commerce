@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -35,7 +36,9 @@ type Driver struct {
 	// ./shopifytest on this machine. NewDriver reads SHOPIFY_ORIGIN and takes
 	// it only when it is loopback, so it cannot send a token off the host.
 	Origin string
-	renew  sync.Mutex
+	// Sleep waits out a throttle; nil is real time.
+	Sleep func(time.Duration)
+	renew sync.Mutex
 }
 
 func NewDriver(httpClient *http.Client) *Driver {
@@ -90,50 +93,106 @@ func (d *Driver) oauthEndpoint(shop string) string {
 	return d.base(shop) + "/admin/oauth/access_token"
 }
 
-// GraphQL executes a single Shopify Admin GraphQL query or mutation.
+// GraphQL executes a single Shopify Admin GraphQL query or mutation. A
+// throttled call waits as long as the cost fields say and goes again.
 func (d *Driver) GraphQL(ctx context.Context, src *hub.StoreSource, accessToken, query string, variables map[string]any, out any) error {
 	if accessToken == "" {
 		return errors.New("shopify: missing offline access token")
 	}
-	reqBody, err := json.Marshal(map[string]any{
-		"query":     query,
-		"variables": variables,
-	})
+	reqBody, err := json.Marshal(map[string]any{"query": query, "variables": variables})
 	if err != nil {
 		return err
 	}
+	for attempt := 1; ; attempt++ {
+		wait, err := d.call(ctx, src, accessToken, reqBody, out)
+		if wait == 0 || attempt >= maxThrottled {
+			return err
+		}
+		if err := d.sleep(ctx, wait); err != nil {
+			return err
+		}
+	}
+}
+
+const maxThrottled = 20
+
+var errThrottled = errors.New("shopify: throttled")
+
+func (d *Driver) sleep(ctx context.Context, wait time.Duration) error {
+	if d.Sleep != nil {
+		d.Sleep(wait)
+		return ctx.Err()
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(wait):
+		return nil
+	}
+}
+
+// call sends one request. A non-zero wait means it was throttled.
+func (d *Driver) call(ctx context.Context, src *hub.StoreSource, accessToken string, reqBody []byte, out any) (time.Duration, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.graphqlEndpoint(src), bytes.NewReader(reqBody))
 	if err != nil {
-		return err
+		return 0, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Shopify-Access-Token", accessToken)
 
 	resp, err := d.client(req.URL.String()).Do(req)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer resp.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	if resp.StatusCode == http.StatusTooManyRequests {
+		after, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
+		return time.Duration(max(after, 1)) * time.Second, errThrottled
+	}
+	if err != nil {
+		return 0, err
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("shopify graphql status %d", resp.StatusCode)
+		return 0, fmt.Errorf("shopify graphql status %d", resp.StatusCode)
 	}
 	var env struct {
 		Data   json.RawMessage `json:"data"`
 		Errors []struct {
-			Message string `json:"message"`
+			Message    string `json:"message"`
+			Extensions struct {
+				Code string `json:"code"`
+			} `json:"extensions"`
 		} `json:"errors"`
+		Extensions struct {
+			Cost struct {
+				Requested float64 `json:"requestedQueryCost"`
+				Throttle  struct {
+					Available float64 `json:"currentlyAvailable"`
+					Restore   float64 `json:"restoreRate"`
+				} `json:"throttleStatus"`
+			} `json:"cost"`
+		} `json:"extensions"`
 	}
 	if err := json.Unmarshal(raw, &env); err != nil {
-		return err
+		return 0, err
 	}
 	if len(env.Errors) > 0 {
-		return fmt.Errorf("shopify graphql: %s", env.Errors[0].Message)
+		err := fmt.Errorf("shopify graphql: %s", env.Errors[0].Message)
+		if env.Errors[0].Extensions.Code != "THROTTLED" {
+			return 0, err
+		}
+		cost := env.Extensions.Cost
+		wait := time.Second
+		if cost.Throttle.Restore > 0 && cost.Requested > cost.Throttle.Available {
+			wait = max(wait, time.Duration((cost.Requested-cost.Throttle.Available)/cost.Throttle.Restore*float64(time.Second)))
+		}
+		return wait, err
 	}
 	if out != nil && len(env.Data) > 0 {
-		return json.Unmarshal(env.Data, out)
+		return 0, json.Unmarshal(env.Data, out)
 	}
-	return nil
+	return 0, nil
 }
 
 // ActivatePixel calls webPixelCreate or webPixelUpdate with the org's pk- ingest key.
@@ -249,293 +308,6 @@ func (d *Driver) FetchCustomer(ctx context.Context, src *hub.StoreSource, creds 
 		MarketingConsent: consent,
 		ConsentUpdatedAt: updatedAt,
 	}, nil
-}
-
-// Deliver dispatches an OutboundJob to Shopify Admin GraphQL 2026-10.
-func (d *Driver) Deliver(ctx context.Context, src *hub.StoreSource, creds hub.SourceCredentials, job *hub.OutboundJob) (hub.OutboundResult, error) {
-	if creds.AccessToken == "" {
-		return hub.OutboundResult{Queued: true}, nil
-	}
-	creds, err := d.fresh(ctx, src, creds)
-	if err != nil {
-		return hub.OutboundResult{}, err
-	}
-	switch job.Operation {
-	case hub.OpProductUpsert:
-		var cp hub.CanonicalProduct
-		if err := json.Unmarshal([]byte(job.Payload), &cp); err != nil {
-			return hub.OutboundResult{}, err
-		}
-		return d.pushProduct(ctx, src, creds.AccessToken, cp)
-	case hub.OpInventorySet:
-		var inv hub.CanonicalInventoryUpdate
-		if err := json.Unmarshal([]byte(job.Payload), &inv); err != nil {
-			return hub.OutboundResult{}, err
-		}
-		return d.pushInventory(ctx, src, creds.AccessToken, inv)
-	case hub.OpCouponUpsert:
-		var cc hub.CanonicalCoupon
-		if err := json.Unmarshal([]byte(job.Payload), &cc); err != nil {
-			return hub.OutboundResult{}, err
-		}
-		return d.pushCoupon(ctx, src, creds.AccessToken, cc)
-	case hub.OpFulfillmentCreate:
-		var cf hub.CanonicalFulfillment
-		if err := json.Unmarshal([]byte(job.Payload), &cf); err != nil {
-			return hub.OutboundResult{}, err
-		}
-		return d.pushFulfillment(ctx, src, creds.AccessToken, cf)
-	case hub.OpRefundCreate:
-		var cr hub.CanonicalRefund
-		if err := json.Unmarshal([]byte(job.Payload), &cr); err != nil {
-			return hub.OutboundResult{}, err
-		}
-		return d.pushRefund(ctx, src, creds.AccessToken, cr)
-	case hub.OpCustomerConsent:
-		var cust hub.CanonicalCustomer
-		if err := json.Unmarshal([]byte(job.Payload), &cust); err != nil {
-			return hub.OutboundResult{}, err
-		}
-		return d.pushConsent(ctx, src, creds.AccessToken, cust)
-	case hub.OpCampaignActivity:
-		var act hub.CanonicalCampaignActivity
-		if err := json.Unmarshal([]byte(job.Payload), &act); err != nil {
-			return hub.OutboundResult{}, err
-		}
-		return d.pushCampaign(ctx, src, creds.AccessToken, act)
-	default:
-		return hub.OutboundResult{}, nil
-	}
-}
-
-func (d *Driver) pushProduct(ctx context.Context, src *hub.StoreSource, token string, cp hub.CanonicalProduct) (hub.OutboundResult, error) {
-	status := "ACTIVE"
-	if cp.Hidden || !cp.Available {
-		status = "DRAFT"
-	}
-	cur := cp.Currency
-	if cur == "" {
-		cur = src.Currency
-	}
-	variants := make([]map[string]any, 0, max(1, len(cp.Variants)))
-	if len(cp.Variants) == 0 {
-		variants = append(variants, map[string]any{
-			"sku":          cp.SKU,
-			"price":        FormatMoneyDecimal(cp.PriceCents, cur),
-			"optionValues": []map[string]string{{"optionName": "Title", "name": "Default Title"}},
-		})
-	} else {
-		for _, v := range cp.Variants {
-			vName := v.Name
-			if vName == "" {
-				vName = v.SKU
-			}
-			variants = append(variants, map[string]any{
-				"sku":          v.SKU,
-				"price":        FormatMoneyDecimal(v.PriceCents, cur),
-				"optionValues": []map[string]string{{"optionName": "Title", "name": vName}},
-			})
-		}
-	}
-	input := map[string]any{
-		"title":           cp.Name,
-		"handle":          cp.Slug,
-		"descriptionHtml": cp.Description,
-		"status":          status,
-		"productOptions":  []map[string]any{{"name": "Title", "values": []map[string]string{{"name": "Default Title"}}}},
-		"variants":        variants,
-	}
-	if cp.ExternalId != "" {
-		gid := cp.ExternalId
-		if !strings.HasPrefix(gid, "gid://") {
-			gid = "gid://shopify/Product/" + gid
-		}
-		input["id"] = gid
-	}
-	const mut = `mutation productSet($input: ProductSetInput!, $synchronous: Boolean!) {
-		productSet(input: $input, synchronous: $synchronous) {
-			product { id }
-			userErrors { field message }
-		}
-	}`
-	var res struct {
-		ProductSet struct {
-			Product    struct{ ID string }        `json:"product"`
-			UserErrors []struct{ Message string } `json:"userErrors"`
-		} `json:"productSet"`
-	}
-	if err := d.GraphQL(ctx, src, token, mut, map[string]any{"input": input, "synchronous": true}, &res); err != nil {
-		return hub.OutboundResult{}, err
-	}
-	if len(res.ProductSet.UserErrors) > 0 {
-		return hub.OutboundResult{}, errors.New(res.ProductSet.UserErrors[0].Message)
-	}
-	return hub.OutboundResult{ExternalId: stripGID(res.ProductSet.Product.ID)}, nil
-}
-
-func (d *Driver) pushInventory(ctx context.Context, src *hub.StoreSource, token string, inv hub.CanonicalInventoryUpdate) (hub.OutboundResult, error) {
-	locGID := inv.ExternalLocationId
-	if locGID == "" {
-		locGID = "gid://shopify/Location/1"
-	} else if !strings.HasPrefix(locGID, "gid://") {
-		locGID = "gid://shopify/Location/" + locGID
-	}
-	itemGID := inv.ExternalVariantId
-	if itemGID == "" {
-		itemGID = "gid://shopify/InventoryItem/" + inv.SKU
-	} else if !strings.HasPrefix(itemGID, "gid://") {
-		itemGID = "gid://shopify/InventoryItem/" + itemGID
-	}
-	const mut = `mutation inventorySetQuantities($input: InventorySetQuantitiesInput!) {
-		inventorySetQuantities(input: $input) {
-			inventoryAdjustmentGroup { id }
-			userErrors { field message }
-		}
-	}`
-	var res struct {
-		InventorySetQuantities struct {
-			UserErrors []struct{ Message string } `json:"userErrors"`
-		} `json:"inventorySetQuantities"`
-	}
-	err := d.GraphQL(ctx, src, token, mut, map[string]any{
-		"input": map[string]any{
-			"name":                  "available",
-			"reason":                "correction",
-			"ignoreCompareQuantity": true,
-			"quantities": []map[string]any{{
-				"inventoryItemId": itemGID,
-				"locationId":      locGID,
-				"quantity":        inv.Quantity,
-				"sku":             inv.SKU,
-			}},
-		},
-	}, &res)
-	if err != nil {
-		return hub.OutboundResult{}, err
-	}
-	if len(res.InventorySetQuantities.UserErrors) > 0 {
-		return hub.OutboundResult{}, errors.New(res.InventorySetQuantities.UserErrors[0].Message)
-	}
-	return hub.OutboundResult{ExternalId: stripGID(itemGID)}, nil
-}
-
-func (d *Driver) pushCoupon(ctx context.Context, src *hub.StoreSource, token string, cc hub.CanonicalCoupon) (hub.OutboundResult, error) {
-	var value map[string]any
-	if cc.Type == "flat" {
-		cur := src.Currency
-		if cur == "" {
-			cur = "USD"
-		}
-		value = map[string]any{
-			"discountAmount": map[string]any{
-				"amount":            FormatMoneyDecimal(ParseMoneyCents(fmt.Sprintf("%.2f", float64(cc.Amount)/100.0), cur), cur),
-				"appliesOnEachItem": false,
-			},
-		}
-	} else {
-		value = map[string]any{"percentage": float64(cc.Amount) / 100.0}
-	}
-	basic := map[string]any{
-		"title":                  cc.Name,
-		"code":                   cc.Code,
-		"startsAt":               time.Now().UTC().Format(time.RFC3339),
-		"customerSelection":      map[string]any{"all": true},
-		"customerGets":           map[string]any{"value": value, "items": map[string]any{"all": true}},
-		"appliesOncePerCustomer": cc.Once,
-	}
-	if cc.Limit > 0 {
-		basic["usageLimit"] = cc.Limit
-	}
-	const mut = `mutation discountCodeBasicCreate($basicCodeDiscount: DiscountCodeBasicInput!) {
-		discountCodeBasicCreate(basicCodeDiscount: $basicCodeDiscount) {
-			codeDiscountNode { id }
-			userErrors { field message }
-		}
-	}`
-	var res struct {
-		DiscountCodeBasicCreate struct {
-			CodeDiscountNode struct{ ID string }        `json:"codeDiscountNode"`
-			UserErrors       []struct{ Message string } `json:"userErrors"`
-		} `json:"discountCodeBasicCreate"`
-	}
-	if err := d.GraphQL(ctx, src, token, mut, map[string]any{"basicCodeDiscount": basic}, &res); err != nil {
-		return hub.OutboundResult{}, err
-	}
-	if len(res.DiscountCodeBasicCreate.UserErrors) > 0 {
-		return hub.OutboundResult{}, errors.New(res.DiscountCodeBasicCreate.UserErrors[0].Message)
-	}
-	return hub.OutboundResult{ExternalId: stripGID(res.DiscountCodeBasicCreate.CodeDiscountNode.ID)}, nil
-}
-
-func (d *Driver) pushFulfillment(ctx context.Context, src *hub.StoreSource, token string, cf hub.CanonicalFulfillment) (hub.OutboundResult, error) {
-	const mut = `mutation fulfillmentCreateV2($fulfillment: FulfillmentV2Input!) {
-		fulfillmentCreateV2(fulfillment: $fulfillment) {
-			fulfillment { id }
-			userErrors { field message }
-		}
-	}`
-	var res struct {
-		FulfillmentCreateV2 struct {
-			Fulfillment struct{ ID string }        `json:"fulfillment"`
-			UserErrors  []struct{ Message string } `json:"userErrors"`
-		} `json:"fulfillmentCreateV2"`
-	}
-	err := d.GraphQL(ctx, src, token, mut, map[string]any{
-		"fulfillment": map[string]any{
-			"notifyCustomer": cf.NotifyCustomer,
-			"trackingInfo": map[string]any{
-				"company": cf.Carrier,
-				"number":  cf.TrackingNumber,
-				"url":     cf.TrackingURL,
-			},
-			"lineItemsByFulfillmentOrder": []map[string]any{
-				{"fulfillmentOrderId": "gid://shopify/FulfillmentOrder/" + stripGID(cf.OrderExternalId)},
-			},
-		},
-	}, &res)
-	if err != nil {
-		return hub.OutboundResult{}, err
-	}
-	if len(res.FulfillmentCreateV2.UserErrors) > 0 {
-		return hub.OutboundResult{}, errors.New(res.FulfillmentCreateV2.UserErrors[0].Message)
-	}
-	return hub.OutboundResult{ExternalId: stripGID(res.FulfillmentCreateV2.Fulfillment.ID)}, nil
-}
-
-func (d *Driver) pushRefund(ctx context.Context, src *hub.StoreSource, token string, cr hub.CanonicalRefund) (hub.OutboundResult, error) {
-	cur := cr.Currency
-	if cur == "" {
-		cur = src.Currency
-	}
-	const mut = `mutation refundCreate($input: RefundInput!) {
-		refundCreate(input: $input) {
-			refund { id }
-			userErrors { field message }
-		}
-	}`
-	var res struct {
-		RefundCreate struct {
-			Refund     struct{ ID string }        `json:"refund"`
-			UserErrors []struct{ Message string } `json:"userErrors"`
-		} `json:"refundCreate"`
-	}
-	err := d.GraphQL(ctx, src, token, mut, map[string]any{
-		"input": map[string]any{
-			"orderId": "gid://shopify/Order/" + stripGID(cr.OrderExternalId),
-			"note":    cr.Note,
-			"transactions": []map[string]any{{
-				"amount": FormatMoneyDecimal(cr.AmountCents, cur),
-				"kind":   "REFUND",
-			}},
-		},
-	}, &res)
-	if err != nil {
-		return hub.OutboundResult{}, err
-	}
-	if len(res.RefundCreate.UserErrors) > 0 {
-		return hub.OutboundResult{}, errors.New(res.RefundCreate.UserErrors[0].Message)
-	}
-	return hub.OutboundResult{ExternalId: stripGID(res.RefundCreate.Refund.ID)}, nil
 }
 
 func (d *Driver) pushConsent(ctx context.Context, src *hub.StoreSource, token string, cust hub.CanonicalCustomer) (hub.OutboundResult, error) {

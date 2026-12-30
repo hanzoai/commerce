@@ -33,8 +33,23 @@ type Data struct {
 	Token string `json:"token,omitempty"`
 	// PrimaryDomain is the shop's own domain; CheckoutHost, when set, is where
 	// cartCreate sends the buyer instead of the address it was asked on.
-	PrimaryDomain string `json:"primaryDomain,omitempty"`
-	CheckoutHost  string `json:"checkoutHost,omitempty"`
+	PrimaryDomain string     `json:"primaryDomain,omitempty"`
+	CheckoutHost  string     `json:"checkoutHost,omitempty"`
+	Discounts     []Discount `json:"discounts,omitempty"`
+	// Locations are where stock is held; none means one, numbered 1.
+	Locations []int `json:"locations,omitempty"`
+}
+
+// Discount is one code discount.
+type Discount struct {
+	ID         int     `json:"id"`
+	Code       string  `json:"code"`
+	Title      string  `json:"title,omitempty"`
+	Percentage float64 `json:"percentage,omitempty"` // 0.2 is 20%
+	Amount     string  `json:"amount,omitempty"`
+	Limit      int     `json:"limit,omitempty"`
+	Once       bool    `json:"once,omitempty"`
+	Disabled   bool    `json:"disabled,omitempty"`
 }
 
 // Product is one product.
@@ -57,6 +72,8 @@ type Variant struct {
 	Price           string `json:"price"`
 	Stock           int    `json:"stock"`
 	InventoryItemID int    `json:"inventoryItemId,omitempty"`
+	// Levels is the stock by location; none means all of Stock at the first.
+	Levels map[int]int `json:"levels,omitempty"`
 	// Refused answers a cart that names it with a userError.
 	Refused bool `json:"refused,omitempty"`
 }
@@ -113,6 +130,17 @@ type Shop struct {
 	grants []string
 	orders map[int]*Order
 	seq    int
+
+	// Throttle answers that many Admin calls with THROTTLED first.
+	Throttle int
+	// Shipments and Refunds are what the store recorded.
+	Shipments []Shipment
+	Refunds   []Refund
+	// BulkPolls is how often a bulk operation answers RUNNING before done.
+	BulkPolls int
+	bulks     map[string]*bulk
+	hooks     map[string]string         // topic|uri
+	keys      map[string]map[string]any // idempotency key -> answer
 }
 
 // New is a store holding data, signing with secret.
@@ -120,7 +148,8 @@ func New(data Data, secret string) *Shop {
 	if data.Currency == "" {
 		data.Currency = "EUR"
 	}
-	return &Shop{data: data, Secret: secret, orders: map[int]*Order{}}
+	return &Shop{data: data, Secret: secret, orders: map[int]*Order{},
+		bulks: map[string]*bulk{}, hooks: map[string]string{}, keys: map[string]map[string]any{}}
 }
 
 // Change changes the store's settings.
@@ -193,13 +222,16 @@ func (s *Shop) Count(text string) int {
 	return n
 }
 
-// Mutations are the Admin writes the store has received, by name.
+// Mutations are the writes to the merchant's data the store has received, by
+// name. A cart, a subscription and a bulk read write none of it.
 func (s *Shop) Mutations() []string {
 	out := []string{}
 	for _, q := range s.Log() {
 		if rest, ok := strings.CutPrefix(strings.TrimSpace(q), "mutation "); ok {
 			name, _, _ := strings.Cut(rest, "(")
-			if name != "cartCreate" { // the Storefront's, which writes nothing of the merchant's
+			switch name {
+			case "cartCreate", "webhookSubscriptionCreate", "bulkOperationRunQuery":
+			default:
 				out = append(out, name)
 			}
 		}
@@ -230,6 +262,8 @@ func (s *Shop) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.admin(w, r)
 	case r.URL.Path == "/api/"+shopify.APIVersion+"/graphql.json":
 		s.storefront(w, r)
+	case strings.HasPrefix(r.URL.Path, "/bulk/"):
+		s.result(w, r)
 	default:
 		s.pages(w, r)
 	}
@@ -246,12 +280,18 @@ type query struct {
 		ID    string          `json:"id"`
 		Input json.RawMessage `json:"input"`
 	} `json:"variables"`
+	vars map[string]any
 }
 
 func readQuery(r *http.Request) query {
 	var q query
 	raw, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	_ = json.Unmarshal(raw, &q)
+	var all struct {
+		Variables map[string]any `json:"variables"`
+	}
+	_ = json.Unmarshal(raw, &all)
+	q.vars = all.Variables
 	return q
 }
 
@@ -275,89 +315,6 @@ func number(id string) int {
 
 func nodes(v []any) map[string]any {
 	return map[string]any{"pageInfo": map[string]any{"hasNextPage": false}, "nodes": v}
-}
-
-// admin answers the Admin GraphQL operations commerce sends.
-func (s *Shop) admin(w http.ResponseWriter, r *http.Request) {
-	q := readQuery(r)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.data.Token != "" && r.Header.Get("X-Shopify-Access-Token") != s.data.Token {
-		http.Error(w, "[API] Invalid API key or access token", http.StatusUnauthorized)
-		return
-	}
-	s.log = append(s.log, q.Query)
-	s.seq++
-	data := map[string]any{}
-	has := func(text string) bool { return strings.Contains(q.Query, text) }
-	done := func(field, object string, id string) {
-		data[field] = map[string]any{object: map[string]any{"id": id}, "userErrors": []any{}}
-	}
-	switch {
-	case has("query shopIdentity"):
-		data["shop"] = map[string]any{"myshopifyDomain": s.data.Shop}
-	case has("query shopDomain"):
-		data["shop"] = map[string]any{"primaryDomain": map[string]any{"host": s.data.PrimaryDomain}}
-	case has("accessScopes"):
-		scopes := []any{}
-		for _, sc := range s.data.Scopes {
-			scopes = append(scopes, map[string]any{"handle": sc})
-		}
-		data["currentAppInstallation"] = map[string]any{"accessScopes": scopes}
-	case has("query products"):
-		data["shop"] = map[string]any{"currencyCode": s.data.Currency}
-		out := []any{}
-		for _, p := range s.data.Products {
-			out = append(out, productNode(p))
-		}
-		data["products"] = nodes(out)
-	case has("query collections"):
-		out := []any{}
-		for _, c := range s.data.Collections {
-			out = append(out, map[string]any{"id": gid("Collection", c.ID)})
-		}
-		data["collections"] = nodes(out)
-	case has("query collection("):
-		for _, c := range s.data.Collections {
-			if c.ID == number(q.Variables.ID) {
-				members := []any{}
-				for _, id := range c.Products {
-					members = append(members, map[string]any{"id": gid("Product", id)})
-				}
-				data["collection"] = map[string]any{"title": c.Title, "handle": c.Handle, "products": nodes(members)}
-			}
-		}
-	case has("inventoryItem(id:"):
-		for _, p := range s.data.Products {
-			for _, v := range p.Variants {
-				if v.InventoryItemID == number(q.Variables.ID) {
-					data["inventoryItem"] = map[string]any{"variant": map[string]any{"id": gid("ProductVariant", v.ID), "inventoryQuantity": v.Stock}}
-				}
-			}
-		}
-	case has("query getCustomer"):
-		for _, c := range s.data.Customers {
-			if c.ID == number(q.Variables.ID) {
-				data["customer"] = map[string]any{"id": gid("Customer", c.ID), "firstName": c.FirstName, "lastName": c.LastName,
-					"defaultEmailAddress": map[string]any{"emailAddress": c.Email, "marketingState": "SUBSCRIBED"}}
-			}
-		}
-	case has("webPixelCreate"), has("webPixelUpdate"):
-		done("webPixelCreate", "webPixel", gid("WebPixel", s.seq))
-	case has("productSet"):
-		done("productSet", "product", gid("Product", 9000+s.seq))
-	case has("inventorySetQuantities"):
-		done("inventorySetQuantities", "inventoryAdjustmentGroup", gid("InventoryAdjustmentGroup", s.seq))
-	case has("discountCodeBasicCreate"):
-		done("discountCodeBasicCreate", "codeDiscountNode", gid("DiscountCodeNode", s.seq))
-	case has("fulfillmentCreateV2"):
-		done("fulfillmentCreateV2", "fulfillment", gid("Fulfillment", s.seq))
-	case has("refundCreate"):
-		done("refundCreate", "refund", gid("Refund", s.seq))
-	case has("customerEmailMarketingConsentUpdate"):
-		done("customerEmailMarketingConsentUpdate", "customer", gid("Customer", s.seq))
-	}
-	reply(w, map[string]any{"data": data})
 }
 
 func productNode(p Product) map[string]any {

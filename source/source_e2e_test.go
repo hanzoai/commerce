@@ -40,8 +40,9 @@ type mockShopifyServer struct {
 
 // newMockShopifyServer is the test double holding the variant the stores sell:
 // 17 left once the paid order is counted.
-func newMockShopifyServer(domain string) *mockShopifyServer {
-	shop := shopifytest.New(shopifytest.Data{Shop: domain, Products: []shopifytest.Product{{ID: 555, Variants: []shopifytest.Variant{
+// Each store holds its stock at its own location.
+func newMockShopifyServer(domain string, location int) *mockShopifyServer {
+	shop := shopifytest.New(shopifytest.Data{Shop: domain, Locations: []int{location}, Products: []shopifytest.Product{{ID: 555, Variants: []shopifytest.Variant{
 		{ID: 777, SKU: "CD-HOODIE-ASH", Price: "120.00", Stock: 17, InventoryItemID: 31},
 	}}}}, "")
 	return &mockShopifyServer{Shop: shop, srv: httptest.NewServer(shop)}
@@ -78,9 +79,9 @@ func TestMultiStoreBidirectionalE2E(t *testing.T) {
 	})
 	_ = iammiddleware.Init(nil)
 
-	shopify1 := newMockShopifyServer("carbondistrict-us.myshopify.com")
+	shopify1 := newMockShopifyServer("carbondistrict-us.myshopify.com", 101)
 	defer shopify1.srv.Close()
-	shopify2 := newMockShopifyServer("carbondistrict-eu.myshopify.com")
+	shopify2 := newMockShopifyServer("carbondistrict-eu.myshopify.com", 202)
 	defer shopify2.srv.Close()
 
 	const (
@@ -497,7 +498,8 @@ func TestBidirectionalWritebacksAndSignedWooPush(t *testing.T) {
 	})
 	_ = iammiddleware.Init(nil)
 
-	shopifySrv := newMockShopifyServer("wb.myshopify.com")
+	shopifySrv := newMockShopifyServer("wb.myshopify.com", 1)
+	shopifySrv.AddOrder(shopifytest.Order{ID: 5001, Lines: []shopifytest.Line{{Variant: 777, Quantity: 2}}})
 	defer shopifySrv.srv.Close()
 
 	var wooPushOps []string
@@ -605,7 +607,7 @@ func TestBidirectionalWritebacksAndSignedWooPush(t *testing.T) {
 		t.Fatalf("publish campaign = %d", r.StatusCode)
 	}
 
-	for _, want := range []string{"productSet", "fulfillmentCreateV2", "refundCreate", "marketingActivityUpsertExternal", "flowTriggerReceive"} {
+	for _, want := range []string{"productSet", "fulfillmentCreate", "refundCreate", "marketingActivityUpsertExternal", "flowTriggerReceive"} {
 		if shopifySrv.Count(want) < 1 {
 			t.Fatalf("expected Shopify GraphQL mutation %q, calls=%d", want, len(shopifySrv.Log()))
 		}

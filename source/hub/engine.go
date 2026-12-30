@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -22,6 +23,9 @@ import (
 
 // OutboundResult reports the outcome of an OutboundDriver push.
 type OutboundResult struct {
+	// Variants are the ids the store gave the variants it just created, by SKU.
+	Variants map[string]string
+
 	// Queued is true when the driver leaves the OutboundJob pending for plugin pull
 	// (e.g. a WooCommerce store without direct REST credentials).
 	Queued     bool
@@ -40,6 +44,7 @@ type Engine struct {
 	mu      sync.RWMutex
 	drivers map[string]OutboundDriver
 	skuMu   sync.Mutex
+	running sync.Map // source -> *sync.Mutex while it reconciles
 }
 
 // NewEngine constructs a new bidirectional multi-store Engine.
@@ -295,6 +300,7 @@ func CanonicalFromProduct(p *product.Product, parentManaged bool, hintVars []Can
 			mg = m
 		}
 		vars = append(vars, CanonicalVariant{
+			CanonicalId: v.Id(),
 			SKU:         v.SKU,
 			Name:        v.Name,
 			PriceCents:  v.Price,
@@ -358,7 +364,7 @@ func (e *Engine) FanOutProduct(ctx context.Context, orgId, originSourceId string
 			}
 			extID = ledger.ExternalId
 		}
-		outCopy := cp
+		outCopy := addressed(orgDB, dst.SourceId, cp)
 		outCopy.ExternalId = extID
 		_, _ = RecordOutboundPending(orgDB, orgId, dst.SourceId, EntityProduct, cp.CanonicalId, extID, hash)
 		for _, v := range cp.Variants {
@@ -367,7 +373,7 @@ func (e *Engine) FanOutProduct(ctx context.Context, orgId, originSourceId string
 			}
 		}
 		if err := e.enqueueAndDeliver(ctx, orgDB, dst, OpProductUpsert, EntityProduct, cp.CanonicalId, extID, cp.SKU, outCopy, hash); err != nil {
-			_ = Update(ctx, orgId, dst.SourceId, func(s *StoreSource) { s.LastError = err.Error() })
+			e.refused(ctx, dst, err)
 		}
 	}
 	return nil
@@ -409,6 +415,22 @@ func recordSourceTime(db *datastore.Datastore, sourceId, entityKind, canonicalId
 	l.SetId(ledgerStorageID(sourceId, entityKind, canonicalId))
 	l.SourceUpdatedAt = at
 	return l.Put()
+}
+
+// addressed is cp with each variant named as sourceId knows it; a variant the
+// store has never had carries no id, whatever another store calls it.
+func addressed(db *datastore.Datastore, sourceId string, cp CanonicalProduct) CanonicalProduct {
+	cp.Variants = slices.Clone(cp.Variants)
+	for i := range cp.Variants {
+		id := cp.Variants[i].CanonicalId
+		if id == "" {
+			if v := findOrNewVariant(db, cp.CanonicalId, cp.Variants[i].SKU); v.Id_ != "" {
+				id = v.Id()
+			}
+		}
+		cp.Variants[i].ExternalId, _ = VariantExternalID(db, sourceId, id)
+	}
+	return cp
 }
 
 // IngestCollection upserts a CanonicalCollection and fans out to sibling stores.

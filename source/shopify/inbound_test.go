@@ -153,6 +153,8 @@ func TestOnlyWhatIsSwitchedOnIsWritten(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newShopEnv(t, tc.mode, tc.writes...)
+			e.sell(50, 501, "TEE", 9)
+			e.shop.AddOrder(shopifytest.Order{ID: 1, Lines: []shopifytest.Line{{Variant: 501, Quantity: 1}}})
 			publish(t, e)
 			got := e.shop.Mutations()
 			if len(got)+len(tc.want) > 0 && !slices.Equal(got, tc.want) {
@@ -170,7 +172,7 @@ func TestReconcileReadsTheCatalog(t *testing.T) {
 	eng := hub.NewEngine()
 	eng.RegisterDriver(shopify.NewDriver(e.net.Client()))
 	counts, err := eng.ReconcileSource(context.Background(), roOrg, e.src.SourceId)
-	if err != nil || counts["pulled_products"] != 1 || counts["pulled_collections"] != 1 {
+	if err != nil || counts["imported_products"] != 1 || counts["imported_collections"] != 1 {
 		t.Fatalf("reconcile = %v %v", counts, err)
 	}
 	v := e.variant("TEE-M")

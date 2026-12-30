@@ -18,40 +18,6 @@ import (
 	"hanzo.ai/commerce/types"
 )
 
-// Puller reads a store's catalog, for a reconcile.
-type Puller interface {
-	Pull(ctx context.Context, src *StoreSource, creds SourceCredentials) ([]CanonicalProduct, []CanonicalCollection, error)
-}
-
-// pull ingests src's whole catalog, when src is read from and can be.
-func (e *Engine) pull(ctx context.Context, src *StoreSource, counts map[string]int) error {
-	p, ok := e.driverFor(src.Provider).(Puller)
-	if !ok || !CanIngest(src) || src.SealedCredential == "" {
-		return nil
-	}
-	creds, err := OpenCredentials(ctx, src.OrgId, src.SourceId, src.SealedCredential)
-	if err != nil || creds.AccessToken == "" {
-		return err
-	}
-	products, collections, err := p.Pull(ctx, src, creds)
-	if err != nil {
-		return err
-	}
-	for _, cp := range products {
-		if _, _, err := e.IngestProduct(ctx, src.OrgId, src.SourceId, cp); err != nil {
-			return err
-		}
-		counts["pulled_products"]++
-	}
-	for _, cc := range collections {
-		if _, _, err := e.IngestCollection(ctx, src.OrgId, src.SourceId, cc); err != nil {
-			return err
-		}
-		counts["pulled_collections"]++
-	}
-	return nil
-}
-
 func canPublishID(ctx context.Context, orgId, sourceId string) bool {
 	s, err := GetSource(ctx, orgId, sourceId)
 	return err == nil && CanPublish(s)

@@ -4,13 +4,16 @@
 package hub
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
 	"strings"
 
 	"zap-proto.io/zip"
 
+	"hanzo.ai/commerce/log"
 	"hanzo.ai/commerce/middleware"
 	"hanzo.ai/commerce/middleware/iammiddleware"
 	pkgAuth "hanzo.ai/commerce/pkg/auth"
@@ -43,6 +46,10 @@ func Staff() zip.Handler {
 
 // MountRoutes registers /v1/source/sources and /v1/source/publish/* on group.
 func MountRoutes(group *zip.Group, engine *Engine) {
+	public := strings.TrimRight(os.Getenv("HANZO_API_BASE_URL"), "/")
+	if public == "" {
+		public = "https://api.hanzo.ai"
+	}
 	if engine == nil {
 		engine = Default()
 	}
@@ -245,14 +252,29 @@ func MountRoutes(group *zip.Group, engine *Engine) {
 		if orgID == "" {
 			return c.JSON(http.StatusUnauthorized, map[string]any{"error": "missing organization"})
 		}
-		counts, err := engine.ReconcileSource(c.Context(), orgID, c.Param("sourceid"))
+		src, err := GetSource(c.Context(), orgID, c.Param("sourceid"))
 		if err != nil {
 			if errors.Is(err, ErrSourceNotFound) {
 				return c.JSON(http.StatusNotFound, map[string]any{"error": err.Error()})
 			}
 			return c.JSON(http.StatusBadRequest, map[string]any{"error": err.Error()})
 		}
-		return c.JSON(http.StatusOK, map[string]any{"status": "reconciled", "pushed": counts})
+		// Subscriptions deliver beside this route, wherever it is mounted.
+		if at, _, found := strings.Cut(c.Path(), "/sources/"); found && src.Provider == ProviderShopify && public != "" {
+			if err := Update(c.Context(), orgID, src.SourceId, func(s *StoreSource) { s.WebhookURL = public + at + "/shopify/webhook" }); err != nil {
+				return c.JSON(http.StatusInternalServerError, map[string]any{"error": err.Error()})
+			}
+		}
+		// A shop's history takes longer than a request. Progress is on the
+		// source: GET sources/:sourceid.
+		ctx := context.WithoutCancel(c.Context())
+		go func() {
+			if _, err := engine.ReconcileSource(ctx, orgID, src.SourceId); err != nil {
+				log.Warn("source %s/%s reconcile: %v", orgID, src.SourceId, err, ctx)
+				_ = Update(ctx, orgID, src.SourceId, func(s *StoreSource) { s.LastError = Reason(err) })
+			}
+		}()
+		return c.JSON(http.StatusAccepted, map[string]any{"status": "reconciling"})
 	})
 
 	authed.Raw(http.MethodPost, "/publish/:kind", func(c *zip.Ctx) error {

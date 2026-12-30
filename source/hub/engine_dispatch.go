@@ -6,10 +6,12 @@ package hub
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 
 	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
 	"hanzo.ai/commerce/models/collection"
 	"hanzo.ai/commerce/models/coupon"
 	"hanzo.ai/commerce/models/inventory"
@@ -68,8 +70,7 @@ func (e *Engine) DeleteExternalEntity(ctx context.Context, orgId, originSourceId
 			_ = p.Put()
 		}
 	case EntityOrder:
-		o := order.New(orgDB)
-		if err := o.GetById(cid); err == nil {
+		if o, err := loadOrder(orgDB, cid); err == nil {
 			o.Status = order.Cancelled
 			_ = o.Put()
 		}
@@ -78,6 +79,12 @@ func (e *Engine) DeleteExternalEntity(ctx context.Context, orgId, originSourceId
 		if err := u.GetById(cid); err == nil {
 			_ = u.Delete()
 		}
+	case EntityCoupon:
+		c := coupon.New(orgDB)
+		if err := c.GetById(cid); err == nil {
+			c.Enabled = false
+			return c.Put()
+		}
 	case EntityCollection:
 		if col := findCollection(orgDB, cid, ""); col != nil {
 			col.Published, col.Available = false, false
@@ -85,71 +92,6 @@ func (e *Engine) DeleteExternalEntity(ctx context.Context, orgId, originSourceId
 		}
 	}
 	return nil
-}
-
-// EraseCustomer scrubs PII and consent for a customer external ID ("25", "guest:1027") or email.
-func (e *Engine) EraseCustomer(ctx context.Context, orgId, sourceId, idOrGuest, email string) (int, error) {
-	orgDB, err := OrgDB(ctx, orgId)
-	if err != nil {
-		return 0, err
-	}
-	erased := 0
-	email = strings.ToLower(strings.TrimSpace(email))
-
-	if strings.HasPrefix(idOrGuest, "guest:") {
-		extOrderID := strings.TrimPrefix(idOrGuest, "guest:")
-		if cid, ok := ResolveCanonicalID(orgDB, sourceId, EntityOrder, extOrderID); ok {
-			o := order.New(orgDB)
-			if err := o.GetById(cid); err == nil {
-				o.Email = ""
-				if o.Metadata != nil {
-					delete(o.Metadata, "marketing_consent")
-					delete(o.Metadata, "consent_updated_at")
-					o.Metadata["erased"] = true
-				}
-				_ = o.Put()
-				erased++
-			}
-		}
-	} else if idOrGuest != "" && sourceId != "" {
-		if cid, ok := ResolveCanonicalID(orgDB, sourceId, EntityCustomer, idOrGuest); ok {
-			u := user.New(orgDB)
-			if err := u.GetById(cid); err == nil {
-				if email == "" {
-					email = u.Email
-				}
-				_ = u.Delete()
-				erased++
-			}
-		}
-	}
-
-	if email != "" {
-		users := make([]*user.User, 0)
-		_, _ = orgDB.Query("user").Filter("Email=", email).GetAll(&users)
-		for _, r := range users {
-			u := user.New(orgDB)
-			if err := u.GetById(r.Id_); err == nil {
-				_ = u.Delete()
-				erased++
-			}
-		}
-		orders := make([]*order.Order, 0)
-		_, _ = orgDB.Query("order").Filter("Email=", email).GetAll(&orders)
-		for _, r := range orders {
-			o := order.New(orgDB)
-			if err := o.GetById(r.Id_); err == nil {
-				o.Email = ""
-				if o.Metadata != nil {
-					delete(o.Metadata, "marketing_consent")
-					o.Metadata["erased"] = true
-				}
-				_ = o.Put()
-				erased++
-			}
-		}
-	}
-	return erased, nil
 }
 
 // ExportCustomer gathers all synced customer + order records for a GDPR data request.
@@ -221,79 +163,6 @@ func (e *Engine) ExportCustomer(ctx context.Context, orgId, sourceId, idOrGuest,
 	}, nil
 }
 
-// ReconcileSource pushes all canonical products & coupons in orgId to a publish-enabled StoreSource.
-func (e *Engine) ReconcileSource(ctx context.Context, orgId, sourceId string) (map[string]int, error) {
-	src, err := GetSource(ctx, orgId, sourceId)
-	if err != nil {
-		return nil, err
-	}
-	orgDB, err := OrgDB(ctx, orgId)
-	if err != nil {
-		return nil, err
-	}
-	counts := map[string]int{"products": 0, "coupons": 0}
-	if err := e.pull(ctx, src, counts); err != nil {
-		return counts, err
-	}
-	prods := make([]*product.Product, 0)
-	_, _ = orgDB.Query("product").GetAll(&prods)
-	if !Allows(src, OpProductUpsert) {
-		prods = nil
-	}
-	for _, p := range prods {
-		bound := product.New(orgDB)
-		if err := bound.GetById(p.Id_); err != nil {
-			continue
-		}
-		cp := CanonicalFromProduct(bound, true, nil)
-		hash := HashProduct(cp)
-		extID := ""
-		if l, _ := GetLedger(orgDB, src.SourceId, EntityProduct, cp.CanonicalId); l != nil {
-			if l.LastSyncedHash == hash {
-				continue
-			}
-			extID = l.ExternalId
-		}
-		cp.ExternalId = extID
-		_, _ = RecordOutboundPending(orgDB, orgId, src.SourceId, EntityProduct, cp.CanonicalId, extID, hash)
-		if err := e.enqueueAndDeliver(ctx, orgDB, src, OpProductUpsert, EntityProduct, cp.CanonicalId, extID, cp.SKU, cp, hash); err == nil {
-			counts["products"]++
-		}
-	}
-	cpns := make([]*coupon.Coupon, 0)
-	_, _ = orgDB.Query("coupon").GetAll(&cpns)
-	if !Allows(src, OpCouponUpsert) {
-		cpns = nil
-	}
-	for _, c := range cpns {
-		cc := CanonicalCoupon{
-			CanonicalId: c.Id_,
-			Code:        c.Code_,
-			Name:        c.Name,
-			Type:        string(c.Type),
-			Amount:      c.Amount,
-			Limit:       c.Limit,
-			Once:        c.Once,
-			Enabled:     c.Enabled,
-		}
-		hash := HashCoupon(cc)
-		extID := ""
-		if l, _ := GetLedger(orgDB, src.SourceId, EntityCoupon, cc.CanonicalId); l != nil {
-			if l.LastSyncedHash == hash {
-				continue
-			}
-			extID = l.ExternalId
-		}
-		cc.ExternalId = extID
-		_, _ = RecordOutboundPending(orgDB, orgId, src.SourceId, EntityCoupon, cc.CanonicalId, extID, hash)
-		if err := e.enqueueAndDeliver(ctx, orgDB, src, OpCouponUpsert, EntityCoupon, cc.CanonicalId, extID, "", cc, hash); err == nil {
-			counts["coupons"]++
-		}
-	}
-	_ = Update(ctx, orgId, sourceId, func(s *StoreSource) { s.LastBackfillStatus, s.LastSyncedAt = "COMPLETED", time.Now().UTC() })
-	return counts, nil
-}
-
 func (e *Engine) enqueueAndDeliver(ctx context.Context, orgDB *datastore.Datastore, dst *StoreSource, op, entityKind, canonicalID, extID, sku string, payload any, hash string) error {
 	if !Allows(dst, op) {
 		return nil
@@ -332,14 +201,24 @@ func (e *Engine) enqueueAndDeliver(ctx context.Context, orgDB *datastore.Datasto
 	res, err := drv.Deliver(ctx, dst, creds, job)
 	if err != nil {
 		job.Status = JobFailed
-		job.LastError = err.Error()
+		log.Warn("source %s/%s: delivering %s: %v", dst.OrgId, dst.SourceId, job.Operation, err, ctx)
+		job.LastError = Reason(err)
 		_ = job.Put()
-		return err
+		return errors.New(job.LastError)
 	}
 	if res.Queued {
 		job.Status = JobPending
 		_ = job.Put()
 		return nil
+	}
+	if cp, ok := payload.(CanonicalProduct); ok {
+		for _, v := range cp.Variants {
+			if ext := res.Variants[v.SKU]; ext != "" && v.CanonicalId != "" {
+				if err := RecordInbound(orgDB, dst.OrgId, dst.SourceId, EntityVariant, v.CanonicalId, ext, ext); err != nil {
+					return err
+				}
+			}
+		}
 	}
 	return MarkJobApplied(ctx, orgDB, dst, job, res.ExternalId)
 }

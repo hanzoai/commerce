@@ -177,6 +177,18 @@ func (e *Engine) IngestOrder(ctx context.Context, orgId, originSourceId string, 
 	return ord, false, nil
 }
 
+// loadOrder reads an order by its stored key. An id another store's order was
+// given is a name, not a number: read any other way, a later Put of it would
+// write a second record beside the first.
+func loadOrder(db *datastore.Datastore, id string) (*order.Order, error) {
+	o := order.New(db)
+	if o.Get(db.NewKey(o.Kind(), id, 0, nil)) == nil {
+		return o, nil
+	}
+	o = order.New(db)
+	return o, o.GetById(id)
+}
+
 // externalOrderID is the commerce id of a store's order.
 func externalOrderID(sourceID, externalID string) string {
 	sum := sha256.Sum256([]byte(sourceID + "\x00" + externalID))
@@ -214,6 +226,12 @@ func applyOrder(db *datastore.Datastore, ord *order.Order, origin *StoreSource, 
 		ord.Status = order.OnHold
 	default:
 		ord.Status = order.Open
+	}
+	// Planning and shipping refuse an order by this date, not by its status.
+	if ord.Status == order.Cancelled && ord.CancelledAt.IsZero() {
+		if ord.CancelledAt = in.CancelledAt; ord.CancelledAt.IsZero() {
+			ord.CancelledAt = time.Now().UTC()
+		}
 	}
 	ord.Refunded = max(ord.Refunded, in.RefundedCents)
 	if paid {

@@ -283,3 +283,10 @@ func (e *shopEnv) signedIn(sub string) string {
 }
 
 func jsonBody(v any) ([]byte, error) { return json.Marshal(v) }
+
+func serve(t *testing.T, h http.Handler) string {
+	t.Helper()
+	s := httptest.NewServer(h)
+	t.Cleanup(s.Close)
+	return s.URL
+}

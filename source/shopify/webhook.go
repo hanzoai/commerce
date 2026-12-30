@@ -16,20 +16,20 @@ import (
 	"hanzo.ai/commerce/source/hub"
 )
 
-// Topics the app subscribes to, in its app configuration:
-//
-//	products/create products/update products/delete
-//	collections/create collections/update collections/delete
-//	inventory_levels/update
-//	orders/paid orders/updated orders/cancelled orders/delete
-//	refunds/create fulfillments/create fulfillments/update
-//	customers/create customers/update customers/delete
-//	customers_email_marketing_consent/update
-//	app/uninstalled app_subscriptions/update bulk_operations/finish
-//	and the compliance topics customers/data_request customers/redact shop/redact
-//
-// Deliveries repeat and arrive in any order, so every handler is safe to run
-// again and on stale data.
+// Topics are subscribed for each store by the reconcile (ensureWebhooks). The
+// privacy topics customers/data_request, customers/redact and shop/redact are
+// named in the app's configuration. Deliveries repeat and arrive in any order,
+// so every handler is safe to run again and on stale data.
+var Topics = []string{
+	"PRODUCTS_CREATE", "PRODUCTS_UPDATE", "PRODUCTS_DELETE",
+	"COLLECTIONS_CREATE", "COLLECTIONS_UPDATE", "COLLECTIONS_DELETE",
+	"INVENTORY_LEVELS_UPDATE",
+	"ORDERS_PAID", "ORDERS_UPDATED", "ORDERS_CANCELLED", "ORDERS_DELETE",
+	"REFUNDS_CREATE", "FULFILLMENTS_CREATE", "FULFILLMENTS_UPDATE",
+	"CUSTOMERS_CREATE", "CUSTOMERS_UPDATE", "CUSTOMERS_DELETE", "CUSTOMERS_EMAIL_MARKETING_CONSENT_UPDATE",
+	"DISCOUNTS_CREATE", "DISCOUNTS_UPDATE", "DISCOUNTS_DELETE",
+	"APP_UNINSTALLED", "APP_SUBSCRIPTIONS_UPDATE", "BULK_OPERATIONS_FINISH",
+}
 
 // authentic reports whether the delivery is signed for src, and returns the
 // source it may act on. The app's secret is shared by every install, so it
@@ -108,6 +108,8 @@ func (s *Service) apply(ctx context.Context, src *hub.StoreSource, topic string,
 		ID              any                 `json:"id"`
 		ShopDomain      string              `json:"shop_domain"`
 		MyshopifyDomain string              `json:"myshopify_domain"`
+		OrdersToRedact  []any               `json:"orders_to_redact"`
+		GID             string              `json:"admin_graphql_api_id"`
 		OrderID         any                 `json:"order_id"`
 		InventoryItemID any                 `json:"inventory_item_id"`
 		Status          string              `json:"status"`
@@ -149,9 +151,21 @@ func (s *Service) apply(ctx context.Context, src *hub.StoreSource, topic string,
 		if !linked {
 			return nil, nil
 		}
-		n, err := s.Engine.EraseCustomer(ctx, src.OrgId, src.SourceId, stringifyID(ref.Customer.ID), ref.Customer.Email)
+		orders := make([]string, len(ref.OrdersToRedact))
+		for i, id := range ref.OrdersToRedact {
+			orders[i] = stringifyID(id)
+		}
+		n, err := s.Engine.EraseCustomer(ctx, src.OrgId, src.SourceId, stringifyID(ref.Customer.ID), ref.Customer.Email, orders...)
 		return map[string]any{"erased": n}, err
-	case "shop/redact", "app/uninstalled":
+	case "shop/redact":
+		if !linked {
+			return nil, nil
+		}
+		if err := s.Engine.PurgeSource(ctx, src.OrgId, src.SourceId); err != nil {
+			return nil, err
+		}
+		return nil, hub.DisconnectSource(ctx, src.OrgId, src.SourceId, hub.StatusUninstalled)
+	case "app/uninstalled":
 		if !linked {
 			return nil, nil
 		}
@@ -230,6 +244,20 @@ func (s *Service) apply(ctx context.Context, src *hub.StoreSource, topic string,
 		}
 		_, echo, err := s.Engine.IngestCollection(ctx, org, source, cc)
 		return map[string]any{"echo": echo}, err
+
+	case "discounts/create", "discounts/update":
+		creds, err := s.credentials(ctx, src)
+		if err != nil {
+			return nil, err
+		}
+		c, ok, err := s.Driver.discountOf(ctx, src, creds.AccessToken, ref.GID)
+		if err != nil || !ok {
+			return nil, err
+		}
+		_, echo, err := s.Engine.IngestCoupon(ctx, org, source, c)
+		return map[string]any{"echo": echo}, err
+	case "discounts/delete":
+		return nil, s.Engine.DeleteExternalEntity(ctx, org, source, hub.EntityCoupon, stripGID(ref.GID))
 
 	case "products/delete":
 		return nil, s.Engine.DeleteExternalEntity(ctx, org, source, hub.EntityProduct, stringifyID(ref.ID))

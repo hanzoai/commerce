@@ -19,6 +19,7 @@ import (
 
 // CanonicalVariant is the provider-neutral variant representation hashed by SyncLedger.
 type CanonicalVariant struct {
+	CanonicalId string            `json:"canonicalId,omitempty"`
 	ExternalId  string            `json:"externalId,omitempty"`
 	SKU         string            `json:"sku"`
 	Name        string            `json:"name"`
@@ -111,6 +112,7 @@ type CanonicalOrder struct {
 	CartId string `json:"cartId,omitempty"`
 	// Test marks a store's test order: no money moved.
 	Test            bool           `json:"test,omitempty"`
+	CancelledAt     time.Time      `json:"cancelledAt,omitempty"`
 	UpdatedAt       time.Time      `json:"updatedAt,omitempty"`
 	SubtotalCents   currency.Cents `json:"subtotalCents,omitempty"`
 	ShippingCents   currency.Cents `json:"shippingCents,omitempty"`
@@ -139,6 +141,14 @@ type CanonicalFulfillment struct {
 	TrackingNumber   string `json:"trackingNumber"`
 	TrackingURL      string `json:"trackingUrl,omitempty"`
 	NotifyCustomer   bool   `json:"notifyCustomer,omitempty"`
+	// Lines are what this shipment holds; none is everything left.
+	Lines []SKUQuantity `json:"lines,omitempty"`
+}
+
+// SKUQuantity is some units of one SKU.
+type SKUQuantity struct {
+	SKU      string `json:"sku"`
+	Quantity int    `json:"quantity"`
 }
 
 // CanonicalRefund represents a refund write-back.
@@ -148,6 +158,11 @@ type CanonicalRefund struct {
 	AmountCents      currency.Cents `json:"amountCents"`
 	Currency         string         `json:"currency,omitempty"`
 	Note             string         `json:"note,omitempty"`
+	// Lines are the units refunded. AmountCents 0 refunds what the store says
+	// they are worth; Full refunds everything still refundable.
+	Lines   []SKUQuantity `json:"lines,omitempty"`
+	Full    bool          `json:"full,omitempty"`
+	Restock bool          `json:"restock,omitempty"`
 }
 
 // CanonicalInventoryUpdate represents a master SKU stock set operation.

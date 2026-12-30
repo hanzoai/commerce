@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
 	"hanzo.ai/commerce/models/coupon"
 	"hanzo.ai/commerce/models/inventory"
 	"hanzo.ai/commerce/models/inventorylevel"
@@ -109,7 +110,9 @@ func (e *Engine) FanOutCoupon(ctx context.Context, orgId, originSourceId string,
 		out := cc
 		out.ExternalId = extID
 		_, _ = RecordOutboundPending(orgDB, orgId, dst.SourceId, EntityCoupon, cc.CanonicalId, extID, hash)
-		_ = e.enqueueAndDeliver(ctx, orgDB, dst, OpCouponUpsert, EntityCoupon, cc.CanonicalId, extID, "", out, hash)
+		if err := e.enqueueAndDeliver(ctx, orgDB, dst, OpCouponUpsert, EntityCoupon, cc.CanonicalId, extID, "", out, hash); err != nil {
+			e.refused(ctx, dst, err)
+		}
 	}
 	return nil
 }
@@ -291,12 +294,13 @@ func (e *Engine) fanOutSKU(ctx context.Context, orgDB *datastore.Datastore, orgI
 		if dst.SourceId == originSourceId || !Allows(dst, OpInventorySet) {
 			continue
 		}
-		extVarID := ""
-		if l, _ := GetLedger(orgDB, dst.SourceId, EntityInventory, sku); l != nil {
-			if l.LastSyncedHash == invHash {
-				continue
-			}
-			extVarID = l.ExternalId
+		if l, _ := GetLedger(orgDB, dst.SourceId, EntityInventory, sku); l != nil && l.LastSyncedHash == invHash {
+			continue
+		}
+		extVarID := variantFor(orgDB, dst, sku)
+		// A Shopify variant Hanzo neither imported nor created is never written.
+		if extVarID == "" && dst.Provider == ProviderShopify {
+			continue
 		}
 		_, _ = RecordOutboundPending(orgDB, orgId, dst.SourceId, EntityInventory, sku, extVarID, invHash)
 		for _, tp := range touched {
@@ -314,9 +318,34 @@ func (e *Engine) fanOutSKU(ctx context.Context, orgDB *datastore.Datastore, orgI
 			ExternalLocationId: dst.ExternalLocationId,
 			ExternalVariantId:  extVarID,
 		}
-		_ = e.enqueueAndDeliver(ctx, orgDB, dst, OpInventorySet, EntityInventory, sku, extVarID, sku, upd, invHash)
+		if err := e.enqueueAndDeliver(ctx, orgDB, dst, OpInventorySet, EntityInventory, sku, extVarID, sku, upd, invHash); err != nil {
+			e.refused(ctx, dst, err)
+		}
 	}
 	return nil
+}
+
+// refused keeps on the store why it did not take a write.
+func (e *Engine) refused(ctx context.Context, dst *StoreSource, err error) {
+	log.Warn("source %s/%s did not take a write: %v", dst.OrgId, dst.SourceId, err, ctx)
+	_ = Update(ctx, dst.OrgId, dst.SourceId, func(s *StoreSource) { s.LastError = Reason(err) })
+}
+
+// variantFor is how dst knows the variant of sku, "" when it does not.
+func variantFor(db *datastore.Datastore, dst *StoreSource, sku string) string {
+	vars := make([]*variant.Variant, 0)
+	_, _ = db.Query("variant").Filter("SKU=", sku).GetAll(&vars)
+	for _, v := range vars {
+		if ext, ok := VariantExternalID(db, dst.SourceId, v.Id_); ok {
+			return ext
+		}
+	}
+	if dst.Provider != ProviderShopify {
+		if l, _ := GetLedger(db, dst.SourceId, EntityInventory, sku); l != nil {
+			return l.ExternalId
+		}
+	}
+	return ""
 }
 
 // PublishFulfillment records tracking on the canonical Order and pushes fulfillment.create
@@ -328,7 +357,7 @@ func (e *Engine) PublishFulfillment(ctx context.Context, orgId, originSourceId s
 	}
 	if in.OrderCanonicalId != "" {
 		ord := order.New(orgDB)
-		if err := ord.GetById(in.OrderCanonicalId); err == nil {
+		if err := ord.GetById(in.OrderCanonicalId); err == nil && !takenOnShopify(ctx, orgId, ord) {
 			ord.Fulfillment.Status = fulfillment.Tracked
 			ord.Fulfillment.Carrier = in.Carrier
 			ord.Fulfillment.Trackings = append(ord.Fulfillment.Trackings, fulfillment.Tracking{
@@ -345,6 +374,7 @@ func (e *Engine) PublishFulfillment(ctx context.Context, orgId, originSourceId s
 		return err
 	}
 	hash := HashValue(in)
+	var refused error
 	for _, dst := range sources {
 		if dst.SourceId == originSourceId || !Allows(dst, OpFulfillmentCreate) {
 			continue
@@ -360,9 +390,16 @@ func (e *Engine) PublishFulfillment(ctx context.Context, orgId, originSourceId s
 		}
 		out := in
 		out.OrderExternalId = extOrderID
-		_ = e.enqueueAndDeliver(ctx, orgDB, dst, OpFulfillmentCreate, EntityFulfillment, in.OrderCanonicalId, extOrderID, "", out, hash)
+		refused = errors.Join(refused, e.enqueueAndDeliver(ctx, orgDB, dst, OpFulfillmentCreate, EntityFulfillment, in.OrderCanonicalId, extOrderID, "", out, hash))
 	}
-	return nil
+	return refused
+}
+
+// takenOnShopify reports whether a Shopify store took ord: what happens to it
+// is what that store says, not what was asked of it.
+func takenOnShopify(ctx context.Context, orgId string, ord *order.Order) bool {
+	s, err := GetSource(ctx, orgId, ord.StoreId)
+	return err == nil && s.Provider == ProviderShopify
 }
 
 // PublishRefund records a refund and pushes refund.create to the target store(s).
@@ -373,7 +410,7 @@ func (e *Engine) PublishRefund(ctx context.Context, orgId, originSourceId string
 	}
 	if in.OrderCanonicalId != "" {
 		ord := order.New(orgDB)
-		if err := ord.GetById(in.OrderCanonicalId); err == nil {
+		if err := ord.GetById(in.OrderCanonicalId); err == nil && !takenOnShopify(ctx, orgId, ord) {
 			ord.Refunded += in.AmountCents
 			_ = ord.Put()
 		}
@@ -383,6 +420,7 @@ func (e *Engine) PublishRefund(ctx context.Context, orgId, originSourceId string
 		return err
 	}
 	hash := HashValue(in)
+	var refused error
 	for _, dst := range sources {
 		if dst.SourceId == originSourceId || !Allows(dst, OpRefundCreate) {
 			continue
@@ -398,7 +436,7 @@ func (e *Engine) PublishRefund(ctx context.Context, orgId, originSourceId string
 		}
 		out := in
 		out.OrderExternalId = extOrderID
-		_ = e.enqueueAndDeliver(ctx, orgDB, dst, OpRefundCreate, EntityRefund, in.OrderCanonicalId, extOrderID, "", out, hash)
+		refused = errors.Join(refused, e.enqueueAndDeliver(ctx, orgDB, dst, OpRefundCreate, EntityRefund, in.OrderCanonicalId, extOrderID, "", out, hash))
 	}
-	return nil
+	return refused
 }

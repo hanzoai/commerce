@@ -6,7 +6,11 @@ package hub
 import (
 	"context"
 	"errors"
+	"net"
+	"net/url"
 	"slices"
+
+	"hanzo.ai/outbound"
 )
 
 // One owner per field, for a store that sells on Shopify:
@@ -41,7 +45,8 @@ const OpPixel = "pixel.install"
 var ErrBadWrite = errors.New("source: unknown write kind")
 
 // writeNeeds is what a Shopify store must have switched on for each operation.
-// One mutation carries a product and its prices, so it needs both.
+// A product write needs either kind: the driver sends only what is switched on,
+// and creating a product needs both.
 var writeNeeds = map[string][]string{
 	OpProductUpsert:     {WriteProducts, WritePrices},
 	OpProductDelete:     {WriteProducts},
@@ -67,12 +72,11 @@ func Allows(s *StoreSource, op string) bool {
 	if !known {
 		return false
 	}
-	for _, kind := range need {
-		if !slices.Contains(s.Writes, kind) {
-			return false
-		}
+	has := func(kind string) bool { return slices.Contains(s.Writes, kind) }
+	if op == OpProductUpsert {
+		return slices.ContainsFunc(need, has)
 	}
-	return true
+	return !slices.ContainsFunc(need, func(k string) bool { return !has(k) })
 }
 
 // SellsOnShopify reports whether s is where the org's shoppers pay. It stays
@@ -93,4 +97,17 @@ func ShopifySellers(ctx context.Context, orgID string) ([]*StoreSource, error) {
 		return nil, err
 	}
 	return slices.DeleteFunc(sources, func(s *StoreSource) bool { return !SellsOnShopify(s) }), nil
+}
+
+// Reason is what a tenant is told about a failed delivery. A failure to reach
+// an address names what that address resolved to, which would map this
+// network for whoever chose it, so only the server's log keeps it.
+func Reason(err error) string {
+	var op *net.OpError
+	var dns *net.DNSError
+	var at *url.Error
+	if errors.Is(err, outbound.ErrRefused) || errors.As(err, &op) || errors.As(err, &dns) || errors.As(err, &at) {
+		return "the store's address could not be reached"
+	}
+	return err.Error()
 }

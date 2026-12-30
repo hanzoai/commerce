@@ -400,6 +400,7 @@ func NormalizeOrder(raw []byte, defaultCurrency string) (hub.CanonicalOrder, err
 	return hub.CanonicalOrder{
 		CartId:           cartID,
 		Test:             o.Test,
+		CancelledAt:      parseTime(o.CancelledAt),
 		UpdatedAt:        parseTime(o.UpdatedAt),
 		SubtotalCents:    ParseMoneyCents(o.SubtotalPrice, cur),
 		ShippingCents:    shipping,

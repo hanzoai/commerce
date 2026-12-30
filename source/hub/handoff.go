@@ -37,6 +37,13 @@ type Handoff struct {
 func (h *Handoff) Load(ps []datastore.Property) error  { return datastore.LoadStruct(h, ps) }
 func (h *Handoff) Save() ([]datastore.Property, error) { return datastore.SaveStruct(h) }
 
+func newHandoff(db *datastore.Datastore) *Handoff {
+	h := new(Handoff)
+	h.Init(db)
+	h.UseStringKey = true
+	return h
+}
+
 func handoffID(sourceID, cartID string) string {
 	sum := sha256.Sum256([]byte(sourceID + "\x00" + cartID))
 	return "hof_" + hex.EncodeToString(sum[:16])
@@ -44,9 +51,7 @@ func handoffID(sourceID, cartID string) string {
 
 // GetHandoff is the hand-off of cartID to sourceID, or nil when there was none.
 func GetHandoff(db *datastore.Datastore, sourceID, cartID string) (*Handoff, error) {
-	h := new(Handoff)
-	h.Init(db)
-	h.UseStringKey = true
+	h := newHandoff(db)
 	id := handoffID(sourceID, cartID)
 	err := h.Get(db.NewKey(h.Kind(), id, 0, nil))
 	if errors.Is(err, datastore.ErrNoSuchEntity) {
@@ -67,9 +72,7 @@ func SaveHandoff(db *datastore.Datastore, sourceID, cartID, shopper string, vari
 		return err
 	}
 	if h == nil {
-		h = new(Handoff)
-		h.Init(db)
-		h.UseStringKey = true
+		h = newHandoff(db)
 		h.SetId(handoffID(sourceID, cartID))
 		h.SourceId, h.CartId = sourceID, cartID
 	}
