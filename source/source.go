@@ -25,13 +25,42 @@
 //     A guest's order carries none.
 //   - No native payment answers for such a store.
 //
-// Field ownership and the write switches are in source/hub/owner.go.
+// Field ownership and the write switches are in source/hub/owner.go. Orders are
+// never written to Shopify.
+//
+// # History and lost webhooks
+//
+// POST source/sources/:id/reconcile imports what the store already holds (the
+// catalog, discount codes, customers, and 60 days of orders, older ones with
+// read_all_orders) and, once that is done, repairs what never arrived. It runs
+// behind the request; progress is on the source. The same runs every 15 minutes.
+//
+// # Coming back after paying
+//
+// Shopify does not send the buyer back. They stay on its order page and get its
+// email. Two things bring them to the storefront, and neither is built here:
+//
+//   - The shop's own theme redirects. Checkout moves to a subdomain that is the
+//     Online Store's primary domain, the main domain points at the storefront,
+//     and a redirect theme is published, so a visit to a shop page lands on the
+//     storefront. It needs the merchant's domain and theme settings, on any
+//     plan (shopify.dev/docs/storefronts/headless/hydrogen/migrate/redirect-traffic).
+//     It redirects when the buyer goes on to the shop, not by itself.
+//   - A link on the thank-you and order status pages, from an app block, which
+//     stores on Basic and above may add
+//     (help.shopify.com/en/manual/checkout-settings/customize-checkout-configurations/checkout-apps).
+//     It is a separate deliverable: a Shopify app extension project.
+//
+// Either way the storefront keeps the cart id, and GET store/orders/<cartId>
+// shows the order whenever the buyer next comes.
 package source
 
 import (
 	"context"
 	"net/http"
 	"strings"
+	"sync"
+	"time"
 
 	"zap-proto.io/zip"
 
@@ -81,6 +110,19 @@ func (b *Bundle) Mount(v1 *zip.Group) {
 // Route mounts the default multi-store Bundle onto the /v1 router group.
 func Route(v1 *zip.Group) {
 	defaultBundle.Mount(v1)
+	sweeping.Do(func() { go sweep(defaultBundle.Engine, sweepEvery) })
+}
+
+// sweepEvery is how often each connected store is compared with what commerce
+// holds, since a webhook can be lost.
+const sweepEvery = 15 * time.Minute
+
+var sweeping sync.Once
+
+func sweep(engine *hub.Engine, every time.Duration) {
+	for range time.Tick(every) {
+		engine.Sweep(context.Background())
+	}
 }
 
 // SyncCanonicalProductByID loads a persisted canonical Product in orgID and fans it

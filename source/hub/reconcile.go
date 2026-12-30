@@ -6,11 +6,11 @@ package hub
 import (
 	"context"
 	"errors"
-	"sync"
 	"time"
 
 	"hanzo.ai/commerce/log"
 	"hanzo.ai/commerce/models/coupon"
+	"hanzo.ai/commerce/models/idempotencykey"
 	"hanzo.ai/commerce/models/product"
 )
 
@@ -67,11 +67,24 @@ func (e *Engine) Sweep(ctx context.Context) {
 // history until that is complete, and from then on what has changed since the
 // last comparison. Then it writes what is switched on.
 func (e *Engine) ReconcileSource(ctx context.Context, orgId, sourceId string) (map[string]int, error) {
-	lock, _ := e.running.LoadOrStore(orgId+"/"+sourceId, new(sync.Mutex))
-	if !lock.(*sync.Mutex).TryLock() {
+	lockDB, err := OrgDB(context.WithoutCancel(ctx), orgId)
+	if err != nil {
+		return nil, err
+	}
+	// The lease is in the org's store, so it holds over every server: taken by
+	// compare-and-swap, renewed while held, taken over when its holder dies.
+	lease, taken, err := idempotencykey.Hold(lockDB, "source-reconcile", sourceId)
+	if err != nil {
+		return nil, err
+	}
+	if !taken {
 		return nil, ErrReconciling
 	}
-	defer lock.(*sync.Mutex).Unlock()
+	defer lease.Release()
+	// It is not renewed past MaxHold, so the work stops first; a long import
+	// carries on from its kept place next time.
+	ctx, cancel := context.WithTimeout(ctx, idempotencykey.MaxHold-time.Minute)
+	defer cancel()
 	src, err := GetSource(ctx, orgId, sourceId)
 	if err != nil {
 		return nil, err

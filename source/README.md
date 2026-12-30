@@ -14,8 +14,8 @@
 ## Ownership
 
 A Shopify store that is read from sells on Shopify: see `source/hub/owner.go`.
-Writes are off until the source's `writes` names them. `reconcile` reads the whole
-catalog in, then writes out what is switched on.
+Writes are off until the source's `writes` names them. `reconcile` imports the
+store's history, later repairs what never arrived, then writes what is switched on.
 
 ## Endpoints
 

@@ -40,10 +40,6 @@ func (d *Driver) Deliver(ctx context.Context, src *hub.StoreSource, creds hub.So
 		return decoded(job, w.fulfil)
 	case hub.OpRefundCreate:
 		return decoded(job, w.refund)
-	case hub.OpCustomerConsent:
-		return decoded(job, func(c hub.CanonicalCustomer) (hub.OutboundResult, error) {
-			return d.pushConsent(ctx, src, w.token, c)
-		})
 	case hub.OpCampaignActivity:
 		return decoded(job, func(a hub.CanonicalCampaignActivity) (hub.OutboundResult, error) {
 			return d.pushCampaign(ctx, src, w.token, a)

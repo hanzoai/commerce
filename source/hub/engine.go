@@ -44,7 +44,6 @@ type Engine struct {
 	mu      sync.RWMutex
 	drivers map[string]OutboundDriver
 	skuMu   sync.Mutex
-	running sync.Map // source -> *sync.Mutex while it reconciles
 }
 
 // NewEngine constructs a new bidirectional multi-store Engine.

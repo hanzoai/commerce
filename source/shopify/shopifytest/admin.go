@@ -128,8 +128,6 @@ func (s *Shop) answer(q query, name string, r *http.Request) (obj, string) {
 		return obj{"customer": nil}, ""
 	case "webPixelCreate", "webPixelUpdate":
 		return obj{"webPixelCreate": payload("webPixel", obj{"id": gid("WebPixel", s.seq)}, nil)}, ""
-	case "customerEmailMarketingConsentUpdate":
-		return obj{name: payload("customer", obj{"id": gid("Customer", s.seq)}, nil)}, ""
 	case "marketingActivityUpsertExternal", "flowTriggerReceive":
 		return obj{}, ""
 

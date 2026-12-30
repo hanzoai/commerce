@@ -55,7 +55,6 @@ var writeNeeds = map[string][]string{
 	OpFulfillmentCreate: {WriteFulfilment},
 	OpRefundCreate:      {WriteRefunds},
 	OpCouponUpsert:      {WriteDiscounts},
-	OpCustomerConsent:   {WriteMarketing},
 	OpCampaignActivity:  {WriteMarketing},
 	OpPixel:             {WriteMarketing},
 }

@@ -53,7 +53,8 @@ func (d *Driver) Import(ctx context.Context, e *hub.Engine, src *hub.StoreSource
 		return err
 	}
 	keep := func() error {
-		return hub.Update(ctx, src.OrgId, src.SourceId, func(s *hub.StoreSource) {
+		// The place is kept even when the run is out of time.
+		return hub.Update(context.WithoutCancel(ctx), src.OrgId, src.SourceId, func(s *hub.StoreSource) {
 			s.ImportStage, s.ImportSince, s.ImportBulkId, s.ImportOffset = src.ImportStage, src.ImportSince, src.ImportBulkId, src.ImportOffset
 			s.ImportedOrders, s.ImportedCustomers, s.Cursor, s.Currency = src.ImportedOrders, src.ImportedCustomers, src.Cursor, src.Currency
 			s.LastBackfillStatus = "RUNNING"

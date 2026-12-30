@@ -310,44 +310,6 @@ func (d *Driver) FetchCustomer(ctx context.Context, src *hub.StoreSource, creds 
 	}, nil
 }
 
-func (d *Driver) pushConsent(ctx context.Context, src *hub.StoreSource, token string, cust hub.CanonicalCustomer) (hub.OutboundResult, error) {
-	if cust.ExternalId == "" {
-		return hub.OutboundResult{}, nil
-	}
-	state := "UNSUBSCRIBED"
-	if cust.MarketingConsent == "subscribed" {
-		state = "SUBSCRIBED"
-	}
-	const mut = `mutation customerEmailMarketingConsentUpdate($input: CustomerEmailMarketingConsentUpdateInput!) {
-		customerEmailMarketingConsentUpdate(input: $input) {
-			customer { id }
-			userErrors { field message }
-		}
-	}`
-	var res struct {
-		CustomerEmailMarketingConsentUpdate struct {
-			Customer   struct{ ID string }        `json:"customer"`
-			UserErrors []struct{ Message string } `json:"userErrors"`
-		} `json:"customerEmailMarketingConsentUpdate"`
-	}
-	err := d.GraphQL(ctx, src, token, mut, map[string]any{
-		"input": map[string]any{
-			"customerId": "gid://shopify/Customer/" + stripGID(cust.ExternalId),
-			"emailMarketingConsent": map[string]any{
-				"marketingState":      state,
-				"marketingOptInLevel": "SINGLE_OPT_IN",
-			},
-		},
-	}, &res)
-	if err != nil {
-		return hub.OutboundResult{}, err
-	}
-	if len(res.CustomerEmailMarketingConsentUpdate.UserErrors) > 0 {
-		return hub.OutboundResult{}, errors.New(res.CustomerEmailMarketingConsentUpdate.UserErrors[0].Message)
-	}
-	return hub.OutboundResult{ExternalId: stripGID(res.CustomerEmailMarketingConsentUpdate.Customer.ID)}, nil
-}
-
 func (d *Driver) pushCampaign(ctx context.Context, src *hub.StoreSource, token string, act hub.CanonicalCampaignActivity) (hub.OutboundResult, error) {
 	const mut = `mutation marketingActivityUpsertExternal($input: MarketingActivityUpsertExternalInput!) {
 		marketingActivityUpsertExternal(input: $input) {
