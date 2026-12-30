@@ -9,6 +9,7 @@ import {
   FetchStreamResponse,
   Logger,
 } from "./types"
+import { memoryStore, sendWithCartToken, type TokenStore } from "./cart-token"
 
 export const PUBLISHABLE_KEY_HEADER = "x-publishable-api-key"
 export const LOCALE_STORAGE_KEY = "hanzo_commerce_locale"
@@ -113,6 +114,10 @@ export class Client {
 
   private DEFAULT_JWT_STORAGE_KEY = "hanzo_commerce_auth_token"
   private token = ""
+
+  private cartTokens: TokenStore = hasStorage("localStorage")
+    ? window.localStorage
+    : memoryStore()
 
   private locale_ = ""
 
@@ -309,9 +314,12 @@ export class Client {
       )
 
       // Any non-request errors (eg. invalid JSON in the response) will be thrown as-is.
-      return await fetch(
+      return await sendWithCartToken(
         normalizedInput,
-        normalizeRequest(init, headers, this.config)
+        normalizeRequest(init, headers, this.config) as RequestInit & {
+          headers: Headers
+        },
+        this.cartTokens
       ).then((resp) => {
         this.logger.debug(`Received response with status ${resp.status}\n`)
         return normalizeResponse(resp, headers)
