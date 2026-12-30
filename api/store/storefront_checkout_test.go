@@ -30,9 +30,7 @@ import (
 func TestStorefrontCheckout_EndToEndSandboxFlow(t *testing.T) {
 	env := setupCartTestEnv(t)
 	env.carbon.NativeCheckout = "test"
-	if err := env.carbon.Update(); err != nil {
-		t.Fatalf("enable sandbox native checkout: %v", err)
-	}
+	sandboxKeys(t, env.carbon)
 
 	// Suppress real outbound Flow/mail effects in unit tests.
 	prevEmit, prevMail, prevOK := EmitOrderEvent, SendOrderMail, Approvals
@@ -456,6 +454,9 @@ func TestStorefrontCheckout_StripeSessionAndCompleteBridge(t *testing.T) {
 //  5. Unconfigured Stripe provider rejects pp_stripe_stripe cleanly (400).
 func TestStorefrontPaymentCollections_SecurityIsolation(t *testing.T) {
 	env := setupCartTestEnv(t)
+	env.carbon.NativeCheckout, env.acme.NativeCheckout = "test", "test"
+	sandboxKeys(t, env.carbon)
+	sandboxKeys(t, env.acme)
 	cl := newCartClient(env.ctx, true)
 
 	// Acme creates a cart + item + payment collection.
@@ -582,6 +583,10 @@ func TestStorefrontPaymentCollections_SecurityIsolation(t *testing.T) {
 	}
 
 	// Unconfigured Stripe provider on carbon fails closed with 503 (never panics or calls Stripe).
+	env.carbon.Stripe.Test.AccessToken, env.carbon.Stripe.Test.PublishableKey = "", ""
+	if err := env.carbon.Update(); err != nil {
+		t.Fatalf("remove stripe keys: %v", err)
+	}
 	w = doJSONReq(cl, http.MethodPost, "/store/payment-collections/"+alicePC.PaymentCollection.ID+"/payment-sessions", "carbon.hanzo.app",
 		`{"provider_id":"pp_stripe_stripe"}`, userAHdr)
 	expectStatus(t, "unconfigured-stripe", "POST payment-sessions pp_stripe_stripe", w, http.StatusServiceUnavailable)

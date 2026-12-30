@@ -464,12 +464,15 @@ func StorefrontPaymentProviders(ctx context.Context, org *organization.Organizat
 	if org == nil {
 		return nil, fmt.Errorf("store: no organization")
 	}
-	hasStripe := resolveStripeKeysForSession(ctx, org).SecretKey != ""
 	providers := make([]StorePaymentProviderDTO, 0, 2)
-	if hasStripe {
-		providers = append(providers, StorePaymentProviderDTO{ID: paymentProviderStripe, IsEnabled: true})
+	// A way to pay is offered only where checkout can complete and the org has
+	// its own keys: otherwise a shopper could be charged for an order that is
+	// refused, or place one nobody pays for.
+	if !nativeCheckout(org) || resolveStripeKeysForSession(ctx, org).SecretKey == "" {
+		return providers, nil
 	}
-	if org.TestMode() || (!hasStripe && org.NativeCheckout != "live") {
+	providers = append(providers, StorePaymentProviderDTO{ID: paymentProviderStripe, IsEnabled: true})
+	if org.TestMode() && org.NativeCheckout == "test" {
 		providers = append(providers, StorePaymentProviderDTO{ID: paymentProviderSystemDefault, IsEnabled: true})
 	}
 	return providers, nil
