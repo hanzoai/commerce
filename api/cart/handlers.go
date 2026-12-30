@@ -10,7 +10,8 @@ import (
 )
 
 func Route(router *zip.Group, args ...zip.Handler) {
-	publishedRequired := middleware.TokenRequired(permission.Admin, permission.Published)
+	// The store's own admin: these read or change orders, payments or customers.
+	merchant := middleware.TokenRequired(permission.Admin, permission.WriteStore)
 	namespaced := middleware.Namespace()
 
 	api := rest.New(cart.Cart{})
@@ -19,8 +20,8 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	api.Update = update(api)
 	api.Patch = patch(api)
 
-	api.POST("/:cartid/set", publishedRequired, namespaced, Set)
-	api.POST("/:cartid/discard", publishedRequired, namespaced, Discard)
+	api.POST("/:cartid/set", merchant, namespaced, Set)
+	api.POST("/:cartid/discard", merchant, namespaced, Discard)
 
 	api.Route(router, args...)
 }

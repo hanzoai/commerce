@@ -62,7 +62,8 @@ func Webhook(c *zip.Ctx) error {
 		return http.Fail(c, 500, err.Error(), err)
 	}
 
-	if event.Password != config.Bitcoin.WebhookPassword {
+	// An unset password admits nobody.
+	if config.Bitcoin.WebhookPassword == "" || event.Password != config.Bitcoin.WebhookPassword {
 		return http.Fail(c, 401, AccessDeniedError.Error(), AccessDeniedError)
 	}
 

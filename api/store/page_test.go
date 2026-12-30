@@ -2,11 +2,17 @@ package store
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"zap-proto.io/zip"
+
 	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware"
 	"hanzo.ai/commerce/models/page"
+	"hanzo.ai/commerce/util/permission"
+	"hanzo.ai/commerce/util/rest"
 )
 
 // Only an org's own published pages are public.
@@ -44,6 +50,34 @@ func TestStorefrontPagesArePublishedOnlyAndPerOrg(t *testing.T) {
 	for _, path := range []string{"/store/pages/draft", "/store/pages/acme-terms"} {
 		if code, body = get(path); code != 404 {
 			t.Fatalf("%s: %d %s, want 404", path, code, body)
+		}
+	}
+}
+
+// The shop's own admin writes its pages; a publishable key does not.
+func TestTheShopsAdminWritesItsPages(t *testing.T) {
+	env := setupCartTestEnv(t)
+	staff := env.carbon.AddToken("staff", permission.WriteStore)
+	if err := env.carbon.Update(); err != nil {
+		t.Fatalf("mint key: %v", err)
+	}
+	app := zip.New(zip.Config{DisableStartupMessage: true})
+	group := app.Group("")
+	rest.New(page.Page{}).Route(group, middleware.TokenRequired(permission.Admin, permission.WriteStore))
+	body := `{"handle":"contact","title":"Contact","body":"Write to us.","published":true}`
+	for who, c := range map[string]struct {
+		key  string
+		want int
+	}{"publishable": {env.activePubTok, http.StatusForbidden}, "admin": {staff, http.StatusCreated}} {
+		req := httptest.NewRequest(http.MethodPost, "/page", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+c.key)
+		resp, err := app.Test(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp.StatusCode != c.want {
+			t.Errorf("%s: got %d, want %d", who, resp.StatusCode, c.want)
 		}
 	}
 }

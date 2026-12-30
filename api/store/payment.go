@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"fmt"
 
 	"zap-proto.io/zip"
@@ -23,6 +24,12 @@ func setStore(c *zip.Ctx) error {
 	// Get store
 	stor := store.New(db)
 	if err := stor.GetById(id); err != nil {
+		// Stores are looked up in the caller's own org: another org's is not theirs
+		// to use, which is a refusal and not a fault.
+		if errors.Is(err, datastore.ErrNoSuchEntity) {
+			http.Fail(c, 403, "Token doesn't support this scope", err)
+			return err
+		}
 		http.Fail(c, 500, fmt.Sprintf("Failed to retrieve store '%v': %v", id, err), err)
 		return err
 	}

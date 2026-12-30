@@ -13,6 +13,9 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	publishedRequired := middleware.TokenRequired(permission.Admin, permission.Published)
 	accountRequired := middleware.AccountRequired()
 	namespaced := middleware.Namespace()
+	// Whether an address has an account is the merchant's to ask: the publishable
+	// key is in every visitor's browser.
+	merchant := middleware.TokenRequired(permission.Admin, permission.WriteStore)
 
 	api := router.Group("account")
 	api.Use(publishedRequired)
@@ -26,7 +29,7 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	api.Raw(http.MethodPost, "/withdraw", accountRequired, namespaced, withdraw)
 	api.Raw(http.MethodPost, "/paymentmethod/:paymentmethodtype", accountRequired, namespaced, createPaymentMethod)
 
-	api.Raw(http.MethodGet, "/exists/:emailorusername", namespaced, exists)
+	api.Raw(http.MethodGet, "/exists/:emailorusername", merchant, namespaced, exists)
 
 	api.Raw(http.MethodPost, "/login", namespaced, login)
 

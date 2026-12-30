@@ -32,6 +32,7 @@ import (
 
 	"hanzo.ai/commerce/demo/disclosure"
 	"hanzo.ai/commerce/demo/tokentransaction"
+	"hanzo.ai/commerce/middleware"
 	"hanzo.ai/commerce/models/collection"
 	"hanzo.ai/commerce/models/discount"
 	"hanzo.ai/commerce/models/movie"
@@ -45,6 +46,7 @@ import (
 	"hanzo.ai/commerce/models/wallet"
 	"hanzo.ai/commerce/models/watchlist"
 
+	"hanzo.ai/commerce/util/permission"
 	"hanzo.ai/commerce/util/rest"
 )
 
@@ -62,9 +64,11 @@ func Route(api *zip.Group, tokenRequired, adminRequired, requireAccess, productE
 	rest.New(collection.Collection{}).Route(api, tokenRequired, requireAccess)
 	rest.New(discount.Discount{}).Route(api, tokenRequired, requireAccess)
 	rest.New(movie.Movie{}).Route(api, tokenRequired)
-	rest.New(note.Note{}).Route(api, tokenRequired)
-	// A page is the merchant's published word, so only an admin writes one.
-	rest.New(page.Page{}).Route(api, adminRequired)
+	// Notes are what the staff write to each other, and a page is the shop's
+	// published word: both are the store admin's.
+	merchant := middleware.TokenRequired(permission.Admin, permission.WriteStore)
+	rest.New(note.Note{}).Route(api, merchant)
+	rest.New(page.Page{}).Route(api, merchant)
 	rest.New(product.Product{}).Route(api, productMW...)
 	rest.New(return_.Return{}).Route(api, tokenRequired)
 	// Transfer is the PAYMENT ANNOTATION on a payable, so writing one settles

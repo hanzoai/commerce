@@ -199,6 +199,12 @@ func TokenRequired(masks ...bit.Mask) zip.Handler {
 			return http.Fail(c, 403, "Unable to verify token.", err)
 		}
 
+		// A publishable key is in every visitor's browser, so it reaches only the
+		// routes that name it. "Any token" means any token the store keeps to itself.
+		if len(masks) == 0 && publishable(tok.Permissions) {
+			return http.Fail(c, 403, "Token doesn't support this scope", errors.New("publishable key on a private route"))
+		}
+
 		// Verify permissions
 		if !tok.HasPermission(permissions) {
 			return http.Fail(c, 403, "Token doesn't support this scope", errors.New("Token doesn't support this scope"))
@@ -229,6 +235,12 @@ func tokenFailure(token string, err error) (int, string) {
 		return 401, "Unable to retrieve organization associated with access token: " + err.Error()
 	}
 	return 503, "The store is briefly unavailable. Try again."
+}
+
+// publishable reports whether a token's permissions are those of a key meant to
+// be shown to the public.
+func publishable(perms bit.Field) bool {
+	return perms.Has(permission.Published) && !perms.Has(permission.Admin)
 }
 
 func GetAccessToken(c *zip.Ctx) string {

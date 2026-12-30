@@ -159,7 +159,9 @@ func Confirm(c *zip.Ctx) error {
 
 func route(router *zip.Group, prefix string) {
 	adminRequired := middleware.TokenRequired(permission.Admin)
-	publishedRequired := middleware.TokenRequired(permission.Admin, permission.Published)
+	// These take the order, the buyer and the way of payment from the body, so they
+	// are the merchant's: the publishable key is in every visitor's browser.
+	merchant := middleware.TokenRequired(permission.Admin, permission.WriteStore)
 
 	api := router.Group(prefix)
 	api.Use(middleware.AccessControl("*"))
@@ -170,24 +172,24 @@ func route(router *zip.Group, prefix string) {
 	// path to mint a payment link — the org is taken from the validated token,
 	// never the request body.
 	if prefix == "/checkout" {
-		api.Raw(nethttp.MethodPost, "/sessions", publishedRequired, Sessions)
+		api.Raw(nethttp.MethodPost, "/sessions", merchant, Sessions)
 	}
 
 	// Auth and Capture Flow (Two-step Payment)
-	api.Raw(nethttp.MethodPost, "/authorize", publishedRequired, Authorize)
-	api.Raw(nethttp.MethodPost, "/authorize/:orderid", publishedRequired, Authorize)
-	api.Raw(nethttp.MethodPost, "/capture/:orderid", publishedRequired, Capture)
+	api.Raw(nethttp.MethodPost, "/authorize", merchant, Authorize)
+	api.Raw(nethttp.MethodPost, "/authorize/:orderid", merchant, Authorize)
+	api.Raw(nethttp.MethodPost, "/capture/:orderid", merchant, Capture)
 
 	// Charge Flow (implicit Auth+Capture)
-	api.Raw(nethttp.MethodPost, "/charge", publishedRequired, Charge)
+	api.Raw(nethttp.MethodPost, "/charge", merchant, Charge)
 
 	// Confirm / Cancel Flow
-	api.Raw(nethttp.MethodPost, "/confirm/:orderid", publishedRequired, Confirm)
-	api.Raw(nethttp.MethodPost, "/cancel/:orderid", publishedRequired, Cancel)
+	api.Raw(nethttp.MethodPost, "/confirm/:orderid", merchant, Confirm)
+	api.Raw(nethttp.MethodPost, "/cancel/:orderid", merchant, Cancel)
 
 	// Deprecated (should use normal authorization flow to initiate)
-	api.Raw(nethttp.MethodPost, "/paypal", publishedRequired, Authorize)
-	api.Raw(nethttp.MethodPost, "/paypal/pay", publishedRequired, Authorize)
+	api.Raw(nethttp.MethodPost, "/paypal", merchant, Authorize)
+	api.Raw(nethttp.MethodPost, "/paypal/pay", merchant, Authorize)
 
 	api.Raw(nethttp.MethodGet, "/ethereum/lookup/:proxyaddress", adminRequired, ethereum.Lookup)
 

@@ -18,7 +18,8 @@ import (
 
 func Route(router *zip.Group, args ...zip.Handler) {
 	adminRequired := middleware.TokenRequired(permission.Admin)
-	publishedRequired := middleware.TokenRequired(permission.Admin, permission.Published)
+	// The store's own admin: these are the merchant's accounts.
+	merchant := middleware.TokenRequired(permission.Admin, permission.WriteStore)
 	namespaced := middleware.Namespace()
 
 	// Fix this stuff so its secure
@@ -47,5 +48,5 @@ func Route(router *zip.Group, args ...zip.Handler) {
 
 	// Newer stuff
 	api2 := router.Group("organization")
-	api2.Raw(http.MethodGet, "/publicwithdrawableaccounts", publishedRequired, GetWithdrawableAccounts)
+	api2.Raw(http.MethodGet, "/publicwithdrawableaccounts", merchant, GetWithdrawableAccounts)
 }
