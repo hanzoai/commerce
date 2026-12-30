@@ -1,22 +1,20 @@
 #!/usr/bin/env node
 /**
- * The shopper's journey against a RUNNING shop and its Hanzo Cloud, up to the
- * checkout button: a guest and a signed-in shopper fill a basket. Sign-in is the
- * real IAM's page.
+ * The shopper's journey against a RUNNING shop, its Hanzo Cloud and a Shopify
+ * test double: a guest buys on the double's checkout and is shown the order; a
+ * signed-in shopper reaches the checkout button. Sign-in is the real IAM's page.
  *
  *   BASE      the shop's origin            CLOUD     the Hanzo Cloud behind it
- *   ACCOUNTS  people and passwords (JSON)  STATE     holds shop.env from seed.mjs
- *   SHOPPERS  two names in ACCOUNTS
+ *   SHOPIFY   the double's origin          KEY_FILE  the storefront key
+ *   ACCOUNTS  people and passwords (JSON)  SHOPPERS  two names in ACCOUNTS
  */
 import { chromium } from "@playwright/test"
 import { existsSync, readFileSync } from "node:fs"
-import { join } from "node:path"
 import { person } from "./accounts.mjs"
 
-const { BASE = "http://127.0.0.1:9642", STATE = "." } = process.env
+const { BASE = "http://127.0.0.1:9642", SHOPIFY = "http://127.0.0.1:9644", KEY_FILE } = process.env
 const SHOPPERS = (process.env.SHOPPERS || "carbon-shoppers/carbon-shopper-a,carbon-shoppers/carbon-shopper-b").split(",")
-const SHOP = join(STATE, "shop.env")
-const KEY = existsSync(SHOP) ? readFileSync(SHOP, "utf8").match(/HANZO_COMMERCE_PUBLISHABLE_KEY='([^']+)'/)?.[1] : ""
+const KEY = KEY_FILE && existsSync(KEY_FILE) ? readFileSync(KEY_FILE, "utf8").trim() : ""
 const BETA = "/Applications/Google Chrome Beta.app/Contents/MacOS/Google Chrome Beta"
 const executablePath = process.env.CHROME_BIN || (existsSync(BETA) ? BETA : undefined)
 
@@ -84,11 +82,74 @@ const ask = (path, token) =>
     headers: { ...(KEY && { "x-publishable-api-key": KEY }), ...(token && { Authorization: `Bearer ${token}` }) },
   })
 
-await step("(a) a guest reaches the checkout button", async () => {
+const basketCount = async (page) => (await page.locator('[data-testid="product-row"], [data-testid="cart-item"]').count())
+
+/** The double's checkout lists what Shopify was handed; pay there. */
+async function payOnShopify(page, title) {
+  await page.getByTestId("checkout-button").click()
+  await page.waitForURL(`${SHOPIFY}/cart/c/**`)
+  const lines = await page.locator("li").allInnerTexts()
+  must(lines.length === 1 && lines[0].includes(" x 1 at "), `checkout lists ${JSON.stringify(lines)}`)
+  await page.getByRole("button", { name: "pay" }).click()
+  await page.getByRole("link", { name: "Back to the storefront" }).waitFor()
+  const sent = await page.locator("body").innerText()
+  must(/orders\/paid -> 200/.test(sent), `the paid webhook answered: ${sent.match(/orders\/paid ->.*/)?.[0]}`)
+  return lines[0]
+}
+
+/** The confirmation says what Shopify's order says. */
+async function confirmation(page, title) {
+  const done = page.getByTestId("order-complete-container")
+  await done.waitFor()
+  const text = await done.innerText()
+  for (const want of ["1 Quay St", "Cork", title, "€"]) {
+    must(text.toLowerCase().includes(want.toLowerCase()), `confirmation lacks ${want}`)
+  }
+  return text.match(/€[\d.,]+/g).at(-1)
+}
+
+/** After paying, the next visit starts with an empty basket. */
+async function freshBasket(page) {
+  await page.goto(`${BASE}/ie/cart`)
+  await page.getByTestId("empty-cart-message").waitFor()
+}
+
+{
+  const { page, context } = await visitor()
+  let title, total
+  await step("(a1) guest: home shows the double's catalogue, product opens", async () => {
+    await page.goto(`${BASE}/ie`)
+    await page.goto(`${BASE}/ie/store`)
+    await page.getByTestId("product-wrapper").first().click()
+    title = (await page.getByTestId("product-title").first().innerText()).trim()
+    return title
+  })
+  await step("(a2) guest: add to basket, basket, checkout button", async () => {
+    await fill(page)
+    return "basket holds the part"
+  })
+  await step("(a3) guest: Shopify's checkout has the line, and paying reports it", async () => payOnShopify(page, title))
+  await step("(a4) guest: back to the shop, the confirmation is Shopify's order", async () => {
+    await page.getByRole("link", { name: "Back to the storefront" }).click()
+    total = await confirmation(page, title)
+    return `address, line, total ${total}`
+  })
+  await step("(a5) guest: the next visit has a fresh basket", async () => {
+    await freshBasket(page)
+    return "empty"
+  })
+  await context.close()
+}
+
+await step("(a6) guest who does not come back: the next visit shows the order", async () => {
   const { page, context } = await visitor()
   const title = await fill(page)
+  await payOnShopify(page, title)
+  await page.goto(`${BASE}/ie`)
+  const total = await confirmation(page, title)
+  await freshBasket(page)
   await context.close()
-  return `basket holds ${title}`
+  return `shown on the next visit (${total}), then an empty basket`
 })
 
 let token
