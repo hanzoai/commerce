@@ -80,6 +80,15 @@ func TestStoreOrders_PayingSignedInPutsTheOrderInTheList(t *testing.T) {
 	if code, got := e.orders(t, token); code != http.StatusOK || len(got) != 1 || got[0] != "buyer@example.ie" {
 		t.Fatalf("the payer's orders = %d %v", code, got)
 	}
+	// From another browser, with no cart secret, only the payer opens it.
+	id := (&httpResp{w.Code, w.Body.String()}).orderID()
+	for sub, want := range map[string]int{"sub-ann": http.StatusOK, "sub-bob": http.StatusNotFound} {
+		got := doJSONReq(e.cl, http.MethodGet, "/store/orders/"+id, "carbon.hanzo.app", "",
+			f.hdr("Authorization", "Bearer "+e.token(t, jwt.MapClaims{"sub": sub})))
+		if got.Code != want {
+			t.Fatalf("%s opens the order: %d, want %d", sub, got.Code, want)
+		}
+	}
 	if code, got := e.orders(t, e.token(t, jwt.MapClaims{"sub": "sub-bob"})); code != http.StatusOK || len(got) != 0 {
 		t.Fatalf("another shopper's orders = %d %v", code, got)
 	}
