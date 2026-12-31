@@ -155,11 +155,9 @@ func hasMemberSub(db *datastore.Datastore, parent *subscription.Subscription, pl
 func billingSubscription(db *datastore.Datastore, subject string, test bool) (*subscription.Subscription, error) {
 	subs, err := userSubscriptions(db, subject, test)
 	if err != nil {
-		// Fail OPEN on a read failure: refusing a legitimate first purchase because
-		// the subscription store hiccuped costs a customer, while the worst case of
-		// proceeding is the duplicate this exists to prevent — which the stable
-		// Square idempotency key and the guard still bound.
-		return nil, nil
+		// What the subject already pays for is unknown, so nothing may be sold:
+		// a second sale would charge them twice.
+		return nil, err
 	}
 	for _, s := range subs {
 		if s.Plan.Interval == types.OneTime {

@@ -97,7 +97,11 @@ func AdjustPeriod(ctx context.Context, org *organization.Organization, in Adjust
 	// The card plan that follows this one, when it was to start where this ends.
 	var next *subscription.Subscription
 	if sub.Status == subscription.Active {
-		if w := scheduledFor(db, sub.UserId, sub.Test); w != nil && w.PeriodStart.UTC().Unix() == from.Unix() {
+		w, err := scheduledFor(db, sub.UserId, sub.Test)
+		if err != nil {
+			return nil, fmt.Errorf("adjust period: the plan scheduled after %s could not be read: %w", sub.Id(), err)
+		}
+		if w != nil && w.PeriodStart.UTC().Unix() == from.Unix() {
 			next = subscription.New(db)
 			if err := next.GetById(w.Id()); err != nil {
 				return nil, fmt.Errorf("adjust period: the plan scheduled after %s could not be read: %w", sub.Id(), err)

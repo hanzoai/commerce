@@ -388,7 +388,7 @@ func TestSubscribe_ACardPlanStartsWhenTheExternalPlanEnds(t *testing.T) {
 	if body["startsAt"] == nil || body["follows"] != comp.Subscription.ID || body["amountCents"].(float64) != 0 {
 		t.Fatalf("receipt %v, want it to start at the comp's end, follow it, and charge nothing", body)
 	}
-	next := scheduledFor(db, org.Name, false)
+	next := must(scheduledFor(db, org.Name, false))
 	if next == nil || !next.PeriodStart.Equal(end) || next.DefaultPaymentMethod == "" {
 		t.Fatalf("scheduled row %+v, want one starting %s on the card", next, end)
 	}

@@ -204,7 +204,11 @@ func RecordSubscription(ctx context.Context, org *organization.Organization, in 
 	}
 	// A card plan waiting to start at the held plan's end is the subject's next
 	// period already; recording another over it would pay for the same time twice.
-	if waiting := scheduledFor(db, subject, org.TestMode()); waiting != nil {
+	waiting, err := scheduledFor(db, subject, org.TestMode())
+	if err != nil {
+		return nil, saleRefusal{saleUnavailable, "the subscriptions could not be read; nothing was recorded"}
+	}
+	if waiting != nil {
 		return nil, saleRefusal{saleHeld, fmt.Sprintf(
 			"this account's %q plan starts by card on %s (subscription %s); cancel it before recording another plan",
 			subscriptionSlug(waiting), waiting.PeriodStart.UTC().Format(time.DateOnly), waiting.Id())}

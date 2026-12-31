@@ -89,7 +89,16 @@ func remindOrg(ctx context.Context, org *organization.Organization, now time.Tim
 	db := datastore.New(org.Namespaced(ctx))
 	for _, s := range subs {
 		r, ok := reminderFor(org, s, now)
-		if !ok || scheduledFor(db, s.UserId, s.Test) != nil {
+		if !ok {
+			continue
+		}
+		// Unread, no reminder goes out on a guess; the next run asks again.
+		if next, err := scheduledFor(db, s.UserId, s.Test); err != nil {
+			log.Error("Reminders: subscription %s: %v", s.Id(), err)
+			run.Due++
+			run.Failed++
+			continue
+		} else if next != nil {
 			continue
 		}
 		rec, replay, err := idempotencykey.Begin(db, "billing-remind:"+s.Id(), strconv.FormatInt(r.Ends.Unix(), 10)+":"+r.Lead.String())

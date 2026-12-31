@@ -258,7 +258,12 @@ func subscribe(ctx context.Context, org *organization.Organization, in Subscribe
 	// subscription conflict guards because they never touch or replace subscriptions.
 	starts := time.Time{}
 	if !testModeCoupon {
-		if waiting := scheduledFor(db, in.Subject, org.TestMode()); waiting != nil {
+		waiting, err := scheduledFor(db, in.Subject, org.TestMode())
+		if err != nil {
+			abandon()
+			return nil, saleRefusal{saleUnavailable, "the subscriptions could not be read; nothing was charged, try again"}
+		}
+		if waiting != nil {
 			abandon()
 			return nil, saleRefusal{saleHeld, fmt.Sprintf(
 				"this account's %q plan already starts by card on %s (subscription %s); cancel it to buy another",

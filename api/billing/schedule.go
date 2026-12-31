@@ -60,20 +60,19 @@ func followed(s *subscription.Subscription) bool {
 		s.PeriodEnd.After(time.Now())
 }
 
-// scheduledFor is the subject's card plan waiting to start, nil when none waits.
-// A read that fails answers nil, as billingSubscription does: the one-plan rule
-// is then held by the sale lease and the stable processor key.
-func scheduledFor(db *datastore.Datastore, subject string, test bool) *subscription.Subscription {
+// scheduledFor is the subject's card plan waiting to start, nil when none waits,
+// and an error when that could not be read.
+func scheduledFor(db *datastore.Datastore, subject string, test bool) (*subscription.Subscription, error) {
 	subs, err := userSubscriptions(db, subject, test)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	for _, s := range subs {
 		if s.Status == subscription.Scheduled && !strings.EqualFold(strings.TrimSpace(s.ProviderType), "bundle") {
-			return s
+			return s, nil
 		}
 	}
-	return nil
+	return nil, nil
 }
 
 // schedule shapes a freshly started row to open at start on the card it names:
