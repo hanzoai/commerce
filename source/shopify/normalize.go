@@ -141,7 +141,11 @@ func NormalizeProduct(raw []byte, defaultCurrency string) (hub.CanonicalProduct,
 		Status    string `json:"status"`
 		Currency  string `json:"currency"`
 		UpdatedAt string `json:"updated_at"`
-		Images    []struct {
+		Options   []struct {
+			Name   string   `json:"name"`
+			Values []string `json:"values"`
+		} `json:"options"`
+		Images []struct {
 			Src string `json:"src"`
 		} `json:"images"`
 		Variants []struct {
@@ -151,6 +155,9 @@ func NormalizeProduct(raw []byte, defaultCurrency string) (hub.CanonicalProduct,
 			SKU               string  `json:"sku"`
 			Barcode           string  `json:"barcode"`
 			Price             string  `json:"price"`
+			Option1           string  `json:"option1"`
+			Option2           string  `json:"option2"`
+			Option3           string  `json:"option3"`
 			CompareAtPrice    *string `json:"compare_at_price"`
 			InventoryQuantity *int    `json:"inventory_quantity"`
 			// "continue" sells past zero. Whether stock is tracked at all the
@@ -183,6 +190,11 @@ func NormalizeProduct(raw []byte, defaultCurrency string) (hub.CanonicalProduct,
 		}
 	}
 
+	options := []hub.CanonicalOption{}
+	for _, o := range p.Options {
+		options = append(options, hub.CanonicalOption{Name: o.Name, Values: o.Values})
+	}
+	options = chosen(options)
 	vars := make([]hub.CanonicalVariant, 0, len(p.Variants))
 	var firstSKU string
 	var minPrice currency.Cents
@@ -225,6 +237,16 @@ func NormalizeProduct(raw []byte, defaultCurrency string) (hub.CanonicalProduct,
 			Inventory:   inv,
 			Barcode:     strings.TrimSpace(v.Barcode),
 		})
+		if len(options) > 0 {
+			values := [3]string{v.Option1, v.Option2, v.Option3}
+			picked := map[string]string{}
+			for k, o := range options {
+				if k < len(values) && values[k] != "" {
+					picked[o.Name] = values[k]
+				}
+			}
+			vars[len(vars)-1].Options = picked
+		}
 	}
 	desc := p.BodyHTML
 	return hub.CanonicalProduct{
@@ -241,6 +263,7 @@ func NormalizeProduct(raw []byte, defaultCurrency string) (hub.CanonicalProduct,
 		Inventory:   totalInv,
 		Images:      images,
 		Variants:    vars,
+		Options:     options,
 		UpdatedAt:   parseTime(p.UpdatedAt),
 	}, nil
 }
@@ -506,4 +529,13 @@ func NormalizeCustomer(raw []byte) (hub.CanonicalCustomer, error) {
 		MarketingConsent: consent,
 		ConsentUpdatedAt: updatedAt,
 	}, nil
+}
+
+// chosen is options a buyer chooses between: none for the placeholder Shopify
+// gives a product with one variant ("Title": "Default Title").
+func chosen(options []hub.CanonicalOption) []hub.CanonicalOption {
+	if len(options) == 1 && options[0].Name == "Title" && len(options[0].Values) == 1 && options[0].Values[0] == "Default Title" {
+		return []hub.CanonicalOption{}
+	}
+	return options
 }

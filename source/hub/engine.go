@@ -185,6 +185,12 @@ func (e *Engine) IngestProduct(ctx context.Context, orgId, originSourceId string
 	prod.Price = in.PriceCents
 	prod.Available = in.Available
 	prod.Hidden = in.Hidden
+	if in.Options != nil {
+		prod.Options = make([]*product.Option, len(in.Options))
+		for i, o := range in.Options {
+			prod.Options[i] = &product.Option{Name: o.Name, Values: o.Values}
+		}
+	}
 	if in.ManageStock {
 		prod.Inventory = in.Inventory
 	}
@@ -229,6 +235,14 @@ func (e *Engine) IngestProduct(ctx context.Context, orgId, originSourceId string
 		v.Price = cv.PriceCents
 		v.MSRP = cv.MSRPCents
 		v.Available = cv.Available
+		if in.Options != nil {
+			v.Options = []variant.Option{}
+			for _, o := range in.Options {
+				if value, ok := cv.Options[o.Name]; ok {
+					v.Options = append(v.Options, variant.Option{Name: o.Name, Value: value})
+				}
+			}
+		}
 		if cv.ManageStock {
 			v.Inventory = cv.Inventory
 		}

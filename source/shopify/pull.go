@@ -21,10 +21,11 @@ const productsQuery = `query products($after: String) {
 		pageInfo { hasNextPage endCursor }
 		nodes {
 			id title handle descriptionHtml status updatedAt
+			options { name values }
 			media(first: 10) { nodes { preview { image { url } } } }
 			variants(first: 100) {
 				pageInfo { hasNextPage }
-				nodes { id title sku barcode price compareAtPrice inventoryQuantity inventoryPolicy inventoryItem { tracked } }
+				nodes { id title selectedOptions { name value } sku barcode price compareAtPrice inventoryQuantity inventoryPolicy inventoryItem { tracked } }
 			}
 		}
 	}
@@ -37,7 +38,11 @@ type pageInfo struct {
 
 type productNode struct {
 	ID, Title, Handle, DescriptionHTML, Status, UpdatedAt string
-	Media                                                 struct {
+	Options                                               []struct {
+		Name   string
+		Values []string
+	}
+	Media struct {
 		Nodes []struct {
 			Preview *struct {
 				Image *struct{ URL string } `json:"image"`
@@ -50,6 +55,7 @@ type productNode struct {
 			ID, Title, SKU, Barcode, Price string
 			CompareAtPrice                 *string
 			InventoryPolicy                string
+			SelectedOptions                []struct{ Name, Value string }
 			InventoryQuantity              *int
 			InventoryItem                  struct{ Tracked bool }
 		} `json:"nodes"`
@@ -67,6 +73,11 @@ func (n productNode) canonical(cur string) hub.CanonicalProduct {
 			out.Images = append(out.Images, m.Preview.Image.URL)
 		}
 	}
+	out.Options = []hub.CanonicalOption{}
+	for _, o := range n.Options {
+		out.Options = append(out.Options, hub.CanonicalOption{Name: o.Name, Values: o.Values})
+	}
+	out.Options = chosen(out.Options)
 	for i, v := range n.Variants.Nodes {
 		qty := 0
 		managed := v.InventoryItem.Tracked && v.InventoryQuantity != nil && v.InventoryPolicy != "CONTINUE"
@@ -82,6 +93,12 @@ func (n productNode) canonical(cur string) hub.CanonicalProduct {
 		}
 		if v.CompareAtPrice != nil {
 			cv.MSRPCents = ParseMoneyCents(*v.CompareAtPrice, cur)
+		}
+		if len(out.Options) > 0 {
+			cv.Options = map[string]string{}
+			for _, o := range v.SelectedOptions {
+				cv.Options[o.Name] = o.Value
+			}
 		}
 		if i == 0 || price < out.PriceCents {
 			out.PriceCents = price

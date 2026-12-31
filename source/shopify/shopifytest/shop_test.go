@@ -72,7 +72,7 @@ func TestOnlyLoopbackStandsInForShopify(t *testing.T) {
 	for raw, want := range map[string]string{
 		"http://127.0.0.1:9651": "http://127.0.0.1:9651",
 		"https://evil.example":  "",
-		"http://192.0.2.5:9651":  "",
+		"http://192.0.2.5:9651": "",
 		"http://localhost:9651": "",
 		"":                      "",
 	} {

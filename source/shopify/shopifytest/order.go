@@ -199,15 +199,24 @@ func (s *Shop) ProductPayload(id int) map[string]any {
 		}
 		variants := []any{}
 		for _, v := range p.Variants {
-			variants = append(variants, map[string]any{"id": v.ID, "title": v.Title, "sku": v.SKU, "price": v.Price,
-				"inventory_quantity": v.Stock, "inventory_policy": policy(v), "inventory_item_id": v.InventoryItemID})
+			out := map[string]any{"id": v.ID, "title": v.Title, "sku": v.SKU, "price": v.Price,
+				"inventory_quantity": v.Stock, "inventory_policy": policy(v), "inventory_item_id": v.InventoryItemID,
+				"option1": nil, "option2": nil, "option3": nil}
+			for i, o := range selected(p, v) {
+				out["option"+strconv.Itoa(i+1)] = o.(map[string]any)["value"]
+			}
+			variants = append(variants, out)
+		}
+		options := []any{}
+		for i, o := range p.options() {
+			options = append(options, map[string]any{"name": o.Name, "position": i + 1, "values": o.Values})
 		}
 		images := []any{}
 		for _, u := range p.Images {
 			images = append(images, map[string]any{"src": u})
 		}
 		return map[string]any{"id": p.ID, "title": p.Title, "handle": p.Handle, "status": status(p),
-			"body_html": p.Description, "updated_at": p.UpdatedAt, "images": images, "variants": variants}
+			"body_html": p.Description, "updated_at": p.UpdatedAt, "images": images, "options": options, "variants": variants}
 	}
 	return nil
 }

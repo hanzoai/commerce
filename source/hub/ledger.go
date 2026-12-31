@@ -33,6 +33,13 @@ type CanonicalVariant struct {
 	Options     map[string]string `json:"options,omitempty"`
 }
 
+// CanonicalOption is a choice a product is sold in, e.g. Finish: Matte, Gloss.
+// Each variant names its value of it in CanonicalVariant.Options.
+type CanonicalOption struct {
+	Name   string   `json:"name"`
+	Values []string `json:"values"`
+}
+
 // CanonicalProduct is the provider-neutral product representation.
 type CanonicalProduct struct {
 	CanonicalId string             `json:"canonicalId,omitempty"`
@@ -50,6 +57,8 @@ type CanonicalProduct struct {
 	Inventory   int                `json:"inventory"`
 	Images      []string           `json:"images,omitempty"`
 	Variants    []CanonicalVariant `json:"variants,omitempty"`
+	// Options are the product's; nil leaves what commerce holds.
+	Options []CanonicalOption `json:"options,omitempty"`
 	// UpdatedAt is the external store's time of this state.
 	UpdatedAt time.Time `json:"updatedAt,omitempty"`
 }

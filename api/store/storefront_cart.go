@@ -123,6 +123,9 @@ type StoreCartLineItemDTO struct {
 type StoreCartPromotionDTO struct {
 	ID   string `json:"id"`
 	Code string `json:"code,omitempty"`
+	// Applicable is Shopify's answer for this cart; absent when it has not
+	// been asked or did not say.
+	Applicable *bool `json:"applicable,omitempty"`
 }
 
 // StoreCartDTO is the Medusa-compatible storefront cart projection backed by
@@ -141,6 +144,7 @@ type StoreCartDTO struct {
 	Items                    []StoreCartLineItemDTO       `json:"items"`
 	ShippingMethods          []StoreCartShippingMethodDTO `json:"shipping_methods"`
 	Promotions               []StoreCartPromotionDTO      `json:"promotions"`
+	ShopifyEstimate          *StoreShopifyEstimate        `json:"shopify_estimate,omitempty"`
 	PaymentCollection        *StorePaymentCollectionDTO   `json:"payment_collection,omitempty"`
 	Metadata                 map[string]any               `json:"metadata,omitempty"`
 	CreatedAt                string                       `json:"created_at,omitempty"`

@@ -151,7 +151,13 @@ func ownCheckout(c *zip.Ctx, org *organization.Organization) (bool, error) {
 
 func lineRefused(car *cart.Cart, i int, reason string) error {
 	li := car.Items[i]
-	return fmt.Errorf("item %q (%s): %s", li.DisplayName(), lineSource(li), reason)
+	name := li.ProductName
+	if name == "" {
+		name = li.DisplayName()
+	} else if li.VariantName != "" && li.VariantName != name && li.VariantName != "Default Title" {
+		name += ", " + li.VariantName
+	}
+	return fmt.Errorf("item %q (%s): %s", name, lineSource(li), reason)
 }
 
 // shopifyLines is the cart as Shopify's variant ids and quantities. A line with

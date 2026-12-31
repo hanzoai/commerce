@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -63,16 +64,43 @@ type Product struct {
 	Images      []string  `json:"images,omitempty"`
 	UpdatedAt   string    `json:"updatedAt,omitempty"`
 	Variants    []Variant `json:"variants"`
+	// Options are the names of the choices, in order; a variant holds its
+	// values. None is Shopify's placeholder.
+	Options []string `json:"options,omitempty"`
+}
+
+// option is one choice of a product with the values its variants take.
+type option struct {
+	Name   string
+	Values []string
+}
+
+func (p Product) options() []option {
+	if len(p.Options) == 0 {
+		return []option{{"Title", []string{"Default Title"}}}
+	}
+	out := make([]option, len(p.Options))
+	for i, name := range p.Options {
+		out[i].Name = name
+		for _, v := range p.Variants {
+			if i < len(v.Values) && !slices.Contains(out[i].Values, v.Values[i]) {
+				out[i].Values = append(out[i].Values, v.Values[i])
+			}
+		}
+	}
+	return out
 }
 
 // Variant is one sellable variant. Stock bounds what a cart can hold.
 type Variant struct {
-	ID              int    `json:"id"`
-	Title           string `json:"title"`
-	SKU             string `json:"sku"`
-	Price           string `json:"price"`
-	Stock           int    `json:"stock"`
-	InventoryItemID int    `json:"inventoryItemId,omitempty"`
+	ID    int    `json:"id"`
+	Title string `json:"title"`
+	// Values are its choice of each of the product's options.
+	Values          []string `json:"values,omitempty"`
+	SKU             string   `json:"sku"`
+	Price           string   `json:"price"`
+	Stock           int      `json:"stock"`
+	InventoryItemID int      `json:"inventoryItemId,omitempty"`
 	// Levels is the stock by location; none means all of Stock at the first.
 	Levels map[int]int `json:"levels,omitempty"`
 	// Untracked stock is not counted; Oversell sells past zero.
@@ -346,6 +374,10 @@ func nodes(v []any) map[string]any {
 }
 
 func productNode(p Product) map[string]any {
+	options := []any{}
+	for _, o := range p.options() {
+		options = append(options, map[string]any{"name": o.Name, "values": o.Values})
+	}
 	media := []any{}
 	for _, u := range p.Images {
 		media = append(media, map[string]any{"preview": map[string]any{"image": map[string]any{"url": u}}})
@@ -353,11 +385,11 @@ func productNode(p Product) map[string]any {
 	variants := []any{}
 	for _, v := range p.Variants {
 		variants = append(variants, map[string]any{"id": gid("ProductVariant", v.ID), "title": v.Title, "sku": v.SKU,
-			"price": v.Price, "inventoryQuantity": v.Stock, "inventoryPolicy": strings.ToUpper(policy(v)), "inventoryItem": map[string]any{"tracked": !v.Untracked}})
+			"price": v.Price, "selectedOptions": selected(p, v), "inventoryQuantity": v.Stock, "inventoryPolicy": strings.ToUpper(policy(v)), "inventoryItem": map[string]any{"tracked": !v.Untracked}})
 	}
 	return map[string]any{"id": gid("Product", p.ID), "title": p.Title, "handle": p.Handle,
 		"descriptionHtml": p.Description, "status": strings.ToUpper(status(p)), "updatedAt": p.UpdatedAt,
-		"media": map[string]any{"nodes": media}, "variants": nodes(variants)}
+		"media": map[string]any{"nodes": media}, "options": options, "variants": nodes(variants)}
 }
 
 func status(p Product) string {
@@ -405,10 +437,12 @@ func (s *Shop) storefront(w http.ResponseWriter, r *http.Request) {
 		}
 		if qty > 0 {
 			cart.Lines = append(cart.Lines, Line{Variant: v.ID, Quantity: qty})
-			held = append(held, map[string]any{"quantity": qty, "merchandise": map[string]any{"id": l.MerchandiseID}})
+			held = append(held, map[string]any{"quantity": qty, "merchandise": map[string]any{"id": l.MerchandiseID},
+				"cost": map[string]any{"amountPerQuantity": map[string]any{"amount": v.Price, "currencyCode": s.data.Currency}}})
 		}
 	}
 	s.carts = append(s.carts, cart)
+	codes, total := s.discounted(cart)
 	scheme, host, at := "http://", r.Host, s.At
 	if r.TLS != nil || strings.HasSuffix(host, ".myshopify.com") {
 		scheme = "https://"
@@ -418,7 +452,43 @@ func (s *Shop) storefront(w http.ResponseWriter, r *http.Request) {
 	}
 	reply(w, map[string]any{"data": map[string]any{"cartCreate": map[string]any{
 		"cart": map[string]any{"id": "gid://shopify/Cart/" + cart.ID, "checkoutUrl": scheme + host + at + "/cart/c/" + cart.ID,
-			"lines": map[string]any{"nodes": held}},
+			"lines": map[string]any{"nodes": held}, "discountCodes": codes,
+			"cost": map[string]any{"totalAmount": map[string]any{"amount": money(total), "currencyCode": s.data.Currency}}},
 		"userErrors": errs, "warnings": warnings,
 	}}})
+}
+
+func selected(p Product, v Variant) []any {
+	out := []any{}
+	for i, o := range p.options() {
+		value := o.Values
+		if len(p.Options) > 0 && i < len(v.Values) {
+			value = []string{v.Values[i]}
+		}
+		if len(value) > 0 {
+			out = append(out, map[string]any{"name": o.Name, "value": value[0]})
+		}
+	}
+	return out
+}
+
+// discounted answers each code of a cart with whether it applies, and what the
+// cart costs with the first that does.
+func (s *Shop) discounted(c Cart) ([]any, int) {
+	total := 0
+	for _, l := range c.Lines {
+		if v := s.variant(l.Variant); v != nil {
+			total += cents(v.Price) * l.Quantity
+		}
+	}
+	codes, off := []any{}, 0
+	for _, code := range c.Codes {
+		i := slices.IndexFunc(s.data.Discounts, func(d Discount) bool { return !d.Disabled && strings.EqualFold(d.Code, code) })
+		codes = append(codes, map[string]any{"code": code, "applicable": i >= 0})
+		if i >= 0 && off == 0 {
+			d := s.data.Discounts[i]
+			off = min(total, cents(d.Amount)+int(float64(total)*d.Percentage+0.5))
+		}
+	}
+	return codes, total - off
 }

@@ -238,6 +238,8 @@ func projectStoreCart(ctx context.Context, org *organization.Organization, db *d
 		})
 	}
 
+	estimate := shopifyEstimate(ctx, org, db, car, promotions)
+
 	var publicMeta map[string]any
 	for k, v := range car.Metadata {
 		if strings.HasPrefix(k, "_") {
@@ -273,6 +275,7 @@ func projectStoreCart(ctx context.Context, org *organization.Organization, db *d
 		Items:                    items,
 		ShippingMethods:          shippingMethods,
 		Promotions:               promotions,
+		ShopifyEstimate:          estimate,
 		PaymentCollection:        projectPaymentCollection(ctx, org, car, readStoredPaymentCollection(car)),
 		Metadata:                 publicMeta,
 		OriginalItemTotal:        lineSub,
