@@ -18,7 +18,8 @@ export function codeNotice(estimate: ShopifyEstimate | undefined, codes: Code[])
     estimate?.available && estimate.discount_total !== undefined && estimate.total !== undefined && estimate.currency_code
       ? { discount: estimate.discount_total, total: estimate.total, currency_code: estimate.currency_code }
       : null
-  // No figure, and some code Shopify has not turned down: it is settled there.
-  const atCheckout = !!estimate && !figures && codes.length > rejected.length
-  return { rejected, figures, atCheckout }
+  // No figure, and some code Shopify has not turned down: whether it is good is
+  // not known here, so nothing may be said to be applied.
+  const unchecked = !!estimate && !figures && codes.length > rejected.length
+  return { rejected, figures, unchecked, applied: !unchecked && !rejected.length }
 }

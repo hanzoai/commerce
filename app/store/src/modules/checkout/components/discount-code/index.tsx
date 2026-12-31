@@ -110,7 +110,7 @@ const DiscountCode: React.FC<DiscountCodeProps> = ({ cart }) => {
           <div className="w-full flex items-center">
             <div className="flex flex-col w-full">
               <Heading className="txt-medium mb-2">
-                Promotion(s){notice.rejected.length ? "" : " applied"}:
+                Promotion(s){notice.applied ? " applied" : ""}:
               </Heading>
 
               {promotions.map((promotion) => {
@@ -193,9 +193,9 @@ const DiscountCode: React.FC<DiscountCodeProps> = ({ cart }) => {
                   </div>
                 </div>
               )}
-              {notice.atCheckout && (
+              {notice.unchecked && (
                 <Text className="txt-small mt-2" data-testid="discount-at-checkout">
-                  Your code will be applied at checkout.
+                  Your code will be checked at checkout.
                 </Text>
               )}
             </div>

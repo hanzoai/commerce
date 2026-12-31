@@ -50,11 +50,16 @@ func shopifyEstimate(ctx context.Context, org *organization.Organization, db *da
 	if len(codes) == 0 || org == nil || car.Status == cart.Ordered {
 		return nil
 	}
+	// Where the shop cannot be read, whether Shopify sells it is not known:
+	// answer "no figure", which claims nothing about the code.
+	none := &StoreShopifyEstimate{}
 	sellers, err := hub.ShopifySellers(ctx, org.Name)
-	if err != nil || len(sellers) == 0 {
+	if err != nil {
+		return none
+	}
+	if len(sellers) == 0 {
 		return nil
 	}
-	none := &StoreShopifyEstimate{}
 	if len(sellers) != 1 || sellers[0].Status != hub.StatusActive {
 		return none
 	}
