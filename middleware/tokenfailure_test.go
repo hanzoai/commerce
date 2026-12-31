@@ -29,12 +29,12 @@ func TestTokenFailureStatus(t *testing.T) {
 		t.Errorf("malformed token: status %d, want 401", status)
 	}
 
-	cause := errors.New("pq: connection refused at 10.0.0.1:5432")
+	cause := errors.New("pq: connection refused at 192.0.2.1:5432")
 	status, msg := tokenFailure(good, cause)
 	if status != 503 {
 		t.Errorf("database failure: status %d, want 503", status)
 	}
-	if strings.Contains(msg, "10.0.0.1") {
+	if strings.Contains(msg, "192.0.2.1") {
 		t.Errorf("the cause reaches the client: %q", msg)
 	}
 }
