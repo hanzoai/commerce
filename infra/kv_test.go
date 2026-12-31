@@ -7,12 +7,15 @@
 package infra
 
 import (
+	"bytes"
 	"context"
+	"net"
 	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
+	kv "github.com/hanzokv/go/v9"
 	"hanzo.ai/commerce/store"
 )
 
@@ -169,8 +172,12 @@ func TestKVBackendSelection(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewKVClientFromURL(valid): %v", err)
 	}
-	if _, ok := ext.backend.(*externalBackend); !ok {
+	eb, ok := ext.backend.(*externalBackend)
+	if !ok {
 		t.Fatalf("KV_URL set must select external Hanzo KV, got %T", ext.backend)
+	}
+	if eb.useNativeCAS {
+		t.Fatal("kv:// URL must not enable native ZAP CAS")
 	}
 	_ = ext.Close()
 
@@ -257,5 +264,108 @@ func TestLockMutualExclusion(t *testing.T) {
 	// section (race detector + the held-lock invariant cover correctness).
 	if acquired < 1 {
 		t.Fatalf("no goroutine acquired the lock")
+	}
+}
+
+func TestIsZAPKVURL(t *testing.T) {
+	for _, u := range []string{
+		"zap+pq://127.0.0.1:9182",
+		"zap+purepq://127.0.0.1:9182/0?tls_dir=/etc/hanzo/pq-zap-tls",
+		"zap://127.0.0.1:9182",
+		"  ZAP+PQ://127.0.0.1:9182  ",
+	} {
+		if !isZAPKVURL(u) {
+			t.Fatalf("isZAPKVURL(%q) = false, want true", u)
+		}
+	}
+	for _, u := range []string{
+		"kv://127.0.0.1:6379",
+		"kvs://127.0.0.1:6379",
+		"unix:///tmp/kv.sock",
+		"",
+	} {
+		if isZAPKVURL(u) {
+			t.Fatalf("isZAPKVURL(%q) = true, want false", u)
+		}
+	}
+}
+
+type captureCmdHook struct {
+	mu      sync.Mutex
+	calls   [][]any
+	replyFn func(args []any) int64
+}
+
+func (h *captureCmdHook) DialHook(next kv.DialHook) kv.DialHook {
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		return next(ctx, network, addr)
+	}
+}
+
+func (h *captureCmdHook) ProcessHook(_ kv.ProcessHook) kv.ProcessHook {
+	return func(_ context.Context, cmd kv.Cmder) error {
+		args := cmd.Args()
+		cp := make([]any, len(args))
+		copy(cp, args)
+		h.mu.Lock()
+		h.calls = append(h.calls, cp)
+		h.mu.Unlock()
+		if raw, ok := cmd.(*kv.Cmd); ok {
+			raw.SetVal(h.replyFn(args))
+		}
+		return nil
+	}
+}
+
+func (h *captureCmdHook) ProcessPipelineHook(next kv.ProcessPipelineHook) kv.ProcessPipelineHook {
+	return next
+}
+
+// TestExternalBackendNativeCASCommands verifies that zap*:// backends issue
+// native CASDEL and CASEXTEND commands over binary ZAP with zero Lua scripts.
+func TestExternalBackendNativeCASCommands(t *testing.T) {
+	hook := &captureCmdHook{
+		replyFn: func(args []any) int64 {
+			if len(args) >= 3 {
+				if want, ok := args[2].([]byte); ok && bytes.Equal(want, []byte("tok-ok")) {
+					return 1
+				}
+			}
+			return 0
+		},
+	}
+	client := kv.NewClient(&kv.Options{Addr: "127.0.0.1:9182"})
+	t.Cleanup(func() { _ = client.Close() })
+	client.AddHook(hook)
+
+	backend := &externalBackend{c: client, useNativeCAS: true}
+
+	ok, err := backend.compareAndDelete("lock:order", []byte("tok-ok"))
+	if err != nil || !ok {
+		t.Fatalf("compareAndDelete(match) = (%v, %v), want (true, nil)", ok, err)
+	}
+	ok, err = backend.compareAndDelete("lock:order", []byte("tok-stale"))
+	if err != nil || ok {
+		t.Fatalf("compareAndDelete(mismatch) = (%v, %v), want (false, nil)", ok, err)
+	}
+	ok, err = backend.compareAndExtend("lock:order", []byte("tok-ok"), 5*time.Second)
+	if err != nil || !ok {
+		t.Fatalf("compareAndExtend(match) = (%v, %v), want (true, nil)", ok, err)
+	}
+	ok, err = backend.compareAndExtend("lock:order", []byte("tok-stale"), 5*time.Second)
+	if err != nil || ok {
+		t.Fatalf("compareAndExtend(mismatch) = (%v, %v), want (false, nil)", ok, err)
+	}
+
+	hook.mu.Lock()
+	defer hook.mu.Unlock()
+	if len(hook.calls) != 4 {
+		t.Fatalf("recorded %d commands, want 4", len(hook.calls))
+	}
+	if hook.calls[0][0] != "CASDEL" || hook.calls[0][1] != "lock:order" {
+		t.Fatalf("call[0] = %v, want [CASDEL lock:order ...]", hook.calls[0])
+	}
+	if hook.calls[2][0] != "CASEXTEND" || hook.calls[2][1] != "lock:order" || hook.calls[2][3] != int64(5000) {
+		t.Fatalf("call[2] = %v, want [CASEXTEND lock:order tok-ok 5000]", hook.calls[2])
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	kv "github.com/hanzokv/go/v9"
@@ -111,8 +112,25 @@ var (
 	casExtendScript = kv.NewScript(`if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("pexpire", KEYS[1], ARGV[2]) else return 0 end`)
 )
 
+// isZAPKVURL reports whether kvURL uses Hanzo's native binary ZAP KV transport
+// (zap+pq://, zap+purepq://, or zap://) targeting hanzod's embedded Quasar
+// ZapDB KV (:9182).
+func isZAPKVURL(kvURL string) bool {
+	u := strings.ToLower(strings.TrimSpace(kvURL))
+	return strings.HasPrefix(u, "zap+pq://") ||
+		strings.HasPrefix(u, "zap+purepq://") ||
+		strings.HasPrefix(u, "zap://")
+}
+
 // externalBackend is the external Hanzo KV engine over the kv-go client.
-type externalBackend struct{ c *kv.Client }
+// When useNativeCAS is true (zap+pq://, zap+purepq://, zap://), atomic lock
+// release/extend issue native CASDEL / CASEXTEND commands over binary ZAP
+// (zero Lua); legacy kv:// / kvs:// RESP backends use casDelScript /
+// casExtendScript.
+type externalBackend struct {
+	c            *kv.Client
+	useNativeCAS bool
+}
 
 func (r *externalBackend) get(k string) ([]byte, error) {
 	v, err := r.c.Get(context.Background(), k).Bytes()
@@ -133,14 +151,30 @@ func (r *externalBackend) setNX(k string, v []byte, ttl time.Duration) (bool, er
 	return r.c.SetNX(context.Background(), k, v, ttl).Result()
 }
 func (r *externalBackend) compareAndDelete(k string, want []byte) (bool, error) {
-	n, err := casDelScript.Run(context.Background(), r.c, []string{k}, want).Int()
+	ctx := context.Background()
+	if r.useNativeCAS {
+		n, err := r.c.Do(ctx, "CASDEL", k, want).Int()
+		if err != nil {
+			return false, err
+		}
+		return n == 1, nil
+	}
+	n, err := casDelScript.Run(ctx, r.c, []string{k}, want).Int()
 	if err != nil {
 		return false, err
 	}
 	return n == 1, nil
 }
 func (r *externalBackend) compareAndExtend(k string, want []byte, ttl time.Duration) (bool, error) {
-	n, err := casExtendScript.Run(context.Background(), r.c, []string{k}, want, ttl.Milliseconds()).Int()
+	ctx := context.Background()
+	if r.useNativeCAS {
+		n, err := r.c.Do(ctx, "CASEXTEND", k, want, ttl.Milliseconds()).Int()
+		if err != nil {
+			return false, err
+		}
+		return n == 1, nil
+	}
+	n, err := casExtendScript.Run(ctx, r.c, []string{k}, want, ttl.Milliseconds()).Int()
 	if err != nil {
 		return false, err
 	}
@@ -178,21 +212,30 @@ func NewKVClientFromStore(cfg *KVConfig, s *store.Store) *KVClient {
 }
 
 // NewKVClientFromURL backs the client with an external Hanzo KV instance reached
-// over kvURL (kv://[:pass@]host:port[/db], or kvs:// for TLS) — the KV_URL
-// selection. The method set is identical to the Base-backed client, so every
+// over kvURL — supporting Pure-PQ binary ZAP (zap+pq:// / zap+purepq:// to
+// hanzod's embedded Quasar ZapDB KV on :9182, using native CASDEL / CASEXTEND
+// with zero Lua) alongside kv://[:pass@]host:port[/db], kvs:// (TLS), and
+// unix://. The method set is identical to the Base-backed client, so every
 // caller is unchanged. A malformed URL is a FAIL-CLOSED config error, never a
 // silent fallback to Base.
 //
-// SCHEME (kv-go v9.22.0): only kv://, kvs:// and unix:// parse. The legacy
-// redis:// / rediss:// schemes were REMOVED upstream, so any deployment still
-// setting KV_URL=redis://… fails closed at boot (commerce.go turns this error
-// into "commerce: invalid KV_URL"). Operator config must move to kv://.
+// SCHEME (kv-go v9.22+): zap+pq://, zap+purepq://, zap:// (kv-go v9.23+),
+// kv://, kvs://, and unix:// parse. The legacy redis:// / rediss:// schemes
+// fail closed at boot (commerce.go turns this error into "commerce: invalid
+// KV_URL").
 func NewKVClientFromURL(cfg *KVConfig, kvURL string) (*KVClient, error) {
 	opts, err := kv.ParseURL(kvURL)
 	if err != nil {
 		return nil, fmt.Errorf("kv: parse KV_URL: %w", err)
 	}
-	return &KVClient{config: cfg, backend: &externalBackend{c: kv.NewClient(opts)}, owns: true}, nil
+	return &KVClient{
+		config: cfg,
+		backend: &externalBackend{
+			c:            kv.NewClient(opts),
+			useNativeCAS: isZAPKVURL(kvURL),
+		},
+		owns: true,
+	}, nil
 }
 
 // key returns the full key with prefix.
