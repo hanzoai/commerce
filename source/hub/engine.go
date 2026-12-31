@@ -589,6 +589,9 @@ func (e *Engine) IngestCustomer(ctx context.Context, orgId, originSourceId strin
 		u.Metadata["source_"+originSourceId+"_id"] = in.ExternalId
 	}
 	if isNew {
+		if originSourceId != "" {
+			u.Metadata[syncedFrom] = originSourceId
+		}
 		if err := u.Create(); err != nil {
 			return nil, false, err
 		}

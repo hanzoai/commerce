@@ -297,6 +297,9 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 	src.OrgId = in.OrgId
 	src.Provider = in.Provider
 	src.Shop = in.Shop
+	if !bound {
+		src.ConnectedAt = time.Now().UTC()
+	}
 	// A connected shop belongs to one app; one no longer connected, to none.
 	if !bound {
 		src.App = ""
@@ -626,6 +629,9 @@ func DisconnectSource(ctx context.Context, orgId, sourceId, status string) error
 		src.PixelKey, src.PixelExternalId, src.WebhookURL = "", "", ""
 	}
 	src.Status = status
+	if status == StatusUninstalled {
+		src.UninstalledAt = time.Now().UTC()
+	}
 	src.SealedCredential = ""
 	src.Writes = nil
 	src.LastSyncedAt = time.Now().UTC()

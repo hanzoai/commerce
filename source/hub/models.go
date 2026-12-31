@@ -211,9 +211,13 @@ type StoreSource struct {
 	App             string `json:"app,omitempty"`
 	PixelKey        string `json:"pixelKey,omitempty"`
 	PixelExternalId string `json:"pixelExternalId,omitempty"`
-	PlanHandle      string `json:"planHandle,omitempty"`
-	PlanActive      bool   `json:"planActive,omitempty"`
-	EndpointURL     string `json:"endpointUrl,omitempty"`
+	// ConnectedAt is when the current connection began; UninstalledAt when the
+	// store last removed the app.
+	ConnectedAt   time.Time `json:"connectedAt,omitempty"`
+	UninstalledAt time.Time `json:"uninstalledAt,omitempty"`
+	PlanHandle    string    `json:"planHandle,omitempty"`
+	PlanActive    bool      `json:"planActive,omitempty"`
+	EndpointURL   string    `json:"endpointUrl,omitempty"`
 
 	// SealedCredential holds AES-256-GCM encrypted per-store secret material
 	// (Shopify offline token, Woo per-shop HMAC secret, optional REST credentials).

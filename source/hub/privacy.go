@@ -22,54 +22,24 @@ import (
 // What Shopify's privacy topics ask for. Personal data is overwritten before a
 // record is deleted: a deletion that only marks would keep it.
 
-// EraseCustomer removes one customer's personal data from the org: the
-// customer record, their orders (by id, by email, and any the store lists),
-// those orders' carts, and queued writes that name them.
+// EraseCustomer removes one customer's personal data as the store of sourceId
+// knows them: that store's orders (by id, by email, and any it lists), their
+// carts, the customer record it brought, and writes queued to it that name
+// them. A record the organization already had is kept, and so is every other
+// store's.
 func (e *Engine) EraseCustomer(ctx context.Context, orgId, sourceId, idOrGuest, email string, orderIds ...string) (int, error) {
 	db, err := OrgDB(ctx, orgId)
 	if err != nil {
 		return 0, err
 	}
+	orders, users, err := shopRecords(db, sourceId, idOrGuest, email, orderIds)
+	if err != nil {
+		return 0, err
+	}
 	email = strings.ToLower(strings.TrimSpace(email))
-	if guest, ok := strings.CutPrefix(idOrGuest, "guest:"); ok {
-		orderIds, idOrGuest = append(orderIds, guest), ""
-	}
-	users := []*user.User{}
-	if cid, ok := ResolveCanonicalID(db, sourceId, EntityCustomer, idOrGuest); ok {
-		u := user.New(db)
-		if u.GetById(cid) == nil {
-			users = append(users, u)
-			if email == "" {
-				email = strings.ToLower(u.Email)
-			}
-		}
-	}
-	orders := map[string]*order.Order{}
-	for _, ext := range orderIds {
-		if cid, ok := ResolveCanonicalID(db, sourceId, EntityOrder, ext); ok {
-			if o, err := loadOrder(db, cid); err == nil {
-				orders[o.Id()] = o
-				if email == "" {
-					email = strings.ToLower(o.Email)
-				}
-			}
-		}
-	}
-	if email != "" {
-		byEmail := []*user.User{}
-		_, _ = db.Query("user").Filter("Email=", email).GetAll(&byEmail)
-		for _, r := range byEmail {
-			u := user.New(db)
-			if u.GetById(r.Id_) == nil {
-				users = append(users, u)
-			}
-		}
-		found := []*order.Order{}
-		_, _ = db.Query("order").Filter("Email=", email).GetAll(&found)
-		for _, r := range found {
-			if o, err := loadOrder(db, r.Id_); err == nil {
-				orders[o.Id()] = o
-			}
+	for _, o := range orders {
+		if email == "" {
+			email = strings.ToLower(o.Email)
 		}
 	}
 	erased := 0
@@ -79,12 +49,13 @@ func (e *Engine) EraseCustomer(ctx context.Context, orgId, sourceId, idOrGuest, 
 		}
 		erased++
 	}
-	seen := map[string]bool{}
 	for _, u := range users {
-		if seen[u.Id()] {
-			continue
+		if email == "" {
+			email = strings.ToLower(u.Email)
 		}
-		seen[u.Id()] = true
+		if !brought(sourceId, u) {
+			continue // the organization's own
+		}
 		if err := eraseUser(u); err != nil {
 			return erased, err
 		}
@@ -92,7 +63,7 @@ func (e *Engine) EraseCustomer(ctx context.Context, orgId, sourceId, idOrGuest, 
 	}
 	if email != "" {
 		jobs := []*OutboundJob{}
-		_, _ = db.Query("source-outbound-job").GetAll(&jobs)
+		_, _ = db.Query("source-outbound-job").Filter("SourceId=", sourceId).GetAll(&jobs)
 		for _, j := range jobs {
 			if strings.Contains(strings.ToLower(j.Payload), email) {
 				j.Init(db)
@@ -189,7 +160,7 @@ func (e *Engine) PurgeSource(ctx context.Context, orgId, sourceId string) error 
 		if m.SourceId != sourceId || shared[m.EntityKind+"/"+m.CanonicalId] {
 			continue
 		}
-		if err := purge(db, m.EntityKind, m.CanonicalId); err != nil {
+		if err := purge(db, sourceId, m.EntityKind, m.CanonicalId); err != nil {
 			return err
 		}
 	}
@@ -205,11 +176,11 @@ func (e *Engine) PurgeSource(ctx context.Context, orgId, sourceId string) error 
 	})
 }
 
-func purge(db *datastore.Datastore, kind, id string) error {
+func purge(db *datastore.Datastore, sourceId, kind, id string) error {
 	switch kind {
 	case EntityCustomer:
 		u := user.New(db)
-		if u.GetById(id) == nil {
+		if u.GetById(id) == nil && brought(sourceId, u) {
 			return eraseUser(u)
 		}
 	case EntityProduct:

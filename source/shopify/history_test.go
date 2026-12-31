@@ -191,6 +191,9 @@ func TestAShopRedactRemovesTheShop(t *testing.T) {
 	}
 	e.local("OURS")
 	e.ok("app/uninstalled", map[string]any{"myshopify_domain": roShop})
+	if code, _, err := e.shop.Deliver(shopifytest.Delivery{Topic: "app/uninstalled", Payload: map[string]any{"myshopify_domain": roShop}}); err != nil || code != 200 {
+		t.Fatal(code, err)
+	}
 	e.ok("shop/redact", map[string]any{"shop_domain": roShop})
 	count := func(kind string) int {
 		rows := []map[string]any{}

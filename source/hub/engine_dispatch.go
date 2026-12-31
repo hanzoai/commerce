@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strings"
 	"time"
 
 	"hanzo.ai/commerce/datastore"
@@ -76,7 +75,8 @@ func (e *Engine) DeleteExternalEntity(ctx context.Context, orgId, originSourceId
 		}
 	case EntityCustomer:
 		u := user.New(orgDB)
-		if err := u.GetById(cid); err == nil {
+		// The organization's own record outlives the store's.
+		if err := u.GetById(cid); err == nil && brought(originSourceId, u) {
 			_ = u.Delete()
 		}
 	case EntityCoupon:
@@ -94,73 +94,32 @@ func (e *Engine) DeleteExternalEntity(ctx context.Context, orgId, originSourceId
 	return nil
 }
 
-// ExportCustomer gathers all synced customer + order records for a GDPR data request.
-func (e *Engine) ExportCustomer(ctx context.Context, orgId, sourceId, idOrGuest, email string) (map[string]any, error) {
-	orgDB, err := OrgDB(ctx, orgId)
+// ExportCustomer is what the organization holds of one customer of the store of
+// sourceId: what that store synced, and nothing else of theirs.
+func (e *Engine) ExportCustomer(ctx context.Context, orgId, sourceId, idOrGuest, email string, orderIds ...string) (map[string]any, error) {
+	db, err := OrgDB(ctx, orgId)
 	if err != nil {
 		return nil, err
 	}
-	email = strings.ToLower(strings.TrimSpace(email))
-	outCust := make([]map[string]any, 0)
-	outOrders := make([]map[string]any, 0)
-
-	if idOrGuest != "" && sourceId != "" && !strings.HasPrefix(idOrGuest, "guest:") {
-		if cid, ok := ResolveCanonicalID(orgDB, sourceId, EntityCustomer, idOrGuest); ok {
-			u := user.New(orgDB)
-			if err := u.GetById(cid); err == nil {
-				if email == "" {
-					email = u.Email
-				}
-				outCust = append(outCust, map[string]any{
-					"id":       u.Id(),
-					"email":    u.Email,
-					"metadata": u.Metadata,
-				})
-			}
-		}
+	orders, users, err := shopRecords(db, sourceId, idOrGuest, email, orderIds)
+	if err != nil {
+		return nil, err
 	}
-	if email != "" && len(outCust) == 0 {
-		users := make([]*user.User, 0)
-		_, _ = orgDB.Query("user").Filter("Email=", email).GetAll(&users)
-		for _, u := range users {
-			outCust = append(outCust, map[string]any{
-				"id":       u.Id_,
-				"email":    u.Email,
-				"metadata": u.Metadata,
-			})
-		}
+	customers := make([]map[string]any, 0, len(users))
+	for _, u := range users {
+		customers = append(customers, map[string]any{"id": u.Id(), "email": u.Email, "first_name": u.FirstName,
+			"last_name": u.LastName, "marketing_consent": u.Metadata["marketing_consent"]})
 	}
-	if email != "" {
-		orders := make([]*order.Order, 0)
-		_, _ = orgDB.Query("order").Filter("Email=", email).GetAll(&orders)
-		for _, o := range orders {
-			outOrders = append(outOrders, map[string]any{
-				"id":       o.Id_,
-				"total":    o.Total,
-				"currency": o.Currency,
-				"status":   o.Status,
-			})
+	held := make([]map[string]any, 0, len(orders))
+	for _, o := range orders {
+		lines := make([]map[string]any, 0, len(o.Items))
+		for _, li := range o.Items {
+			lines = append(lines, map[string]any{"product": li.ProductName, "variant": li.VariantName, "quantity": li.Quantity, "price": li.Price})
 		}
+		held = append(held, map[string]any{"id": o.Id(), "number": o.Number, "email": o.Email, "total": o.Total,
+			"currency": o.Currency, "status": o.Status, "shipping_address": o.ShippingAddress, "items": lines})
 	}
-	if strings.HasPrefix(idOrGuest, "guest:") && sourceId != "" {
-		extOrderID := strings.TrimPrefix(idOrGuest, "guest:")
-		if cid, ok := ResolveCanonicalID(orgDB, sourceId, EntityOrder, extOrderID); ok {
-			o := order.New(orgDB)
-			if err := o.GetById(cid); err == nil {
-				outOrders = append(outOrders, map[string]any{
-					"id":       o.Id(),
-					"total":    o.Total,
-					"currency": o.Currency,
-					"status":   o.Status,
-				})
-			}
-		}
-	}
-	return map[string]any{
-		"org":       orgId,
-		"customers": outCust,
-		"orders":    outOrders,
-	}, nil
+	return map[string]any{"org": orgId, "customers": customers, "orders": held}, nil
 }
 
 func (e *Engine) enqueueAndDeliver(ctx context.Context, orgDB *datastore.Datastore, dst *StoreSource, op, entityKind, canonicalID, extID, sku string, payload any, hash string) error {
