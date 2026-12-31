@@ -93,7 +93,12 @@ func (d *Driver) fresh(ctx context.Context, src *hub.StoreSource, creds hub.Sour
 // renewed returns a token other than rejected, spending the refresh token once
 // unless another caller already has.
 func (d *Driver) renewed(ctx context.Context, src *hub.StoreSource, creds hub.SourceCredentials, rejected string) (hub.SourceCredentials, error) {
-	if creds.RefreshToken == "" {
+	switch {
+	case creds.RefreshToken != "":
+	case creds.AccessToken != "":
+		// A token spent and nothing to renew it from: the app must be reopened.
+		return creds, hub.ErrReconnect
+	default:
 		return creds, errNoToken
 	}
 	d.renew.Lock()
@@ -145,7 +150,10 @@ func (d *Driver) spend(ctx context.Context, src *hub.StoreSource, creds hub.Sour
 		if err = call(next.AccessToken); !errors.Is(err, errUnauthorized) {
 			return err
 		}
+		// Refused though just granted: there is nothing left to renew from, so
+		// the next open of the app exchanges its session token afresh.
 		creds = next
+		creds.RefreshToken = ""
 	}
 	if held, getErr := hub.GetSource(ctx, src.OrgId, src.SourceId); getErr == nil {
 		creds.ExpiresAt = time.Unix(1, 0)

@@ -296,6 +296,9 @@ func (s *Service) handlePixelOff(c *zip.Ctx) error {
 	if err == nil && creds.AccessToken == "" {
 		err = errNoToken
 	}
+	if errors.Is(err, hub.ErrReconnect) {
+		return failed(http.StatusBadGateway, "Shopify no longer accepts Hanzo's token. Open the app again to reconnect. The pixel is still on.", err)
+	}
 	if err != nil {
 		return failed(http.StatusBadGateway, stillOn, err)
 	}

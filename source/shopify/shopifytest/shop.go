@@ -192,6 +192,9 @@ type Shop struct {
 	thenDown      bool
 	down          bool
 	captured      []json.RawMessage
+	// Exchanged is the access token a session token is exchanged for, when it
+	// differs from the one a refresh gives.
+	Exchanged string
 	// OnGrant runs while a token is being granted, for what happens meanwhile.
 	OnGrant func(grantType string)
 	// Throttle answers that many Admin calls with THROTTLED first.
@@ -370,7 +373,11 @@ func (s *Shop) token(w http.ResponseWriter, r *http.Request) {
 	if during != nil {
 		during(req.GrantType)
 	}
-	reply(w, map[string]any{"access_token": "shpat_double", "refresh_token": "shprt_double", "expires_in": 3600})
+	access := "shpat_double"
+	if req.GrantType == "urn:ietf:params:oauth:grant-type:token-exchange" && s.Exchanged != "" {
+		access = s.Exchanged
+	}
+	reply(w, map[string]any{"access_token": access, "refresh_token": "shprt_double", "expires_in": 3600})
 }
 
 func gid(kind string, id int) string { return "gid://shopify/" + kind + "/" + strconv.Itoa(id) }
