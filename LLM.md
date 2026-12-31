@@ -121,10 +121,13 @@ three ways to spell one:
   application of the org that serves a storefront, managed by an org admin at
   `/v1/store/token?application=<slug>` (POST mints or replaces that one, GET lists
   applications, DELETE revokes; no application is the org's first key, named
-  `storefront`). Consumed as `HANZO_COMMERCE_STOREFRONT_TOKEN`. Org-bound, Published
-  scope only, NOT bound to a store: an org's stores share its catalogue. A revoked
-  key still reads the public catalogue on the org's own verified host, as any
-  stale storefront key does.
+  `storefront`). Which key an application holds is its own `storefront-key`
+  record, written only by mint and revoke, so saving an org cannot touch it.
+  Consumed as `HANZO_COMMERCE_STOREFRONT_TOKEN`. Org-bound, Published scope only,
+  NOT bound to a store: an org's stores share its catalogue. A revoked key counts
+  as no key: on the org's own verified host the anonymous visitor can still read
+  the catalogue and fill and complete baskets, with the revoked key or without
+  any. Not built: a rate limit per key, a cap on the number of applications.
 
 That third one rides the legacy per-org access-token path in
 `middleware/accesstoken.go` — `GetWithAccessToken` → `tok.Verify(org.SecretKey)` →

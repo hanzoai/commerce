@@ -236,6 +236,9 @@ var kinds = map[string]int{
 
 	// A merchant's written page (models/page).
 	"page": 309,
+
+	// Which storefront key an application of an org holds (models/organization).
+	"storefront-key": 310,
 }
 
 var kindsReversed = make(map[int]string)

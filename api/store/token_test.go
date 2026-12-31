@@ -12,6 +12,8 @@ import (
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/middleware/iammiddleware"
 	"hanzo.ai/commerce/models/organization"
+	orgs "hanzo.ai/commerce/pkg/org"
+	"hanzo.ai/commerce/util/permission"
 	"hanzo.ai/commerce/util/test/ae"
 )
 
@@ -107,5 +109,82 @@ func TestStorefrontKey_OnePerApplication(t *testing.T) {
 		if !works(token) {
 			t.Errorf("key %d minted beside the others does not work", i)
 		}
+	}
+}
+
+// Saving an org, from a copy read before the change, neither brings a revoked
+// key back nor ends a new one: the org record does not hold them.
+func TestStorefrontKey_ASavedOrgCannotTouchIt(t *testing.T) {
+	ctx := ae.NewContext()
+	defer ctx.Close()
+	cl := newStoreAPI(ctx)
+	org := organization.New(datastore.New(ctx))
+	org.Name = "stale-org"
+	org.SecretKey = []byte("secret-of-stale-org")
+	if err := org.Create(); err != nil {
+		t.Fatal(err)
+	}
+	// A key minted before keys had records of their own.
+	legacy := org.AddToken("storefront", permission.Published)
+	if err := org.Put(); err != nil {
+		t.Fatal(err)
+	}
+	// Another server's copy, and this one's cache, both read before anything changes.
+	stale := organization.New(datastore.New(ctx))
+	if err := stale.GetById(org.Id()); err != nil {
+		t.Fatal(err)
+	}
+	cached, err := orgs.Resolve(ctx, "stale-org")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	works := func(token string) bool {
+		got := organization.New(datastore.New(ctx))
+		tok, err := got.GetWithAccessToken(token)
+		if err != nil {
+			return false
+		}
+		ok, err := tok.Verify(got.SecretKey)
+		return err == nil && ok
+	}
+	call := func(method, query string) map[string]any {
+		t.Helper()
+		req := httptest.NewRequest(method, "/store/token"+query, nil)
+		req.Header.Set(iammiddleware.HeaderUserIsOrgAdmin, "true")
+		req.Header.Set("X-Org-Id", "stale-org")
+		req.Header.Set("X-User-Id", "owner")
+		w := cl.Do(req)
+		out := map[string]any{}
+		body, _ := io.ReadAll(w.Body)
+		_ = json.Unmarshal(body, &out)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s %s: %d %v", method, query, w.Code, out)
+		}
+		return out
+	}
+	save := func() {
+		t.Helper()
+		for _, o := range []*organization.Organization{stale, cached} {
+			o.FullName = "Saved again"
+			if err := o.Put(); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	if !works(legacy) {
+		t.Fatal("the key minted before records does not work")
+	}
+	call(http.MethodDelete, "")
+	save()
+	if works(legacy) {
+		t.Fatal("saving the org brought a revoked key back")
+	}
+	shop, _ := call(http.MethodPost, "?application=shop")["token"].(string)
+	first, _ := call(http.MethodPost, "")["token"].(string)
+	save()
+	if !works(shop) || !works(first) || works(legacy) {
+		t.Fatalf("after a save: shop %v first %v legacy %v", works(shop), works(first), works(legacy))
 	}
 }
