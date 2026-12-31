@@ -4,9 +4,6 @@
 package shopify_test
 
 import (
-	"encoding/base64"
-	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -14,8 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/commerce/middleware"
-	"hanzo.ai/commerce/source/hub"
 	"hanzo.ai/commerce/source/shopify"
 )
 
@@ -59,46 +54,5 @@ func TestASharedApplicationAuthorizesByMembership(t *testing.T) {
 	h.at = later
 	if code, _ := as("42", http.MethodGet, "/app/overview"); code != http.StatusForbidden {
 		t.Fatalf("a day later = %d", code)
-	}
-}
-
-// The staff routes called with the app's own token go by the role in the
-// organization asked for, whatever the edge's headers say.
-func TestStaffRoutesGoByTheRoleInTheOrganization(t *testing.T) {
-	e := newShopEnv(t, hub.SyncIngestOnly)
-	staff := e.app.Group("/staff")
-	staff.Use(middleware.RequestContext())
-	hub.MountRoutes(staff, hub.NewEngine())
-	bearer := func(orgs ...map[string]any) string {
-		claims, _ := json.Marshal(map[string]any{"aud": "hanzo-shopify", "sub": "usr_1", "owner": "hanzo", "orgs": orgs})
-		enc := base64.RawURLEncoding.EncodeToString
-		return enc([]byte(`{"alg":"ML-DSA-65"}`)) + "." + enc(claims) + ".sig"
-	}
-	ask := func(token string) (int, string) {
-		req := httptest.NewRequest(http.MethodGet, "/staff/sources", nil)
-		req.Header.Set("Authorization", "Bearer "+token)
-		for k, v := range map[string]string{"X-Org-Id": roOrg, "X-User-Id": "usr_1", "X-User-Owner": "hanzo", "X-User-IsOrgAdmin": "true"} {
-			req.Header.Set(k, v)
-		}
-		res, err := e.app.Test(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		b, _ := io.ReadAll(res.Body)
-		return res.StatusCode, string(b)
-	}
-	org := func(name, role string) map[string]any { return map[string]any{"org": name, "role": role} }
-	for name, token := range map[string]string{
-		"not a member": bearer(org("hanzo", "member"), org(secondOrg, "owner")),
-		"a member":     bearer(org(secondOrg, "owner"), org(roOrg, "member")),
-	} {
-		if code, body := ask(token); code != http.StatusForbidden || strings.Contains(body, roShop) {
-			t.Fatalf("%s = %d %s", name, code, body)
-		}
-	}
-	for _, role := range []string{"admin", "owner"} {
-		if code, body := ask(bearer(org("hanzo", "member"), org(roOrg, role))); code != http.StatusOK {
-			t.Fatalf("%s = %d %s", role, code, body)
-		}
 	}
 }

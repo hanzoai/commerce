@@ -6,21 +6,14 @@ package hub
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
-	"net/http"
 	"slices"
-	"strings"
 	"time"
-
-	"zap-proto.io/zip"
 
 	"hanzo.ai/authz"
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/models/mixin"
-	pkgAuth "hanzo.ai/commerce/pkg/auth"
 )
 
 // Who may act on a connected shop is decided by the person's role in the shop's
@@ -36,40 +29,6 @@ func Administers(claims *authz.Claims) []string {
 		}
 	}
 	return out
-}
-
-// AppClient is the IAM application the Shopify app signs its staff in with.
-var AppClient = "hanzo-shopify"
-
-// appStaff holds a request made with the app's own token to the role its bearer
-// has in the organization being acted on. The token was verified at the edge,
-// which minted X-User-Id from it; its claims are read only when they are that
-// user's.
-func appStaff() zip.Handler {
-	return zip.Handler(func(c *zip.Ctx) error {
-		claims := bearer(c)
-		if claims == nil || !slices.Contains(claims.Audience, AppClient) {
-			return c.Next()
-		}
-		if claims.Subject != c.Header(pkgAuth.HeaderUserID) || !slices.Contains(Administers(claims), ResolveRequestOrg(c)) {
-			return c.JSON(http.StatusForbidden, map[string]any{"message": "Forbidden"})
-		}
-		return c.Next()
-	})
-}
-
-func bearer(c *zip.Ctx) *authz.Claims {
-	tok, ok := strings.CutPrefix(c.Header("Authorization"), "Bearer ")
-	parts := strings.Split(strings.TrimSpace(tok), ".")
-	if !ok || len(parts) != 3 {
-		return nil
-	}
-	body, err := base64.RawURLEncoding.DecodeString(parts[1])
-	claims := &authz.Claims{}
-	if err != nil || json.Unmarshal(body, claims) != nil {
-		return nil
-	}
-	return claims
 }
 
 // StaffTime is the longest one Hanzo sign-in lets a Shopify user act; the IAM
