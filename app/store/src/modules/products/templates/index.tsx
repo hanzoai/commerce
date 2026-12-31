@@ -1,3 +1,4 @@
+import { useFitment } from "@lib/data/capabilities"
 import React, { Suspense } from "react"
 
 import ImageGallery from "@modules/products/components/image-gallery"
@@ -29,6 +30,7 @@ const ProductTemplate: React.FC<ProductTemplateProps> = ({
   images,
   variantId,
 }) => {
+  const fitment = useFitment()
   if (!product || !product.id) {
     return null
   }
@@ -55,19 +57,23 @@ const ProductTemplate: React.FC<ProductTemplateProps> = ({
           >
             <ProductActionsWrapper id={product.id} region={region} initialProduct={product} />
           </Suspense>
-          <Suspense fallback={null}>
-            <ProductFitment product={product} variantId={variantId} />
-          </Suspense>
+          {fitment && (
+            <Suspense fallback={null}>
+              <ProductFitment product={product} variantId={variantId} />
+            </Suspense>
+          )}
           <ProductTabs product={product} />
         </div>
         <div className="min-w-0 lg:col-span-2">
-          <Suspense fallback={null}>
-            <FitmentCompare
-              product={product}
-              variantId={variantId}
-              countryCode={countryCode}
-            />
-          </Suspense>
+          {fitment && (
+            <Suspense fallback={null}>
+              <FitmentCompare
+                product={product}
+                variantId={variantId}
+                countryCode={countryCode}
+              />
+            </Suspense>
+          )}
         </div>
       </div>
       <div

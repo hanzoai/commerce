@@ -1,5 +1,6 @@
 "use client"
 
+import { useFitment } from "@lib/data/capabilities"
 import Link from "@lib/link"
 import { usePathname, useRouter } from "@lib/router"
 import { FormEvent, useState } from "react"
@@ -83,7 +84,7 @@ const VehicleFacet = ({
   active?: string
   hrefFor: (vehicle?: string) => string
 }) =>
-  vehicles.length ? (
+  !useFitment() ? null : vehicles.length ? (
     <FacetLinks
       title="Vehicle"
       items={vehicles}

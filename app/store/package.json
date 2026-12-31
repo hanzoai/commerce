@@ -14,6 +14,7 @@
     "preview": "spa serve -root dist -port 3410",
     "start": "spa serve -root dist -port 3410",
     "e2e:css": "node e2e/css-check.mjs",
+    "e2e:capability": "node e2e/capability.mjs",
     "test": "node --test \"src/**/*.test.ts\"",
     "typecheck": "../node_modules/tsgo/bin/tsc --noEmit --incremental false"
   },

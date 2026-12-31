@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react"
 
+import { useFitment } from "@lib/data/capabilities"
 import { vehiclePartsHref } from "@lib/util/catalog-url"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import { activeEntry } from "./garage"
@@ -14,7 +15,12 @@ import { useGarage } from "./use-garage"
  * but Escape and an outside click close it and Escape returns focus to the
  * button, so the keyboard path is the same as the pointer's.
  */
-export default function GarageNav() {
+/** Nothing at all on a shop that has declared no fitment. */
+export default function GarageControl() {
+  return useFitment() ? <GarageNav /> : null
+}
+
+function GarageNav() {
   const { garage, remove } = useGarage()
   const active = activeEntry(garage)
   const [open, setOpen] = useState(false)

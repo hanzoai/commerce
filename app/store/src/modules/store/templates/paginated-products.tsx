@@ -1,3 +1,4 @@
+import { offersFitment } from "@lib/data/capabilities"
 import { eligibleFits, listEligible, listVehicles } from "@lib/data/fitment"
 import { listProducts } from "@lib/data/products"
 import { fetchRegion } from "@lib/data/regions"
@@ -109,7 +110,9 @@ export default function PaginatedProducts({
       // fitment API says may be offered for it, and only then searched,
       // filtered and paged.
       let scope: Loaded["scope"] = null
-      if (state.vehicle) {
+      // A vehicle in the address means nothing to a shop with no fitment.
+      const fitment = await offersFitment()
+      if (fitment && state.vehicle) {
         const res = await listEligible(state.vehicle, state.unconfirmed)
         if (!res.ok) {
           return stop(null, {
@@ -147,7 +150,7 @@ export default function PaginatedProducts({
         }
       }
       const ids = scope ? new Set(scope.fits.keys()) : null
-      const hint = !state.vehicle && state.q ? await chassisMatch(state.q) : null
+      const hint = fitment && !state.vehicle && state.q ? await chassisMatch(state.q) : null
       if (unresolved) return { region, ...none, scope, hint, ids }
 
       const queryParams: Record<string, unknown> = {

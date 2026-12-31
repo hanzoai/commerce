@@ -1,5 +1,6 @@
 import React, { useEffect } from "react"
 import { getBrand } from "@lib/brand"
+import { useFitment } from "@lib/data/capabilities"
 import { resolveDefaultRegion } from "@lib/config-url"
 import { getRuntimeEnv } from "@lib/runtime-env"
 import { applySeo, resolveSeo } from "@lib/seo"
@@ -32,6 +33,13 @@ import {
 } from "./pages"
 
 const COUNTRY_CODE_RE = /^[a-z]{2}$/
+
+/** A fitment page, on a shop that has declared fitment; elsewhere there is no such page. */
+function FitmentOnly({ children }: { children: React.ReactNode }) {
+  const fitment = useFitment()
+  if (fitment === undefined) return null
+  return fitment ? <>{children}</> : <NotFoundPage />
+}
 
 class RootErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -142,9 +150,17 @@ function StoreRoutes() {
   } else if (sub.length === 1 && sub[0] === "cart") {
     page = <CartPage />
   } else if (sub.length === 1 && sub[0] === "garage") {
-    page = <GaragePage />
+    page = (
+      <FitmentOnly>
+        <GaragePage />
+      </FitmentOnly>
+    )
   } else if (sub.length === 2 && sub[0] === "garage" && sub[1] === "build") {
-    page = <BuildPage countryCode={countryCode} />
+    page = (
+      <FitmentOnly>
+        <BuildPage countryCode={countryCode} />
+      </FitmentOnly>
+    )
   } else if (sub.length === 1 && sub[0] === "account" && signInEnabled()) {
     page = (
       <AccountShell>
