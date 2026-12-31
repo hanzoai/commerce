@@ -15,6 +15,7 @@ import (
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/models/collection"
 	"hanzo.ai/commerce/models/product"
+	"hanzo.ai/commerce/models/stockledger"
 	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/models/user"
 	"hanzo.ai/commerce/models/variant"
@@ -193,6 +194,10 @@ func (e *Engine) IngestProduct(ctx context.Context, orgId, originSourceId string
 			prod.Options[i] = &product.Option{Name: o.Name, Values: o.Values}
 		}
 	}
+	// Whether stock is counted is the store's word, never read off the count: a
+	// tracked part at zero is sold out, an untracked one or one that keeps
+	// selling is not limited.
+	prod.StockPolicy = stockPolicy(in.ManageStock)
 	if in.ManageStock {
 		prod.Inventory = in.Inventory
 	}
@@ -245,6 +250,7 @@ func (e *Engine) IngestProduct(ctx context.Context, orgId, originSourceId string
 				}
 			}
 		}
+		v.StockPolicy = stockPolicy(cv.ManageStock)
 		if cv.ManageStock {
 			v.Inventory = cv.Inventory
 		}
@@ -636,4 +642,11 @@ func (e *Engine) FanOutCustomerConsent(ctx context.Context, orgId, originSourceI
 		_ = e.enqueueAndDeliver(ctx, orgDB, dst, OpCustomerConsent, EntityConsent, cc.CanonicalId, extID, "", out, hash)
 	}
 	return nil
+}
+
+func stockPolicy(tracked bool) string {
+	if tracked {
+		return stockledger.Finite
+	}
+	return stockledger.MadeToOrder
 }

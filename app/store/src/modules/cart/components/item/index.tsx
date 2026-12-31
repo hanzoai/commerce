@@ -12,6 +12,7 @@ import LineItemUnitPrice from "@modules/common/components/line-item-unit-price"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import Spinner from "@modules/common/icons/spinner"
 import Thumbnail from "@modules/products/components/thumbnail"
+import { isPurchasable } from "@modules/products/lib/variant-selection"
 import { quantityOptions } from "@modules/cart/lib/quantity"
 import { useState } from "react"
 
@@ -67,6 +68,11 @@ const Item = ({ item, type = "full", currencyCode }: ItemProps) => {
           {item.product_title}
         </Text>
         <LineItemOptions variant={item.variant} data-testid="product-variant" />
+        {item.variant && !isPurchasable(item.variant) && (
+          <Text className="text-small-regular text-ui-fg-error" data-testid="line-sold-out">
+            Out of stock
+          </Text>
+        )}
       </Table.Cell>
 
       {type === "full" && (

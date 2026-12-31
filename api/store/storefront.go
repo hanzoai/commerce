@@ -15,6 +15,7 @@ import (
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/middleware"
 	"hanzo.ai/commerce/models/collection"
+	"hanzo.ai/commerce/models/lineitem"
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/models/product"
 	"hanzo.ai/commerce/models/region"
@@ -524,12 +525,13 @@ func projectProduct(p *product.Product, variants []*variant.Variant, collectionI
 		if title == "" {
 			title = "Default"
 		}
+		_, tracked := stockOf(&lineitem.LineItem{Variant: v, Product: p})
 		vDTOs = append(vDTOs, storeVariantDTO{
 			ID:                v.Id(),
 			Title:             title,
 			SKU:               v.SKU,
 			InventoryQuantity: v.Inventory,
-			ManageInventory:   v.Inventory > 0,
+			ManageInventory:   tracked,
 			AllowBackorder:    p.Preorder,
 			Options:           vOpts,
 			Images:            vImgs,
@@ -537,12 +539,13 @@ func projectProduct(p *product.Product, variants []*variant.Variant, collectionI
 		})
 	}
 	if len(vDTOs) == 0 {
+		_, tracked := stockOf(&lineitem.LineItem{Product: p})
 		vDTOs = append(vDTOs, storeVariantDTO{
 			ID:                p.Id(),
 			Title:             "Default",
 			SKU:               p.SKU,
 			InventoryQuantity: p.Inventory,
-			ManageInventory:   p.Inventory > 0,
+			ManageInventory:   tracked,
 			AllowBackorder:    p.Preorder,
 			Options:           []storeOptionValueDTO{},
 			CalculatedPrice:   makePrice(p.Price, p.MSRP, cur),

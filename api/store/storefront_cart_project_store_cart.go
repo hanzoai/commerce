@@ -133,13 +133,14 @@ func projectStoreCart(ctx context.Context, org *organization.Organization, db *d
 			if u := strings.TrimSpace(vari.Image.Url); u != "" {
 				thumbnail = u
 			}
+			_, tracked := stockOf(&lineitem.LineItem{Variant: vari})
 			varDTO = &StoreCartLineVariantDTO{
 				StoreVariantDTO: StoreVariantDTO{
 					ID:                vari.Id(),
 					Title:             vTitle,
 					SKU:               vari.SKU,
 					InventoryQuantity: vari.Inventory,
-					ManageInventory:   vari.Inventory > 0,
+					ManageInventory:   tracked,
 					Options:           []StoreOptionValueDTO{},
 					CalculatedPrice: &StoreCalculatedPrice{
 						CalculatedAmount: majorAmount(li.Price, cur),
