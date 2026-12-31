@@ -79,12 +79,27 @@ async function signIn(page, name) {
   return token
 }
 
+/** Choose a finish, or the first one offered, where the part has finishes. */
+const pick = (page, value) =>
+  until(
+    () =>
+      page.evaluate((v) => {
+        const all = [...document.querySelectorAll('[data-testid="option-button"]')]
+        const found = v ? all.find((b) => b.textContent.trim().startsWith(v)) : all[0]
+        found?.click()
+        return !!found
+      }, value),
+    `the finish ${value ?? "choice"}`
+  )
+
 /** Home to the basket's checkout button, returning what the basket holds. */
 async function fill(page) {
   await page.goto(`${BASE}/ie`)
   await page.goto(`${BASE}/ie/store`)
   await press(page, "product-wrapper")
   const title = (await read(page, "product-title")).trim()
+  await see(page, "add-product-button")
+  if ((await has(page, '[data-testid="option-button"]')) > 0) await pick(page)
   await press(page, "add-product-button")
   // The header's basket count says the server took the line.
   await until(() => page.evaluate(() => /\(1\)/.test(document.querySelector("header, nav")?.textContent ?? "")), "the line in the basket")
@@ -484,13 +499,13 @@ await step("(o3) a part with finishes: picking one changes the price, a sold-out
   await see(page, "add-product-button")
   await shot("A part with two finishes and pictures")
   must((await has(page, '[data-testid="option-button"]')) > 0, "no finish can be chosen: the part has two variants and no options")
-  await page.locator('[data-testid="option-button"]').getByText("Matte").first().click(PATIENCE)
+  await pick(page, "Matte")
   const price = Number(two.variants[1].price).toFixed(2)
   await until(async () => (await read(page, "product-price")).includes(price), `the price ${price}`)
   await shot(`The second finish at its own price ${price}`)
   const gone = shopFile().products.find((p) => p.variants.some((v) => v.stock === 0))
   await page.goto(`${BASE}/ie/products/${gone.handle}`)
-  await page.locator('[data-testid="option-button"]').getByText("Matte").first().click(PATIENCE)
+  await pick(page, "Matte")
   await until(() => page.evaluate(() => document.querySelector('[data-testid="add-product-button"]').disabled), "a disabled button")
   await shot("The sold-out finish cannot be added")
   await close()
