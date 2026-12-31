@@ -3,7 +3,8 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": ["dist/**", "out/**"]
+      "outputs": ["dist/**", "out/**"],
+      "env": ["STORE_*", "SPA_*", "HANZO_COMMERCE_*", "NEXT_PUBLIC_*"]
     },
     "dev": {
       "cache": false,

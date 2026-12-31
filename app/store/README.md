@@ -122,4 +122,6 @@ A storefront that fronts a shop whose canonical site lives elsewhere configures 
 | `STORE_CANONICAL_ROUTES` | JSON `[{"from":"/collections/:handle","to":"/collections/:handle"}]`: pages that also exist there (country prefix removed). |
 | `STORE_CANONICAL_PRODUCT_KEY` | Product metadata key holding the product's canonical URL. A product without it is `noindex`. |
 
+**A shop that is already live needs `STORE_INDEXABLE=true` before this build is published, or it disappears from search.** Set it in both places: for the build (which opens the page, `robots.txt` and the sitemap) and for the server (`SPA_STORE_INDEXABLE`). Only the exact value `true` opens a shop; every shop's environment file states it, `true` or `false`.
+
 With a canonical origin, a page with a counterpart carries `rel=canonical` to it; every other page, and cart, checkout, account and order always, carries `noindex, follow`. `pnpm build` then runs `scripts/seo.mjs`, which reads the live catalogue and writes `dist/sitemap.xml` and `dist/robots.txt`, listing only pages that carry a canonical. An unreadable catalogue fails the build. The hero takes an optional one-line `promise` under its button (`STORE_BRAND_HERO`).

@@ -2,8 +2,9 @@
 // Configuration is the storefront's own environment (see src/lib/seo.ts); with no
 // STORE_SITE_URL there is no origin to put in a sitemap, so nothing is written.
 // A catalogue that cannot be read fails the build: an empty or stale sitemap is worse than none.
-import { writeFileSync } from "node:fs"
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { brotliCompressSync, gzipSync } from "node:zlib"
 import { resolveCommerceApiUrl, resolveDefaultRegion, resolvePublishableKey } from "../src/lib/config-url.ts"
 import { indexable } from "../src/lib/seo.ts"
 import { buildRobots, buildSitemap, CLOSED_ROBOTS, sitemapEntries } from "../src/lib/sitemap.ts"
@@ -16,10 +17,8 @@ if (!indexable(env)) {
   process.exit(0)
 }
 const site = env.STORE_SITE_URL?.trim().replace(/\/+$/, "")
-if (!site) {
-  console.log("seo: STORE_SITE_URL not set; no sitemap.xml or robots.txt written")
-  process.exit(0)
-}
+// A live shop with no address cannot name its pages: stop, rather than ship one half open.
+if (!site) throw new Error("seo: STORE_INDEXABLE is true and STORE_SITE_URL is not set")
 
 const api = new URL(resolveCommerceApiUrl(env), site).toString().replace(/\/+$/, "")
 const key = resolvePublishableKey(env)
@@ -51,3 +50,16 @@ const entries = sitemapEntries({ siteOrigin: site, region: resolveDefaultRegion(
 writeFileSync(join(dist, "sitemap.xml"), buildSitemap(entries))
 writeFileSync(join(dist, "robots.txt"), buildRobots(site))
 console.log(`seo: ${entries.length} URLs from ${catalog.products.length} products and ${catalog.collections.length} collections`)
+
+// The built page is closed until here: a crawler may never run the script that
+// would reopen it. The precompressed copies are what is served, so they are
+// written again from the same text.
+const page = join(dist, "index.html")
+const tag = /[ \t]*<meta name="robots" content="noindex, follow" \/>\n?/
+const html = readFileSync(page, "utf8")
+if (!tag.test(html)) throw new Error("seo: the built page has no noindex tag to remove")
+const open = html.replace(tag, "")
+writeFileSync(page, open)
+for (const [ext, pack] of [[".gz", gzipSync], [".br", brotliCompressSync]]) {
+  if (existsSync(page + ext)) writeFileSync(page + ext, pack(open))
+}
