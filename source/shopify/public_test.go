@@ -94,6 +94,22 @@ func TestAddressesComeFromTheHost(t *testing.T) {
 	staff := e.app.Group("/staff")
 	staff.Use(middleware.RequestContext())
 	hub.MountRoutes(staff, hub.NewEngine())
+	// The reconcile runs behind the answer: wait it out, or it outlives the test
+	// and reads what the next one is replacing.
+	synced := func() time.Time {
+		now, err := hub.GetSource(context.Background(), roOrg, e.src.SourceId)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return now.LastSyncedAt
+	}
+	last := synced()
+	defer func() {
+		for deadline := time.Now().Add(10 * time.Second); !synced().After(last) && time.Now().Before(deadline); {
+			time.Sleep(20 * time.Millisecond)
+		}
+		time.Sleep(100 * time.Millisecond) // the lease is released after it
+	}()
 	if code, body = call(http.MethodPost, "/staff/sources/"+e.src.SourceId+"/reconcile", `{}`, true); code/100 != 2 {
 		t.Fatalf("reconcile = %d %s", code, body)
 	}
