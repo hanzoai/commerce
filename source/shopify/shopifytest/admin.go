@@ -56,6 +56,10 @@ func (s *Shop) admin(w http.ResponseWriter, r *http.Request) {
 	}
 	s.log = append(s.log, q.Query)
 	s.seq++
+	if s.down {
+		http.Error(w, "unavailable", http.StatusInternalServerError)
+		return
+	}
 	mutation := strings.HasPrefix(strings.TrimSpace(q.Query), "mutation ")
 	_, rest, _ := strings.Cut(strings.TrimSpace(q.Query), " ")
 	name := strings.TrimSpace(rest[:max(strings.IndexAny(rest, "({ "), 0)])
@@ -80,6 +84,11 @@ func (s *Shop) admin(w http.ResponseWriter, r *http.Request) {
 	data, problem := s.answer(q, name, r)
 	if problem != "" {
 		reply(w, obj{"errors": []any{obj{"message": problem}}})
+		return
+	}
+	if name == s.lose {
+		s.lose, s.down = "", s.thenDown
+		http.Error(w, "the answer was lost", http.StatusBadGateway)
 		return
 	}
 	if mutation && key != "" {
@@ -175,7 +184,7 @@ func (s *Shop) answer(q query, name string, r *http.Request) (obj, string) {
 		}
 		return obj{name: payload("webPixel", obj{"id": s.pixelID}, nil)}, ""
 	case "webPixel":
-		return obj{"webPixel": obj{"id": s.pixelID}}, ""
+		return obj{"webPixel": obj{"id": s.pixelID, "settings": s.pixel}}, ""
 	case "webPixelDelete":
 		id, _ := q.vars["id"].(string)
 		if s.pixelRefuses != "" {

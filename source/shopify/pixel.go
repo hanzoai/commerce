@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"zap-proto.io/zip"
 
@@ -21,28 +22,33 @@ import (
 // Shopify has confirmed, and nothing drops a shop's token while the token is
 // still needed to remove what it installed.
 
-// pixelAt is the id of the app's web pixel on the shop, "" when Shopify says it
-// has none.
-func (d *Driver) pixelAt(ctx context.Context, src *hub.StoreSource, token string) (string, error) {
+// pixelAt is the id and settings of the app's web pixel on the shop, "" when
+// Shopify says it has none.
+func (d *Driver) pixelAt(ctx context.Context, src *hub.StoreSource, token string) (string, string, error) {
 	var res struct {
-		WebPixel *struct{ ID string } `json:"webPixel"`
+		WebPixel *struct {
+			ID       string
+			Settings any
+		} `json:"webPixel"`
 	}
-	err := d.GraphQL(ctx, src, token, `query webPixel { webPixel { id } }`, nil, &res)
+	err := d.GraphQL(ctx, src, token, `query webPixel { webPixel { id settings } }`, nil, &res)
 	switch {
 	case errors.Is(err, errResourceNotFound):
-		return "", nil
+		return "", "", nil
 	case err != nil:
-		return "", err
+		return "", "", err
 	case res.WebPixel == nil || res.WebPixel.ID == "":
-		return "", errors.New("shopify: no answer about the web pixel")
+		return "", "", errors.New("shopify: no answer about the web pixel")
 	}
-	return res.WebPixel.ID, nil
+	// Settings is a JSON value: an object, or its text.
+	settings, _ := json.Marshal(res.WebPixel.Settings)
+	return res.WebPixel.ID, string(settings), nil
 }
 
 // ActivatePixel installs the app's web pixel with pk, or gives the installed
 // one pk, and answers the id Shopify gave it.
 func (d *Driver) ActivatePixel(ctx context.Context, src *hub.StoreSource, token, pk string) (string, error) {
-	have, err := d.pixelAt(ctx, src, token)
+	have, _, err := d.pixelAt(ctx, src, token)
 	if err != nil {
 		return "", err
 	}
@@ -79,7 +85,7 @@ func (d *Driver) ActivatePixel(ctx context.Context, src *hub.StoreSource, token,
 // RemovePixel deletes the app's web pixel, and returns nil only once Shopify
 // has said it is gone or that there is none.
 func (d *Driver) RemovePixel(ctx context.Context, src *hub.StoreSource, token string) error {
-	id, err := d.pixelAt(ctx, src, token)
+	id, _, err := d.pixelAt(ctx, src, token)
 	if err != nil || id == "" {
 		return err
 	}
@@ -136,29 +142,17 @@ func (d *Driver) removeWebhooks(ctx context.Context, src *hub.StoreSource, token
 	}
 }
 
-// revokeKey ends the key of the shop's pixel. With no issuer there is nothing
-// to end unless a key is recorded.
-func revokeKey(ctx context.Context, src *hub.StoreSource) error {
-	keys := hub.Keys()
-	switch {
-	case keys != nil:
-		return keys.Revoke(ctx, src.OrgId, src.Shop)
-	case src.PixelKey != "":
-		return hub.ErrNoPixelKeys
-	}
-	return nil
-}
-
 // uninstall takes out of the shop everything commerce put in it, before the
-// shop's token is dropped, and ends the pixel's key. An uninstalled app has
-// had its installations removed by Shopify and holds no usable token.
+// shop's token is dropped, and ends the pixel's key or marks it to be ended. An
+// uninstalled app has had its installations removed by Shopify.
 func (s *Service) uninstall(ctx context.Context, src *hub.StoreSource, uninstalled bool) error {
 	if !uninstalled && src.SealedCredential != "" {
 		if err := s.removeInstalled(ctx, src); err != nil {
 			return err
 		}
 	}
-	return revokeKey(ctx, src)
+	src.PixelRevokeDue = hub.EndPixelKey(ctx, src)
+	return nil
 }
 
 func (s *Service) removeInstalled(ctx context.Context, src *hub.StoreSource) error {
@@ -176,18 +170,17 @@ func (s *Service) removeInstalled(ctx context.Context, src *hub.StoreSource) err
 	if creds, err = s.Driver.fresh(ctx, src, creds); err != nil {
 		return err
 	}
-	err = s.Driver.RemovePixel(ctx, src, creds.AccessToken)
-	// A token never granted the pixel's scope cannot have installed one.
-	if errors.Is(err, errAccessDenied) && !recorded {
-		err = nil
-	}
-	if err == nil {
-		err = s.Driver.removeWebhooks(ctx, src, creds.AccessToken)
-	}
-	// A token Shopify no longer accepts: the app is not installed there.
-	if errors.Is(err, errUnauthorized) {
-		return nil
-	}
+	err = s.Driver.spend(ctx, src, creds, func(token string) error {
+		err := s.Driver.RemovePixel(ctx, src, token)
+		// A token never granted the pixel's scope cannot have installed one.
+		if errors.Is(err, errAccessDenied) && !recorded {
+			err = nil
+		}
+		if err != nil {
+			return err
+		}
+		return s.Driver.removeWebhooks(ctx, src, token)
+	})
 	if err != nil {
 		return fmt.Errorf("shopify: removing what is installed in %s: %w", src.Shop, err)
 	}
@@ -237,6 +230,16 @@ func (s *Service) handlePixel(c *zip.Ctx) error {
 	if err != nil {
 		return failed(http.StatusBadGateway, "Hanzo cannot reach this store. Open the app again, then try once more.", err)
 	}
+	// A key left to be revoked is revoked before another is used.
+	if src.PixelRevokeDue {
+		if hub.EndPixelKey(ctx, src) {
+			return failed(http.StatusServiceUnavailable, "The last pixel key is not yet revoked, so the pixel cannot be switched on. Try again later.", nil)
+		}
+		if err := hub.Update(ctx, src.OrgId, src.SourceId, func(now *hub.StoreSource) { now.PixelRevokeDue = false }); err != nil {
+			return failed(http.StatusInternalServerError, "Could not record the pixel.", err)
+		}
+		src.PixelRevokeDue = false
+	}
 	pk, err := keys.Issue(ctx, src.OrgId, src.Shop)
 	if err != nil || !pkKeyRe.MatchString(pk) {
 		return failed(http.StatusBadGateway, "Hanzo could not issue a pixel key.", err)
@@ -246,15 +249,30 @@ func (s *Service) handlePixel(c *zip.Ctx) error {
 	if err := hub.Update(ctx, src.OrgId, src.SourceId, func(now *hub.StoreSource) { now.PixelKey = pk }); err != nil {
 		return failed(http.StatusInternalServerError, "Could not record the pixel.", err)
 	}
-	id, err := s.Driver.ActivatePixel(ctx, src, creds.AccessToken, pk)
-	if err != nil {
-		if was == "" {
-			// Ended and forgotten only together: a key still live stays recorded.
-			if keys.Revoke(ctx, src.OrgId, src.Shop) == nil {
-				_ = hub.Update(ctx, src.OrgId, src.SourceId, func(now *hub.StoreSource) { now.PixelKey = "" })
+	var id string
+	err = s.Driver.spend(ctx, src, creds, func(token string) (err error) {
+		if id, err = s.Driver.ActivatePixel(ctx, src, token, pk); err != nil {
+			// The answer may be what was lost: ask what the shop has now.
+			have, settings, askErr := s.Driver.pixelAt(ctx, src, token)
+			switch {
+			case askErr != nil:
+				return err // unknown, so it stays recorded as on
+			case have == "" && was == "":
+				// Not there: the key is ended and forgotten together.
+				if !hub.EndPixelKey(ctx, src) {
+					_ = hub.Update(ctx, src.OrgId, src.SourceId, func(now *hub.StoreSource) { now.PixelKey = "" })
+				}
+			case have != "" && strings.Contains(settings, pk):
+				id, err = have, nil // installed as asked: adopt it
 			}
 		}
-		return failed(http.StatusBadGateway, "Shopify did not install the pixel.", err)
+		return err
+	})
+	if errors.Is(err, hub.ErrReconnect) {
+		return failed(http.StatusBadGateway, "Shopify no longer accepts Hanzo's token. Open the app again to reconnect.", err)
+	}
+	if err != nil {
+		return failed(http.StatusBadGateway, "Shopify did not confirm the pixel.", err)
 	}
 	if err := hub.Update(ctx, src.OrgId, src.SourceId, func(now *hub.StoreSource) { now.PixelExternalId = id }); err != nil {
 		return failed(http.StatusInternalServerError, "Could not record the pixel.", err)
@@ -263,8 +281,8 @@ func (s *Service) handlePixel(c *zip.Ctx) error {
 	return c.JSON(http.StatusOK, s.sessionStatusJSON(ctx, claims.Shop, claims.Audience, src))
 }
 
-// handlePixelOff switches the pixel off: Shopify removes it, then its key is
-// ended. It needs no write switch, and answers off only when both are done.
+// handlePixelOff switches the pixel off and answers off once Shopify has removed
+// it; its key is ended or marked to be. It needs no write switch.
 func (s *Service) handlePixelOff(c *zip.Ctx) error {
 	claims, src, answered, ok := s.pixelRequest(c)
 	if !ok {
@@ -283,15 +301,20 @@ func (s *Service) handlePixelOff(c *zip.Ctx) error {
 	if err != nil {
 		return failed(http.StatusBadGateway, stillOn, err)
 	}
-	if err := s.Driver.RemovePixel(ctx, src, creds.AccessToken); err != nil {
+	err = s.Driver.spend(ctx, src, creds, func(token string) error { return s.Driver.RemovePixel(ctx, src, token) })
+	if errors.Is(err, hub.ErrReconnect) {
+		return failed(http.StatusBadGateway, "Shopify no longer accepts Hanzo's token. Open the app again to reconnect. The pixel is still on.", err)
+	}
+	if err != nil {
 		return failed(http.StatusBadGateway, stillOn, err)
 	}
-	if err := revokeKey(ctx, src); err != nil {
-		return failed(http.StatusBadGateway, "Shopify removed the pixel, but its key is still accepted. Try again.", err)
-	}
-	if err := hub.Update(ctx, src.OrgId, src.SourceId, func(now *hub.StoreSource) { now.PixelKey, now.PixelExternalId = "", "" }); err != nil {
+	// Off does not wait for the key: one not revoked now is marked and retried.
+	due := hub.EndPixelKey(ctx, src)
+	if err := hub.Update(ctx, src.OrgId, src.SourceId, func(now *hub.StoreSource) {
+		now.PixelKey, now.PixelExternalId, now.PixelRevokeDue = "", "", due
+	}); err != nil {
 		return failed(http.StatusInternalServerError, "The pixel is off, but Hanzo could not record it. Try again.", err)
 	}
-	src.PixelKey, src.PixelExternalId = "", ""
+	src.PixelKey, src.PixelExternalId, src.PixelRevokeDue = "", "", due
 	return c.JSON(http.StatusOK, s.sessionStatusJSON(ctx, claims.Shop, claims.Audience, src))
 }

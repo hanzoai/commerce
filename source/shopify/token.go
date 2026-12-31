@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"time"
 
+	"hanzo.ai/commerce/log"
 	"hanzo.ai/commerce/source/hub"
 )
 
@@ -75,21 +76,28 @@ func (d *Driver) ExchangeOfflineToken(ctx context.Context, shop, clientID, clien
 	})
 }
 
-// fresh returns creds with an access token good for at least a minute, renewing
-// and sealing it when it is not.
+// usable reports an access token good for at least a minute.
+func (d *Driver) usable(c hub.SourceCredentials) bool {
+	return c.AccessToken != "" && (c.ExpiresAt.IsZero() || d.now().Add(time.Minute).Before(c.ExpiresAt))
+}
+
+// fresh returns creds with a usable access token, renewing and sealing it when
+// it is not.
 func (d *Driver) fresh(ctx context.Context, src *hub.StoreSource, creds hub.SourceCredentials) (hub.SourceCredentials, error) {
-	good := func(c hub.SourceCredentials) bool {
-		return c.AccessToken != "" && (c.ExpiresAt.IsZero() || d.now().Add(time.Minute).Before(c.ExpiresAt))
-	}
-	if good(creds) {
+	if d.usable(creds) {
 		return creds, nil
 	}
+	return d.renewed(ctx, src, creds, "")
+}
+
+// renewed returns a token other than rejected, spending the refresh token once
+// unless another caller already has.
+func (d *Driver) renewed(ctx context.Context, src *hub.StoreSource, creds hub.SourceCredentials, rejected string) (hub.SourceCredentials, error) {
 	if creds.RefreshToken == "" {
 		return creds, errNoToken
 	}
 	d.renew.Lock()
 	defer d.renew.Unlock()
-	// Another caller may have renewed it while this one waited.
 	held, err := hub.GetSource(ctx, src.OrgId, src.SourceId)
 	if err != nil {
 		return creds, err
@@ -97,7 +105,7 @@ func (d *Driver) fresh(ctx context.Context, src *hub.StoreSource, creds hub.Sour
 	if creds, err = hub.OpenCredentials(ctx, held.OrgId, held.SourceId, held.SealedCredential); err != nil {
 		return creds, err
 	}
-	if good(creds) {
+	if d.usable(creds) && creds.AccessToken != rejected {
 		src.SealedCredential = held.SealedCredential
 		return creds, nil
 	}
@@ -121,6 +129,33 @@ func (d *Driver) fresh(ctx context.Context, src *hub.StoreSource, creds hub.Sour
 	}
 	src.SealedCredential = held.SealedCredential
 	return next, nil
+}
+
+// spend runs call with src's token. A token Shopify refuses is renewed once; if
+// it is refused still, the shop has to reconnect: the token is marked spent, so
+// opening the app takes a new one, and nothing else of the record changes. A
+// refusal is not proof the app is gone: only Shopify's app/uninstalled is.
+func (d *Driver) spend(ctx context.Context, src *hub.StoreSource, creds hub.SourceCredentials, call func(token string) error) error {
+	err := call(creds.AccessToken)
+	if !errors.Is(err, errUnauthorized) {
+		return err
+	}
+	next, renewErr := d.renewed(ctx, src, creds, creds.AccessToken)
+	if renewErr == nil {
+		if err = call(next.AccessToken); !errors.Is(err, errUnauthorized) {
+			return err
+		}
+		creds = next
+	}
+	if held, getErr := hub.GetSource(ctx, src.OrgId, src.SourceId); getErr == nil {
+		creds.ExpiresAt = time.Unix(1, 0)
+		if err := hub.StoreToken(ctx, held, creds); err != nil {
+			log.Warn("shopify: marking the token of %s: %v", src.Shop, err, ctx)
+		} else {
+			src.SealedCredential = held.SealedCredential
+		}
+	}
+	return hub.ErrReconnect
 }
 
 // credentials opens src's sealed credentials with a live access token.

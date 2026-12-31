@@ -188,6 +188,9 @@ type Shop struct {
 	pixel         string // the installed web pixel's settings
 	pixelID       string
 	pixelRefuses  string // why webPixelDelete fails, when set
+	lose          string // an operation done whose answer is lost
+	thenDown      bool
+	down          bool
 	captured      []json.RawMessage
 	// Throttle answers that many Admin calls with THROTTLED first.
 	Throttle int
@@ -500,4 +503,13 @@ func (s *Shop) RefusePixelRemoval(why string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.pixelRefuses = why
+}
+
+// LoseAnswer has the next Admin operation of that name take effect and its
+// answer be lost; down leaves the shop unreachable afterwards. "" brings it
+// back.
+func (s *Shop) LoseAnswer(operation string, down bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lose, s.thenDown, s.down = operation, down, false
 }

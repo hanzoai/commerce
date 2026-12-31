@@ -86,13 +86,6 @@ func TestThePixelIsSwitchedOff(t *testing.T) {
 	}
 	e.shop.RefusePixelRemoval("")
 
-	// The key cannot be ended: not off yet.
-	e.keys.down = true
-	if code, body := e.ask(http.MethodDelete); code != http.StatusBadGateway || e.held().PixelKey == "" {
-		t.Fatalf("with the keys down = %d %s", code, body)
-	}
-	e.keys.down = false
-
 	// Writes switched off since do not stop it being removed.
 	none := []string{}
 	if _, err := hub.RegisterSource(context.Background(), hub.RegisterInput{OrgId: roOrg, Provider: hub.ProviderShopify, Shop: roShop, Writes: &none}); err != nil {
@@ -174,28 +167,127 @@ func TestDisconnectRemovesWhatWasInstalled(t *testing.T) {
 	}
 }
 
-// Shopify's own uninstall ends the key and clears the record; a key that cannot
-// be ended has Shopify deliver it again.
-func TestUninstallEndsTheKey(t *testing.T) {
+// Shopify's own uninstall ends the key and clears the record, whether or not the
+// host can end the key at that moment.
+func TestUninstallAlwaysCompletes(t *testing.T) {
+	for name, issuer := range map[string]func(e *pixelEnv){
+		"revoked":     func(*pixelEnv) {},
+		"host down":   func(e *pixelEnv) { e.keys.down = true },
+		"no host api": func(*pixelEnv) { hub.SetPixelKeys(nil) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newPixelEnv(t)
+			key := e.on()
+			issuer(e)
+			code, _, err := e.shop.Deliver(shopifytest.Delivery{Topic: "app/uninstalled", Payload: map[string]any{"myshopify_domain": roShop}})
+			if err != nil || code != http.StatusOK {
+				t.Fatalf("uninstalled = %d %v", code, err)
+			}
+			s := e.held()
+			if s.Status != hub.StatusUninstalled || s.PixelKey != "" || s.PixelExternalId != "" || s.PixelRevokeDue != (name != "revoked") {
+				t.Fatalf("left: %s %q %q due %v", s.Status, s.PixelKey, s.PixelExternalId, s.PixelRevokeDue)
+			}
+			// The host is back: the sweep ends the key.
+			e.keys.down = false
+			hub.SetPixelKeys(e.keys)
+			hub.NewEngine().Sweep(context.Background())
+			if e.keys.accepts(key) || e.held().PixelRevokeDue {
+				t.Fatal("the key is still accepted")
+			}
+		})
+	}
+}
+
+// Off and disconnect do not depend on the host revoking: the key is marked, and
+// the pixel is not switched on again until it is revoked.
+func TestTurningOffNeverWaitsForTheHost(t *testing.T) {
+	for name, issuer := range map[string]func(e *pixelEnv){
+		"host down":   func(e *pixelEnv) { e.keys.down = true },
+		"no host api": func(*pixelEnv) { hub.SetPixelKeys(nil) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newPixelEnv(t)
+			key := e.on()
+			issuer(e)
+			code, body := e.ask(http.MethodDelete)
+			if code != http.StatusOK || !strings.Contains(body, `"pixel":false`) || !strings.Contains(body, `"pixelKeyDue":true`) || e.installed() {
+				t.Fatalf("off = %d %s", code, body)
+			}
+			if code, body := e.ask(http.MethodPost); code != http.StatusServiceUnavailable || e.installed() {
+				t.Fatalf("on with a key still due = %d %s", code, body)
+			}
+			if err := hub.DisconnectSource(context.Background(), roOrg, e.src.SourceId, hub.StatusDisconnected); err != nil {
+				t.Fatal(err)
+			}
+			if !e.held().PixelRevokeDue {
+				t.Fatal("the mark was lost at disconnect")
+			}
+			e.keys.down = false
+			hub.SetPixelKeys(e.keys)
+			hub.NewEngine().Sweep(context.Background())
+			if e.keys.accepts(key) || e.held().PixelRevokeDue {
+				t.Fatal("the key is still accepted")
+			}
+		})
+	}
+}
+
+// A refused token is renewed once; refused still, the shop stays connected and
+// recorded until it reconnects.
+func TestARefusedTokenIsNotAnUninstall(t *testing.T) {
 	e := newPixelEnv(t)
+	ctx := context.Background()
 	key := e.on()
-	gone := func() int {
-		code, _, err := e.shop.Deliver(shopifytest.Delivery{Topic: "app/uninstalled", Payload: map[string]any{"myshopify_domain": roShop}})
-		if err != nil {
+	sealed := func() {
+		if _, err := hub.RegisterSource(ctx, hub.RegisterInput{OrgId: roOrg, Provider: hub.ProviderShopify, Shop: roShop,
+			Credentials: &hub.SourceCredentials{AccessToken: "shpat_token", RefreshToken: "r"}}); err != nil {
 			t.Fatal(err)
 		}
-		return code
 	}
-	e.keys.down = true
-	if code := gone(); code < 500 || e.held().PixelKey != key {
-		t.Fatalf("with the keys down = %d, key %q", code, e.held().PixelKey)
+	sealed()
+	e.shop.Change(func(d *shopifytest.Data) { d.Token = "rotated-elsewhere" })
+	if code, body := e.ask(http.MethodDelete); code != http.StatusBadGateway || !strings.Contains(body, "reconnect") {
+		t.Fatalf("off with a refused token = %d %s", code, body)
 	}
-	e.keys.down = false
-	if code := gone(); code != http.StatusOK {
-		t.Fatalf("uninstalled = %d", code)
+	err := hub.DisconnectSource(ctx, roOrg, e.src.SourceId, hub.StatusDisconnected)
+	if !errors.Is(err, hub.ErrReconnect) || !errors.Is(err, hub.ErrStillInstalled) {
+		t.Fatalf("disconnect = %v", err)
 	}
-	if s := e.held(); e.keys.accepts(key) || s.Status != hub.StatusUninstalled || s.PixelKey != "" || s.PixelExternalId != "" {
-		t.Fatalf("left: %s %q %q", s.Status, s.PixelKey, s.PixelExternalId)
+	if s := e.held(); s.Status != hub.StatusActive || s.PixelKey != key || s.SealedCredential == "" || !e.installed() {
+		t.Fatalf("after: %s %q", s.Status, s.PixelKey)
+	}
+
+	// The token Shopify gives for the refresh token works: it was never tried.
+	e.shop.Change(func(d *shopifytest.Data) { d.Token = "" })
+	sealed()
+	e.shop.Change(func(d *shopifytest.Data) { d.Token = "shpat_double" })
+	if err := hub.DisconnectSource(ctx, roOrg, e.src.SourceId, hub.StatusDisconnected); err != nil {
+		t.Fatal(err)
+	}
+	if e.installed() || e.keys.accepts(key) {
+		t.Fatal("something was left in the shop")
+	}
+}
+
+// Shopify made the pixel and the answer was lost: the record converges on on.
+func TestALostAnswerIsAdopted(t *testing.T) {
+	e := newPixelEnv(t)
+	e.shop.LoseAnswer("webPixelCreate", false)
+	if code, body := e.ask(http.MethodPost); code != http.StatusOK || !strings.Contains(body, `"pixel":true`) || e.held().PixelExternalId == "" {
+		t.Fatalf("= %d %s", code, body)
+	}
+
+	// Nothing can be asked afterwards: it stays recorded as on, and the next on
+	// adopts the pixel that is there.
+	other := newPixelEnv(t)
+	other.shop.LoseAnswer("webPixelCreate", true)
+	if code, body := other.ask(http.MethodPost); code != http.StatusBadGateway || other.held().PixelKey == "" {
+		t.Fatalf("= %d %s, recorded %q", code, body, other.held().PixelKey)
+	}
+	other.shop.LoseAnswer("", false)
+	other.on()
+	if got := other.shop.Count("webPixelCreate("); got != 1 {
+		t.Fatalf("created %d times", got)
 	}
 }
 

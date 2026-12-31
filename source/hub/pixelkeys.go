@@ -7,6 +7,8 @@ import (
 	"context"
 	"errors"
 	"sync/atomic"
+
+	"hanzo.ai/commerce/log"
 )
 
 // PixelKeys issues the key a shop's web pixel writes events with, and takes it
@@ -40,4 +42,29 @@ func Keys() PixelKeys {
 		return *k
 	}
 	return nil
+}
+
+// EndPixelKey revokes the key of src's shop, and answers whether that is still
+// to be done. Turning a pixel off never waits on it.
+func EndPixelKey(ctx context.Context, src *StoreSource) (due bool) {
+	keys := Keys()
+	if keys == nil {
+		return src.PixelKey != "" || src.PixelRevokeDue
+	}
+	if err := keys.Revoke(ctx, src.OrgId, src.Shop); err != nil {
+		log.Warn("source %s/%s: revoking the pixel key: %v", src.OrgId, src.SourceId, err, ctx)
+		return true
+	}
+	return false
+}
+
+// revokeDue revokes a key left to be revoked.
+func revokeDue(ctx context.Context, orgId, sourceId string) {
+	src, err := GetSource(ctx, orgId, sourceId)
+	if err != nil || !src.PixelRevokeDue || EndPixelKey(ctx, src) {
+		return
+	}
+	if err := Update(ctx, orgId, sourceId, func(s *StoreSource) { s.PixelRevokeDue = false }); err != nil {
+		log.Warn("source %s/%s: recording the revoked key: %v", orgId, sourceId, err, ctx)
+	}
 }

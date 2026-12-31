@@ -192,6 +192,7 @@ func (s *Service) sessionStatusJSON(ctx context.Context, shop, clientID string, 
 		"stock_location_id": src.StockLocationId,
 		"currency":          src.Currency,
 		"pixel":             src.PixelKey != "",
+		"pixelKeyDue":       src.PixelRevokeDue,
 		"embed":             embedURL,
 		"plan": map[string]any{
 			"handle": src.PlanHandle,

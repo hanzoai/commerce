@@ -554,6 +554,9 @@ func SetUninstaller(provider string, u Uninstaller) {
 // ours could not be taken out of it; disconnecting again retries.
 var ErrStillInstalled = errors.New("source: something Hanzo installed could not be removed; the store stays connected")
 
+// ErrReconnect is a store that no longer accepts Hanzo's token.
+var ErrReconnect = errors.New("source: the store no longer accepts our token; open the app in the store to reconnect, then try again")
+
 // DisconnectSource marks a StoreSource disconnected/uninstalled, drops its sealed credentials,
 // and releases its global shop lookup so the shop can reconnect later.
 func DisconnectSource(ctx context.Context, orgId, sourceId, status string) error {
@@ -570,6 +573,9 @@ func DisconnectSource(ctx context.Context, orgId, sourceId, status string) error
 	if remove != nil {
 		if err := remove(ctx, src, status == StatusUninstalled); err != nil {
 			log.Warn("source %s/%s: %v", orgId, sourceId, err, ctx)
+			if errors.Is(err, ErrReconnect) {
+				return fmt.Errorf("%w: %w", ErrStillInstalled, ErrReconnect)
+			}
 			return ErrStillInstalled
 		}
 		src.PixelKey, src.PixelExternalId, src.WebhookURL = "", "", ""
