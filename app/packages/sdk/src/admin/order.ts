@@ -283,65 +283,6 @@ export class Order {
   }
 
   /**
-   * This method requests an order transfer. It sends a request to the
-   * [Request Order Transfer](https://docs.hanzo.ai/commerce/api/admin#orders_postordersidrequesttransfer)
-   * API route.
-   *
-   * @param id - The order's ID.
-   * @param headers - Headers to pass in the request.
-   * @param body - The transfer's details - the id of the next owner.
-   * @returns The order's details.
-   *
-   * @example
-   * sdk.admin.order.requestTransfer("order_123", {
-   *   customer_id: "cus_123",
-   *   internal_note: "Internal note",
-   * })
-   * .then(({ order }) => {
-   *   console.log(order)
-   * })
-   */
-  async requestTransfer(
-    id: string,
-    body: HttpTypes.AdminRequestOrderTransfer,
-    headers?: ClientHeaders
-  ) {
-    return await this.client.fetch<HttpTypes.AdminOrderResponse>(
-      `/admin/orders/${id}/transfer`,
-      {
-        method: "POST",
-        headers,
-        body,
-      }
-    )
-  }
-
-  /**
-   * This method cancels an order transfer request. It sends a request to the
-   * [Cancel Order Transfer Request](https://docs.hanzo.ai/commerce/api/admin#orders_postordersidcanceltransferrequest)
-   * API route.
-   *
-   * @param id - The order's ID.
-   * @param headers - Headers to pass in the request.
-   * @returns The order's details.
-   *
-   * @example
-   * sdk.admin.order.cancelTransfer("order_123")
-   * .then(({ order }) => {
-   *   console.log(order)
-   * })
-   */
-  async cancelTransfer(id: string, headers?: ClientHeaders) {
-    return await this.client.fetch<HttpTypes.AdminOrderResponse>(
-      `/admin/orders/${id}/transfer/cancel`,
-      {
-        method: "POST",
-        headers,
-      }
-    )
-  }
-
-  /**
    * This method creates a fulfillment for an order. It sends a request to the
    * [Create Fulfillment](https://docs.hanzo.ai/commerce/api/admin#orders_postordersidfulfillments)
    * API route.
