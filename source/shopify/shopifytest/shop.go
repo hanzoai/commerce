@@ -186,6 +186,8 @@ type Shop struct {
 	// address.
 	ClientID, App string
 	pixel         string // the installed web pixel's settings
+	pixelID       string
+	pixelRefuses  string // why webPixelDelete fails, when set
 	captured      []json.RawMessage
 	// Throttle answers that many Admin calls with THROTTLED first.
 	Throttle int
@@ -491,4 +493,11 @@ func (s *Shop) discounted(c Cart) ([]any, int) {
 		}
 	}
 	return codes, total - off
+}
+
+// RefusePixelRemoval makes webPixelDelete fail with why; "" lets it through.
+func (s *Shop) RefusePixelRemoval(why string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pixelRefuses = why
 }

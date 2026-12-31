@@ -196,11 +196,41 @@ func (d *Driver) call(ctx context.Context, src *hub.StoreSource, accessToken str
 	return 0, nil
 }
 
+// localPixel stands for a pixel recorded with no token to install it.
+const localPixel = "gid://shopify/WebPixel/local"
+
+// RemovePixel deletes the app's web pixel of id. One Shopify no longer has is
+// already removed.
+func (d *Driver) RemovePixel(ctx context.Context, src *hub.StoreSource, creds hub.SourceCredentials, id string) error {
+	// Recorded before there was a token to install one with: nothing to delete.
+	if id == "" || id == localPixel {
+		return nil
+	}
+	if creds.AccessToken == "" {
+		return errNoToken
+	}
+	var res struct {
+		WebPixelDelete struct {
+			UserErrors []struct{ Code, Message string } `json:"userErrors"`
+		} `json:"webPixelDelete"`
+	}
+	const mut = `mutation webPixelDelete($id: ID!) { webPixelDelete(id: $id) { deletedWebPixelId userErrors { code field message } } }`
+	if err := d.GraphQL(ctx, src, creds.AccessToken, mut, map[string]any{"id": id}, &res); err != nil {
+		return err
+	}
+	for _, e := range res.WebPixelDelete.UserErrors {
+		if e.Code != "NOT_FOUND" {
+			return errors.New("shopify: " + e.Message)
+		}
+	}
+	return nil
+}
+
 // ActivatePixel calls webPixelCreate or webPixelUpdate with the org's pk- ingest key.
 func (d *Driver) ActivatePixel(ctx context.Context, src *hub.StoreSource, creds hub.SourceCredentials, pk string) (string, error) {
 	if creds.AccessToken == "" {
 		// In unconfigured/local mode without an offline token yet, record locally.
-		return "gid://shopify/WebPixel/local", nil
+		return localPixel, nil
 	}
 	// The pixel writes to this deployment's event stream and no other.
 	settingsJSON, _ := json.Marshal(map[string]string{"key": pk, "endpoint": hub.PublicURL() + "/v1/event"})

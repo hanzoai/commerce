@@ -143,7 +143,10 @@ func (s *Shop) adminPages(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.mu.Lock()
-		s.captured = append(s.captured, body)
+		// With no pixel installed Shopify runs none: nothing is heard.
+		if s.pixel != "" {
+			s.captured = append(s.captured, body)
+		}
 		s.mu.Unlock()
 	case path == "/admin/events":
 		reply(w, s.Captured())

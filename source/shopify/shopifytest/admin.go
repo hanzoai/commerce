@@ -162,7 +162,20 @@ func (s *Shop) answer(q query, name string, r *http.Request) (obj, string) {
 		return obj{"customer": nil}, ""
 	case "webPixelCreate", "webPixelUpdate":
 		s.pixel = vars[struct{ Settings string }](q, "webPixel").Settings
-		return obj{"webPixelCreate": payload("webPixel", obj{"id": gid("WebPixel", s.seq)}, nil)}, ""
+		if name == "webPixelCreate" {
+			s.pixelID = gid("WebPixel", s.seq)
+		}
+		return obj{name: payload("webPixel", obj{"id": s.pixelID}, nil)}, ""
+	case "webPixelDelete":
+		id, _ := q.vars["id"].(string)
+		if s.pixelRefuses != "" {
+			return obj{name: obj{"deletedWebPixelId": nil, "userErrors": []any{obj{"code": "BASE", "message": s.pixelRefuses}}}}, ""
+		}
+		if id == "" || id != s.pixelID {
+			return obj{name: obj{"deletedWebPixelId": nil, "userErrors": []any{obj{"code": "NOT_FOUND", "field": []string{"id"}, "message": "not found"}}}}, ""
+		}
+		s.pixel, s.pixelID = "", ""
+		return obj{name: obj{"deletedWebPixelId": id, "userErrors": []any{}}}, ""
 	case "marketingActivityUpsertExternal", "flowTriggerReceive":
 		return obj{}, ""
 

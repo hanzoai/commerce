@@ -124,6 +124,7 @@ func (s *Service) MountRoutes(group *zip.Group) {
 	sh.Raw(http.MethodGet, "/callback", s.handleCallback)
 	sh.Raw(http.MethodPost, "/callback", s.handleConfirm)
 	sh.Raw(http.MethodPost, "/pixel", s.handlePixel)
+	sh.Raw(http.MethodDelete, "/pixel", s.handlePixelOff)
 	sh.Raw(http.MethodPost, "/webhook", s.handleWebhook)
 	sh.Raw(http.MethodPost, "/flow", s.handleFlow)
 }
@@ -287,6 +288,36 @@ func (s *Service) handlePixel(c *zip.Ctx) error {
 		return c.JSON(http.StatusInternalServerError, map[string]any{"message": "Could not record the pixel."})
 	}
 
+	return c.JSON(http.StatusOK, s.sessionStatusJSON(ctx, claims.Shop, claims.Audience, src))
+}
+
+// handlePixelOff removes the web pixel from the shop. Stopping tracking needs
+// no write switch: one that was switched off since must not keep it running.
+// Off is recorded only once Shopify says the pixel is gone.
+func (s *Service) handlePixelOff(c *zip.Ctx) error {
+	claims, _, err := s.verifyAppSession(c)
+	if err != nil {
+		return refuseSession(c, err)
+	}
+	ctx := c.Context()
+	src, err := hub.LookupByShop(ctx, hub.ProviderShopify, claims.Shop)
+	if err != nil || src.OrgId == "" || src.Status != hub.StatusActive {
+		return c.JSON(http.StatusConflict, map[string]any{"message": "Connect this store to a Hanzo account first."})
+	}
+	if src.PixelExternalId != "" || src.PixelKey != "" {
+		creds, err := s.credentials(ctx, src)
+		if err == nil {
+			err = s.Driver.RemovePixel(ctx, src, creds, src.PixelExternalId)
+		}
+		if err != nil {
+			log.Warn("shopify: removing the pixel of %s: %v", claims.Shop, err, ctx)
+			return c.JSON(http.StatusBadGateway, map[string]any{"message": "Shopify did not remove the pixel. It is still on."})
+		}
+		if err := hub.Update(ctx, src.OrgId, src.SourceId, func(now *hub.StoreSource) { now.PixelKey, now.PixelExternalId = "", "" }); err != nil {
+			return c.JSON(http.StatusInternalServerError, map[string]any{"message": "Could not record that the pixel is off."})
+		}
+		src.PixelKey, src.PixelExternalId = "", ""
+	}
 	return c.JSON(http.StatusOK, s.sessionStatusJSON(ctx, claims.Shop, claims.Audience, src))
 }
 
