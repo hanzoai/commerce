@@ -97,11 +97,12 @@ const pick = (page, value) =>
 /** Home to the basket's checkout button, returning what the basket holds. */
 async function fill(page) {
   await page.goto(`${BASE}/ie`)
-  await page.goto(`${BASE}/ie/store`)
-  await press(page, "product-wrapper")
+  // A part with no finishes: the finishes have a step of their own.
+  const plain = JSON.parse(readFileSync(process.env.SHOP_FILE, "utf8")).products.find(
+    (p) => p.status !== "draft" && p.variants.length === 1
+  )
+  await page.goto(`${BASE}/ie/products/${plain.handle}`)
   const title = (await read(page, "product-title")).trim()
-  await see(page, "add-product-button")
-  if ((await has(page, '[data-testid="option-button"]')) > 0) await pick(page)
   await press(page, "add-product-button")
   // The header's basket count says the server took the line.
   await until(() => page.evaluate(() => /\(1\)/.test(document.querySelector("header, nav")?.textContent ?? "")), "the line in the basket")
