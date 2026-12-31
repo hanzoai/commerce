@@ -177,11 +177,12 @@ test:
   - name: admin-typecheck
     run: |
       set -e
+      command -v bun >/dev/null 2>&1 || { curl -fsSL https://bun.sh/install | bash; export PATH="$HOME/.bun/bin:$PATH"; }
       cd app
-      pnpm install --frozen-lockfile
-      node_modules/.bin/turbo run typecheck --filter=@hanzo/commerce-dashboard
+      bun install
+      bunx turbo run typecheck --filter=@hanzo/commerce-dashboard
       # The state mapping (API answer -> screen), org selection, role nav, Today.
-      pnpm --filter @hanzo/commerce-dashboard test
+      bun --filter @hanzo/commerce-dashboard run test
 
   # The storefront image is built by a delegated runner whose result this
   # pipeline does not wait on, so a store that stopped building went unseen on
@@ -198,12 +199,13 @@ test:
         chmod +x /tmp/spa-bin/spa
         export PATH="/tmp/spa-bin:$PATH"
       fi
+      command -v bun >/dev/null 2>&1 || { curl -fsSL https://bun.sh/install | bash; export PATH="$HOME/.bun/bin:$PATH"; }
       cd app
-      pnpm install --frozen-lockfile
-      node_modules/.bin/turbo run typecheck --filter=hanzo-commerce-storefront
-      pnpm --filter hanzo-commerce-storefront test
+      bun install
+      bunx turbo run typecheck --filter=hanzo-commerce-storefront
+      bun --filter hanzo-commerce-storefront run test
       if command -v spa >/dev/null 2>&1; then
-        SKIP_ENV_VALIDATION=1 node_modules/.bin/turbo run build --filter=hanzo-commerce-storefront
+        SKIP_ENV_VALIDATION=1 bunx turbo run build --filter=hanzo-commerce-storefront
       fi
 
 # NO deploy: block by design. commerce is an operator-MANAGED system service —
