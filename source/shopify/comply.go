@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"hanzo.ai/commerce/log"
@@ -19,6 +20,9 @@ import (
 type privacyRequest struct {
 	Topic, Shop, Customer, Email string
 	Orders                       []string
+	// Ref is Shopify's id of a data request; Export the address its data is
+	// taken from.
+	Ref, Export string
 }
 
 // comply carries a privacy request to every organization that has held the
@@ -47,11 +51,15 @@ func (s *Service) comply(ctx context.Context, src *hub.StoreSource, q privacyReq
 			n, err = s.Engine.EraseCustomer(ctx, h.OrgId, h.SourceId, q.Customer, q.Email, q.Orders...)
 			erased += n
 			out["erased"] = erased
+			if err == nil {
+				err = hub.DropDataRequests(ctx, q.Shop, q.Customer)
+			}
 		case "customers/data_request":
-			// Shopify discards the answer: the log names who holds data to give.
+			// Shopify takes no data in the answer: the store's owner is told
+			// where to get it. A past holder is named in the log.
 			log.Info("audit: customer data request for %s, held by %s", q.Shop, h.OrgId, ctx)
 			if current(h) {
-				out["export"], err = s.Engine.ExportCustomer(ctx, h.OrgId, h.SourceId, q.Customer, q.Email)
+				err = s.requested(ctx, h, q)
 			}
 		case "shop/redact":
 			err = s.redactShop(ctx, src, h, current(h))
@@ -106,4 +114,18 @@ func (s *Service) returned(ctx context.Context, src *hub.StoreSource) (bool, err
 		return false, nil
 	}
 	return err == nil, err
+}
+
+// requested keeps a data request and tells the holder. One that cannot be told
+// now is told by the sweep.
+func (s *Service) requested(ctx context.Context, h *hub.ShopHolder, q privacyRequest) error {
+	r, err := hub.RecordDataRequest(ctx, hub.DataRequest{Shop: q.Shop, OrgId: h.OrgId, SourceId: h.SourceId,
+		Customer: q.Customer, Email: q.Email, Orders: strings.Join(q.Orders, ","), Asked: time.Now().UTC()}, q.Ref+"/"+q.Customer, q.Export)
+	if err != nil || r.Told {
+		return err
+	}
+	if err := r.Tell(ctx); err != nil {
+		log.Error("shopify: data request for %s held by %s is not delivered: %v", q.Shop, h.OrgId, err, ctx)
+	}
+	return nil
 }

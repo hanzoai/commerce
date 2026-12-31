@@ -122,6 +122,7 @@ func (s *Service) MountRoutes(group *zip.Group) {
 	sh.Raw(http.MethodGet, "/app/overview", s.handleOverview)
 	sh.Raw(http.MethodPost, "/link", s.handleLink)
 	sh.Raw(http.MethodGet, "/callback", s.handleCallback)
+	sh.Raw(http.MethodGet, "/export", s.handleExport)
 	sh.Raw(http.MethodPost, "/callback", s.handleConfirm)
 	sh.Raw(http.MethodPost, "/pixel", s.handlePixel)
 	sh.Raw(http.MethodDelete, "/pixel", s.handlePixelOff)

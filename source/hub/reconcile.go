@@ -55,6 +55,7 @@ func (e *Engine) Sweep(ctx context.Context) {
 	}
 	// Keys of stores that have left, whoever holds the shop now.
 	revokeDue(ctx)
+	tendDataRequests(ctx, time.Now())
 	for _, r := range rows {
 		if r.Status != StatusActive {
 			continue

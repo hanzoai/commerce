@@ -89,7 +89,9 @@ func (s *Service) handleWebhook(c *zip.Ctx) error {
 		guard = rec
 	}
 
-	out, err := s.apply(ctx, src, topic, rawBody)
+	// Where a data request's export is taken, beside this route.
+	export := hub.PublicURL() + strings.TrimSuffix(c.Path(), "webhook") + "export"
+	out, err := s.apply(ctx, src, topic, rawBody, export)
 	if err != nil {
 		// Give the guard up, or Shopify's retry would be taken for a duplicate
 		// and the event lost.
@@ -110,7 +112,7 @@ func (s *Service) handleWebhook(c *zip.Ctx) error {
 }
 
 // apply records one verified delivery. An error has Shopify deliver it again.
-func (s *Service) apply(ctx context.Context, src *hub.StoreSource, topic string, body []byte) (map[string]any, error) {
+func (s *Service) apply(ctx context.Context, src *hub.StoreSource, topic string, body []byte, export string) (map[string]any, error) {
 	var ref struct {
 		ID              any                 `json:"id"`
 		ShopDomain      string              `json:"shop_domain"`
@@ -125,7 +127,11 @@ func (s *Service) apply(ctx context.Context, src *hub.StoreSource, topic string,
 		TrackingURL     string              `json:"tracking_url"`
 		UpdatedAt       string              `json:"updated_at"`
 		Transactions    []refundTransaction `json:"transactions"`
-		Customer        struct {
+		OrdersRequested []any               `json:"orders_requested"`
+		DataRequest     struct {
+			ID any `json:"id"`
+		} `json:"data_request"`
+		Customer struct {
 			ID    any    `json:"id"`
 			Email string `json:"email"`
 		} `json:"customer"`
@@ -149,12 +155,17 @@ func (s *Service) apply(ctx context.Context, src *hub.StoreSource, topic string,
 	// Compliance topics succeed even when the shop is already unlinked.
 	switch topic {
 	case "customers/data_request", "customers/redact", "shop/redact":
-		orders := make([]string, len(ref.OrdersToRedact))
-		for i, id := range ref.OrdersToRedact {
+		named := ref.OrdersToRedact
+		if topic == "customers/data_request" {
+			named = ref.OrdersRequested
+		}
+		orders := make([]string, len(named))
+		for i, id := range named {
 			orders[i] = stringifyID(id)
 		}
 		return s.comply(ctx, src, privacyRequest{Topic: topic, Shop: strings.ToLower(ref.ShopDomain),
-			Customer: stringifyID(ref.Customer.ID), Email: ref.Customer.Email, Orders: orders})
+			Customer: stringifyID(ref.Customer.ID), Email: ref.Customer.Email, Orders: orders,
+			Ref: stringifyID(ref.DataRequest.ID), Export: export})
 	case "app/uninstalled":
 		if !linked {
 			return nil, nil

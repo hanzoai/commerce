@@ -56,7 +56,9 @@ type link struct {
 	// Who signed in, and the organizations they may connect this shop to.
 	Person, Email string
 	Orgs          []string
-	Expires       int64
+	// Export is the data request this sign-in is for, when not a connection.
+	Export  string
+	Expires int64
 }
 
 var errLink = errors.New("shopify: invalid or expired link")
@@ -166,23 +168,35 @@ func (s *Service) handleLink(c *zip.Ctx) error {
 	if !ok || !held {
 		return c.JSON(http.StatusServiceUnavailable, map[string]any{"message": "Signing in is not configured."})
 	}
-	verifier := random()
-	state, err := sealLink(link{Shop: claims.Shop, App: app.ID, Session: claims.Subject + "/" + claims.Sid,
-		Verifier: verifier, Nonce: random(), Expires: s.now().Add(linkTime).Unix()}, app.Secrets[0], "state")
+	address, state, err := s.authorize(link{Shop: claims.Shop, App: app.ID, Session: claims.Subject + "/" + claims.Sid},
+		app, at, s.redirectURI(c, "link"))
 	if err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]any{"message": "Could not create link state."})
+	}
+	return c.JSON(http.StatusOK, map[string]any{"url": address, "state": state, "window": "top"})
+}
+
+// authorize is IAM's sign-in address for l, whose state carries it and the PKCE
+// verifier back to the callback.
+func (s *Service) authorize(l link, app App, at, redirect string) (string, string, error) {
+	verifier := random()
+	l.Verifier, l.Nonce, l.Expires = verifier, random(), s.now().Add(linkTime).Unix()
+	state, err := sealLink(l, app.Secrets[0], "state")
+	if err != nil {
+		return "", "", err
 	}
 	challenge := sha256.Sum256([]byte(verifier)) // PKCE S256, as OAuth fixes it
 	q := url.Values{
 		"client_id":             {s.Config.iamClient()},
 		"response_type":         {"code"},
 		"scope":                 {"openid profile email"},
-		"redirect_uri":          {s.redirectURI(c, "link")},
+		"redirect_uri":          {redirect},
 		"state":                 {state},
 		"code_challenge":        {base64.RawURLEncoding.EncodeToString(challenge[:])},
 		"code_challenge_method": {"S256"},
 	}
-	return c.JSON(http.StatusOK, map[string]any{"url": at + "/v1/iam/oauth/authorize?" + q.Encode(), "state": state, "window": "top"})
+	return at + "/v1/iam/oauth/authorize?" + q.Encode(), state, nil
+
 }
 
 // signer is who signed in and the organizations they administer, with the
@@ -359,6 +373,9 @@ func (s *Service) handleCallback(c *zip.Ctx) error {
 	case err != nil:
 		log.Warn("shopify: linking %s: %v", l.Shop, err)
 		return page(c, http.StatusUnauthorized, map[string]any{"Message": "Signing in failed. Start again from the app."})
+	}
+	if l.Export != "" {
+		return s.export(c, l.Export, who)
 	}
 	// A connected shop stays with its organization: that one is the only
 	// choice, for somebody who administers it.
