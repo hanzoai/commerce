@@ -85,7 +85,9 @@ func (v *Variant) Save() ([]datastore.Property, error) {
 }
 
 // Count is the stock count, and false when the record has none.
-func (v *Variant) Count() (int, bool) { return stockledger.Count(v.StockLedger, v.Inventory) }
+func (v *Variant) Count() (int, bool) {
+	return stockledger.Count(v.StockLedger, v.Inventory, v.StockPolicy)
+}
 
 // Stated marks the stock counted when a write changes its count: a body that
 // repeats what is stored, or names none, states nothing.

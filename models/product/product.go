@@ -190,7 +190,9 @@ func (p *Product) Save() ([]datastore.Property, error) {
 }
 
 // Count is the stock count, and false when the record has none.
-func (p *Product) Count() (int, bool) { return stockledger.Count(p.StockLedger, p.Inventory) }
+func (p *Product) Count() (int, bool) {
+	return stockledger.Count(p.StockLedger, p.Inventory, p.StockPolicy)
+}
 
 // Stated marks the stock counted when a write changes its count: a body that
 // repeats what is stored, or names none, states nothing.

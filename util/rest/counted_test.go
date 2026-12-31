@@ -74,3 +74,15 @@ func TestSavingWhatWasReadStatesNoCount(t *testing.T) {
 		t.Fatalf("5 then 0: limit %d, counted %v", limit, counted)
 	}
 }
+
+// A sold-out part the shop counts is read with its zero.
+func TestASoldOutFinitePartIsReadWithItsCount(t *testing.T) {
+	v := &variant.Variant{StockPolicy: stockledger.Finite}
+	out := map[string]any{}
+	if err := json.DecodeBytes(json.EncodeBytes(shown(v)), &out); err != nil {
+		t.Fatal(err)
+	}
+	if n, ok := out["inventory"]; !ok || n != float64(0) {
+		t.Fatalf("inventory %v, present %v", n, ok)
+	}
+}

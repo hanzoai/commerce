@@ -75,10 +75,11 @@ func Stated(body []byte) (int, bool) {
 	return *f.Inventory, true
 }
 
-// Count is the count an entity has, and whether it has one: it is marked
-// counted or has stock. A record with neither has no count, which is not zero.
-func Count(raw string, inventory int) (int, bool) {
-	return inventory, inventory != 0 || Decode(raw).Managed
+// Count is the count an entity has, and whether it has one: it has stock, is
+// marked counted, or states that it is finite (a sold-out Shopify part). A
+// record with none of these has no count, which is not zero.
+func Count(raw string, inventory int, policy string) (int, bool) {
+	return inventory, inventory != 0 || policy == Finite || Decode(raw).Managed
 }
 
 // A product or variant states how it is stocked. Finite is counted and sells out at
