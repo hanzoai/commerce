@@ -16,14 +16,23 @@ import (
 )
 
 // UnpaidPlans lists the live paid plans that read free for want of payment, in
-// every organization of the SQLite store under dataDir. Run it from `commerce
-// unpaid` before shipping a build that requires a paid invoice.
+// every organization of the store. The store is the one the service serves from:
+// PostgreSQL at sqlURL (a replica or a copy), with each organization's own SQLite
+// store under dataDir when one is named; or, with no sqlURL, the SQLite stores
+// under dataDir. Run it from `commerce unpaid` before shipping a build that
+// requires a paid invoice.
 //
-// It boots nothing: the stores are opened read-only (db.OpenReadOnly), so nothing
-// is served, watched, created or migrated. It points the process's datastore at
+// It boots nothing: the stores are opened read-only (db.OpenReadOnly,
+// db.OpenPostgresReadOnly), so nothing is served, watched, created or migrated. It points the process's datastore at
 // them, so it is for a process that does nothing else.
-func UnpaidPlans(ctx context.Context, dataDir string, masterKey []byte) ([]billingPkg.Unpaid, error) {
-	system, err := db.OpenReadOnly(dataDir, "system", masterKey)
+func UnpaidPlans(ctx context.Context, dataDir, sqlURL string, masterKey []byte) ([]billingPkg.Unpaid, error) {
+	var system db.DB
+	var err error
+	if sqlURL != "" {
+		system, err = db.OpenPostgresReadOnly(sqlURL)
+	} else {
+		system, err = db.OpenReadOnly(dataDir, "system", masterKey)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -47,6 +56,9 @@ func UnpaidPlans(ctx context.Context, dataDir string, masterKey []byte) ([]billi
 	return billingPkg.UnpaidPlans(ctx, names, func(ctx context.Context, name string) ([]*datastore.Datastore, error) {
 		ctx = nscontext.WithNamespace(ctx, name)
 		dbs := []*datastore.Datastore{datastore.New(ctx)}
+		if dataDir == "" {
+			return dbs, nil
+		}
 		path, err := db.StorePath(dataDir, name)
 		if err != nil {
 			return nil, err
@@ -73,11 +85,14 @@ func orgNames(ctx context.Context, dataDir string) ([]string, error) {
 		return nil, fmt.Errorf("list organizations: %w", err)
 	}
 	if len(orgs) == 0 {
-		return nil, fmt.Errorf("no organizations found under %s", dataDir)
+		return nil, fmt.Errorf("no organizations found in the store")
 	}
 	names := make([]string, 0, len(orgs))
 	for _, o := range orgs {
 		names = append(names, o.Name)
+	}
+	if dataDir == "" {
+		return names, nil
 	}
 	entries, err := os.ReadDir(filepath.Join(dataDir, "orgs"))
 	if err != nil {

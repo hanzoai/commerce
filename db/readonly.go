@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	sqlitedrv "hanzo.ai/sqlite"
 	"hanzo.ai/namespace"
+	sqlitedrv "hanzo.ai/sqlite"
 )
 
 // OpenReadOnly opens one org's store under dataDir for a command that only reads
