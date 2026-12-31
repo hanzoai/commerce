@@ -8,6 +8,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/models/idempotencykey"
@@ -21,11 +22,7 @@ import (
 // request removes its link; a record a store brought goes with its last one.
 // One the organization already had, or that somebody signs in with, stays.
 
-const (
-	syncedFrom = "synced_from"
-	// someStore is a record a store brought that commerce can no longer name.
-	someStore = "?"
-)
+const syncedFrom = "synced_from"
 
 func linkKey(sourceId string) string { return "source_" + sourceId + "_id" }
 
@@ -52,7 +49,7 @@ func brought(u *user.User) bool {
 // holds reports that sourceId's store may name u.
 func holds(sourceId string, u *user.User) bool {
 	_, linked := u.Metadata[linkKey(sourceId)]
-	return linked || u.Metadata[syncedFrom] == someStore && len(links(u)) == 0
+	return linked
 }
 
 // release takes sourceId's link from u, and erases a record a store brought
@@ -79,9 +76,11 @@ func release(db *datastore.Datastore, sourceId string, u *user.User) (erased boo
 var errMarking = errors.New("source: older customer records are being marked; try again")
 
 // ensureMarked marks, once for an organization, the customers copied before
-// commerce recorded what a store brought: from the store's link, else from
-// that store's order under their address, else from what only a sync writes.
-// Anything unmarked afterwards is the organization's own.
+// commerce recorded what a store brought. A record is a store's when the sync
+// ledger says that store synced it, or it carries that store's link or an order
+// of that store's under its address. One that was there before every such store
+// first connected is the organization's own, and so is anything unmarked
+// afterwards.
 func ensureMarked(ctx context.Context, orgId string, db *datastore.Datastore) error {
 	guard, done, err := idempotencykey.Begin(SystemDB(ctx), "source-customer-marks", orgId)
 	if err != nil {
@@ -105,9 +104,21 @@ func mark(ctx context.Context, orgId string, db *datastore.Datastore) error {
 	if err != nil {
 		return err
 	}
-	store := map[string]bool{}
+	// When each store was first connected.
+	since := map[string]time.Time{}
 	for _, s := range sources {
-		store[s.SourceId] = true
+		since[s.SourceId] = s.CreatedAt
+	}
+	ledgers := []*SyncLedger{}
+	if _, err := db.Query("source-sync-ledger").Filter("EntityKind=", EntityCustomer).GetAll(&ledgers); err != nil {
+		return err
+	}
+	// Synced from a store: a ledger only waiting on a write to it says nothing.
+	synced := map[string][]string{}
+	for _, l := range ledgers {
+		if l.LastSyncedHash != "" {
+			synced[l.CanonicalId] = append(synced[l.CanonicalId], l.SourceId)
+		}
 	}
 	rows := []*user.User{}
 	if _, err := db.Query("user").GetAll(&rows); err != nil {
@@ -115,7 +126,7 @@ func mark(ctx context.Context, orgId string, db *datastore.Datastore) error {
 	}
 	for _, row := range rows {
 		u := user.New(db)
-		if u.GetById(row.Id_) != nil || theirOwn(u) || u.Email == "" && len(links(u)) == 0 {
+		if u.GetById(row.Id_) != nil || theirOwn(u) {
 			continue
 		}
 		if by, _ := u.Metadata[syncedFrom].(string); by != "" {
@@ -128,29 +139,26 @@ func mark(ctx context.Context, orgId string, db *datastore.Datastore) error {
 			}
 		}
 		// Somebody who also bought outside any store is the organization's own.
-		if slices.ContainsFunc(orders, func(o *order.Order) bool { return !store[o.StoreId] }) {
+		if slices.ContainsFunc(orders, func(o *order.Order) bool { _, ok := since[o.StoreId]; return !ok }) {
 			continue
 		}
-		by := ""
-		_, consent := u.Metadata["marketing_consent"]
-		_, consented := u.Metadata["consent_updated_at"]
-		switch held := links(u); {
-		case len(held) > 0:
-			by = held[0]
-		case len(orders) > 0:
-			by = orders[0].StoreId
-		case consent || consented:
-			by = someStore
-		default:
+		stores := append(slices.Clone(synced[u.Id()]), links(u)...)
+		for _, o := range orders {
+			stores = append(stores, o.StoreId)
+		}
+		slices.Sort(stores)
+		stores = slices.Compact(stores)
+		// There before any of them was connected: none of them brought it.
+		if !slices.ContainsFunc(stores, func(id string) bool { at, ok := since[id]; return !ok || !u.CreatedAt.Before(at) }) {
 			continue
 		}
 		if u.Metadata == nil {
 			u.Metadata = types.Map{}
 		}
-		u.Metadata[syncedFrom] = by
-		for _, o := range orders {
-			if _, ok := u.Metadata[linkKey(o.StoreId)]; !ok {
-				u.Metadata[linkKey(o.StoreId)] = ""
+		u.Metadata[syncedFrom] = stores[0]
+		for _, id := range stores {
+			if _, ok := u.Metadata[linkKey(id)]; !ok {
+				u.Metadata[linkKey(id)] = ""
 			}
 		}
 		if err := u.Put(); err != nil {

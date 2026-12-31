@@ -93,7 +93,18 @@ func TestOlderCustomersAreErasedToo(t *testing.T) {
 	if err := o.Create(); err != nil {
 		t.Fatal(err)
 	}
-	old("traced@example.ie", types.Map{"marketing_consent": "subscribed"})
+	// Synced from the shop, as the ledger records, with no mark or link left.
+	synced := old("synced@example.ie", types.Map{})
+	if err := hub.RecordInbound(e.db, roOrg, e.src.SourceId, hub.EntityCustomer, synced.Id(), "14", "h"); err != nil {
+		t.Fatal(err)
+	}
+	// Staff made these: consent set by hand, and one there before the shop was.
+	old("consented@example.ie", types.Map{"marketing_consent": "subscribed", "consent_updated_at": "2026-01-01T00:00:00Z"})
+	earlier := old("before@example.ie", types.Map{"source_" + e.src.SourceId + "_id": "15"})
+	earlier.CreatedAt = e.src.CreatedAt.Add(-time.Hour)
+	if err := earlier.Put(); err != nil {
+		t.Fatal(err)
+	}
 	// The organization's own: an account of theirs, a plain contact, and one who
 	// also bought elsewhere.
 	signed := old("signed@example.ie", types.Map{"source_" + e.src.SourceId + "_id": "12"})
@@ -109,13 +120,14 @@ func TestOlderCustomersAreErasedToo(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for external, email := range map[string]string{"11": "linked@example.ie", "": "ordered@example.ie", "99": "traced@example.ie"} {
+	for external, email := range map[string]string{"11": "linked@example.ie", "": "ordered@example.ie", "14": "synced@example.ie"} {
 		erase(t, e.src.SourceId, external, email)
 		if named(t, e, email) != 0 {
 			t.Errorf("%s was not erased", email)
 		}
 	}
-	for external, email := range map[string]string{"12": "signed@example.ie", "98": "contact@example.ie", "13": "elsewhere@example.ie"} {
+	for external, email := range map[string]string{"12": "signed@example.ie", "98": "contact@example.ie", "13": "elsewhere@example.ie",
+		"97": "consented@example.ie", "15": "before@example.ie"} {
 		erase(t, e.src.SourceId, external, email)
 		if named(t, e, email) != 1 {
 			t.Errorf("%s, the organization's own, was erased", email)
