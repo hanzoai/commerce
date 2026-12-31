@@ -2,61 +2,43 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {capture, endpoint, events} from './events.js';
 
-// What a shop's pixel key may send, copied from Hanzo Cloud,
-// apps/event/shop.go (shopEvents, shopEvent.clean, unfold, telephone,
-// shopAddress): branch feat/commerce-pixel-keys, cdbd4fa2bd. A batch with
-// anything else is refused whole, so change this only when that file changes.
+// The events and fields a shop's pixel key may send, copied from Hanzo Cloud,
+// apps/event/shop.go (shopEvents, shopEvent) at 36b3602e25 on
+// feat/commerce-pixel-keys: an unknown field or event refuses the batch. How
+// Cloud treats a value is changing there (a bad one blanked, the event kept);
+// the pixel filters only what it must never send.
 const allowed = {
   events: ['page_viewed', 'collection_viewed', 'search_submitted', 'product_viewed',
     'product_added_to_cart', 'product_removed_from_cart', 'cart_viewed', 'checkout_started'],
   fields: ['messageId', 'type', 'event', 'timestamp', 'anonymousId', 'distinctId', 'product',
     'site', 'url', 'path', 'utm', 'productId', 'quantity'],
   utm: ['source', 'medium', 'campaign', 'term', 'content'],
-  id: /^(sh[a-z]?-)?[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$/,
-  productId: /^(gid:\/\/shopify\/Product\/)?[0-9]{1,20}$/,
-  time: /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/,
-  tag: /^[A-Za-z0-9._-]*$/,
-  path: /^\/[\p{L}\p{M}0-9._~/-]*$/u,
-  host: /^[a-z0-9.-]{1,253}(:[0-9]{1,5})?$/,
 };
 
-function unfold(s) {
-  s = s.normalize('NFKC');
-  for (let i = 0; i <= 3; i++) {
-    const d = decodeURIComponent(s).normalize('NFKC');
-    if (d === s) return s;
-    s = d;
-  }
-  return null;
-}
-
-const telephone = (s) => (s.match(/[0-9]+([._~-]+[0-9]+)*/g) || [])
-  .some((run) => { const n = run.replace(/[^0-9]/g, '').length; return n >= 9 && n <= 15; });
-
-function shaped(s, shape, most, what) {
-  const p = unfold(s);
-  assert.ok(p !== null && Buffer.byteLength(p) <= most && shape.test(p) && !telephone(p), `${what}: ${s}`);
+// Every string anywhere in out, read the ways an address can be hidden.
+function said(out) {
+  const all = [];
+  (function walk(v) {
+    if (typeof v === 'string') all.push(v);
+    else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+  })(out);
+  return all.flatMap((s) => {
+    const read = [s.normalize('NFKC')];
+    for (let i = 0; i < 6; i++) {
+      read.push(read[i].replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).normalize('NFKC'));
+    }
+    return read;
+  });
 }
 
 function accepted(out) {
   assert.deepEqual(Object.keys(out).filter((k) => !allowed.fields.includes(k)), []);
   assert.ok(allowed.events.includes(out.event), out.event);
   assert.equal(out.type, out.event === 'page_viewed' ? 'pageview' : 'event');
-  for (const k of ['messageId', 'anonymousId', 'distinctId']) if (out[k]) assert.match(out[k], allowed.id);
-  if (out.productId) assert.match(out.productId, allowed.productId);
-  if (out.timestamp) assert.match(out.timestamp, allowed.time);
   assert.deepEqual(Object.keys(out.utm || {}).filter((k) => !allowed.utm.includes(k)), []);
-  for (const v of Object.values(out.utm || {})) shaped(v, allowed.tag, 64, 'tag');
-  if (out.path) shaped(out.path, allowed.path, 512, 'path');
-  if (out.url) {
-    assert.ok(!/[?#]/.test(out.url), out.url);
-    const u = new URL(out.url);
-    assert.ok(['https:', 'http:'].includes(u.protocol) && !u.username && !u.password, out.url);
-    assert.match(u.host, allowed.host);
-    assert.ok(!telephone(u.hostname), out.url);
-    if (u.pathname) shaped(u.pathname, allowed.path, 512, 'url path');
-  }
+  assert.deepEqual(said(out).filter((s) => /[@\uff20\ufe6b]|\u00ef\u00bc\u00a0/.test(s)), []);
   if (out.quantity !== undefined) assert.ok(Number.isInteger(out.quantity) && out.quantity >= 0 && out.quantity < 2 ** 32);
+  assert.ok(!/[?#]/.test((out.url || '') + (out.path || '')));
   assert.ok(JSON.stringify({batch: [out]}).length <= 16 * 1024);
 }
 
@@ -90,37 +72,59 @@ const pages = [
   'ftp://s.myshopify.com/products/hood',
 ];
 
-test('every event the pixel can emit is one the key accepts', () => {
+test('every event the pixel can emit is one the key accepts, naming nobody', () => {
   assert.deepEqual([...events].sort(), [...allowed.events].sort());
   for (const name of events) {
     for (const href of pages) accepted(capture(hostile(name, href), 's.myshopify.com'));
-    accepted(capture({id: 'e', name, timestamp: 'yesterday', clientId: 'c'}, 's.myshopify.com'));
+    accepted(capture({id: 'a@b.ie', name, timestamp: 'a@b.ie', clientId: 'a\uff20b.ie'}, 's.myshopify.com'));
   }
 });
 
-test('an identifier that is not opaque, or a quantity that is not a count, is left out', () => {
-  const e = hostile('product_added_to_cart', 'https://s.myshopify.com/');
-  e.id = e.clientId = 'a@b.ie';
-  e.data.cartLine.quantity = 1.5;
-  e.data.productVariant = {product: {id: 'a b'}};
-  const out = capture(e, 's');
-  accepted(out);
-  assert.equal(out.anonymousId, undefined);
-  assert.equal(out.quantity, undefined);
-  assert.equal(out.productId, undefined);
+// What an advertiser and a catalogue put in an address, kept as it was.
+test('campaigns, numeric ids, catalogue paths and visitor ids are intact', () => {
+  const see = (query, path = '/', over = {}) => capture({...hostile('product_viewed', 'https://s.myshopify.com' + path + query), ...over}, 's');
+  // a Google campaign id
+  assert.equal(see('?utm_campaign=21987654321&utm_content=123456789012').utm.campaign, '21987654321');
+  assert.equal(see('?utm_campaign=21987654321&utm_content=123456789012').utm.content, '123456789012');
+  // a campaign name with a space
+  assert.equal(see('?utm_campaign=Spring+Sale').utm.campaign, 'Spring Sale');
+  assert.equal(see('?utm_campaign=Spring%20Sale').utm.campaign, 'Spring Sale');
+  // a handle full of digits
+  const handle = '/products/bmw-g80-g82-m3-m4-2021-2024';
+  assert.equal(see('', handle).path, handle);
+  assert.equal(see('', handle).url, 'https://s.myshopify.com' + handle);
+  // an 11-digit part number
+  assert.equal(see('', '/products/51712459361').path, '/products/51712459361');
+  assert.equal(see('?utm_term=51712459361').utm.term, '51712459361');
+  // a visitor id that is no UUID
+  const out = see('', '/', {clientId: 'shopify_visitor.9f8e7d', id: 'evt-1234'});
+  assert.equal(out.anonymousId, 'shopify_visitor.9f8e7d');
+  assert.equal(out.distinctId, 'shopify_visitor.9f8e7d');
+  assert.equal(out.messageId, 'evt-1234');
 });
 
-test('no money, order or person is sent', () => {
+test('an address that names somebody is left out and the event is kept', () => {
+  for (const hidden of ['a@b.ie', 'a%40b.ie', 'a%2540b.ie', 'a%252540b.ie', 'a%EF%BC%A0b.ie', 'a\uff20b.ie', 'a%40b%ZZ']) {
+    const out = capture(hostile('page_viewed', 'https://s.myshopify.com/pages/' + hidden + '?utm_source=hanzo&utm_campaign=' + hidden), 's');
+    accepted(out);
+    assert.equal(out.path, undefined, hidden);
+    assert.equal(out.url, undefined, hidden);
+    assert.deepEqual(out.utm, {source: 'hanzo'}, hidden);
+  }
+});
+
+test('a page that carries a token keeps only where it was', () => {
+  for (const [from, to] of [['/checkouts/cn/secret/information', '/checkouts'], ['/55/orders/secret', '/55/orders'],
+    ['/account/reset/77/secret', '/account'], ['/en-ie/account/orders/secret', '/en-ie/account'], ['/gift_cards/55/secret', '/gift_cards']]) {
+    assert.equal(capture(hostile('page_viewed', 'https://s.myshopify.com' + from), 's').path, to, from);
+  }
+});
+
+test('no money or order is sent', () => {
   for (const name of events) {
     const sent = JSON.stringify(capture(hostile(name, pages[0]), 's'));
-    assert.ok(!/revenue|currency|EUR|a@b\.ie|secret|order/.test(sent), sent);
+    assert.ok(!/revenue|currency|EUR|secret|"order/.test(sent), sent);
   }
-});
-
-test('a page address keeps its path and campaign tags', () => {
-  const out = capture(hostile('page_viewed', pages[1]), 's');
-  assert.equal(out.path, '/checkouts');
-  assert.deepEqual(out.utm, {source: 'hanzo'});
 });
 
 test('events go only where the server said', () => {
@@ -128,16 +132,4 @@ test('events go only where the server said', () => {
   assert.equal(endpoint({endpoint: 'http://127.0.0.1:8080/v1/event'}), 'http://127.0.0.1:8080/v1/event');
   assert.equal(endpoint({}), '');
   assert.equal(endpoint({endpoint: 'http://a.example/v1/event'}), '');
-});
-
-test('a value the key would refuse is dropped and the event is kept', () => {
-  const out = capture(hostile('product_viewed',
-    'https://s.myshopify.com/products/caf%C3%A9?utm_source=hanzo&utm_campaign=spring+sale&utm_term=353871234567&utm_content=2026-12-30'), 's');
-  accepted(out);
-  assert.equal(out.event, 'product_viewed');
-  assert.equal(out.path, '/products/caf%C3%A9');
-  assert.deepEqual(out.utm, {source: 'hanzo', content: '2026-12-30'});
-  assert.equal(out.messageId, eventID);
-  assert.equal(out.anonymousId, visitor);
-  assert.equal(out.productId, 'gid://shopify/Product/9');
 });
