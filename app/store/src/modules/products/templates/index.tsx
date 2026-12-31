@@ -30,7 +30,9 @@ const ProductTemplate: React.FC<ProductTemplateProps> = ({
   images,
   variantId,
 }) => {
-  const fitment = useFitment()
+  // Shown unless the shop is known to have none: a failed read is said, not hidden.
+  const answer = useFitment()
+  const fitment = answer === "yes" || answer === "unknown"
   if (!product || !product.id) {
     return null
   }

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { canAdminister, surfacesFor } from './nav.ts'
+import { canAdminister, surfacesFor, withFitment } from './nav.ts'
 
 const all = [
   { slug: 'overview', label: 'Overview', kind: null },
@@ -30,4 +30,10 @@ test('canAdminister: admin/owner yes, member no, unknown is not a "no"', () => {
   assert.equal(canAdminister('owner'), true)
   assert.equal(canAdminister('member'), false)
   assert.equal(canAdminister(null), true)
+})
+
+test('fitment is a surface only where the store holds vehicles, or could not be asked', () => {
+  const menu = [...all, { slug: 'vehicles', label: 'Fitment', kind: 'vehicle' }]
+  const shown = (n: number | null | undefined) => withFitment(menu, n).some((s) => s.slug === 'vehicles')
+  assert.deepEqual([shown(3), shown(null), shown(0), shown(undefined)], [true, true, false, false])
 })

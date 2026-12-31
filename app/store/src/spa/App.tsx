@@ -34,11 +34,11 @@ import {
 
 const COUNTRY_CODE_RE = /^[a-z]{2}$/
 
-/** A fitment page, on a shop that has declared fitment; elsewhere there is no such page. */
+/** A fitment page. A shop known to have none has no such page; otherwise the page says what it can. */
 function FitmentOnly({ children }: { children: React.ReactNode }) {
   const fitment = useFitment()
   if (fitment === undefined) return null
-  return fitment ? <>{children}</> : <NotFoundPage />
+  return fitment === "no" ? <NotFoundPage /> : <>{children}</>
 }
 
 class RootErrorBoundary extends React.Component<

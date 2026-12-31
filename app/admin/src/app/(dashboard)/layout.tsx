@@ -40,8 +40,8 @@ import {
 import { Palette, openPalette } from '@/components/palette'
 import { AnswerCard } from '@/components/answer'
 import { answerForAccess, answerOf, type Answer } from '@/lib/answer'
-import { setAccessToken, storeAccess } from '@/lib/commerce'
-import { surfacesFor } from '@/lib/nav'
+import { list, setAccessToken, storeAccess } from '@/lib/commerce'
+import { surfacesFor, withFitment } from '@/lib/nav'
 import { useActiveOrg } from '@/lib/org'
 import { RESOURCES } from '@/lib/resources'
 
@@ -102,6 +102,24 @@ function useEntitlement(org: string | null, token: string | null): Answer | null
   return answer
 }
 
+/** How many vehicles the store holds (see withFitment). */
+function useVehicles(org: string | null, token: string | null): number | null | undefined {
+  const [count, setCount] = useState<number | null>()
+  useEffect(() => {
+    setCount(undefined)
+    if (!org || !token) return
+    let live = true
+    list('vehicle', org, 1).then(
+      (r) => live && setCount(r.count),
+      () => live && setCount(null),
+    )
+    return () => {
+      live = false
+    }
+  }, [org, token])
+  return count
+}
+
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   const { isAuthenticated, isLoading, accessToken } = useIam()
   const orgs = useActiveOrg()
@@ -110,7 +128,8 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? ''
 
   useEffect(() => setAccessToken(accessToken), [accessToken])
-  const nav = useMemo(() => surfacesFor(NAV, orgs.currentRole ?? null), [orgs.currentRole])
+  const vehicles = useVehicles(orgs.currentOrgId, accessToken)
+  const nav = useMemo(() => withFitment(surfacesFor(NAV, orgs.currentRole ?? null), vehicles), [orgs.currentRole, vehicles])
   const entitlement = useEntitlement(orgs.currentOrgId, accessToken)
 
   useEffect(() => {

@@ -15,9 +15,9 @@ import { useGarage } from "./use-garage"
  * but Escape and an outside click close it and Escape returns focus to the
  * button, so the keyboard path is the same as the pointer's.
  */
-/** Nothing at all on a shop that has declared no fitment. */
+/** An invitation in, so only where the shop is known to have fitment. */
 export default function GarageControl() {
-  return useFitment() ? <GarageNav /> : null
+  return useFitment() === "yes" ? <GarageNav /> : null
 }
 
 function GarageNav() {

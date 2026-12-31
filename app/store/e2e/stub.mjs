@@ -256,7 +256,7 @@ const fitments = [
 const fitmentRoute = (path, query, auth) => {
   if (!path.startsWith("/v1/vehicle") && !path.startsWith("/v1/fitment")) return undefined
   if (auth !== `Bearer ${FITMENT_TOKEN}`) return [401, { error: { type: "api-error", message: "No access token provided." } }]
-  if (path === "/v1/vehicle") return [200, book ? vehicles : []]
+  if (path === "/v1/vehicle") return [200, book === "0" ? [] : vehicles]
   if (path === "/v1/fitment" && query.get("productId")) {
     return [200, fitments.filter((f) => f.productId === query.get("productId"))]
   }
@@ -275,8 +275,9 @@ const added = []
 // `/__stub/cart-route?on=0` makes the cart answer 404, as the Go API does today
 // (no /store/carts route); `on=1` restores it.
 let cartRoute = true
-// `/__stub/vehicles?on=0` makes this a shop with no car book, so no fitment.
-let book = true
+// `/__stub/vehicles?on=0` makes this a shop with no car book, so no fitment;
+// `on=fail` makes the fitment API fail, as when it is down.
+let book = "1"
 
 createServer((req, res) => {
   // The built SPA is served from its own origin and calls this one directly.
@@ -311,7 +312,7 @@ createServer((req, res) => {
     return
   }
   if (path === "/__stub/vehicles") {
-    book = q.get("on") !== "0"
+    book = q.get("on") ?? "1"
     res.writeHead(204)
     return res.end()
   }
@@ -319,7 +320,10 @@ createServer((req, res) => {
     res.writeHead(200, { "content-type": "application/json" })
     return res.end(JSON.stringify(added))
   }
-  const fit = fitmentRoute(path, q, req.headers.authorization)
+  const fit =
+    book === "fail" && /^\/v1\/(vehicle|fitment)/.test(path)
+      ? [503, { error: { type: "api-error", message: "stub: fitment is down" } }]
+      : fitmentRoute(path, q, req.headers.authorization)
   if (fit) {
     res.writeHead(fit[0], { "content-type": "application/json" })
     return res.end(JSON.stringify(fit[1]))

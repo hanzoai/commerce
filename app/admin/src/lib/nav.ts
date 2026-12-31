@@ -20,3 +20,12 @@ export function canAdminister(role: string | null): boolean {
 export function surfacesFor<T extends Surface>(all: T[], role: string | null): T[] {
   return canAdminister(role) ? all : all.filter((s) => MEMBER_SLUGS.has(s.slug))
 }
+
+/**
+ * Fitment is a surface only where the store holds vehicles. `vehicles` is their
+ * number: undefined while it is being asked, null where it could not be, which
+ * is not "none".
+ */
+export function withFitment<T extends Surface>(all: T[], vehicles: number | null | undefined): T[] {
+  return vehicles === null || (vehicles ?? 0) > 0 ? all : all.filter((s) => s.slug !== 'vehicles')
+}

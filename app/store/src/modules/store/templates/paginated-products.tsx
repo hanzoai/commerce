@@ -110,9 +110,11 @@ export default function PaginatedProducts({
       // fitment API says may be offered for it, and only then searched,
       // filtered and paged.
       let scope: Loaded["scope"] = null
-      // A vehicle in the address means nothing to a shop with no fitment.
+      // A vehicle in the address means nothing to a shop known to have no
+      // fitment. Where that could not be asked, eligibility is asked as ever and
+      // says so if it fails: never every part, as if each fitted the car.
       const fitment = await offersFitment()
-      if (fitment && state.vehicle) {
+      if (fitment !== "no" && state.vehicle) {
         const res = await listEligible(state.vehicle, state.unconfirmed)
         if (!res.ok) {
           return stop(null, {
@@ -150,7 +152,7 @@ export default function PaginatedProducts({
         }
       }
       const ids = scope ? new Set(scope.fits.keys()) : null
-      const hint = fitment && !state.vehicle && state.q ? await chassisMatch(state.q) : null
+      const hint = fitment === "yes" && !state.vehicle && state.q ? await chassisMatch(state.q) : null
       if (unresolved) return { region, ...none, scope, hint, ids }
 
       const queryParams: Record<string, unknown> = {

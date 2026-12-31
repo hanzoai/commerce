@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { capability } from "@lib/data/capability"
+import { capability, type Capability } from "@lib/data/capability"
 import { listVehicles } from "@lib/data/fitment"
 
 /**
@@ -10,19 +10,21 @@ import { listVehicles } from "@lib/data/fitment"
  * has no trace of it.
  *
  * Fitment (and with it the garage and the build studio) is declared by holding
- * vehicles: a shop with a car book offers it, a shop without one does not.
+ * vehicles. Where the car book cannot be read, nothing invites a shopper in, and
+ * whatever they asked for that depends on it says so: it is never answered as if
+ * the shop had no fitment, which would show parts that may not fit their car.
  */
 export const offersFitment = capability(listVehicles)
 
-/** Whether fitment is offered; undefined until the shop has answered. */
-export function useFitment(): boolean | undefined {
-  const [offered, setOffered] = useState<boolean>()
+/** The answer; undefined until there is one. */
+export function useFitment(): Capability | undefined {
+  const [answer, setAnswer] = useState<Capability>()
   useEffect(() => {
     let live = true
-    offersFitment().then((v) => live && setOffered(v))
+    offersFitment().then((a) => live && setAnswer(a))
     return () => {
       live = false
     }
   }, [])
-  return offered
+  return answer
 }

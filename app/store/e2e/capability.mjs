@@ -42,7 +42,31 @@ const text = (page) => page.evaluate("document.body.innerText")
 let failed = 0
 
 try {
-  for (const [viewport, size] of Object.entries({ desktop: { width: 1440, height: 900 }, mobile: { width: 390, height: 844 } })) {
+  const sizes = { desktop: { width: 1440, height: 900 }, mobile: { width: 390, height: 844 } }
+  // The fitment API down: a shop's parts for a car are never answered with
+  // every part, and no page of it is "not found".
+  for (const [viewport, size] of Object.entries(sizes)) {
+    await fetch(`${api}/__stub/vehicles?on=fail`)
+    const visitor = await browser.visitor(size)
+    const { page } = visitor
+    const seen = async (path, id) => {
+      await page.goto(`${BASE}/us${path}`)
+      await until(async () => (await count(page, id)) > 0, `${id} on ${path}`, { timeout: 20_000 })
+    }
+    try {
+      await seen("/store?vehicle=examplar.series-3.g80.saloon.sport.sport-bumper", "vehicle-unavailable")
+      assert.equal(await count(page, "product-wrapper"), 0, "parts listed as if they fitted")
+      await seen("/garage", "garage-unavailable")
+      assert.ok(!(await text(page)).includes("Page not found"), "garage not found")
+      assert.equal(await count(page, "nav-garage-link"), 0, "header invites where nothing answers")
+      console.log(`PASS ${viewport} fitment could not be asked`)
+    } catch (e) {
+      failed++
+      console.log(`FAIL ${viewport} fitment could not be asked: ${e.message.split("\n")[0]}`)
+    }
+    await visitor.close()
+  }
+  for (const [viewport, size] of Object.entries(sizes)) {
     for (const declared of [true, false]) {
       await fetch(`${api}/__stub/vehicles?on=${declared ? 1 : 0}`)
       const visitor = await browser.visitor(size)

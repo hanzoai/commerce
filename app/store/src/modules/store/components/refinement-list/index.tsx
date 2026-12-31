@@ -84,7 +84,7 @@ const VehicleFacet = ({
   active?: string
   hrefFor: (vehicle?: string) => string
 }) =>
-  !useFitment() ? null : vehicles.length ? (
+  useFitment() !== "yes" ? null : vehicles.length ? (
     <FacetLinks
       title="Vehicle"
       items={vehicles}
