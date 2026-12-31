@@ -115,7 +115,7 @@ func PublicStorefrontHost(c *zip.Ctx) string {
 }
 
 // isStaleStorefrontToken reports whether accessToken is a least-privilege
-// storefront publishable token (name="storefront", bit=Published only).
+// storefront publishable token (an application's, bit=Published only).
 // Static storefront bundles embed this token in config.json; if the merchant
 // rotates it, falling back to verified live-host resolution keeps the public
 // storefront online without ever weakening admin/user token validation.
@@ -127,7 +127,7 @@ func isStaleStorefrontToken(accessToken string) bool {
 	if err := tok.Peek(accessToken); err != nil {
 		return false
 	}
-	return tok.Name == "storefront" && tok.Permissions == bit.Field(permission.Published)
+	return organization.IsStorefrontKey(tok.Name) && tok.Permissions == bit.Field(permission.Published)
 }
 
 func isPublicStorefrontReadMethod(method string) bool {

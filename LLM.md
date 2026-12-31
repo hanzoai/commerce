@@ -117,10 +117,14 @@ three ways to spell one:
 - **`COMMERCE_SERVICE_TOKEN`** — ONE global platform machine identity (the
   cloud→commerce S2S dispatch). Checked FIRST in `TokenRequired`, ahead of the IAM
   branch, so an S2S call never meets the per-user scope gate.
-- **Published storefront token** — a PER-ORG machine credential, minted by an org
-  admin via `POST /v1/store/token` (`org.AddToken("storefront",
-  permission.Published)`) and consumed as `HANZO_COMMERCE_STOREFRONT_TOKEN` by the
-  storefront BFF. Org-bound, scoped, revocable by re-minting.
+- **Published storefront token** — a PER-ORG machine credential, one for each
+  application of the org that serves a storefront, managed by an org admin at
+  `/v1/store/token?application=<slug>` (POST mints or replaces that one, GET lists
+  applications, DELETE revokes; no application is the org's first key, named
+  `storefront`). Consumed as `HANZO_COMMERCE_STOREFRONT_TOKEN`. Org-bound, Published
+  scope only, NOT bound to a store: an org's stores share its catalogue. A revoked
+  key still reads the public catalogue on the org's own verified host, as any
+  stale storefront key does.
 
 That third one rides the legacy per-org access-token path in
 `middleware/accesstoken.go` — `GetWithAccessToken` → `tok.Verify(org.SecretKey)` →
