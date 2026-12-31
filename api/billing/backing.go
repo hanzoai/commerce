@@ -10,15 +10,74 @@ package billing
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
+	"hanzo.ai/commerce/billing/tier"
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/models/billinginvoice"
 	"hanzo.ai/commerce/models/paymentorg"
 	"hanzo.ai/commerce/models/subscription"
 	types "hanzo.ai/commerce/types"
 )
+
+// seatProvider marks a row minted beside the subscription that pays for it: a
+// team member's seat, or a plan bundled with the one bought. It has no invoice
+// of its own.
+const seatProvider = "bundle"
+
+func isSeat(s *subscription.Subscription) bool {
+	return strings.EqualFold(strings.TrimSpace(s.ProviderType), seatProvider)
+}
+
+// payerOfSeat is the subscription a seat names as the one that pays for it, nil
+// when it names none, or one that is gone or is itself a seat.
+func payerOfSeat(db *datastore.Datastore, s *subscription.Subscription) (*subscription.Subscription, error) {
+	id, _ := s.Metadata["bundleParent"].(string)
+	if id == "" {
+		return nil, nil
+	}
+	parent := subscription.New(db)
+	if err := parent.GetById(id); errors.Is(err, datastore.ErrNoSuchEntity) {
+		return nil, nil
+	} else if err != nil {
+		return nil, fmt.Errorf("subscription %s paying for seat %s: %w", id, s.Id(), err)
+	}
+	if isSeat(parent) {
+		return nil, nil
+	}
+	return parent, nil
+}
+
+// carries reports whether the plan of parent is what the row s confers: any plan
+// for a member's seat, which reads the parent's; for a row of the buyer's own,
+// only a plan the parent's bundle names.
+func carries(parent, s *subscription.Subscription) bool {
+	if s.UserId != parent.UserId {
+		return true
+	}
+	slug := subscriptionSlug(s)
+	return slices.Contains(bundledPlansForSlug(subscriptionSlug(parent)), slug)
+}
+
+// seatTier is the tier a seat confers: the parent's for a member, and for a plan
+// bundled with the buyer's own, that plan's. Free unless the parent's own
+// payment stands, so no seat is read from an invoice of its own.
+func seatTier(db *datastore.Datastore, s *subscription.Subscription) (tier.Name, error) {
+	parent, err := payerOfSeat(db, s)
+	if err != nil || parent == nil || !carries(parent, s) {
+		return tier.Free, err
+	}
+	paid, err := rowTier(db, parent)
+	if err != nil || paid == tier.Free {
+		return tier.Free, err
+	}
+	if s.UserId != parent.UserId || parent.Status == subscription.Trialing {
+		return paid, nil
+	}
+	return activeTier(s), nil
+}
 
 // invoicesOf is every invoice of the subscription.
 func invoicesOf(db *datastore.Datastore, s *subscription.Subscription) ([]*billinginvoice.BillingInvoice, error) {

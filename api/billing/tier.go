@@ -550,6 +550,12 @@ func rowTier(db *datastore.Datastore, s *subscription.Subscription) (tier.Name, 
 	if engine.Over(s, time.Now()) {
 		return tier.Free, nil
 	}
+	if isSeat(s) {
+		if s.Status != subscription.Active && s.Status != subscription.Trialing {
+			return tier.Free, nil
+		}
+		return seatTier(db, s)
+	}
 	switch s.Status {
 	case subscription.Trialing:
 		if s.TrialStart.IsZero() || !s.TrialEnd.After(time.Now()) || s.TrialEnd.Sub(s.TrialStart) > trialMost {

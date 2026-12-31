@@ -103,6 +103,17 @@ func servedSubscription(db *datastore.Datastore, user string, test bool) (*subsc
 		if engine.Over(s, now) {
 			continue // canceled at the end of a period that is over
 		}
+		// A seat is served exactly when what pays for it is (seatTier).
+		if isSeat(s) {
+			t, err := rowTier(db, s)
+			if err != nil {
+				return nil, err
+			}
+			if t != tier.Free && (best == nil || outranks(t, s, top, best)) {
+				best, top = s, t
+			}
+			continue
+		}
 		// A lifetime grant stands only while its invoice still holds paid funds.
 		if s.Plan.Interval == types.OneTime {
 			paid, err := OneTimeInvoicePaid(db, s)
@@ -128,11 +139,18 @@ func servedSubscription(db *datastore.Datastore, user string, test bool) (*subsc
 		if err != nil {
 			return nil, err
 		}
-		if r, b := tierRank(t), tierRank(top); best == nil || r > b || (r == b && s.PeriodStart.After(best.PeriodStart)) {
+		if best == nil || outranks(t, s, top, best) {
 			best, top = s, t
 		}
 	}
 	return best, nil
+}
+
+// outranks reports whether s, conferring t, is served over best, conferring top:
+// the higher tier, the newer period on a tie.
+func outranks(t tier.Name, s *subscription.Subscription, top tier.Name, best *subscription.Subscription) bool {
+	r, b := tierRank(t), tierRank(top)
+	return r > b || (r == b && s.PeriodStart.After(best.PeriodStart))
 }
 
 // subscriptionPaymentBacked reports whether a subscription represents a REAL paid

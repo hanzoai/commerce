@@ -10,6 +10,7 @@ import (
 	"zap-proto.io/zip"
 
 	"hanzo.ai/commerce/billing/engine"
+	"hanzo.ai/commerce/billing/tier"
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/log"
 	"hanzo.ai/commerce/middleware"
@@ -69,7 +70,7 @@ func provisionMembers(db *datastore.Datastore, parent *subscription.Subscription
 			continue
 		}
 		seen[m] = true
-		if hasMemberSub(db, planSlug, m) {
+		if hasMemberSub(db, parent, planSlug, m) {
 			continue
 		}
 		childPlan := *base
@@ -92,21 +93,32 @@ func provisionMembers(db *datastore.Datastore, parent *subscription.Subscription
 	}
 }
 
-// hasMemberSub reports whether member already holds a live bundle-child row
-// for the plan — the persisted match key (subscription Metadata does not
-// survive the datastore round-trip). One per-user grant anchor per plan per
-// org is exactly the allotment semantics.
-func hasMemberSub(db *datastore.Datastore, planSlug, member string) bool {
+// hasMemberSub reports whether member already holds a live seat of the plan:
+// one of parent's, or of a team whose payment stands. A seat left on a team that
+// stopped paying does not keep the member from their new one. A read that fails
+// counts as held, so nothing is minted on a guess.
+func hasMemberSub(db *datastore.Datastore, parent *subscription.Subscription, planSlug, member string) bool {
 	subs := make([]*subscription.Subscription, 0)
 	if _, err := subscription.Query(db).Filter("UserId=", member).GetAll(&subs); err != nil {
-		return false
+		log.Error("seats of %q could not be read, none minted for %q: %v", member, parent.Id(), err)
+		return true
 	}
 	for _, s := range subs {
-		if s.ProviderType != "bundle" || s.Plan.Slug != planSlug {
+		if !isSeat(s) || s.Plan.Slug != planSlug {
 			continue
 		}
-		switch s.Status {
-		case subscription.Active, subscription.Trialing:
+		if s.Status != subscription.Active && s.Status != subscription.Trialing {
+			continue
+		}
+		if id, _ := s.Metadata["bundleParent"].(string); id == parent.Id() {
+			return true
+		}
+		t, err := rowTier(db, s)
+		if err != nil {
+			log.Error("seat %s could not be read, none minted for %q: %v", s.Id(), parent.Id(), err)
+			return true
+		}
+		if t != tier.Free {
 			return true
 		}
 	}
@@ -199,7 +211,7 @@ func Owns(ctx context.Context, s *subscription.Subscription) bool {
 
 // Reserved reports whether provider is one only commerce's billing writes.
 func Reserved(provider string) bool {
-	return provider == giftProvider || provider == storeTrial
+	return provider == giftProvider || provider == storeTrial || provider == seatProvider
 }
 
 // Unlocks reports whether s opens the commerce admin and a store at at. It does
