@@ -15,6 +15,11 @@ WORKDIR /build
 COPY app/ ./app/
 WORKDIR /build/app
 RUN pnpm install --frozen-lockfile
+# Search engines: only true opens the shop, and then it needs its address and the
+# catalogue's to write the sitemap. A shop already live must be built with true.
+ARG STORE_INDEXABLE=false
+ARG STORE_SITE_URL
+ARG HANZO_COMMERCE_API_URL
 RUN pnpm turbo run typecheck build --filter=hanzo-commerce-storefront
 
 # ── Stage 2: native Go hanzoai/spa runtime (zero Node runtime) ────────────────
