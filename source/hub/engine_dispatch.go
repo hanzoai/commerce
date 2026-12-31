@@ -75,9 +75,12 @@ func (e *Engine) DeleteExternalEntity(ctx context.Context, orgId, originSourceId
 		}
 	case EntityCustomer:
 		u := user.New(orgDB)
-		// The organization's own record outlives the store's.
-		if err := u.GetById(cid); err == nil && brought(originSourceId, u) {
-			_ = u.Delete()
+		// The organization's own record outlives the store's, and one another
+		// store holds outlives this one's.
+		if err := u.GetById(cid); err == nil {
+			if _, err := release(orgDB, originSourceId, u); err != nil {
+				return err
+			}
 		}
 	case EntityCoupon:
 		c := coupon.New(orgDB)
@@ -99,6 +102,9 @@ func (e *Engine) DeleteExternalEntity(ctx context.Context, orgId, originSourceId
 func (e *Engine) ExportCustomer(ctx context.Context, orgId, sourceId, idOrGuest, email string, orderIds ...string) (map[string]any, error) {
 	db, err := OrgDB(ctx, orgId)
 	if err != nil {
+		return nil, err
+	}
+	if err := ensureMarked(ctx, orgId, db); err != nil {
 		return nil, err
 	}
 	orders, users, err := shopRecords(db, sourceId, idOrGuest, email, orderIds)

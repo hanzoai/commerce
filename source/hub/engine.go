@@ -545,6 +545,11 @@ func (e *Engine) IngestCustomer(ctx context.Context, orgId, originSourceId strin
 		Consent string `json:"consent"`
 	}{email, in.MarketingConsent})
 
+	if originSourceId != "" {
+		if err := ensureMarked(ctx, orgId, orgDB); err != nil {
+			return nil, false, err
+		}
+	}
 	cid := in.CanonicalId
 	if cid == "" && originSourceId != "" && in.ExternalId != "" {
 		cid, _ = ResolveCanonicalID(orgDB, originSourceId, EntityCustomer, in.ExternalId)
@@ -585,8 +590,8 @@ func (e *Engine) IngestCustomer(ctx context.Context, orgId, originSourceId strin
 	if in.ConsentUpdatedAt != "" {
 		u.Metadata["consent_updated_at"] = in.ConsentUpdatedAt
 	}
-	if originSourceId != "" && in.ExternalId != "" {
-		u.Metadata["source_"+originSourceId+"_id"] = in.ExternalId
+	if originSourceId != "" {
+		u.Metadata[linkKey(originSourceId)] = in.ExternalId
 	}
 	if isNew {
 		if originSourceId != "" {

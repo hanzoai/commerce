@@ -32,6 +32,9 @@ func (e *Engine) EraseCustomer(ctx context.Context, orgId, sourceId, idOrGuest, 
 	if err != nil {
 		return 0, err
 	}
+	if err := ensureMarked(ctx, orgId, db); err != nil {
+		return 0, err
+	}
 	orders, users, err := shopRecords(db, sourceId, idOrGuest, email, orderIds)
 	if err != nil {
 		return 0, err
@@ -53,13 +56,13 @@ func (e *Engine) EraseCustomer(ctx context.Context, orgId, sourceId, idOrGuest, 
 		if email == "" {
 			email = strings.ToLower(u.Email)
 		}
-		if !brought(sourceId, u) {
-			continue // the organization's own
-		}
-		if err := eraseUser(u); err != nil {
+		gone, err := release(db, sourceId, u)
+		if err != nil {
 			return erased, err
 		}
-		erased++
+		if gone {
+			erased++
+		}
 	}
 	if email != "" {
 		jobs := []*OutboundJob{}
@@ -156,11 +159,29 @@ func (e *Engine) PurgeSource(ctx context.Context, orgId, sourceId string) error 
 			return err
 		}
 	}
-	for _, m := range maps {
-		if m.SourceId != sourceId || shared[m.EntityKind+"/"+m.CanonicalId] {
+	if err := ensureMarked(ctx, orgId, db); err != nil {
+		return err
+	}
+	customers := []*user.User{}
+	if _, err := db.Query("user").GetAll(&customers); err != nil {
+		return err
+	}
+	for _, r := range customers {
+		u := user.New(db)
+		if u.GetById(r.Id_) != nil {
 			continue
 		}
-		if err := purge(db, sourceId, m.EntityKind, m.CanonicalId); err != nil {
+		if _, linked := u.Metadata[linkKey(sourceId)]; linked {
+			if _, err := release(db, sourceId, u); err != nil {
+				return err
+			}
+		}
+	}
+	for _, m := range maps {
+		if m.SourceId != sourceId || m.EntityKind == EntityCustomer || shared[m.EntityKind+"/"+m.CanonicalId] {
+			continue
+		}
+		if err := purge(db, m.EntityKind, m.CanonicalId); err != nil {
 			return err
 		}
 	}
@@ -176,13 +197,8 @@ func (e *Engine) PurgeSource(ctx context.Context, orgId, sourceId string) error 
 	})
 }
 
-func purge(db *datastore.Datastore, sourceId, kind, id string) error {
+func purge(db *datastore.Datastore, kind, id string) error {
 	switch kind {
-	case EntityCustomer:
-		u := user.New(db)
-		if u.GetById(id) == nil && brought(sourceId, u) {
-			return eraseUser(u)
-		}
 	case EntityProduct:
 		p := product.New(db)
 		if p.GetById(id) == nil {

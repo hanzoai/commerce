@@ -18,25 +18,6 @@ import (
 // its own orders, and the customers it brought. An organization's own users and
 // its other stores' records are never the shop's to name.
 
-// syncedFrom marks a customer a store brought: no record of the organization's
-// held them before.
-const syncedFrom = "synced_from"
-
-// brought reports that sourceId made u and that nothing else holds it: no sign
-// in of its own, no other store.
-func brought(sourceId string, u *user.User) bool {
-	if by, _ := u.Metadata[syncedFrom].(string); by != sourceId || u.Subject != "" {
-		return false
-	}
-	own := "source_" + sourceId + "_id"
-	for k := range u.Metadata {
-		if k != own && strings.HasPrefix(k, "source_") && strings.HasSuffix(k, "_id") {
-			return false
-		}
-	}
-	return true
-}
-
 // shopRecords are the orders of sourceId and the customers it holds that name
 // the customer: by the store's customer id, by email, or by order id.
 func shopRecords(db *datastore.Datastore, sourceId, customerId, email string, orderIds []string) ([]*order.Order, []*user.User, error) {
@@ -92,8 +73,7 @@ func shopRecords(db *datastore.Datastore, sourceId, customerId, email string, or
 	}
 	out := []*user.User{}
 	for _, u := range users {
-		// Theirs is one the store brought, or one the store's own id names.
-		if _, linked := u.Metadata["source_"+sourceId+"_id"]; linked || brought(sourceId, u) {
+		if holds(sourceId, u) {
 			out = append(out, u)
 		}
 	}
@@ -106,6 +86,9 @@ func shopRecords(db *datastore.Datastore, sourceId, customerId, email string, or
 func (e *Engine) PurgeBefore(ctx context.Context, orgId, sourceId string, since time.Time) error {
 	db, err := OrgDB(ctx, orgId)
 	if err != nil {
+		return err
+	}
+	if err := ensureMarked(ctx, orgId, db); err != nil {
 		return err
 	}
 	rows := []*order.Order{}
@@ -133,11 +116,13 @@ func (e *Engine) PurgeBefore(ctx context.Context, orgId, sourceId string, since 
 	}
 	for _, r := range users {
 		u := user.New(db)
-		if u.GetById(r.Id_) != nil || !brought(sourceId, u) || !u.UpdatedAt.Before(since) {
+		if u.GetById(r.Id_) != nil || !u.UpdatedAt.Before(since) {
 			continue
 		}
-		if err := eraseUser(u); err != nil {
-			return err
+		if _, linked := u.Metadata[linkKey(sourceId)]; linked {
+			if _, err := release(db, sourceId, u); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
