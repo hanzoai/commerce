@@ -64,14 +64,21 @@ func Track(raw string) string {
 	return l.Encode()
 }
 
-// Stated reports whether a written body names a count, zero included.
-func Stated(body []byte) bool {
-	var f map[string]json.RawMessage
-	if json.Unmarshal(body, &f) != nil {
-		return false
+// Stated is the count a written body names, zero included, if it names one.
+func Stated(body []byte) (int, bool) {
+	var f struct {
+		Inventory *int `json:"inventory"`
 	}
-	n, ok := f["inventory"]
-	return ok && string(n) != "null"
+	if json.Unmarshal(body, &f) != nil || f.Inventory == nil {
+		return 0, false
+	}
+	return *f.Inventory, true
+}
+
+// Count is the count an entity has, and whether it has one: it is marked
+// counted or has stock. A record with neither has no count, which is not zero.
+func Count(raw string, inventory int) (int, bool) {
+	return inventory, inventory != 0 || Decode(raw).Managed
 }
 
 // A product or variant states how it is stocked. Finite is counted and sells out at

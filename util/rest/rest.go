@@ -14,7 +14,6 @@ import (
 	"hanzo.ai/commerce/middleware"
 	"hanzo.ai/commerce/models/mixin"
 	"hanzo.ai/commerce/util/bit"
-	"hanzo.ai/commerce/util/json"
 	"hanzo.ai/commerce/util/json/http"
 	"hanzo.ai/commerce/util/nscontext"
 	"hanzo.ai/commerce/util/permission"
@@ -385,7 +384,7 @@ func (r Rest) get(c *zip.Ctx) error {
 		// TODO: When is this a 404?
 		return r.Fail(c, 404, "Failed to get "+r.Kind, err)
 	}
-	return r.Render(c, 200, entity)
+	return r.Render(c, 200, shown(entity))
 }
 
 // list returns a page of this kind scoped to the caller's org.
@@ -487,7 +486,7 @@ func (r Rest) listBasic(c *zip.Ctx, entity mixin.Entity, pageStr, displayStr, li
 	return r.Render(c, 200, Pagination{
 		Page:    pageStr,
 		Display: displayStr,
-		Models:  entities,
+		Models:  shownAll(entities),
 		Count:   count,
 		Facets:  [][]search.FacetResult{},
 	})
@@ -500,28 +499,15 @@ func (r Rest) create(c *zip.Ctx) error {
 
 	entity := r.newEntity(c)
 
-	if err := json.DecodeBytes(c.Body(), entity); err != nil {
+	if err := decode(c.Body(), entity); err != nil {
 		return r.Fail(c, 400, "Failed decode request body", err)
 	}
-	state(entity, c.Body())
 
 	if err := entity.Create(); err != nil {
 		return r.Fail(c, 500, "Failed to create "+r.Kind, err)
 	}
 	c.SetHeader("Location", c.Path()+"/"+entity.Id())
-	return r.Render(c, 201, entity)
-}
-
-// A kind that keeps facts a body cannot say takes part in a write: stated reads
-// what the body names, replacing carries the stored record's facts over.
-type stated interface{ Stated(body []byte) }
-
-type replacing interface{ Replaces() error }
-
-func state(entity any, body []byte) {
-	if e, ok := entity.(stated); ok {
-		e.Stated(body)
-	}
+	return r.Render(c, 201, shown(entity))
 }
 
 // Completely replaces an entity for given `id`.
@@ -554,16 +540,15 @@ func (r Rest) update(c *zip.Ctx) error {
 	}
 
 	// Decode response body to create new entity
-	if err := json.DecodeBytes(c.Body(), entity); err != nil {
+	if err := decode(c.Body(), entity); err != nil {
 		return r.Fail(c, 400, "Failed decode request body", err)
 	}
-	state(entity, c.Body())
 
 	// Replace whatever was in the datastore with our new updated entity
 	if err := entity.Update(); err != nil {
 		return r.Fail(c, 500, "Failed to update "+r.Kind, err)
 	}
-	return r.Render(c, 200, entity)
+	return r.Render(c, 200, shown(entity))
 }
 
 // Partially updates pre-existing entity by given `id`.
@@ -580,15 +565,14 @@ func (r Rest) patch(c *zip.Ctx) error {
 		return r.Fail(c, 404, "No "+r.Kind+" found with id: "+id, err)
 	}
 
-	if err := json.DecodeBytes(c.Body(), entity); err != nil {
+	if err := decode(c.Body(), entity); err != nil {
 		return r.Fail(c, 400, "Failed decode request body", err)
 	}
-	state(entity, c.Body())
 
 	if err := entity.Update(); err != nil {
 		return r.Fail(c, 500, "Failed to update "+r.Kind, err)
 	}
-	return r.Render(c, 200, entity)
+	return r.Render(c, 200, shown(entity))
 }
 
 // Deletes an entity by given `id`

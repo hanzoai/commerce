@@ -189,21 +189,25 @@ func (p *Product) Save() ([]datastore.Property, error) {
 	return datastore.SaveStruct(p)
 }
 
-// Stated counts the stock a written body names, zero included.
-func (p *Product) Stated(body []byte) {
-	if stockledger.Stated(body) {
+// Count is the stock count, and false when the record has none.
+func (p *Product) Count() (int, bool) { return stockledger.Count(p.StockLedger, p.Inventory) }
+
+// Stated marks the stock counted when a write changes its count: a body that
+// repeats what is stored, or names none, states nothing.
+func (p *Product) Stated(body []byte, was int, had bool) {
+	if n, ok := stockledger.Stated(body); ok && (!had || n != was) {
 		p.StockLedger = stockledger.Track(p.StockLedger)
 	}
 }
 
 // Replaces keeps what the server holds of the stored record a new body replaces:
-// the stock held for checkouts, and that the stock is counted.
+// the stock held for checkouts, and the count unless the body names another.
 func (p *Product) Replaces() error {
 	was := New(p.Datastore())
 	if err := was.Get(p.Key()); err != nil {
 		return err
 	}
-	p.StockLedger = was.StockLedger
+	p.StockLedger, p.Inventory = was.StockLedger, was.Inventory
 	return nil
 }
 

@@ -49,7 +49,7 @@ func TestAHandMadeCountIsStoredAndOldStockIsTrackedOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	zero := variant.New(db)
-	zero.Stated([]byte(`{"inventory":0}`))
+	zero.Stated([]byte(`{"inventory":0}`), 0, false)
 	for name, raw := range map[string]string{"replaced": put.StockLedger, "stated zero": zero.StockLedger} {
 		if _, counted := stockledger.Limit(raw, 0, ""); !counted {
 			t.Errorf("%s: not counted", name)
