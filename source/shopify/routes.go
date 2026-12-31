@@ -81,6 +81,18 @@ func (s *Service) standIn(c *zip.Ctx) string {
 	return ""
 }
 
+// may reports that the Shopify user of claims is signed in to Hanzo for the
+// organization src belongs to.
+func (s *Service) may(ctx context.Context, claims *SessionClaims, src *hub.StoreSource) (bool, error) {
+	return hub.StaffMay(ctx, claims.Shop, claims.Audience, claims.Subject, src.OrgId, s.now())
+}
+
+// forbidden refuses a Shopify user not signed in for the shop's organization,
+// and says nothing of it.
+func forbidden(c *zip.Ctx) error {
+	return c.JSON(http.StatusForbidden, map[string]any{"message": "Forbidden"})
+}
+
 // MountRoutes registers /v1/source/shopify/{app,session,link,callback,pixel,webhook,flow}.
 func (s *Service) MountRoutes(group *zip.Group) {
 	sh := group.Group("/shopify")
@@ -250,6 +262,18 @@ func (s *Service) handleSession(c *zip.Ctx) error {
 					}
 				}
 			}
+		}
+	}
+	// A connected shop is described only to staff signed in for it.
+	if src != nil && src.OrgId != "" && src.Status == hub.StatusActive {
+		may, err := s.may(ctx, claims, src)
+		if err != nil {
+			return c.JSON(http.StatusServiceUnavailable, map[string]any{"message": "Try again in a moment."})
+		}
+		if !may {
+			out := s.sessionStatusJSON(ctx, claims.Shop, claims.Audience, nil)
+			out["signIn"] = true
+			return c.JSON(http.StatusOK, out)
 		}
 	}
 	return c.JSON(http.StatusOK, s.sessionStatusJSON(ctx, claims.Shop, claims.Audience, src))

@@ -46,6 +46,11 @@ func (s *Service) handleOverview(c *zip.Ctx) error {
 	if err != nil {
 		return refuseSession(c, err)
 	}
+	if src, err := hub.LookupByShop(c.Context(), hub.ProviderShopify, claims.Shop); err == nil && src.Status == hub.StatusActive {
+		if may, err := s.may(c.Context(), claims, src); err != nil || !may {
+			return forbidden(c)
+		}
+	}
 	out, err := s.overview(c.Context(), claims.Shop)
 	if err != nil {
 		return c.JSON(http.StatusServiceUnavailable, map[string]any{"message": "Could not read this store."})

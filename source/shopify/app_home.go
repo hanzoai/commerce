@@ -158,7 +158,9 @@ export function view(s) {
   return {
     account: linked
       ? st.shop + ' is connected to the Hanzo org ' + st.org + (st.source_id ? ' (' + st.source_id + ').' : '.')
-      : (st.shop || 'This store') + ' is not connected to a Hanzo account yet.',
+      : st.signIn
+        ? 'Sign in to Hanzo to manage ' + st.shop + '.'
+        : (st.shop || 'This store') + ' is not connected to a Hanzo account yet.',
     binding,
     connect: !linked,
     sync: kinds.length ? 'Latest backfill from Shopify:' : 'No backfill has run yet.',

@@ -104,6 +104,12 @@ func newShopEnv(t *testing.T, mode string, writes ...string) *shopEnv {
 	if err != nil {
 		t.Fatalf("connect: %v", err)
 	}
+	// The shop's users the tests act as, signed in to Hanzo.
+	for _, staff := range []string{"1", "42"} {
+		if err := hub.SignInStaff(context.Background(), roShop, roClientID, staff, roOrg, "usr_1", time.Now(), time.Time{}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	return e
 }
 

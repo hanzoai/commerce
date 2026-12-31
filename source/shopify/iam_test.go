@@ -31,6 +31,8 @@ type iamDouble struct {
 	admin bool
 	// also are the other organizations they belong to, org to role.
 	also [][2]string
+	// appOrg owns a shared application: every token's owner is it.
+	appOrg string
 	// names are the organizations' display names; one absent is not answered.
 	names map[string]string
 	token string
@@ -89,8 +91,12 @@ func (d *iamDouble) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	for _, m := range d.also {
 		orgs = append(orgs, map[string]any{"org": m[0], "role": m[1]})
 	}
+	owner := d.org
+	if d.appOrg != "" {
+		owner = d.appOrg
+	}
 	claims, _ := json.Marshal(map[string]any{"iss": d.url, "aud": r.Form.Get("client_id"), "sub": "usr_1", "email": "ada@example.com",
-		"exp": d.now().Add(time.Hour).Unix(), "owner": d.org, "type": "access", "orgs": orgs})
+		"exp": d.now().Add(time.Hour).Unix(), "owner": owner, "type": "access", "orgs": orgs})
 	enc := base64.RawURLEncoding.EncodeToString
 	d.token = enc([]byte(`{"alg":"ML-DSA-65"}`)) + "." + enc(claims) + ".sig"
 	_ = json.NewEncoder(w).Encode(map[string]string{"access_token": d.token})

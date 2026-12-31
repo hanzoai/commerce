@@ -198,6 +198,9 @@ func (s *Service) pixelRequest(c *zip.Ctx) (*SessionClaims, *hub.StoreSource, er
 	if err != nil || src.OrgId == "" || src.Status != hub.StatusActive {
 		return nil, nil, c.JSON(http.StatusConflict, map[string]any{"message": "Connect this store to a Hanzo account first."}), false
 	}
+	if may, err := s.may(c.Context(), claims, src); err != nil || !may {
+		return nil, nil, forbidden(c), false
+	}
 	return claims, src, nil, true
 }
 

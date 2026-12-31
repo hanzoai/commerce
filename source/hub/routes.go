@@ -51,6 +51,7 @@ func MountRoutes(group *zip.Group, engine *Engine) {
 	authed := group.Group("")
 	authed.Use(iammiddleware.IAMTokenRequired())
 	authed.Use(Staff())
+	authed.Use(appStaff())
 
 	authed.Raw(http.MethodGet, "/sources", func(c *zip.Ctx) error {
 		orgID := ResolveRequestOrg(c)

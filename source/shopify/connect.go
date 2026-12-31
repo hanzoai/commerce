@@ -57,7 +57,9 @@ type link struct {
 	Person, Email string
 	Orgs          []string
 	// Export is the data request this sign-in is for, when not a connection.
-	Export  string
+	Export string
+	// Until is when the IAM token the person signed in with runs out.
+	Until   int64
 	Expires int64
 }
 
@@ -205,6 +207,7 @@ type signer struct {
 	Person, Email string
 	Orgs          []string
 	Names         map[string]string
+	Until         time.Time
 }
 
 // choice is an organization as the page offers it: the name IAM gives it, when
@@ -250,18 +253,11 @@ func names(ctx context.Context, at, token string, orgs []string) map[string]stri
 }
 
 // administered are the organizations of claims a shop can be connected to: each
-// one its holder owns or administers.
+// one `orgs` says its holder owns or administers.
 func administered(ctx context.Context, claims *authz.Claims) []string {
 	out := []string{}
-	names := []string{claims.Owner}
-	for _, m := range claims.Orgs {
-		names = append(names, m.Org)
-	}
-	for _, org := range names {
-		if org == "" || slices.Contains(out, org) || secret.Like(org) || !claims.OrgAdmin(org) {
-			continue
-		}
-		if _, err := hub.OrgDB(ctx, org); err == nil {
+	for _, org := range hub.Administers(claims) {
+		if _, err := hub.OrgDB(ctx, org); err == nil && !secret.Like(org) {
 			out = append(out, org)
 		}
 	}
@@ -308,7 +304,7 @@ func (s *Service) signedIn(ctx context.Context, code, verifier, redirect string)
 		claims.ExpiresAt == nil || s.now().After(claims.ExpiresAt.Time) {
 		return signer{}, errLink
 	}
-	who := signer{Person: claims.Subject, Email: claims.Email, Orgs: administered(ctx, claims)}
+	who := signer{Person: claims.Subject, Email: claims.Email, Orgs: administered(ctx, claims), Until: claims.ExpiresAt.Time}
 	if claims.Subject == "" || len(who.Orgs) == 0 {
 		return signer{}, errNotAdmin
 	}
@@ -385,7 +381,7 @@ func (s *Service) handleCallback(c *zip.Ctx) error {
 		}
 		who.Orgs = []string{prior.OrgId}
 	}
-	l.Person, l.Email, l.Orgs, l.Verifier, l.Expires = who.Person, who.Email, who.Orgs, "", s.now().Add(confirmTime).Unix()
+	l.Person, l.Email, l.Orgs, l.Until, l.Verifier, l.Expires = who.Person, who.Email, who.Orgs, who.Until.Unix(), "", s.now().Add(confirmTime).Unix()
 	app, _ := s.Config.app(ctx, l.App)
 	ticket, err := sealLink(l, app.Secrets[0], "confirm")
 	if err != nil {
@@ -447,6 +443,12 @@ func (s *Service) handleConfirm(c *zip.Ctx) error {
 	case err != nil:
 		log.Warn("shopify: connecting %s: %v", l.Shop, err)
 		return page(c, http.StatusBadRequest, map[string]any{"Message": "The store could not be connected."})
+	}
+	// This Shopify user may now act on the shop, for this organization.
+	staff, _, _ := strings.Cut(l.Session, "/")
+	if err := hub.SignInStaff(ctx, l.Shop, l.App, staff, org, l.Person, s.now(), time.Unix(l.Until, 0)); err != nil {
+		log.Warn("shopify: signing staff of %s in: %v", l.Shop, err, ctx)
+		return page(c, http.StatusServiceUnavailable, map[string]any{"Message": "Try again in a moment."})
 	}
 	record.Done = true
 	if err := record.Put(); err != nil {
