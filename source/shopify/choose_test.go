@@ -118,26 +118,25 @@ func TestAHandOverRevokesAndNamesBoth(t *testing.T) {
 	}
 }
 
-// Organizations are named as IAM names them; the id shows only where two share a
-// name, or where IAM does not say.
+// Organizations are named as IAM names them, always with the id: a name can be
+// made to look like another.
 func TestOrganizationsAreNamed(t *testing.T) {
 	h, _ := many(t)
-	h.iam.also = [][2]string{{secondOrg, "owner"}, {thirdOrg, "admin"}}
-	h.iam.names = map[string]string{roOrg: "Carbon District", secondOrg: "Studio <North>", thirdOrg: "Carbon District"}
+	h.iam.also = [][2]string{{secondOrg, "owner"}}
+	h.iam.names = map[string]string{roOrg: "Carbon District", secondOrg: "Carbon Distr\u0456ct <North>"}
 	_, page := h.link()
-	for _, want := range []string{"> Carbon District<small>carbon-district</small></label>", "> Carbon District<small>third-org</small></label>", "> Studio &lt;North&gt;</label>"} {
+	for _, want := range []string{"> Carbon District <small>carbon-district</small></label>", " &lt;North&gt; <small>second-org</small></label>"} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("no %q in %s", want, page)
 		}
 	}
-	// One organization: named, without its id.
-	h.iam.admin, h.iam.also = false, [][2]string{{secondOrg, "owner"}}
-	if _, page = h.link(); !strings.Contains(page, "<strong>Studio &lt;North&gt;</strong>") || strings.Contains(page, "<small>") {
+	h.iam.admin = false
+	if _, page = h.link(); !strings.Contains(page, "<small>second-org</small></strong>") {
 		t.Fatalf("one: %s", page)
 	}
-	// IAM does not say: the id stands.
+	// IAM does not say: the id stands, once.
 	h.iam.names = nil
-	if _, page = h.link(); !strings.Contains(page, "<strong>second-org</strong>") {
+	if _, page = h.link(); !strings.Contains(page, "<strong><small>second-org</small></strong>") {
 		t.Fatalf("unnamed: %s", page)
 	}
 }

@@ -193,24 +193,15 @@ type signer struct {
 	Names         map[string]string
 }
 
-// choice is an organization as the page offers it. Twin is one whose name
-// another offered shares, so its id is shown with it.
-type choice struct {
-	ID, Name string
-	Twin     bool
-}
+// choice is an organization as the page offers it: the name IAM gives it, when
+// it gives one, always with the id, since a name can be made to look like
+// another.
+type choice struct{ ID, Name string }
 
 func choices(orgs []string, names map[string]string) []choice {
-	out, seen := make([]choice, len(orgs)), map[string]int{}
+	out := make([]choice, len(orgs))
 	for i, id := range orgs {
 		out[i] = choice{ID: id, Name: names[id]}
-		if out[i].Name == "" {
-			out[i].Name = id
-		}
-		seen[out[i].Name]++
-	}
-	for i := range out {
-		out[i].Twin = seen[out[i].Name] > 1
 	}
 	return out
 }
@@ -322,16 +313,16 @@ var linkPage = template.Must(template.New("link").Parse(`<!doctype html><meta ch
 <style>` + linkStyle + `</style>
 {{if .Ticket}}<form method="post"><input type="hidden" name="ticket" value="{{.Ticket}}">
 {{if gt (len .Orgs) 1}}<fieldset><legend>Connect <strong>{{.Shop}}</strong> to which Hanzo organization?</legend>
-{{range .Orgs}}<label><input type="radio" name="org" value="{{.ID}}" required> {{.Name}}{{if .Twin}}<small>{{.ID}}</small>{{end}}</label>
+{{range .Orgs}}<label><input type="radio" name="org" value="{{.ID}}" required> {{if .Name}}{{.Name}} {{end}}<small>{{.ID}}</small></label>
 {{end}}</fieldset>
-{{else}}{{with index .Orgs 0}}<p>Connect <strong>{{$.Shop}}</strong> to the Hanzo organization <strong>{{.Name}}</strong>?</p>
+{{else}}{{with index .Orgs 0}}<p>Connect <strong>{{$.Shop}}</strong> to the Hanzo organization <strong>{{if .Name}}{{.Name}} {{end}}<small>{{.ID}}</small></strong>?</p>
 <input type="hidden" name="org" value="{{.ID}}">{{end}}
 {{end}}<button>Connect</button></form>
 {{else}}<p>{{.Message}}</p>{{end}}`))
 
 // linkStyle keeps long names inside a narrow screen and each choice a line a
 // finger can hit. The policy admits this style and no other.
-const linkStyle = `body{overflow-wrap:anywhere;margin:1rem}fieldset{min-width:0}label{display:block;padding:.75rem 0}small{display:block;margin-left:1.6rem}button{padding:.75rem 1.5rem}`
+const linkStyle = `body{overflow-wrap:anywhere;margin:1rem}fieldset{min-width:0}label{display:block;padding:.75rem 0}small{opacity:.75}button{padding:.75rem 1.5rem}`
 
 var linkStyleHash = func() string {
 	sum := sha256.Sum256([]byte(linkStyle)) // as CSP fixes it
@@ -427,6 +418,11 @@ func (s *Service) handleConfirm(c *zip.Ctx) error {
 	}
 	_, err = hub.RegisterSource(ctx, hub.RegisterInput{OrgId: org, SourceId: sourceID, Provider: hub.ProviderShopify,
 		Shop: l.Shop, App: l.App, SyncMode: mode, Proven: true}) // the state came from Shopify's session token
+	if errors.Is(err, hub.ErrKeyStillLive) {
+		_ = rec.Delete() // the same page works once the key is ended
+		log.Warn("shopify: handing over %s: %v", l.Shop, err, ctx)
+		return page(c, http.StatusServiceUnavailable, map[string]any{"Message": "Try again in a moment."})
+	}
 	_ = idempotencykey.Complete(rec, "ok")
 	switch {
 	case errors.Is(err, hub.ErrSourceConflict):
