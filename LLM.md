@@ -991,6 +991,31 @@ served under `limits` (`Capacity`) and edited with the row.
 - Renewal of a wire plan is by recording its next payment (it is External);
   a renewal invoice for it is not raised yet.
 
+### A paid plan needs a paid period (`api/billing/backing.go`)
+
+- A paid plan confers its tier only while its period is paid: a Paid invoice, a
+  staff gift, a SuperAdmin external record, or an open net-terms order invoice.
+  Trials: 31 days at most.
+- A zero invoice counts only when commerce's billing wrote the grant: a billing
+  period on the invoice, or a 100% promo or coupon on the subscription. An owner
+  can raise and discount invoices, so an invoice alone proves nothing. A one-time
+  sale refunded or disputed stays so.
+- A seat or bundled plan (`ProviderType` exactly "bundle") has no invoice; it
+  follows the subscription `bundleParent` names. No more members read a team's
+  plan than seats are paid for, decided at each read. `members` on PATCH replaces
+  the team; an absent list leaves it.
+- Paid, not paid, unknown: a failed read is an error, never the free tier, and no
+  sale goes ahead on it. Commerce gives no grace of its own; how long a caller
+  honours a last known tier is the caller's.
+- Before a release: `commerce unpaid --data <COPY of the store>`, or `--sql <url
+  of a replica or copy>` for PostgreSQL. Both open read-only (`db.OpenReadOnly`,
+  `db.OpenPostgresReadOnly`).
+- A maintenance command that only reads opens the store with `db.OpenReadOnly`
+  (`unpaid`, `track-stock` without `--apply`), never the server's writable open.
+- Open: imported, manual and long-trial rows have no exemption (release owner's
+  call). A one-time plan never paid for can still be opened by the owner's own
+  invoice if real money, however little, is collected on it.
+
 ### A plan states no AI usage
 
 What a plan allows of AI — per model class, per session and day, per model — is
