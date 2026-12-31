@@ -14,6 +14,7 @@ import { at, framed, launch, PATIENCE, until } from "./browser.mjs"
 import { shots } from "./proof.mjs"
 import { existsSync, readFileSync } from "node:fs"
 import { person } from "./accounts.mjs"
+import { staff } from "./admin.mjs"
 
 const { BASE = "http://127.0.0.1:9642", SHOPIFY = "http://127.0.0.1:9644", KEY_FILE } = process.env
 const SHOPPERS = (process.env.SHOPPERS || "carbon-shoppers/carbon-shopper-a,carbon-shoppers/carbon-shopper-b").split(",")
@@ -105,7 +106,7 @@ const basketCount = async (page) => (await page.locator('[data-testid="product-r
  * The double's checkout lists what Shopify was handed. The buyer types where it
  * goes there, so what the shop shows afterwards can only have come from the order.
  */
-async function payOnShopify(page, email, prefilled = "", { asTest = false } = {}) {
+async function payOnShopify(page, email, prefilled = "", { asTest = false, webhooks = "once" } = {}) {
   await press(page, "checkout-button")
   await at(page, (u) => u.startsWith(SHOPIFY) && u.includes("/cart/c/"))
   await page.locator('input[name="email"]').waitFor(PATIENCE)
@@ -117,11 +118,14 @@ async function payOnShopify(page, email, prefilled = "", { asTest = false } = {}
   const typed = { email, first_name: "Aoife", last_name: "Byrne", address1: "7 Shopify Lane", city: "Sligo", country: "IE" }
   for (const [name, value] of Object.entries(typed)) await field(name).fill(value, PATIENCE)
   if (asTest) await page.locator('input[name="test"]').click(PATIENCE)
+  if (webhooks !== "once") {
+    await page.evaluate((v) => (document.querySelector('select[name="deliver"]').value = v), webhooks)
+  }
   await shot("Shopify's checkout holds the line, the buyer's email and address", { full: true })
   await page.getByRole("button", { name: "pay" }).click(PATIENCE)
   await page.getByRole("link", { name: "Back to the storefront" }).waitFor(PATIENCE)
   const sent = await page.locator("body").innerText()
-  must(/orders\/paid -> 200/.test(sent), `the paid webhook answered: ${sent.match(/orders\/paid ->.*/)?.[0]}`)
+  must(webhooks === "late" ? sent.includes("orders/paid in") : /orders\/paid -> 200/.test(sent), `the double says: ${sent.match(/orders\/paid.*/)?.[0]}`)
   return lines[0]
 }
 
@@ -327,6 +331,229 @@ await step("(j) commerce answers its status", async () => {
   await shot("Commerce's status answer; its admin app is not served locally")
   await close()
   return `GET /v1/commerce/health ${res.status}`
+})
+
+/** The basket the server holds, as this browser asks for it. */
+const basket = (page) =>
+  page.evaluate(async (key) => {
+    const id = localStorage.getItem("_hanzo_cart_id")
+    const headers = { "x-publishable-api-key": key, "x-cart-token": localStorage.getItem("hanzo_commerce_cart_token") ?? "" }
+    const res = await fetch(`/v1/commerce/store/carts/${id}`, { headers })
+    return res.ok ? (await res.json()).cart : null
+  }, KEY)
+
+/** Pick an option of a native select, as a person would. */
+const choose = (page, id, value) =>
+  page.evaluate(
+    ([testid, v]) => {
+      const el = document.querySelector(`[data-testid="${testid}"] select, select[data-testid="${testid}"]`)
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(el, v)
+      el.dispatchEvent(new Event("change", { bubbles: true }))
+    },
+    [id, value]
+  )
+
+await step("(k) changing a quantity and removing a line follow the server's totals", async () => {
+  const { page, close } = await visitor()
+  const title = await fill(page)
+  const one = await basket(page)
+  await choose(page, "product-select-button", "3")
+  const three = await until(async () => {
+    const c = await basket(page)
+    return c?.items?.[0]?.quantity === 3 && c
+  }, "a quantity of three")
+  must(Math.round(three.item_total * 100) === Math.round(one.item_total * 300), `totals ${one.item_total} then ${three.item_total}`)
+  await until(async () => (await read(page, "product-row")).includes(three.item_total.toLocaleString("en-US", { minimumFractionDigits: 2 })), "the new line total on screen")
+  await shot(`Three of the part: the server's line total ${three.item_total.toFixed(2)}`, { full: true })
+  await page.locator('[data-testid="product-delete-button"] button, [data-testid="product-row"] button').first().click(PATIENCE)
+  await see(page, "empty-cart-message")
+  await shot("The line removed: an empty basket", { full: true })
+  must((await basket(page)).items.length === 0, "the server still holds the line")
+  await close()
+  return `${title}: 1 to 3 to none, total ${one.item_total} to ${three.item_total}`
+})
+
+/** The double's variant of the basket's first line. */
+async function doubleVariant(sku) {
+  const shop = JSON.parse(readFileSync(process.env.SHOP_FILE, "utf8"))
+  return shop.products.flatMap((p) => p.variants).find((v) => v.sku === sku)
+}
+const stock = (variant, n) => fetch(`${SHOPIFY}/${SHOP}/_double/stock?variant=${variant}&stock=${n}`, { method: "POST" })
+
+await step("(l) a part that sold out meanwhile is refused at checkout by name", async () => {
+  const { page, close } = await visitor()
+  const title = await fill(page)
+  const sku = (await basket(page)).items[0].variant_sku ?? (await basket(page)).items[0].variant?.sku
+  const variant = await doubleVariant(sku)
+  must(variant, `the shop file has no variant ${sku}`)
+  await stock(variant.id, 0)
+  try {
+    await press(page, "checkout-button")
+    await see(page, "checkout-error-message")
+    const said = await read(page, "checkout-error-message")
+    must(/sold out|not for sale|out of stock/i.test(said), `it says: ${said}`)
+    must((await page.evaluate("location.pathname")).endsWith("/checkout"), "the buyer was sent on")
+    await shot("Checkout refused by name; the buyer stays in the shop", { full: true })
+    return said
+  } finally {
+    await stock(variant.id, variant.stock)
+    await close()
+  }
+})
+
+await step("(m) a payment not yet reported waits, then shows the order", async () => {
+  const { page, close } = await visitor()
+  const title = await fill(page)
+  await payOnShopify(page, "guest@example.ie", "", { webhooks: "late" })
+  await page.getByRole("link", { name: "Back to the storefront" }).click(PATIENCE)
+  await see(page, "order-pending")
+  await shot("The payment is still being confirmed", { full: true })
+  await see(page, "order-complete-container")
+  await confirmation(page, title, "guest@example.ie")
+  await close()
+  return "waited, then the confirmation"
+})
+
+await step("(q) pages name their canonical twin, and the basket is not indexed", async () => {
+  const { page, close } = await visitor()
+  await page.goto(`${BASE}/ie`)
+  const home = await until(() => page.evaluate(() => document.querySelector('link[rel="canonical"]')?.href), "a canonical link")
+  must(home === `${CANONICAL}/`, `home canonical ${home}`)
+  await page.goto(`${BASE}/ie/cart`)
+  const robots = await until(() => page.evaluate(() => document.querySelector('meta[name="robots"]')?.content), "a robots tag")
+  must(robots.includes("noindex"), `basket robots ${robots}`)
+  await close()
+  return `home canonical ${home}, basket ${robots}`
+})
+
+const shopFile = () => JSON.parse(readFileSync(process.env.SHOP_FILE, "utf8"))
+const admin = () =>
+  staff(process.env.CLOUD, "carbon/carbon-admin", { clientId: "carbon-admin", redirectUri: `${BASE}/auth/callback` })
+const published = async () => (await (await ask("/store/products?limit=100")).json()).products
+
+await step("(o1) the shop's admin brings the Shopify catalogue in", async () => {
+  const as = await admin()
+  const res = await as("/source/sources/shopify_carbon-district-local/reconcile", {})
+  must(res.ok, `reconcile answered ${res.status}`)
+  const want = shopFile().products.filter((p) => p.status !== "draft").length
+  await until(async () => (await published()).length === want, `${want} published products`)
+  return `POST /v1/commerce/source/sources/.../reconcile ${res.status}; ${want} products`
+})
+
+await step("(o2) search, paging, and a collection show the store's own parts", async () => {
+  const { page, close } = await visitor()
+  const parts = shopFile().products.filter((p) => p.status !== "draft")
+  const draft = shopFile().products.find((p) => p.status === "draft")
+  await page.goto(`${BASE}/ie/store`)
+  await see(page, "product-wrapper")
+  const first = await has(page, '[data-testid="product-wrapper"]')
+  await shot(`The shop's first page of ${parts.length} parts, with pictures`, { full: true })
+  await page.goto(`${BASE}/ie/store?page=2`)
+  await see(page, "product-wrapper")
+  await shot("The second page", { full: true })
+  const second = await has(page, '[data-testid="product-wrapper"]')
+  must(first + second === parts.length, `pages hold ${first} and ${second} of ${parts.length}`)
+  await page.goto(`${BASE}/ie/store?q=${encodeURIComponent(draft.title)}`)
+  await until(async () => (await page.locator("body").innerText()).length > 100, "results")
+  await page.waitForTimeout(1500)
+  must(!(await page.locator("main").innerText()).includes(draft.title) || (await has(page, '[data-testid="product-wrapper"]')) === 0, "the draft is listed")
+  await shot("A search for the unpublished part finds no product")
+  const collection = shopFile().collections[0]
+  await page.goto(`${BASE}/ie/collections/${collection.handle}`)
+  await see(page, "product-wrapper")
+  const held = await has(page, '[data-testid="product-wrapper"]')
+  const want = parts.filter((p) => collection.products.includes(p.id)).length
+  await shot(`The ${collection.title} collection`, { full: true })
+  must(held === want, `collection shows ${held} of ${want}`)
+  await close()
+  return `pages ${first}+${second}, draft absent, collection of ${held}`
+})
+
+await step("(o3) a part with finishes: picking one changes the price, a sold-out one cannot be added", async () => {
+  const { page, close } = await visitor()
+  const two = shopFile().products.find((p) => p.variants.length > 1 && p.variants.every((v) => v.stock > 0))
+  await page.goto(`${BASE}/ie/products/${two.handle}`)
+  await see(page, "add-product-button")
+  await shot("A part with two finishes and pictures")
+  must((await has(page, '[data-testid="option-button"]')) > 0, "no finish can be chosen: the part has two variants and no options")
+  await page.locator('[data-testid="option-button"]').getByText("Matte").first().click(PATIENCE)
+  const price = Number(two.variants[1].price).toFixed(2)
+  await until(async () => (await read(page, "product-price")).includes(price), `the price ${price}`)
+  await shot(`The second finish at its own price ${price}`)
+  const gone = shopFile().products.find((p) => p.variants.some((v) => v.stock === 0))
+  await page.goto(`${BASE}/ie/products/${gone.handle}`)
+  await page.locator('[data-testid="option-button"]').getByText("Matte").first().click(PATIENCE)
+  await until(() => page.evaluate(() => document.querySelector('[data-testid="add-product-button"]').disabled), "a disabled button")
+  await shot("The sold-out finish cannot be added")
+  await close()
+  return `picked at ${price}; sold-out finish disabled`
+})
+
+await step("(n) a discount code made in Shopify is taken in the basket", async () => {
+  const { page, close } = await visitor()
+  await fill(page)
+  const before = (await basket(page)).total
+  await press(page, "add-discount-button")
+  await page.getByTestId("discount-input").first().fill("SAVE10", PATIENCE)
+  await press(page, "discount-apply-button")
+  await page.waitForTimeout(3000)
+  const after = await basket(page)
+  await shot(`After applying SAVE10: total ${after.total} from ${before}`, { full: true })
+  must((after.promotions ?? []).some((p) => p.code === "SAVE10"), "the basket holds no SAVE10")
+  must(after.total < before, `the code is listed but the total stays ${after.total}`)
+  await close()
+  return `basket holds SAVE10; total ${before} then ${after.total}`
+})
+
+await step("(p) another country keeps the store's currency and prices", async () => {
+  const { page, close } = await visitor()
+  await page.goto(`${BASE}/de/store`)
+  await see(page, "product-wrapper")
+  const text = await page.locator("main").innerText()
+  must(text.includes("€"), "no euro prices")
+  await shot("The German address of the shop: euro prices")
+  await close()
+  return "/de lists euro prices; no market pricing is passed"
+})
+
+await step("(r) the garage takes a car and the shop shows what fits it", async () => {
+  const as = await admin()
+  const car = { make: "BMW", model: "3 Series", generation: "F30", yearFrom: 2012, yearTo: 2019 }
+  const made = await as("/vehicle", car)
+  must(made.status === 201 || made.status === 409, `vehicle answered ${made.status}`)
+  const cars = await (await as("/vehicle?make=BMW&model=3%20Series")).json()
+  const vehicle = (cars.items ?? cars.vehicles ?? cars.models ?? cars)[0]
+  const part = (await published())[0]
+  const fits = await as("/fitment", {
+    productId: part.id,
+    vehicleId: vehicle.id,
+    verdict: "verified",
+    evidence: [{ kind: "supplier_spec", source: "local test fixture" }],
+  })
+  must(fits.status === 201 || fits.status === 409, `fitment answered ${fits.status}: ${await fits.text()}`)
+  const { page, close } = await visitor()
+  await page.goto(`${BASE}/ie/garage`)
+  for (const [at, value] of [["make", "BMW"], ["model", "3 Series"], ["generation", "F30"], ["year", "2015"]]) {
+    await see(page, `picker-${at}`)
+    await until(() => page.evaluate(([t, v]) => {
+      const el = document.querySelector(`[data-testid="picker-${t}"]`)
+      const found = [...el.options].find((o) => o.text.trim() === v)
+      if (!found) return false
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(el, found.value)
+      el.dispatchEvent(new Event("change", { bubbles: true }))
+      return true
+    }, [at, value]), `${at} ${value}`)
+  }
+  await shot("The vehicle picker with the car chosen")
+  await press(page, "picker-add")
+  await see(page, "garage-item")
+  await shot("The car in the garage", { full: true })
+  await page.goto(`${BASE}/ie/products/${part.handle}`)
+  await see(page, "product-fitment")
+  await until(async () => (await read(page, "product-fitment")).includes("F30"), "the verdict for this car")
+  await shot("The part's fitment for this car", { full: true })
+  await close()
+  return `car created ${made.status}, fitment ${fits.status}`
 })
 
 await browser.close()
