@@ -63,20 +63,51 @@ func (b *Model[T]) Id() string {
 // --- Initialization ---
 
 // Init wires the bridge to a commerce datastore.
-// Creates an ORM adapter, initializes the orm.Model, and applies defaults.
+// Creates an ORM adapter, initializes the orm.Model, and applies defaults: all
+// of them to a new record, and to a stored one only where a map, slice or
+// pointer is still nil, so what was read is what gets written back.
 func (b *Model[T]) Init(db *datastore.Datastore) {
 	b.ds = db
 	adapter := NewDatastoreAdapter(db)
 	b.Model.Init(adapter)
+	if b.Model.Id_ == "" {
+		orm.ApplyDefaults(b.self())
+		return
+	}
+	entity := reflect.ValueOf(b.self()).Elem()
+	stored := reflect.New(entity.Type()).Elem()
+	stored.Set(entity)
 	orm.ApplyDefaults(b.self())
+	restore(entity, stored)
+}
+
+// restore puts back every exported field of a stored record, keeping a default
+// only where the stored field was nil.
+func restore(entity, stored reflect.Value) {
+	for i := range entity.NumField() {
+		field, was := entity.Field(i), stored.Field(i)
+		if !field.CanSet() {
+			continue
+		}
+		switch was.Kind() {
+		case reflect.Map, reflect.Slice, reflect.Pointer, reflect.Interface:
+			if !was.IsNil() {
+				field.Set(was)
+			}
+		case reflect.Struct:
+			if entity.Type().Field(i).Anonymous {
+				restore(field, was)
+				continue
+			}
+			field.Set(was)
+		default:
+			field.Set(was)
+		}
+	}
 }
 
 // Rebind points an ALREADY-POPULATED entity at a different datastore, touching
-// no entity data. Init cannot be used for this: it ends in orm.ApplyDefaults,
-// whose Defaulter tail calls the entity's Defaults() unconditionally, so on a
-// loaded entity it overwrites stored values with platform defaults. That is
-// harmless in New (defaults run on a zero struct, then the load fills it) and
-// destructive afterwards. Use Init to construct, Rebind to re-home.
+// no entity data: no default is applied, not even to a nil field.
 //
 // SetContext is not a substitute: when the entity was shallow-copied it shares
 // the ds pointer with its source, and SetContext mutates that shared datastore.

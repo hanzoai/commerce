@@ -6,6 +6,7 @@ package hub
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -132,7 +133,10 @@ func (e *Engine) AdjustSKUInventory(ctx context.Context, orgId, originSourceId, 
 		return 0, err
 	}
 
-	newQty, touchedProducts := e.applySKUDelta(orgDB, sku, delta, false, 0)
+	newQty, touchedProducts, failed := e.applySKUDelta(orgDB, sku, delta, false, 0)
+	if failed != nil {
+		return newQty, failed
+	}
 	if err := e.fanOutSKU(ctx, orgDB, orgId, originSourceId, sku, newQty, touchedProducts); err != nil {
 		return newQty, err
 	}
@@ -155,23 +159,33 @@ func (e *Engine) SetSKUInventory(ctx context.Context, orgId, originSourceId, sku
 	if qty < 0 {
 		qty = 0
 	}
-	newQty, touchedProducts := e.applySKUDelta(orgDB, sku, 0, true, qty)
+	newQty, touchedProducts, failed := e.applySKUDelta(orgDB, sku, 0, true, qty)
+	if failed != nil {
+		return newQty, failed
+	}
 	if err := e.fanOutSKU(ctx, orgDB, orgId, originSourceId, sku, newQty, touchedProducts); err != nil {
 		return newQty, err
 	}
 	return newQty, nil
 }
 
-func (e *Engine) applySKUDelta(orgDB *datastore.Datastore, sku string, delta int, absolute bool, absQty int) (int, []*product.Product) {
+func (e *Engine) applySKUDelta(orgDB *datastore.Datastore, sku string, delta int, absolute bool, absQty int) (int, []*product.Product, error) {
 	newQty := absQty
 	foundQty := false
 
 	items := make([]*inventory.InventoryItem, 0)
-	_, _ = orgDB.Query("inventoryitem").Filter("SKU=", sku).GetAll(&items)
+	// A count that could not be read or written is reported: a report that
+	// changed nothing must not look like one that did.
+	var failed []error
+	if _, err := orgDB.Query("inventoryitem").Filter("SKU=", sku).GetAll(&items); err != nil {
+		failed = append(failed, err)
+	}
 	for _, it := range items {
 		it.Init(orgDB)
 		levels := make([]*inventorylevel.InventoryLevel, 0)
-		_, _ = orgDB.Query("inventorylevel").Filter("InventoryItemId=", it.Id()).GetAll(&levels)
+		if _, err := orgDB.Query("inventorylevel").Filter("InventoryItemId=", it.Id()).GetAll(&levels); err != nil {
+			failed = append(failed, err)
+		}
 		for _, lv := range levels {
 			lv.Init(orgDB)
 			_ = lv.SetKey(lv.Id_)
@@ -187,17 +201,20 @@ func (e *Engine) applySKUDelta(orgDB *datastore.Datastore, sku string, delta int
 				newQty = lv.StockedQuantity
 				foundQty = true
 			}
-			_ = lv.Put()
+			if err := lv.Put(); err != nil {
+				failed = append(failed, err)
+			}
 		}
 	}
 
 	vars := make([]*variant.Variant, 0)
-	_, _ = orgDB.Query("variant").Filter("SKU=", sku).GetAll(&vars)
-	for _, row := range vars {
-		// A query row does not carry every field, so the record itself is read
-		// before it is written back: its options must survive a new count.
-		v := variant.New(orgDB)
-		if err := v.GetById(row.Id_); err != nil {
+	if _, err := orgDB.Query("variant").Filter("SKU=", sku).GetAll(&vars); err != nil {
+		failed = append(failed, err)
+	}
+	for _, v := range vars {
+		v.Init(orgDB)
+		if err := v.SetKey(v.Id_); err != nil {
+			failed = append(failed, fmt.Errorf("variant %s: %w", v.Id_, err))
 			continue
 		}
 		if absolute {
@@ -212,11 +229,15 @@ func (e *Engine) applySKUDelta(orgDB *datastore.Datastore, sku string, delta int
 			newQty = v.Inventory
 			foundQty = true
 		}
-		_ = v.Put()
+		if err := v.Put(); err != nil {
+			failed = append(failed, fmt.Errorf("variant %s: %w", v.Id_, err))
+		}
 	}
 
 	prods := make([]*product.Product, 0)
-	_, _ = orgDB.Query("product").GetAll(&prods)
+	if _, err := orgDB.Query("product").GetAll(&prods); err != nil {
+		failed = append(failed, err)
+	}
 	touched := make([]*product.Product, 0)
 	for _, p := range prods {
 		if p == nil {
@@ -273,7 +294,9 @@ func (e *Engine) applySKUDelta(orgDB *datastore.Datastore, sku string, delta int
 				} else {
 					bound.Inventory = newQty
 				}
-				_ = bound.Put()
+				if err := bound.Put(); err != nil {
+					failed = append(failed, fmt.Errorf("product %s: %w", p.Id_, err))
+				}
 				touched = append(touched, bound)
 			}
 		}
@@ -285,7 +308,7 @@ func (e *Engine) applySKUDelta(orgDB *datastore.Datastore, sku string, delta int
 			newQty = 0
 		}
 	}
-	return newQty, touched
+	return newQty, touched, errors.Join(failed...)
 }
 
 func (e *Engine) fanOutSKU(ctx context.Context, orgDB *datastore.Datastore, orgId, originSourceId, sku string, qty int, touched []*product.Product) error {
