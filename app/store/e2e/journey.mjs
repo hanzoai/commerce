@@ -190,7 +190,7 @@ async function freshBasket(page) {
     return title
   })
   await step("(a2) guest: add to basket, basket, checkout button", async () => {
-    await fill(page)
+    title = await fill(page)
     await shot("The basket holds the part, with the checkout button", { full: true })
     return "basket holds the part"
   })
