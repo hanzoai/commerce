@@ -132,6 +132,13 @@ func (d *Driver) sleep(ctx context.Context, wait time.Duration) error {
 	}
 }
 
+// What Shopify's refusals mean to a caller that must act on them.
+var (
+	errUnauthorized     = errors.New("shopify graphql: the token is not accepted")
+	errResourceNotFound = errors.New("shopify graphql: not found")
+	errAccessDenied     = errors.New("shopify graphql: access denied")
+)
+
 // call sends one request. A non-zero wait means it was throttled.
 func (d *Driver) call(ctx context.Context, src *hub.StoreSource, accessToken string, reqBody []byte, out any) (time.Duration, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.graphqlEndpoint(src), bytes.NewReader(reqBody))
@@ -153,6 +160,9 @@ func (d *Driver) call(ctx context.Context, src *hub.StoreSource, accessToken str
 	}
 	if err != nil {
 		return 0, err
+	}
+	if resp.StatusCode == http.StatusUnauthorized {
+		return 0, errUnauthorized
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return 0, fmt.Errorf("shopify graphql status %d", resp.StatusCode)
@@ -180,7 +190,13 @@ func (d *Driver) call(ctx context.Context, src *hub.StoreSource, accessToken str
 	}
 	if len(env.Errors) > 0 {
 		err := fmt.Errorf("shopify graphql: %s", env.Errors[0].Message)
-		if env.Errors[0].Extensions.Code != "THROTTLED" {
+		switch env.Errors[0].Extensions.Code {
+		case "THROTTLED":
+		case "RESOURCE_NOT_FOUND":
+			return 0, fmt.Errorf("%w: %v", errResourceNotFound, err)
+		case "ACCESS_DENIED":
+			return 0, fmt.Errorf("%w: %v", errAccessDenied, err)
+		default:
 			return 0, err
 		}
 		cost := env.Extensions.Cost
@@ -194,93 +210,6 @@ func (d *Driver) call(ctx context.Context, src *hub.StoreSource, accessToken str
 		return 0, json.Unmarshal(env.Data, out)
 	}
 	return 0, nil
-}
-
-// localPixel stands for a pixel recorded with no token to install it.
-const localPixel = "gid://shopify/WebPixel/local"
-
-// RemovePixel deletes the app's web pixel of id. One Shopify no longer has is
-// already removed.
-func (d *Driver) RemovePixel(ctx context.Context, src *hub.StoreSource, creds hub.SourceCredentials, id string) error {
-	// Recorded before there was a token to install one with: nothing to delete.
-	if id == "" || id == localPixel {
-		return nil
-	}
-	if creds.AccessToken == "" {
-		return errNoToken
-	}
-	var res struct {
-		WebPixelDelete struct {
-			UserErrors []struct{ Code, Message string } `json:"userErrors"`
-		} `json:"webPixelDelete"`
-	}
-	const mut = `mutation webPixelDelete($id: ID!) { webPixelDelete(id: $id) { deletedWebPixelId userErrors { code field message } } }`
-	if err := d.GraphQL(ctx, src, creds.AccessToken, mut, map[string]any{"id": id}, &res); err != nil {
-		return err
-	}
-	for _, e := range res.WebPixelDelete.UserErrors {
-		if e.Code != "NOT_FOUND" {
-			return errors.New("shopify: " + e.Message)
-		}
-	}
-	return nil
-}
-
-// ActivatePixel calls webPixelCreate or webPixelUpdate with the org's pk- ingest key.
-func (d *Driver) ActivatePixel(ctx context.Context, src *hub.StoreSource, creds hub.SourceCredentials, pk string) (string, error) {
-	if creds.AccessToken == "" {
-		// In unconfigured/local mode without an offline token yet, record locally.
-		return localPixel, nil
-	}
-	// The pixel writes to this deployment's event stream and no other.
-	settingsJSON, _ := json.Marshal(map[string]string{"key": pk, "endpoint": hub.PublicURL() + "/v1/event"})
-	if src.PixelExternalId != "" {
-		const mut = `mutation webPixelUpdate($id: ID!, $webPixel: WebPixelInput!) {
-			webPixelUpdate(id: $id, webPixel: $webPixel) {
-				webPixel { id }
-				userErrors { field message }
-			}
-		}`
-		var res struct {
-			WebPixelUpdate struct {
-				WebPixel   struct{ ID string }        `json:"webPixel"`
-				UserErrors []struct{ Message string } `json:"userErrors"`
-			} `json:"webPixelUpdate"`
-		}
-		err := d.GraphQL(ctx, src, creds.AccessToken, mut, map[string]any{
-			"id":       src.PixelExternalId,
-			"webPixel": map[string]any{"settings": string(settingsJSON)},
-		}, &res)
-		if err != nil {
-			return "", err
-		}
-		if len(res.WebPixelUpdate.UserErrors) > 0 {
-			return "", errors.New(res.WebPixelUpdate.UserErrors[0].Message)
-		}
-		return res.WebPixelUpdate.WebPixel.ID, nil
-	}
-	const mut = `mutation webPixelCreate($webPixel: WebPixelInput!) {
-		webPixelCreate(webPixel: $webPixel) {
-			webPixel { id }
-			userErrors { field message }
-		}
-	}`
-	var res struct {
-		WebPixelCreate struct {
-			WebPixel   struct{ ID string }        `json:"webPixel"`
-			UserErrors []struct{ Message string } `json:"userErrors"`
-		} `json:"webPixelCreate"`
-	}
-	err := d.GraphQL(ctx, src, creds.AccessToken, mut, map[string]any{
-		"webPixel": map[string]any{"settings": string(settingsJSON)},
-	}, &res)
-	if err != nil {
-		return "", err
-	}
-	if len(res.WebPixelCreate.UserErrors) > 0 {
-		return "", errors.New(res.WebPixelCreate.UserErrors[0].Message)
-	}
-	return res.WebPixelCreate.WebPixel.ID, nil
 }
 
 // FetchCustomer queries a single customer and email consent from Shopify Admin GraphQL.

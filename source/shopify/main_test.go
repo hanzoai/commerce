@@ -14,5 +14,6 @@ import (
 func TestMain(m *testing.M) {
 	_ = os.Setenv("COMMERCE_SECRET", "test-master-key")
 	hub.SetPublicURL("https://api.example.test")
+	hub.SetPixelKeys(newPixelKeys())
 	os.Exit(m.Run())
 }

@@ -5,7 +5,6 @@ package shopify
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -46,6 +45,7 @@ func NewService(cfg Config, engine *hub.Engine, httpClient *http.Client) *Servic
 	}
 	hub.SetReadOnlyGuard(hub.ProviderShopify, svc.checkReadOnlyToken)
 	hub.SetShopVerifier(hub.ProviderShopify, svc.verifyShop)
+	hub.SetUninstaller(hub.ProviderShopify, svc.uninstall)
 	return svc
 }
 
@@ -245,78 +245,6 @@ func (s *Service) handleSession(c *zip.Ctx) error {
 				}
 			}
 		}
-	}
-	return c.JSON(http.StatusOK, s.sessionStatusJSON(ctx, claims.Shop, claims.Audience, src))
-}
-
-func (s *Service) handlePixel(c *zip.Ctx) error {
-	claims, _, err := s.verifyAppSession(c)
-	if err != nil {
-		return refuseSession(c, err)
-	}
-	var req struct {
-		Key string `json:"key"`
-	}
-	if err := json.Unmarshal(c.Body(), &req); err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]any{"message": "Invalid JSON body."})
-	}
-	pk := strings.TrimSpace(req.Key)
-	if !pkKeyRe.MatchString(pk) {
-		return c.JSON(http.StatusBadRequest, map[string]any{"message": "That is not a publishable pk- key."})
-	}
-
-	ctx := c.Context()
-	src, err := hub.LookupByShop(ctx, hub.ProviderShopify, claims.Shop)
-	if err != nil || src.OrgId == "" {
-		return c.JSON(http.StatusConflict, map[string]any{"message": "Connect this store to a Hanzo account first."})
-	}
-	// Installing the pixel writes to the store (webPixelCreate/Update).
-	if hub.CanPublish(src) && !hub.Allows(src, hub.OpPixel) {
-		return c.JSON(http.StatusForbidden, map[string]any{"message": "Marketing writes are off for this store, so Hanzo does not install the pixel on it."})
-	}
-	if !hub.CanPublish(src) {
-		return c.JSON(http.StatusForbidden, map[string]any{"message": "This store is connected read-only (" + src.SyncMode + "), so Hanzo does not install the pixel on it."})
-	}
-	creds, _ := s.credentials(ctx, src)
-	pixelID, err := s.Driver.ActivatePixel(ctx, src, creds, pk)
-	if err != nil {
-		return c.JSON(http.StatusBadGateway, map[string]any{"message": err.Error()})
-	}
-	src.PixelKey = pk
-	src.PixelExternalId = pixelID
-	if err := hub.Update(ctx, src.OrgId, src.SourceId, func(now *hub.StoreSource) { now.PixelKey, now.PixelExternalId = pk, pixelID }); err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]any{"message": "Could not record the pixel."})
-	}
-
-	return c.JSON(http.StatusOK, s.sessionStatusJSON(ctx, claims.Shop, claims.Audience, src))
-}
-
-// handlePixelOff removes the web pixel from the shop. Stopping tracking needs
-// no write switch: one that was switched off since must not keep it running.
-// Off is recorded only once Shopify says the pixel is gone.
-func (s *Service) handlePixelOff(c *zip.Ctx) error {
-	claims, _, err := s.verifyAppSession(c)
-	if err != nil {
-		return refuseSession(c, err)
-	}
-	ctx := c.Context()
-	src, err := hub.LookupByShop(ctx, hub.ProviderShopify, claims.Shop)
-	if err != nil || src.OrgId == "" || src.Status != hub.StatusActive {
-		return c.JSON(http.StatusConflict, map[string]any{"message": "Connect this store to a Hanzo account first."})
-	}
-	if src.PixelExternalId != "" || src.PixelKey != "" {
-		creds, err := s.credentials(ctx, src)
-		if err == nil {
-			err = s.Driver.RemovePixel(ctx, src, creds, src.PixelExternalId)
-		}
-		if err != nil {
-			log.Warn("shopify: removing the pixel of %s: %v", claims.Shop, err, ctx)
-			return c.JSON(http.StatusBadGateway, map[string]any{"message": "Shopify did not remove the pixel. It is still on."})
-		}
-		if err := hub.Update(ctx, src.OrgId, src.SourceId, func(now *hub.StoreSource) { now.PixelKey, now.PixelExternalId = "", "" }); err != nil {
-			return c.JSON(http.StatusInternalServerError, map[string]any{"message": "Could not record that the pixel is off."})
-		}
-		src.PixelKey, src.PixelExternalId = "", ""
 	}
 	return c.JSON(http.StatusOK, s.sessionStatusJSON(ctx, claims.Shop, claims.Audience, src))
 }

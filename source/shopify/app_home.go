@@ -35,8 +35,8 @@ const appIndexHTML = `<!doctype html>
 
       <s-section heading="Storefront">
         <s-paragraph id="pixel">Pixel: off.</s-paragraph>
-        <s-text-field id="key" label="Hanzo ingest key" details="The publishable pk- key from your Hanzo console. It can write events and read nothing."></s-text-field>
         <s-button id="save">Turn on pixel</s-button>
+        <s-button id="off">Turn off pixel</s-button>
         <s-button id="embed" hidden>Turn on structured data in your theme</s-button>
       </s-section>
 
@@ -57,16 +57,16 @@ const appIndexHTML = `<!doctype html>
 </html>
 `
 
-const appJS = `import {api, view, key} from './view.js';
+const appJS = `import {api, view} from './view.js';
 
 const $ = (id) => document.getElementById(id);
 
-async function call(path, body) {
+async function call(path, method = 'POST') {
   const token = await shopify.idToken();
   const r = await fetch(api + path, {
-    method: 'POST',
+    method,
     headers: {authorization: 'Bearer ' + token, 'content-type': 'application/json'},
-    body: JSON.stringify(body || {}),
+    body: '{}',
   });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.message || 'Hanzo is not reachable right now.');
@@ -116,15 +116,18 @@ $('connect').onclick = async () => {
   }
 };
 
-$('save').onclick = async () => {
-  const v = $('key').value || '';
-  if (!key(v)) return fail(new Error('That is not a publishable pk- key.'));
+// The pixel line changes only with a status the server answered; a refusal is
+// shown and leaves it as it was.
+async function pixel(method) {
+  $('problem').hidden = true;
   try {
-    show(await call('/pixel', {key: v.trim()}));
+    show(await call('/pixel', method));
   } catch (err) {
     fail(err);
   }
-};
+}
+$('save').onclick = () => pixel('POST');
+$('off').onclick = () => pixel('DELETE');
 
 call('/session').then(show, fail);
 `
@@ -168,10 +171,6 @@ export function view(s) {
       : 'No Shopify plan is active.',
     plans: typeof st.plans === 'string' && st.plans.startsWith('https://admin.shopify.com/') ? st.plans : '',
   };
-}
-
-export function key(v) {
-  return typeof v === 'string' && /^pk-[A-Za-z0-9_-]+$/.test(v.trim());
 }
 `
 

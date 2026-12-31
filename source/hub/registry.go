@@ -537,6 +537,23 @@ func ListSources(ctx context.Context, orgId string) ([]*StoreSource, error) {
 	return out, nil
 }
 
+// Uninstaller takes out of a store what Hanzo put in it, while its credential
+// is still held. uninstalled means the store has already removed the app.
+type Uninstaller func(ctx context.Context, src *StoreSource, uninstalled bool) error
+
+var uninstallers = map[string]Uninstaller{}
+
+// SetUninstaller installs provider's Uninstaller for the whole process.
+func SetUninstaller(provider string, u Uninstaller) {
+	readOnlyGuardsMu.Lock()
+	defer readOnlyGuardsMu.Unlock()
+	uninstallers[provider] = u
+}
+
+// ErrStillInstalled refuses to drop a store's credential while something of
+// ours could not be taken out of it; disconnecting again retries.
+var ErrStillInstalled = errors.New("source: something Hanzo installed could not be removed; the store stays connected")
+
 // DisconnectSource marks a StoreSource disconnected/uninstalled, drops its sealed credentials,
 // and releases its global shop lookup so the shop can reconnect later.
 func DisconnectSource(ctx context.Context, orgId, sourceId, status string) error {
@@ -546,6 +563,16 @@ func DisconnectSource(ctx context.Context, orgId, sourceId, status string) error
 	}
 	if status == "" {
 		status = StatusDisconnected
+	}
+	readOnlyGuardsMu.RLock()
+	remove := uninstallers[src.Provider]
+	readOnlyGuardsMu.RUnlock()
+	if remove != nil {
+		if err := remove(ctx, src, status == StatusUninstalled); err != nil {
+			log.Warn("source %s/%s: %v", orgId, sourceId, err, ctx)
+			return ErrStillInstalled
+		}
+		src.PixelKey, src.PixelExternalId, src.WebhookURL = "", "", ""
 	}
 	src.Status = status
 	src.SealedCredential = ""

@@ -237,6 +237,9 @@ func MountRoutes(group *zip.Group, engine *Engine) {
 			if errors.Is(err, ErrSourceNotFound) {
 				return c.JSON(http.StatusNotFound, map[string]any{"error": err.Error()})
 			}
+			if errors.Is(err, ErrStillInstalled) {
+				return c.JSON(http.StatusBadGateway, map[string]any{"error": err.Error()})
+			}
 			return c.JSON(http.StatusBadRequest, map[string]any{"error": err.Error()})
 		}
 		return c.JSON(http.StatusOK, map[string]any{"disconnected": true})

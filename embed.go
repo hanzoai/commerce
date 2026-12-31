@@ -17,6 +17,7 @@ import (
 	"context"
 	"fmt"
 	"hanzo.ai/commerce/billing/paywall"
+	"hanzo.ai/commerce/source/hub"
 	"log/slog"
 
 	"hanzo.ai/commerce/secrets"
@@ -62,6 +63,10 @@ type EmbedConfig struct {
 	RequireIdentity bool     // gateway trust: refuse requests without X-Org-Id/X-User-Id
 	Logger          Log      // nil → slog.Default()
 	AllowedOrigins  []string // CORS — usually ["*"] behind gateway
+
+	// PixelKeys issues and revokes the key a connected shop's web pixel writes
+	// events with. nil: the pixel cannot be switched on.
+	PixelKeys hub.PixelKeys
 
 	// PublicURL is where the host is reached from outside, e.g.
 	// "https://api.hanzo.ai". Every address a browser or a store is sent back to
@@ -204,6 +209,7 @@ func Embed(ctx context.Context, cfg EmbedConfig) (*Embedded, error) {
 	// The host's plan links, installed like the ledger. nil clears any an
 	// earlier embed in the process set.
 	paywall.SetPlanLink(cfg.PlanLink)
+	hub.SetPixelKeys(cfg.PixelKeys)
 
 	// The host's secret plane, installed before routes register — same shape as
 	// the ledger above, and for the same reason: a plugin asks its host.

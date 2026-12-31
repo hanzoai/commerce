@@ -76,10 +76,10 @@ func TestTheDoubleAsShopifyAdmin(t *testing.T) {
 	if _, page := ask("GET", "/admin/visit", "", ""); !strings.Contains(page, "No pixel is installed.") {
 		t.Fatalf("visit = %s", page)
 	}
-	if code, body = call("POST", "/v1/source/shopify/pixel", token, `{"key":"pk-demo"}`); code != 200 {
+	if code, body = call("POST", "/v1/source/shopify/pixel", token, `{"key":"pk-test"}`); code != 200 {
 		t.Fatalf("pixel = %d %s", code, body)
 	}
-	if _, page := ask("GET", "/admin/visit", "", ""); !strings.Contains(page, "pk-demo") {
+	if _, page := ask("GET", "/admin/visit", "", ""); !strings.Contains(page, "pk-test") {
 		t.Fatalf("visit = %s", page)
 	}
 	if code, src := ask("GET", "/admin/pixel/index.js", "", ""); code != 200 || !strings.Contains(src, "register(") {

@@ -72,6 +72,11 @@ func (s *Shop) admin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if name == "webPixel" && s.pixelID == "" {
+		reply(w, obj{"data": obj{"webPixel": nil}, "errors": []any{obj{"message": "No web pixel was found for this app.",
+			"extensions": obj{"code": "RESOURCE_NOT_FOUND"}}}})
+		return
+	}
 	data, problem := s.answer(q, name, r)
 	if problem != "" {
 		reply(w, obj{"errors": []any{obj{"message": problem}}})
@@ -161,11 +166,16 @@ func (s *Shop) answer(q query, name string, r *http.Request) (obj, string) {
 		}
 		return obj{"customer": nil}, ""
 	case "webPixelCreate", "webPixelUpdate":
+		if name == "webPixelCreate" && s.pixelID != "" {
+			return obj{name: payload("webPixel", nil, userError("Web pixel is already taken", "TAKEN"))}, ""
+		}
 		s.pixel = vars[struct{ Settings string }](q, "webPixel").Settings
 		if name == "webPixelCreate" {
 			s.pixelID = gid("WebPixel", s.seq)
 		}
 		return obj{name: payload("webPixel", obj{"id": s.pixelID}, nil)}, ""
+	case "webPixel":
+		return obj{"webPixel": obj{"id": s.pixelID}}, ""
 	case "webPixelDelete":
 		id, _ := q.vars["id"].(string)
 		if s.pixelRefuses != "" {
@@ -277,9 +287,19 @@ func (s *Shop) answer(q query, name string, r *http.Request) (obj, string) {
 		out := []any{}
 		for _, k := range slices.Sorted(mapsKeys(s.hooks)) {
 			topic, uri, _ := strings.Cut(k, "|")
-			out = append(out, obj{"topic": topic, "uri": uri})
+			out = append(out, obj{"id": k, "topic": topic, "uri": uri})
 		}
 		return obj{"webhookSubscriptions": obj{"nodes": out}}, ""
+	case "subscriptionIds":
+		out := []any{}
+		for _, k := range slices.Sorted(mapsKeys(s.hooks)) {
+			out = append(out, obj{"id": k})
+		}
+		return obj{"webhookSubscriptions": obj{"nodes": out}}, ""
+	case "webhookSubscriptionDelete":
+		id, _ := q.vars["id"].(string)
+		delete(s.hooks, id)
+		return obj{name: obj{"userErrors": []any{}}}, ""
 	case "webhookSubscriptionCreate":
 		topic := vars[string](q, "topic")
 		uri := vars[struct{ URI string }](q, "webhookSubscription").URI

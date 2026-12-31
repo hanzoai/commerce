@@ -149,20 +149,12 @@ func TestShopifySessionLinkPixelAndComplianceWebhooks(t *testing.T) {
 		t.Fatalf("switch marketing on: %v", err)
 	}
 
-	// /pixel rejects sk- secret keys and activates webPixelCreate for pk- keys.
-	badPixReq := httptest.NewRequest(http.MethodPost, "/v1/source/shopify/pixel", strings.NewReader(`{"key":"sk-secret"}`))
-	badPixReq.Header.Set("Authorization", "Bearer "+jwt)
-	badPixResp, _ := app.Test(badPixReq)
-	if badPixResp.StatusCode != http.StatusBadRequest {
-		t.Fatalf("sk- pixel key status = %d, want 400", badPixResp.StatusCode)
-	}
-
-	pixReq := httptest.NewRequest(http.MethodPost, "/v1/source/shopify/pixel", strings.NewReader(`{"key":"pk-live-carbon123"}`))
+	pixReq := httptest.NewRequest(http.MethodPost, "/v1/source/shopify/pixel", strings.NewReader(`{}`))
 	pixReq.Header.Set("Authorization", "Bearer "+jwt)
 	pixResp, _ := app.Test(pixReq)
 	if pixResp.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(pixResp.Body)
-		t.Fatalf("pk- pixel status = %d: %s", pixResp.StatusCode, string(b))
+		t.Fatalf("pixel status = %d: %s", pixResp.StatusCode, string(b))
 	}
 
 	// 3. Mandatory compliance webhooks: bad HMAC -> 401; valid HMAC -> 200.

@@ -53,6 +53,20 @@
 // currency, so nothing is typed by hand. A store the org already has keeps its
 // name and currency (one with no currency is given the shop's).
 //
+// # The web pixel, and leaving a shop
+//
+// The pixel writes with a key the host issues for that shop
+// (commerce.EmbedConfig.PixelKeys); with no issuer it cannot be switched on.
+// Off is answered only when Shopify has removed the pixel and the key is
+// revoked. Disconnecting removes the pixel and the webhook subscriptions while
+// the token is still held, and stays connected if it cannot. Nothing else is
+// installed in a shop: the Flow and theme pieces are the app's own extensions,
+// and no metafield or script tag is written. After Shopify's app/uninstalled
+// only the key and our record are left to end.
+//
+// Commerce is not in the path of the events: refusing them after a revocation is
+// the host's part. A page already open may hold the pixel until it reloads.
+//
 // # A changed mapping
 //
 // Each stored product records the Mapping version it was made with. A reconcile
