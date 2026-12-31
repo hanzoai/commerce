@@ -192,6 +192,8 @@ type Shop struct {
 	thenDown      bool
 	down          bool
 	captured      []json.RawMessage
+	// OnGrant runs while a token is being granted, for what happens meanwhile.
+	OnGrant func(grantType string)
 	// Throttle answers that many Admin calls with THROTTLED first.
 	Throttle int
 	// Shipments and Refunds are what the store recorded.
@@ -363,7 +365,11 @@ func (s *Shop) token(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&req)
 	s.mu.Lock()
 	s.grants = append(s.grants, req.GrantType)
+	during := s.OnGrant
 	s.mu.Unlock()
+	if during != nil {
+		during(req.GrantType)
+	}
 	reply(w, map[string]any{"access_token": "shpat_double", "refresh_token": "shprt_double", "expires_in": 3600})
 }
 

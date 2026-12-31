@@ -438,15 +438,37 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 	return src, nil
 }
 
-// StoreToken seals creds on src, for a provider that renews its own token.
+// ErrSourceChanged is a store that was disconnected, uninstalled or given
+// another credential while this one was being made.
+var ErrSourceChanged = errors.New("source: the store's connection changed meanwhile")
+
+// StoreToken seals creds on src, for a provider that renews its own token. Only
+// the credential changes, and only on a store still connected with the one src
+// was read with: a renewal under way never undoes an uninstall or a disconnect.
 func StoreToken(ctx context.Context, src *StoreSource, creds SourceCredentials) error {
 	sealed, err := SealCredentials(ctx, src.OrgId, src.SourceId, creds)
 	if err != nil {
 		return err
 	}
-	src.SealedCredential = sealed
-	src.SetId(StoreSourceStorageID(src.SourceId))
-	return src.Put()
+	for range mixin.Rounds() {
+		now, err := GetSource(ctx, src.OrgId, src.SourceId)
+		if err != nil {
+			return err
+		}
+		if now.Status != StatusActive || now.SealedCredential != src.SealedCredential {
+			return ErrSourceChanged
+		}
+		now.SealedCredential = sealed
+		ok, err := now.Swap()
+		if err != nil {
+			return err
+		}
+		if ok {
+			src.SealedCredential = sealed
+			return nil
+		}
+	}
+	return errors.New("source: store changed too often to renew its token")
 }
 
 // GetSource loads a StoreSource by (orgId, sourceId).
