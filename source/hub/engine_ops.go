@@ -193,9 +193,13 @@ func (e *Engine) applySKUDelta(orgDB *datastore.Datastore, sku string, delta int
 
 	vars := make([]*variant.Variant, 0)
 	_, _ = orgDB.Query("variant").Filter("SKU=", sku).GetAll(&vars)
-	for _, v := range vars {
-		v.Init(orgDB)
-		_ = v.SetKey(v.Id_)
+	for _, row := range vars {
+		// A query row does not carry every field, so the record itself is read
+		// before it is written back: its options must survive a new count.
+		v := variant.New(orgDB)
+		if err := v.GetById(row.Id_); err != nil {
+			continue
+		}
 		if absolute {
 			v.Inventory = absQty
 		} else if foundQty {
