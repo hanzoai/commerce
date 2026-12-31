@@ -53,6 +53,20 @@
 // currency, so nothing is typed by hand. A store the org already has keeps its
 // name and currency (one with no currency is given the shop's).
 //
+// # A changed mapping
+//
+// Each stored product records the Mapping version it was made with. A reconcile
+// reads the older ones again, up to 100 a pass, and counts them in the source's
+// backfilled.
+//
+// # Not yet proven on a real shop
+//
+// The estimate for a cart with a discount code takes Shopify's
+// cart.cost.totalAmount to include the code. The documentation shows each
+// code's applicability and that total, and does not say the one includes the
+// other. Check it on the first real development store before a client sees the
+// figure.
+//
 // # What a webhook does not say
 //
 // orders/*: the name, email and address are null until Shopify grants the app

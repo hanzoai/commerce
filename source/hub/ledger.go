@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -61,6 +62,11 @@ type CanonicalProduct struct {
 	Options []CanonicalOption `json:"options,omitempty"`
 	// UpdatedAt is the external store's time of this state.
 	UpdatedAt time.Time `json:"updatedAt,omitempty"`
+	// Mapping is the version of the driver's mapping that made this; raising it
+	// has every stored product read again.
+	Mapping int `json:"mapping,omitempty"`
+	// Remap marks a product read again for a newer mapping.
+	Remap bool `json:"-"`
 }
 
 // CanonicalCollection is the provider-neutral collection representation.
@@ -446,4 +452,29 @@ func bindExternalMap(db *datastore.Datastore, orgId, sourceId, entityKind, canon
 	m.ExternalId = externalId
 	m.CanonicalId = canonicalId
 	return m.Put()
+}
+
+// Stale is the products of sourceId copied with a mapping older than version:
+// at most limit of them.
+func Stale(db *datastore.Datastore, sourceId string, version, limit int) ([]*SyncLedger, error) {
+	rows := []*SyncLedger{}
+	if _, err := db.Query("source-sync-ledger").Filter("SourceId=", sourceId).Filter("EntityKind=", EntityProduct).GetAll(&rows); err != nil {
+		return nil, err
+	}
+	rows = slices.DeleteFunc(rows, func(l *SyncLedger) bool {
+		// One with a change still to be written waits, so it is not overwritten.
+		return l.Mapping >= version || l.ExternalId == "" || l.PendingOutboundHash != ""
+	})
+	return rows[:min(len(rows), limit)], nil
+}
+
+// SetMapped records that the copy of canonicalId was made with version.
+func SetMapped(db *datastore.Datastore, sourceId, canonicalId string, version int) error {
+	l, err := GetLedger(db, sourceId, EntityProduct, canonicalId)
+	if err != nil || l == nil || l.Mapping == version {
+		return err
+	}
+	l.SetId(ledgerStorageID(sourceId, EntityProduct, canonicalId))
+	l.Mapping = version
+	return l.Put()
 }

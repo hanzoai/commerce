@@ -15,19 +15,19 @@ import (
 // Reads of the store's current state: the catalog for a reconcile, and what a
 // webhook only signals.
 
-const productsQuery = `query products($after: String) {
-	shop { currencyCode }
-	products(first: 5, after: $after) {
-		pageInfo { hasNextPage endCursor }
-		nodes {
-			id title handle descriptionHtml status updatedAt
+const productFields = `id title handle descriptionHtml status updatedAt
 			options { name values }
 			media(first: 10) { nodes { preview { image { url } } } }
 			variants(first: 100) {
 				pageInfo { hasNextPage }
 				nodes { id title selectedOptions { name value } sku barcode price compareAtPrice inventoryQuantity inventoryPolicy inventoryItem { tracked } }
-			}
-		}
+			}`
+
+const productsQuery = `query products($after: String) {
+	shop { currencyCode }
+	products(first: 5, after: $after) {
+		pageInfo { hasNextPage endCursor }
+		nodes { ` + productFields + ` }
 	}
 }`
 
@@ -73,6 +73,7 @@ func (n productNode) canonical(cur string) hub.CanonicalProduct {
 			out.Images = append(out.Images, m.Preview.Image.URL)
 		}
 	}
+	out.Mapping = Mapping
 	out.Options = []hub.CanonicalOption{}
 	for _, o := range n.Options {
 		out.Options = append(out.Options, hub.CanonicalOption{Name: o.Name, Values: o.Values})

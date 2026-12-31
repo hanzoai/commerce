@@ -152,7 +152,9 @@ func (e *Engine) IngestProduct(ctx context.Context, orgId, originSourceId string
 		}
 		// Only a store Hanzo writes to can echo. One it only reads is taken as
 		// it comes: the hash does not cover every field.
-		if CanPublish(origin) {
+		// A product read again for a newer mapping is not an echo: it carries
+		// what the copy lacks.
+		if CanPublish(origin) && !in.Remap {
 			echo, err := CheckEcho(orgDB, orgId, originSourceId, EntityProduct, canonicalID, in.ExternalId, hash)
 			if err != nil {
 				return nil, false, err
@@ -284,6 +286,9 @@ func (e *Engine) IngestProduct(ctx context.Context, orgId, originSourceId string
 			return nil, false, err
 		}
 		if err := recordSourceTime(orgDB, originSourceId, EntityProduct, canonicalID, in.UpdatedAt); err != nil {
+			return nil, false, err
+		}
+		if err := SetMapped(orgDB, originSourceId, canonicalID, in.Mapping); err != nil {
 			return nil, false, err
 		}
 		_ = Update(ctx, orgId, originSourceId, func(s *StoreSource) { s.ProductsRead++; s.LastSyncedAt = time.Now().UTC() })

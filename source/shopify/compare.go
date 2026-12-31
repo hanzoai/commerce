@@ -159,12 +159,81 @@ func (d *Driver) Compare(ctx context.Context, e *hub.Engine, src *hub.StoreSourc
 	if err != nil {
 		return orders + stock, err
 	}
+	backfilled, err := d.backfill(ctx, e, src, creds.AccessToken)
+	counts["backfilled"] = backfilled
+	if backfilled > 0 {
+		if err := hub.Update(ctx, src.OrgId, src.SourceId, func(s *hub.StoreSource) { s.Backfilled += backfilled }); err != nil {
+			return orders + stock, err
+		}
+	}
+	if err != nil {
+		return orders + stock, err
+	}
 	hooks, err := d.ensureWebhooks(ctx, src, creds.AccessToken)
 	if err != nil {
 		log.Warn("shopify: subscriptions of %s: %v", src.Shop, err, ctx)
 	}
 	counts["repaired_orders"], counts["repaired_stock"], counts["repaired_subscriptions"] = orders, stock, hooks
 	return orders + stock + hooks, hub.Update(ctx, src.OrgId, src.SourceId, func(s *hub.StoreSource) { s.Cursor = started })
+}
+
+// backfillPass is how many products one reconcile reads again; the rest follow
+// at the next.
+const backfillPass = 100
+
+// backfill reads again the products copied with an older mapping, through the
+// handler a webhook uses, and returns how many it brought up to date.
+func (d *Driver) backfill(ctx context.Context, e *hub.Engine, src *hub.StoreSource, token string) (int, error) {
+	db, err := hub.OrgDB(ctx, src.OrgId)
+	if err != nil {
+		return 0, err
+	}
+	stale, err := hub.Stale(db, src.SourceId, Mapping, backfillPass)
+	if err != nil || len(stale) == 0 {
+		return 0, err
+	}
+	const q = `query mapped($ids: [ID!]!) { shop { currencyCode } nodes(ids: $ids) { ... on Product { ` + productFields + ` } } }`
+	done := 0
+	for batch := range slices.Chunk(stale, 5) {
+		ids := make([]string, len(batch))
+		for i, l := range batch {
+			ids[i] = "gid://shopify/Product/" + l.ExternalId
+		}
+		var res struct {
+			Shop  struct{ CurrencyCode string }
+			Nodes []*productNode
+		}
+		// The client waits out a throttle by the cost Shopify reports.
+		if err := d.GraphQL(ctx, src, token, q, map[string]any{"ids": ids}, &res); err != nil {
+			return done, err
+		}
+		found := map[string]*productNode{}
+		for _, n := range res.Nodes {
+			if n != nil && n.ID != "" {
+				found[stripGID(n.ID)] = n
+			}
+		}
+		for _, l := range batch {
+			n := found[l.ExternalId]
+			switch {
+			case n == nil: // gone from the store: nothing to read, ever
+				err = hub.SetMapped(db, src.SourceId, l.CanonicalId, Mapping)
+			case n.Variants.PageInfo.HasNextPage:
+				log.Warn("shopify: product %s of %s has more than 100 variants", n.Handle, src.Shop, ctx)
+				continue
+			default:
+				again := n.canonical(res.Shop.CurrencyCode)
+				again.Remap = true
+				if _, _, err = e.IngestProduct(ctx, src.OrgId, src.SourceId, again); err == nil {
+					done++
+				}
+			}
+			if err != nil {
+				return done, err
+			}
+		}
+	}
+	return done, nil
 }
 
 // orderState is what a delivery can change about an order.

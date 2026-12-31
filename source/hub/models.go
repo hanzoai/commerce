@@ -237,6 +237,8 @@ type StoreSource struct {
 	// comparing found missing.
 	Cursor   time.Time `json:"cursor,omitempty"`
 	Repaired int       `json:"repaired,omitempty"`
+	// Backfilled counts products read again because the mapping had changed.
+	Backfilled int `json:"backfilled,omitempty"`
 	// WebhookURL is where the store's subscriptions deliver.
 	WebhookURL string `json:"webhookUrl,omitempty" datastore:",noindex"`
 
@@ -302,6 +304,9 @@ type SyncLedger struct {
 	// applied, so a late or replayed delivery cannot put back an older one.
 	SourceUpdatedAt     time.Time `json:"sourceUpdatedAt,omitempty"`
 	PendingOutboundHash string    `json:"pendingOutboundHash,omitempty"`
+	// Mapping is the version of the store's mapping the copy was made with;
+	// an older one is read again at the next reconcile.
+	Mapping int `json:"mapping,omitempty"`
 }
 
 func (l *SyncLedger) Load(ps []datastore.Property) error  { return datastore.LoadStruct(l, ps) }

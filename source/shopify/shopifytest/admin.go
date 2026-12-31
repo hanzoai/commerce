@@ -102,6 +102,19 @@ func (s *Shop) answer(q query, name string, r *http.Request) (obj, string) {
 			out = append(out, productNode(p))
 		}
 		return obj{"shop": obj{"currencyCode": s.data.Currency}, "products": nodes(out)}, ""
+	case "mapped":
+		asked := vars[[]string](q, "ids")
+		out := []any{}
+		for _, id := range asked {
+			var found any
+			for _, p := range s.data.Products {
+				if gid("Product", p.ID) == id {
+					found = productNode(p)
+				}
+			}
+			out = append(out, found)
+		}
+		return obj{"shop": obj{"currencyCode": s.data.Currency}, "nodes": out}, ""
 	case "collections":
 		out := []any{}
 		for _, c := range s.data.Collections {

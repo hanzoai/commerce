@@ -128,6 +128,11 @@ func stripGID(id string) string {
 	return id
 }
 
+// Mapping is the version of how a Shopify product becomes a commerce one. Raise
+// it when the mapping reads something new: every stored product is then read
+// again. 2 added options.
+const Mapping = 2
+
 // NormalizeProduct normalizes a products/* webhook payload.
 func NormalizeProduct(raw []byte, defaultCurrency string) (hub.CanonicalProduct, error) {
 	dec := json.NewDecoder(strings.NewReader(string(raw)))
@@ -264,6 +269,7 @@ func NormalizeProduct(raw []byte, defaultCurrency string) (hub.CanonicalProduct,
 		Images:      images,
 		Variants:    vars,
 		Options:     options,
+		Mapping:     Mapping,
 		UpdatedAt:   parseTime(p.UpdatedAt),
 	}, nil
 }
