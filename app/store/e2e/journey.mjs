@@ -10,7 +10,7 @@
  *   VIEWPORT  desktop (1440x900) or mobile (390x844)
  *   SHOTS     directory for a screenshot of each thing proven, and index.json
  */
-import { at, framed, launch, PATIENCE, until } from "./browser.mjs"
+import { at, framed, key, launch, PATIENCE, until } from "./browser.mjs"
 import { shots } from "./proof.mjs"
 import { existsSync, readFileSync } from "node:fs"
 import { person } from "./accounts.mjs"
@@ -458,6 +458,10 @@ await step("(o2) search, paging, and a collection show the store's own parts", a
   await page.waitForTimeout(1500)
   must(!(await page.locator("main").innerText()).includes(draft.title) || (await has(page, '[data-testid="product-wrapper"]')) === 0, "the draft is listed")
   await shot("A search for the unpublished part finds no product")
+  const wanted = parts.at(-1)
+  await page.goto(`${BASE}/ie/store?q=${encodeURIComponent(wanted.title)}`)
+  await until(async () => (await read(page, "product-title")) === wanted.title, "the part searched for")
+  await shot(`A search finds ${wanted.title}`, { full: true })
   const collection = shopFile().collections[0]
   await page.goto(`${BASE}/ie/collections/${collection.handle}`)
   await see(page, "product-wrapper")
@@ -554,6 +558,36 @@ await step("(r) the garage takes a car and the shop shows what fits it", async (
   await shot("The part's fitment for this car", { full: true })
   await close()
   return `car created ${made.status}, fitment ${fits.status}`
+})
+
+await step("(s) the collections menu works from the keyboard", async () => {
+  // The menu is the desktop header's; a phone has the side menu.
+  if (VIEWPORT === "mobile") return "not on a phone: the header has no collections menu there"
+  const seen = await visitor()
+  const { page, close } = seen
+  const links = [...(await (await ask("/store/collections")).json()).collections.map((c) => c.title), "Shop all"]
+  await page.goto(`${BASE}/ie`)
+  await see(page, "mega-menu-button")
+  const focused = () => page.evaluate(() => document.activeElement?.textContent)
+  const onButton = () => page.evaluate(() => document.activeElement?.dataset.testid === "mega-menu-button")
+  const open = () => page.evaluate(() => document.querySelector('[data-testid="mega-menu-button"]').getAttribute("aria-expanded"))
+  const press = async (name, test, what) => {
+    await key(seen, name)
+    await until(test, what, { timeout: 5000 })
+  }
+  await press("Tab", async () => (await focused()) === "Skip to content", "the skip link first")
+  await press("Tab", onButton, "the menu button second")
+  must((await open()) === "false", "the menu starts open")
+  await press("Enter", async () => (await open()) === "true", "Enter opens")
+  await press("Escape", async () => (await open()) === "false" && (await onButton()), "Escape closes, focus returns")
+  await press("ArrowDown", async () => (await focused()) === links[0], "ArrowDown opens on the first collection")
+  await shot("The collections menu, open from the keyboard")
+  for (const link of links.slice(1)) await press("ArrowDown", async () => (await focused()) === link, `ArrowDown reaches ${link}`)
+  await press("ArrowDown", async () => (await focused()) === links[0], "ArrowDown wraps to the first")
+  await press("ArrowUp", async () => (await focused()) === links.at(-1), "ArrowUp wraps to the last")
+  await press("Escape", async () => (await open()) === "false" && (await onButton()), "Escape from the panel returns focus")
+  await close()
+  return `${links.length} links walked and wrapped; Escape returns focus`
 })
 
 await browser.close()
