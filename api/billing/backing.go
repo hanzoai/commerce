@@ -85,13 +85,20 @@ func owesPayment(s *subscription.Subscription) bool {
 	return paidRow(s) || paidTier(subscriptionSlug(s))
 }
 
-// settledAtZero reports whether a Paid invoice asked for nothing because a
-// discount or credit covered all of it. Collection marks such an invoice paid
-// with nothing paid; one still open at zero is not settled, and one that billed
-// nothing pays for nothing.
-func settledAtZero(inv *billinginvoice.BillingInvoice) bool {
+// settledAtZero reports whether a Paid invoice of s asked for nothing because a
+// discount or credit commerce's billing granted covered all of it. One still open
+// at zero is not settled, and one that billed nothing pays for nothing.
+//
+// An org's owner can raise an invoice against their own subscription and discount
+// it to nothing, so the invoice alone proves no grant. Only commerce's billing
+// writes what does: a billing period on an invoice, and a discount of the whole
+// price on the subscription (a promo or a coupon).
+func settledAtZero(inv *billinginvoice.BillingInvoice, s *subscription.Subscription) bool {
 	covered := inv.Discount + inv.CreditApplied
-	return inv.AmountPaid == 0 && inv.AmountDue == 0 && covered > 0 && covered >= inv.Subtotal+inv.Tax
+	if inv.AmountPaid != 0 || inv.AmountDue != 0 || covered <= 0 || covered < inv.Subtotal+inv.Tax {
+		return false
+	}
+	return !inv.PeriodStart.IsZero() || s.DiscountPercent >= 100 || s.CouponPercent >= 100
 }
 
 // invoicesOf is every invoice of the subscription.
@@ -134,7 +141,7 @@ func paidCurrentInvoice(db *datastore.Datastore, s *subscription.Subscription) (
 		if inv == nil || inv.Status != billinginvoice.Paid || !paysPeriod(inv, s) || inv.Disputed() {
 			continue
 		}
-		if inv.AmountPaid <= 0 && !settledAtZero(inv) {
+		if inv.AmountPaid <= 0 && !settledAtZero(inv, s) {
 			continue
 		}
 		if inv.AmountPaid > 0 {
@@ -207,13 +214,18 @@ func OneTimeInvoicePaid(db *datastore.Datastore, s *subscription.Subscription) (
 		GetAll(&invoices); err != nil {
 		return false, fmt.Errorf("invoices of subscription %s: %w", s.Id(), err)
 	}
+	paid := false
 	for _, inv := range invoices {
-		if inv != nil && inv.Status == billinginvoice.Paid && !inv.Disputed() &&
-			(settledAtZero(inv) || (inv.AmountPaid > 0 && inv.Refunded() < inv.AmountPaid)) {
-			return true, nil
+		if inv == nil || inv.Status != billinginvoice.Paid {
+			continue
 		}
+		// A sale refunded in full, or disputed, stays so whatever later invoices say.
+		if inv.Disputed() || (inv.AmountPaid > 0 && inv.Refunded() >= inv.AmountPaid) {
+			return false, nil
+		}
+		paid = paid || inv.AmountPaid > 0 || settledAtZero(inv, s)
 	}
-	return false, nil
+	return paid, nil
 }
 
 // periodPayment is how a subscription's period in hand was paid, and for what.
