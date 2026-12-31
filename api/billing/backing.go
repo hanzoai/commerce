@@ -8,6 +8,7 @@ package billing
 // paid: callers return it, so a store that fails downgrades nobody.
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -27,8 +28,57 @@ import (
 // of its own.
 const seatProvider = "bundle"
 
+// isSeat reports whether commerce minted s as a seat: its provider is commerce's
+// own spelling, exactly. A row spelled another way is an ordinary subscription,
+// which needs its own payment.
 func isSeat(s *subscription.Subscription) bool {
-	return strings.EqualFold(strings.TrimSpace(s.ProviderType), seatProvider)
+	return s.ProviderType == seatProvider
+}
+
+// seated reports whether the member seat s is one of the seats parent has paid
+// for in the period in hand. It is decided here, at the read, over every live
+// seat of parent: however many rows exist, no more members read the plan than
+// seats are paid for. The oldest rows hold the seats.
+func seated(db *datastore.Datastore, parent, s *subscription.Subscription) (bool, error) {
+	paid := parent.Seats()
+	pay, err := periodPaid(db, parent)
+	if err != nil {
+		return false, err
+	}
+	if pay.seats > 0 {
+		paid = min(paid, pay.seats)
+	}
+	seats, err := memberSeats(db, parent)
+	if err != nil {
+		return false, err
+	}
+	var held []string
+	for _, seat := range seats {
+		if len(held) == paid {
+			break
+		}
+		if !slices.Contains(held, seat.UserId) {
+			held = append(held, seat.UserId)
+		}
+	}
+	return slices.Contains(held, s.UserId), nil
+}
+
+// memberSeats is every live member's seat of parent, oldest first.
+func memberSeats(db *datastore.Datastore, parent *subscription.Subscription) ([]*subscription.Subscription, error) {
+	rows := make([]*subscription.Subscription, 0)
+	if _, err := subscription.Query(db).Filter("ProviderType=", seatProvider).GetAll(&rows); err != nil {
+		return nil, fmt.Errorf("seats of subscription %s: %w", parent.Id(), err)
+	}
+	rows = slices.DeleteFunc(rows, func(r *subscription.Subscription) bool {
+		id, _ := r.Metadata["bundleParent"].(string)
+		return id != parent.Id() || r.UserId == parent.UserId ||
+			(r.Status != subscription.Active && r.Status != subscription.Trialing)
+	})
+	slices.SortFunc(rows, func(a, b *subscription.Subscription) int {
+		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.Id(), b.Id()))
+	})
+	return rows, nil
 }
 
 // payerOfSeat is the subscription a seat names as the one that pays for it, nil
@@ -73,7 +123,14 @@ func seatTier(db *datastore.Datastore, s *subscription.Subscription) (tier.Name,
 	if err != nil || paid == tier.Free {
 		return tier.Free, err
 	}
-	if s.UserId != parent.UserId || parent.Status == subscription.Trialing {
+	if s.UserId != parent.UserId {
+		ok, err := seated(db, parent, s)
+		if err != nil || !ok {
+			return tier.Free, err
+		}
+		return paid, nil
+	}
+	if parent.Status == subscription.Trialing {
 		return paid, nil
 	}
 	return activeTier(s), nil

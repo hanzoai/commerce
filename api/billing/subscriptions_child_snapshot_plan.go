@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"zap-proto.io/zip"
 
 	"hanzo.ai/commerce/billing/engine"
-	"hanzo.ai/commerce/billing/tier"
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/log"
 	"hanzo.ai/commerce/middleware"
@@ -55,14 +55,39 @@ func childSnapshotPlan(db *datastore.Datastore, childSlug string) *plan.Plan {
 	return p
 }
 
-// provisionMembers mints one zero-price bundle-child subscription row per
-// member of a per-seat subscription — the SAME machinery as plan bundles, so
+// provisionMembers makes members the team of a per-seat subscription: the seats
+// of anyone not among them end at once, and each new member gets one zero-price
+// bundle-child subscription row — the SAME machinery as plan bundles, so
 // the monthly allotment run (grantOrgAllotments) grants each member their own
 // per-user included credit off their own row. Idempotent per (parent, member):
 // a live child row is never duplicated. The child plan is an in-memory
 // zero-price copy of the parent's plan — the customer pays once, on the
 // parent's per-seat invoice.
-func provisionMembers(db *datastore.Datastore, parent *subscription.Subscription, planSlug string, base *plan.Plan, members []string) {
+func provisionMembers(db *datastore.Datastore, parent *subscription.Subscription, planSlug string, base *plan.Plan, members []string) error {
+	team := make([]string, 0, len(members))
+	for _, m := range members {
+		team = append(team, strings.ToLower(strings.TrimSpace(m)))
+	}
+	held := map[string]bool{}
+	seats, err := memberSeats(db, parent)
+	if err != nil {
+		return err
+	}
+	for _, seat := range seats {
+		if slices.Contains(team, seat.UserId) {
+			held[seat.UserId] = true
+			continue
+		}
+		// A row read by query is not bound to the store: end a fresh read of it.
+		row := subscription.New(db)
+		if err := row.GetById(seat.Id()); err != nil {
+			return fmt.Errorf("seat of %q: %w", seat.UserId, err)
+		}
+		row.Status, row.Canceled, row.CanceledAt, row.Ended = subscription.Canceled, true, time.Now(), time.Now()
+		if err := row.Update(); err != nil {
+			return fmt.Errorf("end the seat of %q: %w", seat.UserId, err)
+		}
+	}
 	seen := map[string]bool{parent.UserId: true}
 	for _, m := range members {
 		m = strings.ToLower(strings.TrimSpace(m))
@@ -70,7 +95,7 @@ func provisionMembers(db *datastore.Datastore, parent *subscription.Subscription
 			continue
 		}
 		seen[m] = true
-		if hasMemberSub(db, parent, planSlug, m) {
+		if held[m] {
 			continue
 		}
 		childPlan := *base
@@ -88,41 +113,10 @@ func provisionMembers(db *datastore.Datastore, parent *subscription.Subscription
 		}
 		engine.StartSubscription(childSub, &childPlan)
 		if err := childSub.Create(); err != nil {
-			log.Error("Failed to create member subscription for %q (parent %q): %v", m, parent.Id(), err)
+			return fmt.Errorf("seat of %q on %s: %w", m, parent.Id(), err)
 		}
 	}
-}
-
-// hasMemberSub reports whether member already holds a live seat of the plan:
-// one of parent's, or of a team whose payment stands. A seat left on a team that
-// stopped paying does not keep the member from their new one. A read that fails
-// counts as held, so nothing is minted on a guess.
-func hasMemberSub(db *datastore.Datastore, parent *subscription.Subscription, planSlug, member string) bool {
-	subs := make([]*subscription.Subscription, 0)
-	if _, err := subscription.Query(db).Filter("UserId=", member).GetAll(&subs); err != nil {
-		log.Error("seats of %q could not be read, none minted for %q: %v", member, parent.Id(), err)
-		return true
-	}
-	for _, s := range subs {
-		if !isSeat(s) || s.Plan.Slug != planSlug {
-			continue
-		}
-		if s.Status != subscription.Active && s.Status != subscription.Trialing {
-			continue
-		}
-		if id, _ := s.Metadata["bundleParent"].(string); id == parent.Id() {
-			return true
-		}
-		t, err := rowTier(db, s)
-		if err != nil {
-			log.Error("seat %s could not be read, none minted for %q: %v", s.Id(), parent.Id(), err)
-			return true
-		}
-		if t != tier.Free {
-			return true
-		}
-	}
-	return false
+	return nil
 }
 
 // billingSubscription returns the subject's live, payment-backed PAID
@@ -209,7 +203,8 @@ func Owns(ctx context.Context, s *subscription.Subscription) bool {
 
 // Reserved reports whether provider is one only commerce's billing writes.
 func Reserved(provider string) bool {
-	return provider == giftProvider || provider == storeTrial || provider == seatProvider
+	p := strings.TrimSpace(provider)
+	return strings.EqualFold(p, giftProvider) || strings.EqualFold(p, storeTrial) || strings.EqualFold(p, seatProvider)
 }
 
 // Unlocks reports whether s opens the commerce admin and a store at at. It does
@@ -590,8 +585,12 @@ func UpdateBillingSubscription(c *zip.Ctx) error {
 	}
 
 	// Seat → credits on seat changes: same per-member machinery as create.
-	if terms.each && len(req.Members) > 0 {
-		provisionMembers(db, sub, slug, &sub.Plan, req.Members)
+	// A list, even an empty one, replaces the team; no list leaves it.
+	if terms.each && req.Members != nil {
+		if err := provisionMembers(db, sub, slug, &sub.Plan, req.Members); err != nil {
+			log.Error("Failed to set the team of subscription %s: %v", sub.Id(), err, c)
+			return http.Fail(c, 500, "the subscription was updated but its members were not; send them again", err)
+		}
 	}
 
 	if planChanged {

@@ -541,7 +541,9 @@ func createSubscription(db *datastore.Datastore, p *plan.Plan, req *createSubscr
 	// monthly allotment run grants each member their own per-user included
 	// credit (never a multiplied org wallet).
 	if p.PerSeat {
-		provisionMembers(db, sub, req.PlanId, p, req.Members)
+		if err := provisionMembers(db, sub, req.PlanId, p, req.Members); err != nil {
+			log.Error("RECONCILE: subscription %s opened without all its member seats: %v", sub.Id(), err)
+		}
 	}
 
 	return sub, nil

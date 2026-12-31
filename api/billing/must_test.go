@@ -32,6 +32,19 @@ func team(t *testing.T, db *datastore.Datastore, owner string, status billinginv
 		t.Fatal(err)
 	}
 	setInvoice(t, db, s, status)
+	// Every member has a seat paid for, on the row and on the invoice.
+	s.Quantity = max(len(members), 2)
+	if err := s.Update(); err != nil {
+		t.Fatal(err)
+	}
+	inv := billinginvoice.New(db)
+	if err := inv.GetById(s.CurrentInvoiceId); err != nil {
+		t.Fatal(err)
+	}
+	inv.LineItems[0].Quantity = int64(s.Quantity)
+	if err := inv.Update(); err != nil {
+		t.Fatal(err)
+	}
 	provisionMembers(db, s, "team", childSnapshotPlan(db, "team"), members)
 	return s
 }
