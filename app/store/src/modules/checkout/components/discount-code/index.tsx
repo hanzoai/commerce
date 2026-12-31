@@ -8,6 +8,7 @@ import { convertToLocale } from "@lib/util/money"
 import { HttpTypes } from "@hanzo/commerce-types"
 import Trash from "@modules/common/icons/trash"
 import ErrorMessage from "../error-message"
+import { codeNotice, type ShopifyEstimate } from "../../lib/estimate"
 import { SubmitButton } from "../submit-button"
 
 type DiscountCodeProps = {
@@ -21,6 +22,10 @@ const DiscountCode: React.FC<DiscountCodeProps> = ({ cart }) => {
   const [errorMessage, setErrorMessage] = React.useState("")
 
   const { promotions = [] } = cart
+  const notice = codeNotice(
+    (cart as { shopify_estimate?: ShopifyEstimate }).shopify_estimate,
+    promotions as { code?: string; applicable?: boolean }[]
+  )
   const removePromotionCode = async (code: string) => {
     const validPromotions = promotions.filter(
       (promotion) => promotion.code !== code
@@ -105,7 +110,7 @@ const DiscountCode: React.FC<DiscountCodeProps> = ({ cart }) => {
           <div className="w-full flex items-center">
             <div className="flex flex-col w-full">
               <Heading className="txt-medium mb-2">
-                Promotion(s) applied:
+                Promotion(s){notice.rejected.length ? "" : " applied"}:
               </Heading>
 
               {promotions.map((promotion) => {
@@ -122,12 +127,12 @@ const DiscountCode: React.FC<DiscountCodeProps> = ({ cart }) => {
                           size="small"
                         >
                           {promotion.code}
-                        </Badge>{" "}
-                        (
+                        </Badge>
                         {promotion.application_method?.value !== undefined &&
                           promotion.application_method.currency_code !==
                             undefined && (
                             <>
+                              {" ("}
                               {promotion.application_method.type ===
                               "percentage"
                                 ? `${promotion.application_method.value}%`
@@ -137,9 +142,9 @@ const DiscountCode: React.FC<DiscountCodeProps> = ({ cart }) => {
                                       promotion.application_method
                                         .currency_code,
                                   })}
+                              {")"}
                             </>
                           )}
-                        )
                         {/* {promotion.is_automatic && (
                           <Tooltip content="This promotion is automatically applied">
                             <InformationCircleSolid className="inline text-zinc-400" />
@@ -168,6 +173,31 @@ const DiscountCode: React.FC<DiscountCodeProps> = ({ cart }) => {
                   </div>
                 )
               })}
+              {notice.rejected.map((code) => (
+                <ErrorMessage
+                  key={code}
+                  error={`${code} was not accepted`}
+                  data-testid="discount-rejected"
+                />
+              ))}
+              {notice.figures && (
+                <div className="flex flex-col gap-y-1 mt-2" data-testid="shopify-estimate">
+                  <Text className="txt-small-plus">Shopify estimate, before shipping and taxes</Text>
+                  <div className="flex items-center justify-between">
+                    <span>Discount</span>
+                    <span>- {convertToLocale({ amount: notice.figures.discount, currency_code: notice.figures.currency_code })}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span>Total</span>
+                    <span>{convertToLocale({ amount: notice.figures.total, currency_code: notice.figures.currency_code })}</span>
+                  </div>
+                </div>
+              )}
+              {notice.atCheckout && (
+                <Text className="txt-small mt-2" data-testid="discount-at-checkout">
+                  Your code will be applied at checkout.
+                </Text>
+              )}
             </div>
           </div>
         )}

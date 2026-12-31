@@ -392,6 +392,7 @@ await step("(l) a part that sold out meanwhile is refused at checkout by name", 
     await see(page, "checkout-error-message")
     const said = await read(page, "checkout-error-message")
     must(/sold out|not for sale|out of stock/i.test(said), `it says: ${said}`)
+    must(said.includes(`${title}, `), `it does not name the part and finish: ${said}`)
     must((await page.evaluate("location.pathname")).endsWith("/checkout"), "the buyer was sent on")
     await shot("Checkout refused by name; the buyer stays in the shop", { full: true })
     return said
@@ -503,13 +504,17 @@ await step("(n) a discount code made in Shopify is taken in the basket", async (
   await press(page, "add-discount-button")
   await page.getByTestId("discount-input").first().fill("SAVE10", PATIENCE)
   await press(page, "discount-apply-button")
-  await page.waitForTimeout(3000)
+  await see(page, "shopify-estimate")
   const after = await basket(page)
-  await shot(`After applying SAVE10: total ${after.total} from ${before}`, { full: true })
-  must((after.promotions ?? []).some((p) => p.code === "SAVE10"), "the basket holds no SAVE10")
-  must(after.total < before, `the code is listed but the total stays ${after.total}`)
+  const said = await read(page, "shopify-estimate")
+  await shot("SAVE10 with Shopify's estimate beside an unchanged basket total", { full: true })
+  must(after.total === before, "the basket total moved: Shopify sets the price")
+  must(after.promotions.some((p) => p.code === "SAVE10" && p.applicable === true), "Shopify did not say the code applies")
+  const off = (before * 0.1).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  must(said.includes(off), `the estimate says ${said.replace(/\s+/g, " ")}, not ${off} off`)
+  must(!(await read(page, "discount-row")).includes("()"), "a code with empty brackets")
   await close()
-  return `basket holds SAVE10; total ${before} then ${after.total}`
+  return `estimate takes ${off} off ${before}; the basket total is unchanged`
 })
 
 await step("(p) another country keeps the store's currency and prices", async () => {
