@@ -51,7 +51,7 @@ const kept = (v, most) => (typeof v === 'string' && v !== '' && v.length <= most
 // collections, search, the cart, and the shop's own pages, articles and
 // policies. Any other may carry a token or a key in its address, so only its
 // kind is said. A locale may come first, written any way.
-const locale = /^[a-z]{2,3}(-[a-z0-9]{2,8}){0,3}$/i;
+const locale = /^[a-z]{2,3}(-[a-z0-9]{2,16}){0,2}$/i;
 const known = [
   /^\/?$/,
   /^\/products\/[^/]+\/?$/,

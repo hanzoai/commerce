@@ -2,11 +2,10 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {capture, endpoint, events} from './events.js';
 
-// The events and fields a shop's pixel key may send, copied from Hanzo Cloud,
-// apps/event/shop.go (shopEvents, shopEvent) at 36b3602e25 on
-// feat/commerce-pixel-keys: an unknown field or event refuses the batch. How
-// Cloud treats a value is changing there (a bad one blanked, the event kept);
-// the pixel filters only what it must never send.
+// What a shop's pixel key may send, copied from Hanzo Cloud, apps/event/shop.go
+// at 26a0a4393b12 on feat/commerce-pixel-keys. An unknown field or event, money
+// or identity refuses the request; a value out of shape is blanked there and the
+// event kept.
 const allowed = {
   events: ['page_viewed', 'collection_viewed', 'search_submitted', 'product_viewed',
     'product_added_to_cart', 'product_removed_from_cart', 'cart_viewed', 'checkout_started'],
@@ -41,6 +40,17 @@ function accepted(out) {
   assert.ok(!/[?#]|secret/.test((out.url || '') + (out.path || '')));
   assert.ok(JSON.stringify({batch: [out]}).length <= 16 * 1024);
 }
+
+// Cloud's shapes for a page's path and for campaign values (shopPath,
+// shopCatalogue, shopText, shopSearch, shopContent, telephone).
+const telephone = (s) => (s.match(/[0-9]+([ ._~-]+[0-9]+)*/g) || [])
+  .some((run) => { const n = run.replace(/[^0-9]/g, '').length; return n >= 9 && n <= 15; });
+const catalogue = /^(\/[A-Za-z]{2,3}(-[A-Za-z0-9]{2,16}){0,2})?\/(products|collections)\//;
+const cloud = {
+  path: (v) => v.length <= 512 && /^\/[\p{L}\p{M}0-9._~/-]*$/u.test(decodeURIComponent(v)) && (catalogue.test(v) || !telephone(v)),
+  campaign: (v) => v.length <= 100 && !v.includes('@') && /^[\p{L}\p{M}\p{N}\p{P}\p{Sc}\p{Sm} ]*$/u.test(v),
+  content: (v) => v.length <= 64 && /^[A-Za-z0-9._-]*$/.test(v) && (/^[0-9]+$/.test(v) || !telephone(v)),
+};
 
 const eventID = 'sh-1a2b3c4d-1111-4222-8333-123456789abc';
 const visitor = '0f1e2d3c-1111-4222-8333-123456789abc';
@@ -93,6 +103,10 @@ test('campaigns, numeric ids, catalogue paths and visitor ids are intact', () =>
   const handle = '/products/bmw-g80-g82-m3-m4-2021-2024';
   assert.equal(see('', handle).path, handle);
   assert.equal(see('', handle).url, 'https://s.myshopify.com' + handle);
+  // Cloud keeps these as sent: an ad id in campaign or content, a name with
+  // spaces, and a handle full of digits.
+  assert.ok(cloud.campaign('21987654321') && cloud.content('123456789012') && cloud.campaign('Spring Sale'));
+  assert.ok(cloud.path(handle) && cloud.path('/products/51712459361'));
   // an 11-digit part number
   assert.equal(see('', '/products/51712459361').path, '/products/51712459361');
   assert.equal(see('?utm_term=51712459361').utm.term, '51712459361');
@@ -118,14 +132,21 @@ test('an address that names somebody is left out and the event is kept', () => {
 const at = (path) => capture(hostile('page_viewed', 'https://s.myshopify.com' + path), 's');
 
 test('a known page keeps its address, under any locale', () => {
-  for (const prefix of ['', '/fr', '/en-gb', '/zh-hant', '/es-419', '/zh-Hans-CN']) {
+  for (const prefix of ['', '/fr', '/en-gb', '/en-europe', '/zh-hant', '/zh-Hant-TW', '/es-419', '/pt-br', '/fil-PH']) {
     for (const page of ['', '/', '/products/bmw-g80-g82-m3-m4-2021-2024', '/collections/all', '/collections',
       '/collections/bonnets/products/gloss', '/search', '/cart', '/pages/about-us', '/blogs/news/first', '/policies/privacy-policy']) {
       const path = prefix + page || '/';
       assert.equal(at(path).path, path, path);
       assert.equal(at(path).url, 'https://s.myshopify.com' + path, path);
+      assert.ok(cloud.path(at(path).path), path);
     }
     assert.equal(at(prefix + '/collections/bonnets/secret-tag').path, prefix + '/collections/bonnets');
+  }
+});
+
+test('every kind of page is a path Cloud keeps', () => {
+  for (const kind of ['/account', '/apps', '/cart', '/checkouts', '/gift_cards', '/orders', '/other']) {
+    assert.ok(cloud.path(kind), kind);
   }
 });
 
@@ -137,6 +158,8 @@ test('any other page says its kind and no address', () => {
       const out = at(prefix + page);
       assert.equal(out.path, kind, prefix + page);
       assert.equal(out.url, undefined, prefix + page);
+      // Cloud keeps the kind: neither blanked nor refused.
+      assert.ok(cloud.path(out.path), out.path);
       assert.ok(!JSON.stringify(out).includes('SECRET'), prefix + page);
     }
   }
