@@ -53,9 +53,9 @@ func (e *Engine) Sweep(ctx context.Context) {
 		log.Warn("source sweep: %v", err, ctx)
 		return
 	}
+	// Keys of stores that have left, whoever holds the shop now.
+	revokeDue(ctx)
 	for _, r := range rows {
-		// A store that has left may still have a key to be revoked.
-		revokeDue(ctx, r.OrgId, r.SourceId)
 		if r.Status != StatusActive {
 			continue
 		}

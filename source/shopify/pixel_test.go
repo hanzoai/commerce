@@ -66,6 +66,15 @@ func (e *pixelEnv) held() *hub.StoreSource {
 	return s
 }
 
+func (e *pixelEnv) due() bool {
+	e.t.Helper()
+	due, err := hub.PixelKeyDue(context.Background(), roOrg, roShop)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return due
+}
+
 func (e *pixelEnv) installed() bool {
 	w := httptest.NewRecorder()
 	e.shop.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/admin/visit", nil))
@@ -184,14 +193,14 @@ func TestUninstallAlwaysCompletes(t *testing.T) {
 				t.Fatalf("uninstalled = %d %v", code, err)
 			}
 			s := e.held()
-			if s.Status != hub.StatusUninstalled || s.PixelKey != "" || s.PixelExternalId != "" || s.PixelRevokeDue != (name != "revoked") {
-				t.Fatalf("left: %s %q %q due %v", s.Status, s.PixelKey, s.PixelExternalId, s.PixelRevokeDue)
+			if s.Status != hub.StatusUninstalled || s.PixelKey != "" || s.PixelExternalId != "" || e.due() != (name != "revoked") {
+				t.Fatalf("left: %s %q %q due %v", s.Status, s.PixelKey, s.PixelExternalId, e.due())
 			}
 			// The host is back: the sweep ends the key.
 			e.keys.down = false
 			hub.SetPixelKeys(e.keys)
 			hub.NewEngine().Sweep(context.Background())
-			if e.keys.accepts(key) || e.held().PixelRevokeDue {
+			if e.keys.accepts(key) || e.due() {
 				t.Fatal("the key is still accepted")
 			}
 		})
@@ -219,13 +228,13 @@ func TestTurningOffNeverWaitsForTheHost(t *testing.T) {
 			if err := hub.DisconnectSource(context.Background(), roOrg, e.src.SourceId, hub.StatusDisconnected); err != nil {
 				t.Fatal(err)
 			}
-			if !e.held().PixelRevokeDue {
+			if !e.due() {
 				t.Fatal("the mark was lost at disconnect")
 			}
 			e.keys.down = false
 			hub.SetPixelKeys(e.keys)
 			hub.NewEngine().Sweep(context.Background())
-			if e.keys.accepts(key) || e.held().PixelRevokeDue {
+			if e.keys.accepts(key) || e.due() {
 				t.Fatal("the key is still accepted")
 			}
 		})

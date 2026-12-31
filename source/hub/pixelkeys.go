@@ -5,10 +5,14 @@ package hub
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"sync/atomic"
 
+	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/mixin"
 )
 
 // PixelKeys issues the key a shop's web pixel writes events with, and takes it
@@ -44,27 +48,87 @@ func Keys() PixelKeys {
 	return nil
 }
 
-// EndPixelKey revokes the key of src's shop, and answers whether that is still
-// to be done. Turning a pixel off never waits on it.
-func EndPixelKey(ctx context.Context, src *StoreSource) (due bool) {
-	keys := Keys()
-	if keys == nil {
-		return src.PixelKey != "" || src.PixelRevokeDue
-	}
-	if err := keys.Revoke(ctx, src.OrgId, src.Shop); err != nil {
-		log.Warn("source %s/%s: revoking the pixel key: %v", src.OrgId, src.SourceId, err, ctx)
-		return true
-	}
-	return false
+// PixelRevoke is a shop's key still to be revoked. It is kept by organization
+// and shop in the system store, so it outlives the connection it came from:
+// another organization taking the shop on does not leave the key valid.
+type PixelRevoke struct {
+	mixin.Model[PixelRevoke]
+
+	OrgId string `json:"orgId"`
+	Shop  string `json:"shop"`
 }
 
-// revokeDue revokes a key left to be revoked.
-func revokeDue(ctx context.Context, orgId, sourceId string) {
-	src, err := GetSource(ctx, orgId, sourceId)
-	if err != nil || !src.PixelRevokeDue || EndPixelKey(ctx, src) {
+func (r *PixelRevoke) Load(ps []datastore.Property) error  { return datastore.LoadStruct(r, ps) }
+func (r *PixelRevoke) Save() ([]datastore.Property, error) { return datastore.SaveStruct(r) }
+
+// pixelRevoke is the record of (org, shop) and whether it is there.
+func pixelRevoke(ctx context.Context, org, shop string) (*PixelRevoke, bool, error) {
+	db := SystemDB(ctx)
+	r := new(PixelRevoke)
+	r.Init(db)
+	r.UseStringKey = true
+	sum := sha256.Sum256([]byte(org + "\x00" + shop))
+	id := "spr_" + hex.EncodeToString(sum[:16])
+	key := db.NewKey(r.Kind(), id, 0, nil)
+	err := r.Get(key)
+	r.SetId(id)
+	if kerr := r.SetKey(key); kerr != nil {
+		return r, false, kerr
+	}
+	switch {
+	case errors.Is(err, datastore.ErrNoSuchEntity):
+		return r, false, nil
+	case err != nil:
+		return r, false, err
+	}
+	return r, true, nil
+}
+
+// PixelKeyDue reports a key of (org, shop) still to be revoked.
+func PixelKeyDue(ctx context.Context, org, shop string) (bool, error) {
+	_, due, err := pixelRevoke(ctx, org, shop)
+	return due, err
+}
+
+// EndPixelKey revokes the key of (org, shop). One that cannot be revoked now is
+// kept to be revoked, and due says so: turning a pixel off never waits on the
+// host. issued says a key is known to have been made, which matters when the
+// host has no issuer. An error means the key is neither revoked nor kept.
+func EndPixelKey(ctx context.Context, org, shop string, issued bool) (due bool, err error) {
+	r, kept, err := pixelRevoke(ctx, org, shop)
+	if err != nil {
+		return true, err
+	}
+	keys := Keys()
+	if keys != nil {
+		revokeErr := keys.Revoke(ctx, org, shop)
+		if revokeErr == nil {
+			if kept {
+				return false, r.Delete()
+			}
+			return false, nil
+		}
+		log.Warn("source %s: revoking the pixel key of %s: %v", org, shop, revokeErr, ctx)
+	} else if !issued {
+		return kept, nil
+	}
+	if kept {
+		return true, nil
+	}
+	r.OrgId, r.Shop = org, shop
+	return true, r.Put()
+}
+
+// revokeDue revokes every key kept to be revoked.
+func revokeDue(ctx context.Context) {
+	rows := []*PixelRevoke{}
+	if _, err := SystemDB(ctx).Query("source-pixel-revoke").GetAll(&rows); err != nil {
+		log.Warn("source sweep: pixel keys: %v", err, ctx)
 		return
 	}
-	if err := Update(ctx, orgId, sourceId, func(s *StoreSource) { s.PixelRevokeDue = false }); err != nil {
-		log.Warn("source %s/%s: recording the revoked key: %v", orgId, sourceId, err, ctx)
+	for _, r := range rows {
+		if _, err := EndPixelKey(ctx, r.OrgId, r.Shop, false); err != nil {
+			log.Warn("source %s: revoking the pixel key of %s: %v", r.OrgId, r.Shop, err, ctx)
+		}
 	}
 }

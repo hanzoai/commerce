@@ -277,6 +277,14 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 		return nil, fmt.Errorf("%w: syncMode is required (%s, %s or %s)", ErrBadSyncMode, SyncIngestOnly, SyncPublishOnly, SyncBidirectional)
 	}
 
+	// Another organization taking the shop on: end what the last one's pixel
+	// wrote with first. What cannot be ended stays kept, under their name.
+	if lkErr == nil && lk.OrgId != "" && lk.OrgId != in.OrgId {
+		if _, err := EndPixelKey(ctx, lk.OrgId, in.Shop, false); err != nil {
+			return nil, err
+		}
+	}
+
 	src.SetId(srcID)
 	src.SourceId = in.SourceId
 	src.OrgId = in.OrgId

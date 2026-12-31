@@ -151,8 +151,8 @@ func (s *Service) uninstall(ctx context.Context, src *hub.StoreSource, uninstall
 			return err
 		}
 	}
-	src.PixelRevokeDue = hub.EndPixelKey(ctx, src)
-	return nil
+	_, err := hub.EndPixelKey(ctx, src.OrgId, src.Shop, src.PixelKey != "")
+	return err
 }
 
 func (s *Service) removeInstalled(ctx context.Context, src *hub.StoreSource) error {
@@ -231,14 +231,12 @@ func (s *Service) handlePixel(c *zip.Ctx) error {
 		return failed(http.StatusBadGateway, "Hanzo cannot reach this store. Open the app again, then try once more.", err)
 	}
 	// A key left to be revoked is revoked before another is used.
-	if src.PixelRevokeDue {
-		if hub.EndPixelKey(ctx, src) {
-			return failed(http.StatusServiceUnavailable, "The last pixel key is not yet revoked, so the pixel cannot be switched on. Try again later.", nil)
-		}
-		if err := hub.Update(ctx, src.OrgId, src.SourceId, func(now *hub.StoreSource) { now.PixelRevokeDue = false }); err != nil {
-			return failed(http.StatusInternalServerError, "Could not record the pixel.", err)
-		}
-		src.PixelRevokeDue = false
+	due, err := hub.PixelKeyDue(ctx, src.OrgId, src.Shop)
+	if err == nil && due {
+		due, err = hub.EndPixelKey(ctx, src.OrgId, src.Shop, true)
+	}
+	if err != nil || due {
+		return failed(http.StatusServiceUnavailable, "The last pixel key is not yet revoked, so the pixel cannot be switched on. Try again later.", err)
 	}
 	pk, err := keys.Issue(ctx, src.OrgId, src.Shop)
 	if err != nil || !pkKeyRe.MatchString(pk) {
@@ -259,7 +257,7 @@ func (s *Service) handlePixel(c *zip.Ctx) error {
 				return err // unknown, so it stays recorded as on
 			case have == "" && was == "":
 				// Not there: the key is ended and forgotten together.
-				if !hub.EndPixelKey(ctx, src) {
+				if _, endErr := hub.EndPixelKey(ctx, src.OrgId, src.Shop, true); endErr == nil {
 					_ = hub.Update(ctx, src.OrgId, src.SourceId, func(now *hub.StoreSource) { now.PixelKey = "" })
 				}
 			case have != "" && strings.Contains(settings, pk):
@@ -308,13 +306,13 @@ func (s *Service) handlePixelOff(c *zip.Ctx) error {
 	if err != nil {
 		return failed(http.StatusBadGateway, stillOn, err)
 	}
-	// Off does not wait for the key: one not revoked now is marked and retried.
-	due := hub.EndPixelKey(ctx, src)
-	if err := hub.Update(ctx, src.OrgId, src.SourceId, func(now *hub.StoreSource) {
-		now.PixelKey, now.PixelExternalId, now.PixelRevokeDue = "", "", due
-	}); err != nil {
+	// Off does not wait for the key: one not revoked now is kept and retried.
+	if _, err := hub.EndPixelKey(ctx, src.OrgId, src.Shop, src.PixelKey != ""); err != nil {
 		return failed(http.StatusInternalServerError, "The pixel is off, but Hanzo could not record it. Try again.", err)
 	}
-	src.PixelKey, src.PixelExternalId, src.PixelRevokeDue = "", "", due
+	if err := hub.Update(ctx, src.OrgId, src.SourceId, func(now *hub.StoreSource) { now.PixelKey, now.PixelExternalId = "", "" }); err != nil {
+		return failed(http.StatusInternalServerError, "The pixel is off, but Hanzo could not record it. Try again.", err)
+	}
+	src.PixelKey, src.PixelExternalId = "", ""
 	return c.JSON(http.StatusOK, s.sessionStatusJSON(ctx, claims.Shop, claims.Audience, src))
 }

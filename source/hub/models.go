@@ -26,6 +26,7 @@ import (
 func init() {
 	orm.Register[StoreSource]("store-source", orm.WithStringKey[StoreSource]())
 	orm.Register[StoreSourceLookup]("store-source-lookup", orm.WithStringKey[StoreSourceLookup]())
+	orm.Register[PixelRevoke]("source-pixel-revoke", orm.WithStringKey[PixelRevoke]())
 	orm.Register[SyncLedger]("source-sync-ledger", orm.WithStringKey[SyncLedger]())
 	orm.Register[SyncExternalMap]("source-external-map", orm.WithStringKey[SyncExternalMap]())
 	orm.Register[OutboundJob]("source-outbound-job", orm.WithStringKey[OutboundJob]())
@@ -207,12 +208,9 @@ type StoreSource struct {
 	App             string `json:"app,omitempty"`
 	PixelKey        string `json:"pixelKey,omitempty"`
 	PixelExternalId string `json:"pixelExternalId,omitempty"`
-	// PixelRevokeDue is a pixel key still to be revoked: the pixel is gone, the
-	// host has not yet ended the key.
-	PixelRevokeDue bool   `json:"pixelRevokeDue,omitempty"`
-	PlanHandle     string `json:"planHandle,omitempty"`
-	PlanActive     bool   `json:"planActive,omitempty"`
-	EndpointURL    string `json:"endpointUrl,omitempty"`
+	PlanHandle      string `json:"planHandle,omitempty"`
+	PlanActive      bool   `json:"planActive,omitempty"`
+	EndpointURL     string `json:"endpointUrl,omitempty"`
 
 	// SealedCredential holds AES-256-GCM encrypted per-store secret material
 	// (Shopify offline token, Woo per-shop HMAC secret, optional REST credentials).

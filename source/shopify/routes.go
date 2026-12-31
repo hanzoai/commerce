@@ -175,6 +175,10 @@ func (s *Service) sessionStatusJSON(ctx context.Context, shop, clientID string, 
 		}
 	}
 
+	keyDue, err := hub.PixelKeyDue(ctx, src.OrgId, src.Shop)
+	if err != nil {
+		log.Warn("shopify: pixel key of %s: %v", shop, err, ctx)
+	}
 	backfillStatus := src.LastBackfillStatus
 	if backfillStatus == "" {
 		backfillStatus = "PENDING" // until a reconcile has read the store
@@ -192,7 +196,7 @@ func (s *Service) sessionStatusJSON(ctx context.Context, shop, clientID string, 
 		"stock_location_id": src.StockLocationId,
 		"currency":          src.Currency,
 		"pixel":             src.PixelKey != "",
-		"pixelKeyDue":       src.PixelRevokeDue,
+		"pixelKeyDue":       keyDue,
 		"embed":             embedURL,
 		"plan": map[string]any{
 			"handle": src.PlanHandle,
