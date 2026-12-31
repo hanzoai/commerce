@@ -243,6 +243,21 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 		return nil, ErrSourceConflict
 	}
 
+	// Another organization taking the shop on: the last one's pixel key must be
+	// ended first. While it is still accepted the shop stays where it is.
+	if lkErr == nil && lk.OrgId != "" && lk.OrgId != in.OrgId {
+		due, err := EndPixelKey(ctx, lk.OrgId, in.Shop, false)
+		if err != nil {
+			return nil, err
+		}
+		if due {
+			return nil, ErrKeyStillLive
+		}
+		if err := recordHolder(ctx, in.Shop, lk.OrgId, lk.SourceId); err != nil {
+			return nil, err
+		}
+	}
+
 	srcID := StoreSourceStorageID(in.SourceId)
 	src := NewStoreSource(orgDB)
 	getErr := src.Get(orgDB.NewKey(src.Kind(), srcID, 0, nil))
@@ -275,14 +290,6 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 	}
 	if !ValidSyncMode(mode) {
 		return nil, fmt.Errorf("%w: syncMode is required (%s, %s or %s)", ErrBadSyncMode, SyncIngestOnly, SyncPublishOnly, SyncBidirectional)
-	}
-
-	// Another organization taking the shop on: end what the last one's pixel
-	// wrote with first. What cannot be ended stays kept, under their name.
-	if lkErr == nil && lk.OrgId != "" && lk.OrgId != in.OrgId {
-		if _, err := EndPixelKey(ctx, lk.OrgId, in.Shop, false); err != nil {
-			return nil, err
-		}
 	}
 
 	src.SetId(srcID)
@@ -434,6 +441,11 @@ func RegisterSource(ctx context.Context, in RegisterInput) (*StoreSource, error)
 	if err := lk.Put(); err != nil {
 		return nil, err
 	}
+	if in.Provider == ProviderShopify {
+		if err := recordHolder(ctx, in.Shop, in.OrgId, in.SourceId); err != nil {
+			return nil, err
+		}
+	}
 
 	return src, nil
 }
@@ -583,6 +595,9 @@ func SetUninstaller(provider string, u Uninstaller) {
 // ErrStillInstalled refuses to drop a store's credential while something of
 // ours could not be taken out of it; disconnecting again retries.
 var ErrStillInstalled = errors.New("source: something Hanzo installed could not be removed; the store stays connected")
+
+// ErrKeyStillLive is a shop that cannot pass to another organization yet.
+var ErrKeyStillLive = errors.New("source: the pixel key of the organization that held this shop is still accepted; try again shortly")
 
 // ErrReconnect is a store that no longer accepts Hanzo's token.
 var ErrReconnect = errors.New("source: the store no longer accepts our token; open the app in the store to reconnect, then try again")

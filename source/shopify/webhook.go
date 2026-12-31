@@ -148,30 +148,13 @@ func (s *Service) apply(ctx context.Context, src *hub.StoreSource, topic string,
 
 	// Compliance topics succeed even when the shop is already unlinked.
 	switch topic {
-	case "customers/data_request":
-		if !linked {
-			return nil, nil
-		}
-		data, err := s.Engine.ExportCustomer(ctx, src.OrgId, src.SourceId, stringifyID(ref.Customer.ID), ref.Customer.Email)
-		return map[string]any{"export": data}, err
-	case "customers/redact":
-		if !linked {
-			return nil, nil
-		}
+	case "customers/data_request", "customers/redact", "shop/redact":
 		orders := make([]string, len(ref.OrdersToRedact))
 		for i, id := range ref.OrdersToRedact {
 			orders[i] = stringifyID(id)
 		}
-		n, err := s.Engine.EraseCustomer(ctx, src.OrgId, src.SourceId, stringifyID(ref.Customer.ID), ref.Customer.Email, orders...)
-		return map[string]any{"erased": n}, err
-	case "shop/redact":
-		if !linked {
-			return nil, nil
-		}
-		if err := s.Engine.PurgeSource(ctx, src.OrgId, src.SourceId); err != nil {
-			return nil, err
-		}
-		return nil, hub.DisconnectSource(ctx, src.OrgId, src.SourceId, hub.StatusUninstalled)
+		return s.comply(ctx, src, privacyRequest{Topic: topic, Shop: strings.ToLower(ref.ShopDomain),
+			Customer: stringifyID(ref.Customer.ID), Email: ref.Customer.Email, Orders: orders})
 	case "app/uninstalled":
 		if !linked {
 			return nil, nil

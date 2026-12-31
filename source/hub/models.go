@@ -28,6 +28,7 @@ func init() {
 	orm.Register[StoreSourceLookup]("store-source-lookup", orm.WithStringKey[StoreSourceLookup]())
 	orm.Register[PixelRevoke]("source-pixel-revoke", orm.WithStringKey[PixelRevoke]())
 	orm.Register[ShopConnection]("source-shop-connection", orm.WithStringKey[ShopConnection]())
+	orm.Register[ShopHolder]("source-shop-holder", orm.WithStringKey[ShopHolder]())
 	orm.Register[SyncLedger]("source-sync-ledger", orm.WithStringKey[SyncLedger]())
 	orm.Register[SyncExternalMap]("source-external-map", orm.WithStringKey[SyncExternalMap]())
 	orm.Register[OutboundJob]("source-outbound-job", orm.WithStringKey[OutboundJob]())
