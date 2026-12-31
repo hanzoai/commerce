@@ -38,7 +38,7 @@ function accepted(out) {
   assert.deepEqual(Object.keys(out.utm || {}).filter((k) => !allowed.utm.includes(k)), []);
   assert.deepEqual(said(out).filter((s) => /[@\uff20\ufe6b]|\u00ef\u00bc\u00a0/.test(s)), []);
   if (out.quantity !== undefined) assert.ok(Number.isInteger(out.quantity) && out.quantity >= 0 && out.quantity < 2 ** 32);
-  assert.ok(!/[?#]/.test((out.url || '') + (out.path || '')));
+  assert.ok(!/[?#]|secret/.test((out.url || '') + (out.path || '')));
   assert.ok(JSON.stringify({batch: [out]}).length <= 16 * 1024);
 }
 
@@ -113,10 +113,32 @@ test('an address that names somebody is left out and the event is kept', () => {
   }
 });
 
-test('a page that carries a token keeps only where it was', () => {
-  for (const [from, to] of [['/checkouts/cn/secret/information', '/checkouts'], ['/55/orders/secret', '/55/orders'],
-    ['/account/reset/77/secret', '/account'], ['/en-ie/account/orders/secret', '/en-ie/account'], ['/gift_cards/55/secret', '/gift_cards']]) {
-    assert.equal(capture(hostile('page_viewed', 'https://s.myshopify.com' + from), 's').path, to, from);
+// Only the kinds of page named here have their address sent; any other says
+// what kind it is and nothing of where.
+const at = (path) => capture(hostile('page_viewed', 'https://s.myshopify.com' + path), 's');
+
+test('a known page keeps its address, under any locale', () => {
+  for (const prefix of ['', '/fr', '/en-gb', '/zh-hant', '/es-419', '/zh-Hans-CN']) {
+    for (const page of ['', '/', '/products/bmw-g80-g82-m3-m4-2021-2024', '/collections/all', '/collections',
+      '/collections/bonnets/products/gloss', '/search', '/cart', '/pages/about-us', '/blogs/news/first', '/policies/privacy-policy']) {
+      const path = prefix + page || '/';
+      assert.equal(at(path).path, path, path);
+      assert.equal(at(path).url, 'https://s.myshopify.com' + path, path);
+    }
+    assert.equal(at(prefix + '/collections/bonnets/secret-tag').path, prefix + '/collections/bonnets');
+  }
+});
+
+test('any other page says its kind and no address', () => {
+  for (const prefix of ['', '/zh-hant', '/es-419', '/55', '/en']) {
+    for (const [page, kind] of [['/account/reset/77/SECRET', '/account'], ['/gift_cards/55/SECRET', '/gift_cards'],
+      ['/cart/c/SECRET', '/cart'], ['/cart/11:1,12:2', '/cart'], ['/checkouts/cn/SECRET', '/checkouts'], ['/orders/SECRET', '/orders'],
+      ['/invoices/SECRET', '/other'], ['/apps/thing/SECRET', '/apps'], ['/a/SECRET', '/other'], ['/tools/x/SECRET', '/other']]) {
+      const out = at(prefix + page);
+      assert.equal(out.path, kind, prefix + page);
+      assert.equal(out.url, undefined, prefix + page);
+      assert.ok(!JSON.stringify(out).includes('SECRET'), prefix + page);
+    }
   }
 });
 

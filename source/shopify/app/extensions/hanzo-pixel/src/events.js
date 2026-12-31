@@ -47,8 +47,36 @@ function mail(s) {
 // v when it is a value of at most `most` characters naming no address.
 const kept = (v, most) => (typeof v === 'string' && v !== '' && v.length <= most && !mail(v) ? v : '');
 
-// A page under one of these carries a token that opens it.
-const private_ = /^((\/(\d+|[a-z]{2}(-[A-Za-z]{2})?))?\/(checkouts|orders|account|gift_cards))\/.*$/;
+// Only these kinds of page have their address sent: home, products,
+// collections, search, the cart, and the shop's own pages, articles and
+// policies. Any other may carry a token or a key in its address, so only its
+// kind is said. A locale may come first, written any way.
+const locale = /^[a-z]{2,3}(-[a-z0-9]{2,8}){0,3}$/i;
+const known = [
+  /^\/?$/,
+  /^\/products\/[^/]+\/?$/,
+  /^\/collections\/?$/,
+  /^\/collections\/[^/]+(\/products\/[^/]+)?\/?$/,
+  /^\/search\/?$/,
+  /^\/cart\/?$/,
+  /^\/pages\/[^/]+\/?$/,
+  /^\/blogs\/[^/]+(\/[^/]+)?\/?$/,
+  /^\/policies\/[^/]+\/?$/,
+];
+const kinds = ['account', 'apps', 'cart', 'checkouts', 'gift_cards', 'orders'];
+
+// The page at pathname: its address when it is a known page, else its kind.
+function page(pathname) {
+  const parts = pathname.split('/');
+  const prefixed = parts.length > 1 && locale.test(parts[1]);
+  const rest = prefixed ? '/' + parts.slice(2).join('/') : pathname;
+  // A tag after a collection is the merchant's own word: the collection is sent.
+  const tagged = rest.match(/^(\/collections\/[^/]+)\/(?!products\/)[^/]+\/?$/);
+  if (tagged) return {path: (prefixed ? '/' + parts[1] : '') + tagged[1], address: true};
+  if (known.some((k) => k.test(rest))) return {path: pathname, address: true};
+  const at = prefixed || /^\d+$/.test(parts[1]) ? parts[2] : parts[1];
+  return {path: '/' + (kinds.includes(at) ? at : 'other'), address: false};
+}
 
 export function capture(event, shop) {
   const out = {
@@ -65,9 +93,10 @@ export function capture(event, shop) {
   const href = event.context?.document?.location?.href;
   if (href) {
     const u = new URL(href);
-    const path = kept(u.pathname.replace(private_, '$1'), 512);
-    if (path && (u.protocol === 'https:' || u.protocol === 'http:') && kept(u.host, 260)) {
-      out.path = path;
+    const at = page(u.pathname);
+    const path = kept(at.path, 512);
+    if (path) out.path = path;
+    if (path && at.address && (u.protocol === 'https:' || u.protocol === 'http:') && kept(u.host, 260)) {
       out.url = u.protocol + '//' + u.host + path;
     }
     const tags = {};
