@@ -61,7 +61,7 @@ var visit = template.Must(template.New("visit").Parse(`<!doctype html><meta char
 <p id="state">{{if .Settings}}The pixel is installed.{{else}}No pixel is installed.{{end}}</p>
 <button data-event="product_viewed">view a product</button>
 <button data-event="product_added_to_cart">add to cart</button>
-<button data-event="checkout_completed">complete a checkout</button>
+<button data-event="checkout_started">start a checkout</button>
 {{if .Settings}}<script>
   // What Shopify's sandbox would hand the pixel, and where its events land.
   window.pixel = {settings: {{.Settings}}, shop: {{.Shop}}, heard: {}};
@@ -72,9 +72,7 @@ var visit = template.Must(template.New("visit").Parse(`<!doctype html><meta char
     (window.pixel.heard[name] || []).forEach((hear) => hear({
       id: crypto.randomUUID(), name, timestamp: new Date().toISOString(), clientId: 'visitor-1',
       context: {document: {location: {href: location.href}}},
-      data: name === 'checkout_completed'
-        ? {checkout: {totalPrice: {amount: 50, currencyCode: {{.Currency}}}}}
-        : {productVariant: {id: '1', product: {id: '1'}}, cartLine: {quantity: 1, merchandise: {id: '1', product: {id: '1'}}}},
+      data: {productVariant: {id: '1', product: {id: '1'}}, cartLine: {quantity: 1, merchandise: {id: '1', product: {id: '1'}}}},
     }));
   }));
 </script>
@@ -100,7 +98,7 @@ func (s *Shop) adminPages(w http.ResponseWriter, r *http.Request) {
 		_ = t.Execute(w, v)
 	}
 	s.mu.Lock()
-	shop, currency, settings, appURL := s.data.Shop, s.data.Currency, s.pixel, s.App
+	shop, settings, appURL := s.data.Shop, s.pixel, s.App
 	s.mu.Unlock()
 	switch path := r.URL.Path; {
 	case path == "/admin/apps/hanzo" && appURL != "":
@@ -126,7 +124,7 @@ func (s *Shop) adminPages(w http.ResponseWriter, r *http.Request) {
 	case path == "/admin/visit":
 		var parsed map[string]any
 		_ = json.Unmarshal([]byte(settings), &parsed)
-		html(visit, map[string]any{"At": s.At, "Events": s.At + "/admin/events", "Shop": shop, "Currency": currency, "Settings": parsed})
+		html(visit, map[string]any{"At": s.At, "Events": s.At + "/admin/events", "Shop": shop, "Settings": parsed})
 	case path == "/admin/pixel/register.js":
 		script(registerShim)
 	case strings.HasPrefix(path, "/admin/pixel/"):
