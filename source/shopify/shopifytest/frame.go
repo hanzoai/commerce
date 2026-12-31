@@ -70,7 +70,7 @@ var visit = template.Must(template.New("visit").Parse(`<!doctype html><meta char
   document.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
     const name = b.dataset.event;
     (window.pixel.heard[name] || []).forEach((hear) => hear({
-      id: crypto.randomUUID(), name, timestamp: new Date().toISOString(), clientId: 'visitor-1',
+      id: crypto.randomUUID(), name, timestamp: new Date().toISOString(), clientId: '0f1e2d3c-1111-4222-8333-123456789abc',
       context: {document: {location: {href: location.href}}},
       data: {productVariant: {id: '1', product: {id: '1'}}, cartLine: {quantity: 1, merchandise: {id: '1', product: {id: '1'}}}},
     }));
