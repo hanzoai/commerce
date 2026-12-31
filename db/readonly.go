@@ -81,7 +81,8 @@ func readOnlyDSN(path, org string, masterKey []byte) (string, string, error) {
 		})
 	}
 	dsn += "&mode=ro"
-	if wal, err := os.Stat(path + "-wal"); os.IsNotExist(err) || (err == nil && wal.Size() == 0) {
+	// A running service keeps the log's file, even empty, so it is read as a log.
+	if _, err := os.Stat(path + "-wal"); os.IsNotExist(err) {
 		dsn += "&immutable=1"
 	} else if err != nil {
 		return "", "", fmt.Errorf("db: write-ahead log of %q: %w", org, err)
