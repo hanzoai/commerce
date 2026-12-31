@@ -126,7 +126,7 @@ func servedSubscription(db *datastore.Datastore, user string, test bool) (*subsc
 		}
 		// Require a real paid current-period invoice (or verified grant/external/open-wire
 		// backing) on Active paid subscriptions before minting allotments or serving plan tier.
-		if s.Status == subscription.Active && (paidTier(subscriptionSlug(s)) || paidRow(s)) {
+		if s.Status == subscription.Active && owesPayment(s) {
 			paid, err := subscriptionHasPaidBacking(db, s)
 			if err != nil {
 				return nil, err

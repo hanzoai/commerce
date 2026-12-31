@@ -79,6 +79,12 @@ func seatTier(db *datastore.Datastore, s *subscription.Subscription) (tier.Name,
 	return activeTier(s), nil
 }
 
+// owesPayment reports whether s is a plan a payment must back: priced on its own
+// row, or a paid rung of the catalog.
+func owesPayment(s *subscription.Subscription) bool {
+	return paidRow(s) || paidTier(subscriptionSlug(s))
+}
+
 // settledAtZero reports whether a Paid invoice asked for nothing because a
 // discount or credit covered all of it. Collection marks such an invoice paid
 // with nothing paid; one still open at zero is not settled, and one that billed

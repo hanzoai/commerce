@@ -563,7 +563,7 @@ func rowTier(db *datastore.Datastore, s *subscription.Subscription) (tier.Name, 
 		}
 		return tier.Starter, nil
 	case subscription.Active:
-		if paidTier(subscriptionSlug(s)) || paidRow(s) {
+		if owesPayment(s) {
 			paid, err := subscriptionHasPaidBacking(db, s)
 			if err != nil || !paid {
 				return tier.Free, err

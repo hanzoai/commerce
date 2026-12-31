@@ -41,10 +41,16 @@ func NewBackend(ctx context.Context) *Backend {
 	return &Backend{
 		context:   ctx,
 		verbose:   config.IsDevelopment,
-		logger:    log.New(os.Stdout, "", log.LstdFlags),
+		logger:    log.New(stdout{}, "", log.LstdFlags),
 		errLogger: log.New(os.Stderr, "", log.LstdFlags),
 	}
 }
+
+// stdout is os.Stdout as it is when a line is written, so a command that keeps
+// stdout for its results can move the logs off it.
+type stdout struct{}
+
+func (stdout) Write(p []byte) (int, error) { return os.Stdout.Write(p) }
 
 // logToStdout writes log messages to stdout/stderr based on level
 func (b *Backend) logToStdout(level logging.Level, formatted string) error {
