@@ -79,6 +79,15 @@ func seatTier(db *datastore.Datastore, s *subscription.Subscription) (tier.Name,
 	return activeTier(s), nil
 }
 
+// settledAtZero reports whether a Paid invoice asked for nothing because a
+// discount or credit covered all of it. Collection marks such an invoice paid
+// with nothing paid; one still open at zero is not settled, and one that billed
+// nothing pays for nothing.
+func settledAtZero(inv *billinginvoice.BillingInvoice) bool {
+	covered := inv.Discount + inv.CreditApplied
+	return inv.AmountPaid == 0 && inv.AmountDue == 0 && covered > 0 && covered >= inv.Subtotal+inv.Tax
+}
+
 // invoicesOf is every invoice of the subscription.
 func invoicesOf(db *datastore.Datastore, s *subscription.Subscription) ([]*billinginvoice.BillingInvoice, error) {
 	invs := make([]*billinginvoice.BillingInvoice, 0)
@@ -119,7 +128,7 @@ func paidCurrentInvoice(db *datastore.Datastore, s *subscription.Subscription) (
 		if inv == nil || inv.Status != billinginvoice.Paid || !paysPeriod(inv, s) || inv.Disputed() {
 			continue
 		}
-		if inv.AmountPaid <= 0 && (inv.AmountDue > 0 || inv.CreditApplied <= 0) {
+		if inv.AmountPaid <= 0 && !settledAtZero(inv) {
 			continue
 		}
 		if inv.AmountPaid > 0 {
@@ -193,7 +202,8 @@ func OneTimeInvoicePaid(db *datastore.Datastore, s *subscription.Subscription) (
 		return false, fmt.Errorf("invoices of subscription %s: %w", s.Id(), err)
 	}
 	for _, inv := range invoices {
-		if inv != nil && inv.Status == billinginvoice.Paid && inv.AmountPaid > 0 && !inv.Disputed() && inv.Refunded() < inv.AmountPaid {
+		if inv != nil && inv.Status == billinginvoice.Paid && !inv.Disputed() &&
+			(settledAtZero(inv) || (inv.AmountPaid > 0 && inv.Refunded() < inv.AmountPaid)) {
 			return true, nil
 		}
 	}
