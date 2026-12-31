@@ -5415,3 +5415,27 @@ A merchant that makes parts to order works like this: a customer orders, a suppl
 - `PaymentsFor` refuses an org with no Stripe keys of its own: `payment.StripeKeys` would fall back to the platform's.
 - Sandbox qualification: `scripts/qualify-native-checkout.sh` (`TestQualify_StripeSandbox`) with the three `STRIPE_TEST_*` values exported; skips without them, refuses a non-test key.
 - Not `checkout/retail`: it prices from Price rows, stocks only inventory-linked variants and ships through service zones, none of which this catalogue has.
+
+## Release note: query-then-write lost data (read before shipping)
+
+`Init` on a record read by a query laid the model's defaults over it, so writing it back stored the defaults. 54 of 151 registered models lost something this way (`models/writeback_test.go` run against `b621ef35`; a separate review counted 51 of the ones it tried). It now restores what was stored, and a field the stored row lacks takes its default on every read (`Preset`, called by the decoder). That test is the guard: keep it passing when a model is added, and list a kind with no id prefix in `unnumbered`.
+
+Most: `status` and `currency` fell back to the default. Also `variant.options`, `product.options_/variants_/taxable`, `inventorylevel.metadata_` and `inventoryitem.metadata_`, `order` lines, status, payment status, coupons, history and metadata, `payment.status/feeIds/metadata_`, `organization.enabled/admins/moderators/fees/partners`, `wallet.accounts`, `oauthtoken.claims`.
+
+What could already be lost in production. A model loses data only where code queried it, called `Init` and wrote it. Searching for that in one function finds two paths on `b621ef35` (a write through a helper would not show):
+
+- The stock report (`applySKUDelta`: Shopify inventory webhook, inventory write, reconcile stock repair, a paid order from another store): variant options, and stock level metadata, where `checkout/retail` keeps its holds.
+- `EraseCustomer` (its sync jobs).
+
+Recovery:
+
+- Variant options of a Shopify product: Shopify has them. A product webhook or a new import writes them again. A reconcile does NOT on its own: it re-reads only products copied under an older `source/shopify` `Mapping`, so raise `Mapping` to re-read them all (this also overwrites local edits of those products).
+- Counts: a reconcile's stock repair sets them from Shopify.
+- Holds: not recoverable. The level keeps `reservedQuantity` with no hold that releases it; look for levels where reserved exceeds the sum of `holds`.
+- Options or counts of parts made by hand: not recoverable from any source.
+
+Also for the shipper:
+
+- A shop already open to search engines needs `STORE_INDEXABLE=true` (build) and `SPA_STORE_INDEXABLE=true` (server) before publishing.
+- `commerce track-stock <org>` lists old stock that shows a count was set, and what it cannot decide; `--apply` records it. It opens the store only.
+- `commerce sweep` boots through `Embed`, so it also starts the deposit watcher and the payment gateway. Not changed here.
