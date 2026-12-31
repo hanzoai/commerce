@@ -14,8 +14,6 @@ import { retrievePage } from "@lib/data/pages"
 import { listEligible, listVehicles } from "@lib/data/fitment"
 import { listMenuCollections } from "@lib/data/menu-collections"
 import {
-  acceptTransferRequest,
-  declineTransferRequest,
   listOrders,
   retrieveOrder,
 } from "@lib/data/orders"
@@ -57,8 +55,6 @@ import BuildView from "@modules/studio/build-view"
 import SavedBuilds from "@modules/studio/saved-builds"
 import FeaturedProducts from "@modules/home/components/featured-products"
 import Hero from "@modules/home/components/hero"
-import TransferActions from "@modules/order/components/transfer-actions"
-import TransferImage from "@modules/order/components/transfer-image"
 import OrderCompletedTemplate from "@modules/order/templates/order-completed-template"
 import { productPageImages } from "@modules/products/lib/page-data"
 import {
@@ -696,99 +692,4 @@ export function OrderConfirmedPage({ id }: { id: string }) {
   }
   if (!order) return <NotFoundPage />
   return <OrderCompletedTemplate order={order} />
-}
-
-export function OrderTransferPage({ id, token }: { id: string; token: string }) {
-  useDocumentTitle("Order Transfer")
-  return (
-    <div className="flex flex-col gap-y-4 items-start w-2/5 mx-auto mt-10 mb-20">
-      <TransferImage />
-      <div className="flex flex-col gap-y-6">
-        <Heading level="h1" className="text-xl text-zinc-900">
-          Transfer request for order {id}
-        </Heading>
-        <Text className="text-zinc-600">
-          You&#39;ve received a request to transfer ownership of your order ({id}).
-          If you agree to this request, you can approve the transfer by clicking
-          the button below.
-        </Text>
-        <div className="w-full h-px bg-zinc-200" />
-        <Text className="text-zinc-600">
-          If you accept, the new owner will take over all responsibilities and
-          permissions associated with this order.
-        </Text>
-        <Text className="text-zinc-600">
-          If you do not recognize this request or wish to retain ownership, no
-          further action is required.
-        </Text>
-        <div className="w-full h-px bg-zinc-200" />
-        <TransferActions id={id} token={token} />
-      </div>
-    </div>
-  )
-}
-
-export function OrderTransferActionPage({
-  id,
-  token,
-  action,
-}: {
-  id: string
-  token: string
-  action: "accept" | "decline"
-}) {
-  useDocumentTitle(action === "accept" ? "Order Transferred" : "Order Transfer Declined")
-  const { data, loading, error, reload } = useStoreData(
-    () =>
-      action === "accept"
-        ? acceptTransferRequest(id, token)
-        : declineTransferRequest(id, token),
-    [id, token, action]
-  )
-  const transferView = resolveAsyncViewState({ data, loading, error })
-  if (transferView === "loading") {
-    return (
-      <div className="flex items-center justify-center py-24">
-        <Spinner size={36} />
-      </div>
-    )
-  }
-  if (transferView === "error" || !data) {
-    return (
-      <StoreUnavailableState
-        title="Order transfer request failed"
-        message={error?.message || "We could not complete your order transfer request. Please try again."}
-        onRetry={reload}
-      />
-    )
-  }
-  return (
-    <div className="flex flex-col gap-y-4 items-start w-2/5 mx-auto mt-10 mb-20">
-      <TransferImage />
-      <div className="flex flex-col gap-y-6">
-        {data.success ? (
-          <>
-            <Heading level="h1" className="text-xl text-zinc-900">
-              {action === "accept" ? "Order transfered!" : "Order transfer declined!"}
-            </Heading>
-            <Text className="text-zinc-600">
-              {action === "accept"
-                ? `Order ${id} has been successfully transfered to the new owner.`
-                : `Transfer of order ${id} has been successfully declined.`}
-            </Text>
-          </>
-        ) : (
-          <>
-            <Text className="text-zinc-600">
-              There was an error {action === "accept" ? "accepting" : "declining"} the
-              transfer. Please try again.
-            </Text>
-            {data.error && (
-              <Text className="text-red-500">Error message: {data.error}</Text>
-            )}
-          </>
-        )}
-      </div>
-    </div>
-  )
 }

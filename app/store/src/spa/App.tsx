@@ -27,8 +27,6 @@ import {
   HomePage,
   NotFoundPage,
   OrderConfirmedPage,
-  OrderTransferActionPage,
-  OrderTransferPage,
   ProductPage,
   StorePage,
 } from "./pages"
@@ -156,23 +154,6 @@ function StoreRoutes() {
   } else if (sub.length === 3 && sub[0] === "order" && sub[2] === "confirmed") {
     params = { countryCode, id: sub[1] }
     page = <OrderConfirmedPage id={sub[1]} />
-  } else if (sub.length === 4 && sub[0] === "order" && sub[2] === "transfer") {
-    params = { countryCode, id: sub[1], token: sub[3] }
-    page = <OrderTransferPage id={sub[1]} token={sub[3]} />
-  } else if (
-    sub.length === 5 &&
-    sub[0] === "order" &&
-    sub[2] === "transfer" &&
-    (sub[4] === "accept" || sub[4] === "decline")
-  ) {
-    params = { countryCode, id: sub[1], token: sub[3] }
-    page = (
-      <OrderTransferActionPage
-        id={sub[1]}
-        token={sub[3]}
-        action={sub[4]}
-      />
-    )
   } else {
     page = <NotFoundPage />
   }
