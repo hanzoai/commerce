@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/log"
 	"hanzo.ai/commerce/models/cart"
 	"hanzo.ai/commerce/models/idempotencykey"
 	"hanzo.ai/commerce/models/lineitem"
@@ -176,7 +177,11 @@ func (e *Engine) IngestOrder(ctx context.Context, orgId, originSourceId string, 
 				if strings.TrimSpace(ln.SKU) == "" || ln.Quantity <= 0 {
 					continue
 				}
-				_, _ = e.AdjustSKUInventory(ctx, orgId, originSourceId, ln.SKU, -ln.Quantity)
+				// The order is taken either way; a count that could not move is
+				// said, and a sku this store keeps no stock under is not a fault.
+				if _, err := e.AdjustSKUInventory(ctx, orgId, originSourceId, ln.SKU, -ln.Quantity); err != nil && !errors.Is(err, ErrUnknownSKU) {
+					log.Error("source: order %s: stock of %s not moved: %v", ord.Id(), ln.SKU, err, ctx)
+				}
 			}
 			_ = idempotencykey.Complete(rec, "applied")
 		}

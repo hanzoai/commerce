@@ -94,6 +94,7 @@ var (
 	ErrSourceNotFound = errors.New("source: store source not found")
 	ErrBadOrg         = errors.New("source: invalid organization")
 	ErrBadSyncMode    = errors.New("source: invalid sync mode")
+	ErrUnknownSKU     = errors.New("source: no stock is kept under this sku")
 )
 
 var cleanIDRe = regexp.MustCompile(`[^a-z0-9_-]+`)

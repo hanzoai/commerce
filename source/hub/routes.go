@@ -313,6 +313,9 @@ func MountRoutes(group *zip.Group, engine *Engine) {
 				return c.JSON(http.StatusBadRequest, map[string]any{"error": "invalid inventory json"})
 			}
 			qty, err := engine.SetSKUInventory(c.Context(), orgID, "", in.SKU, in.Quantity)
+			if errors.Is(err, ErrUnknownSKU) {
+				return c.JSON(http.StatusNotFound, map[string]any{"error": err.Error()})
+			}
 			if err != nil {
 				return c.JSON(http.StatusBadRequest, map[string]any{"error": err.Error()})
 			}

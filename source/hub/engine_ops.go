@@ -6,15 +6,12 @@ package hub
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/log"
 	"hanzo.ai/commerce/models/coupon"
-	"hanzo.ai/commerce/models/inventory"
-	"hanzo.ai/commerce/models/inventorylevel"
 	"hanzo.ai/commerce/models/order"
 	"hanzo.ai/commerce/models/product"
 	"hanzo.ai/commerce/models/types/fulfillment"
@@ -167,148 +164,6 @@ func (e *Engine) SetSKUInventory(ctx context.Context, orgId, originSourceId, sku
 		return newQty, err
 	}
 	return newQty, nil
-}
-
-func (e *Engine) applySKUDelta(orgDB *datastore.Datastore, sku string, delta int, absolute bool, absQty int) (int, []*product.Product, error) {
-	newQty := absQty
-	foundQty := false
-
-	items := make([]*inventory.InventoryItem, 0)
-	// A count that could not be read or written is reported: a report that
-	// changed nothing must not look like one that did.
-	var failed []error
-	if _, err := orgDB.Query("inventoryitem").Filter("SKU=", sku).GetAll(&items); err != nil {
-		failed = append(failed, err)
-	}
-	for _, it := range items {
-		it.Init(orgDB)
-		levels := make([]*inventorylevel.InventoryLevel, 0)
-		if _, err := orgDB.Query("inventorylevel").Filter("InventoryItemId=", it.Id()).GetAll(&levels); err != nil {
-			failed = append(failed, err)
-		}
-		for _, lv := range levels {
-			lv.Init(orgDB)
-			_ = lv.SetKey(lv.Id_)
-			if absolute {
-				lv.StockedQuantity = absQty
-			} else {
-				lv.StockedQuantity += delta
-				if lv.StockedQuantity < 0 {
-					lv.StockedQuantity = 0
-				}
-			}
-			if !foundQty {
-				newQty = lv.StockedQuantity
-				foundQty = true
-			}
-			if err := lv.Put(); err != nil {
-				failed = append(failed, err)
-			}
-		}
-	}
-
-	vars := make([]*variant.Variant, 0)
-	if _, err := orgDB.Query("variant").Filter("SKU=", sku).GetAll(&vars); err != nil {
-		failed = append(failed, err)
-	}
-	for _, v := range vars {
-		v.Init(orgDB)
-		if err := v.SetKey(v.Id_); err != nil {
-			failed = append(failed, fmt.Errorf("variant %s: %w", v.Id_, err))
-			continue
-		}
-		if absolute {
-			v.Inventory = absQty
-		} else if foundQty {
-			v.Inventory = newQty
-		} else {
-			v.Inventory += delta
-			if v.Inventory < 0 {
-				v.Inventory = 0
-			}
-			newQty = v.Inventory
-			foundQty = true
-		}
-		if err := v.Put(); err != nil {
-			failed = append(failed, fmt.Errorf("variant %s: %w", v.Id_, err))
-		}
-	}
-
-	prods := make([]*product.Product, 0)
-	if _, err := orgDB.Query("product").GetAll(&prods); err != nil {
-		failed = append(failed, err)
-	}
-	touched := make([]*product.Product, 0)
-	for _, p := range prods {
-		if p == nil {
-			continue
-		}
-		changed := false
-		if p.SKU == sku && len(p.Variants) == 0 {
-			if absolute {
-				p.Inventory = absQty
-			} else if foundQty {
-				p.Inventory = newQty
-			} else {
-				p.Inventory += delta
-				if p.Inventory < 0 {
-					p.Inventory = 0
-				}
-				newQty = p.Inventory
-				foundQty = true
-			}
-			changed = true
-		}
-		for _, pv := range p.Variants {
-			if pv != nil && pv.SKU == sku {
-				if absolute {
-					pv.Inventory = absQty
-				} else if foundQty {
-					pv.Inventory = newQty
-				} else {
-					pv.Inventory += delta
-					if pv.Inventory < 0 {
-						pv.Inventory = 0
-					}
-					newQty = pv.Inventory
-					foundQty = true
-				}
-				changed = true
-			}
-		}
-		if changed {
-			bound := product.New(orgDB)
-			if err := bound.GetById(p.Id_); err == nil {
-				sumInv := 0
-				for i := range bound.Variants {
-					if bound.Variants[i] != nil {
-						if bound.Variants[i].SKU == sku {
-							bound.Variants[i].Inventory = newQty
-							bound.Variants[i].Available = newQty > 0
-						}
-						sumInv += bound.Variants[i].Inventory
-					}
-				}
-				if len(bound.Variants) > 0 {
-					bound.Inventory = sumInv
-				} else {
-					bound.Inventory = newQty
-				}
-				if err := bound.Put(); err != nil {
-					failed = append(failed, fmt.Errorf("product %s: %w", p.Id_, err))
-				}
-				touched = append(touched, bound)
-			}
-		}
-	}
-	if !foundQty && !absolute {
-		if delta > 0 {
-			newQty = delta
-		} else {
-			newQty = 0
-		}
-	}
-	return newQty, touched, errors.Join(failed...)
 }
 
 func (e *Engine) fanOutSKU(ctx context.Context, orgDB *datastore.Datastore, orgId, originSourceId, sku string, qty int, touched []*product.Product) error {
