@@ -257,7 +257,12 @@ func OrderInvoice(ctx context.Context, org *organization.Organization, in OrderI
 	}
 	defer lease.Release()
 
-	if held := billingSubscription(db, in.Subject, org.TestMode()); held != nil && held.Status != subscription.Trialing && subscriptionSlug(held) == q.slug {
+	held, err := billingSubscription(db, in.Subject, org.TestMode())
+	if err != nil {
+		abandon()
+		return nil, false, saleRefusal{saleUnavailable, "billing could not be reached; nothing was ordered, try again"}
+	}
+	if held != nil && held.Status != subscription.Trialing && subscriptionSlug(held) == q.slug {
 		abandon()
 		return nil, false, coded(saleHeld, "plan_held", fmt.Sprintf("this account already pays for the %q plan (subscription %s)", q.slug, held.Id()))
 	}
@@ -541,7 +546,10 @@ func openPlan(ctx context.Context, db *datastore.Datastore, org *organization.Or
 	if err != nil {
 		return nil, saleRefusal{saleUnavailable, "the subscriptions could not be read; try again"}
 	}
-	held := billingSubscription(db, inv.UserId, org.TestMode())
+	held, err := billingSubscription(db, inv.UserId, org.TestMode())
+	if err != nil {
+		return nil, saleRefusal{saleUnavailable, "the subscriptions could not be read; try again"}
+	}
 	switch {
 	case sub != nil && sub.Status == subscription.Canceled:
 		sub.Status, sub.Canceled, sub.CanceledAt, sub.Ended, sub.EndCancel = subscription.Active, false, time.Time{}, time.Time{}, false

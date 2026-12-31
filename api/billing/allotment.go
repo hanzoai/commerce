@@ -10,10 +10,10 @@ import (
 
 	"hanzo.ai/commerce/billing/allotment"
 	"hanzo.ai/commerce/billing/engine"
+	"hanzo.ai/commerce/billing/tier"
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/log"
 	"hanzo.ai/commerce/middleware"
-	"hanzo.ai/commerce/models/billinginvoice"
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/models/subscription"
 	"hanzo.ai/commerce/models/transaction"
@@ -59,16 +59,18 @@ func speaks(s *subscription.Subscription, test bool) bool {
 // `user` (servedSubscription), or "" when none. This is the user's REAL,
 // un-spoofable entitlement — the SOLE authority for how much included allotment
 // may be minted on their behalf. It never trusts a client-supplied plan.
-func subscriptionPlanSlug(db *datastore.Datastore, user string, test bool) string {
-	if s := servedSubscription(db, user, test); s != nil {
-		return subscriptionSlug(s)
+func subscriptionPlanSlug(db *datastore.Datastore, user string, test bool) (string, error) {
+	s, err := servedSubscription(db, user, test)
+	if err != nil || s == nil {
+		return "", err
 	}
-	return ""
+	return subscriptionSlug(s), nil
 }
 
 // servedSubscription is the row a subject's plan is served from: among its
 // active/trialing rows that may anchor a plan, the one conferring the highest tier
-// (rowTier), the newest of those on a tie. nil when there is none.
+// (rowTier), the newest of those on a tie. nil when there is none, and an error
+// when a row's payment could not be read: the answer is then unknown.
 //
 // Subscriptions are registered ancestor-less (orm.Register without WithParent)
 // and keyed by UserId, so they are queried the SAME way
@@ -79,13 +81,14 @@ func subscriptionPlanSlug(db *datastore.Datastore, user string, test bool) strin
 //
 // The highest tier wins, so a free row held beside a paid one never answers for the
 // subject, whichever of their periods began last.
-func servedSubscription(db *datastore.Datastore, user string, test bool) *subscription.Subscription {
+func servedSubscription(db *datastore.Datastore, user string, test bool) (*subscription.Subscription, error) {
 	subs, err := userSubscriptions(db, user, test)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 
 	var best *subscription.Subscription
+	var top tier.Name
 	now := time.Now()
 	for _, s := range subs {
 		switch s.Status {
@@ -100,23 +103,36 @@ func servedSubscription(db *datastore.Datastore, user string, test bool) *subscr
 		if engine.Over(s, now) {
 			continue // canceled at the end of a period that is over
 		}
-		if s.Plan.Interval == types.OneTime && !OneTimeInvoicePaid(db, s) {
-			continue // a lifetime grant stands only while its invoice still holds paid funds
+		// A lifetime grant stands only while its invoice still holds paid funds.
+		if s.Plan.Interval == types.OneTime {
+			paid, err := OneTimeInvoicePaid(db, s)
+			if err != nil {
+				return nil, err
+			}
+			if !paid {
+				continue
+			}
 		}
 		// Require a real paid current-period invoice (or verified grant/external/open-wire
 		// backing) on Active paid subscriptions before minting allotments or serving plan tier.
-		if s.Status == subscription.Active && (paidTier(subscriptionSlug(s)) || paidRow(s)) && !subscriptionHasPaidBacking(db, s) {
-			continue
+		if s.Status == subscription.Active && (paidTier(subscriptionSlug(s)) || paidRow(s)) {
+			paid, err := subscriptionHasPaidBacking(db, s)
+			if err != nil {
+				return nil, err
+			}
+			if !paid {
+				continue
+			}
 		}
-		if best == nil {
-			best = s
-			continue
+		t, err := rowTier(db, s)
+		if err != nil {
+			return nil, err
 		}
-		if r, b := tierRank(rowTier(db, s)), tierRank(rowTier(db, best)); r > b || (r == b && s.PeriodStart.After(best.PeriodStart)) {
-			best = s
+		if r, b := tierRank(t), tierRank(top); best == nil || r > b || (r == b && s.PeriodStart.After(best.PeriodStart)) {
+			best, top = s, t
 		}
 	}
-	return best
+	return best, nil
 }
 
 // subscriptionPaymentBacked reports whether a subscription represents a REAL paid
@@ -138,33 +154,13 @@ func subscriptionPaymentBacked(s *subscription.Subscription) bool {
 	return strings.TrimSpace(s.CurrentInvoiceId) != ""
 }
 
-// OneTimeInvoicePaid is the entitlement authority for a one-time purchase. The
-// subscription row records who bought; only its paid invoice says whether money
-// still stands. Cloud uses this same predicate so a refund or dispute cannot
-// leave a lifetime grant active. An unread or missing invoice fails closed.
-func OneTimeInvoicePaid(db *datastore.Datastore, s *subscription.Subscription) bool {
-	var invoices []*billinginvoice.BillingInvoice
-	if _, err := billinginvoice.Query(db).
-		Filter("SubscriptionId=", s.Id()).
-		Filter("UserId=", s.UserId).
-		GetAll(&invoices); err != nil {
-		return false
-	}
-	for _, inv := range invoices {
-		if inv != nil && inv.Status == billinginvoice.Paid && inv.AmountPaid > 0 && !inv.Disputed() && inv.Refunded() < inv.AmountPaid {
-			return true
-		}
-	}
-	return false
-}
-
 // resolvePlanSlug is the READ-side plan resolver (usage rollup): an explicit
 // query param wins as a harmless projection preview, else the user's real
 // subscription plan. It NEVER gates money — the mint path (GrantAllotment) uses
 // planForGrant, which does not honor an unprivileged caller's plan override.
-func resolvePlanSlug(db *datastore.Datastore, user, explicit string, test bool) string {
+func resolvePlanSlug(db *datastore.Datastore, user, explicit string, test bool) (string, error) {
 	if explicit = strings.TrimSpace(explicit); explicit != "" {
-		return explicit
+		return explicit, nil
 	}
 	return subscriptionPlanSlug(db, user, test)
 }
@@ -184,19 +180,19 @@ func resolvePlanSlug(db *datastore.Datastore, user, explicit string, test bool) 
 //
 // This makes /allotment/grant self-service-safe (an org grants its OWN allotment,
 // but only ever its OWN paid plan's amount) without a blanket platform-only gate.
-func planForGrant(c *zip.Ctx, db *datastore.Datastore, user, explicit string, test bool) string {
-	sub := subscriptionPlanSlug(db, user, test)
+func planForGrant(c *zip.Ctx, db *datastore.Datastore, user, explicit string, test bool) (string, error) {
 	explicit = strings.TrimSpace(explicit)
-	if explicit == "" {
-		return sub
+	if explicit != "" && middleware.MayMintMoney(c) {
+		return explicit, nil
 	}
-	if middleware.MayMintMoney(c) {
-		return explicit
+	sub, err := subscriptionPlanSlug(db, user, test)
+	if err != nil {
+		return "", err
 	}
 	if sub != "" && strings.EqualFold(explicit, sub) {
-		return explicit
+		return explicit, nil
 	}
-	return sub
+	return sub, nil
 }
 
 type grantAllotmentRequest struct {
@@ -230,7 +226,10 @@ func GrantAllotment(c *zip.Ctx) error {
 	// caller is a privileged mint principal. An org-level admin cannot inflate
 	// their allotment by naming a higher tier (was: resolvePlanSlug trusted
 	// req.Plan verbatim → org-admin grants "max" $100/mo free — C1 miss).
-	plan := planForGrant(c, db, req.User, req.Plan, org.TestMode())
+	plan, err := planForGrant(c, db, req.User, req.Plan, org.TestMode())
+	if err != nil {
+		return http.Fail(c, 500, "failed to resolve the subscription", err)
+	}
 	cents := IncludedMonthlyCents(plan)
 
 	res, err := allotment.Grant(db, req.User, plan, cents, time.Now(), org.TestMode())
@@ -428,7 +427,10 @@ func ReadRollup(ctx context.Context, org *organization.Organization, user, plan 
 	ctx = org.Namespaced(ctx)
 	db := datastore.New(ctx)
 
-	plan = resolvePlanSlug(db, user, plan, org.TestMode())
+	plan, err := resolvePlanSlug(db, user, plan, org.TestMode())
+	if err != nil {
+		return nil, err
+	}
 
 	// Catalog-declared included allotment, and what is actually granted on the
 	// balance this month (they match once the grant has run; before the first

@@ -177,37 +177,37 @@ func TestSubscriptionPlanSlug_PaymentBackedOnly(t *testing.T) {
 
 	// Forged: internal, Active, paid tier, NO invoice → NOT entitlement-bearing.
 	seedSub(t, db, "acme/forger", "max", subscription.Active, "internal", "")
-	if got := subscriptionPlanSlug(db, "acme/forger", false); got != "" {
+	if got := must(subscriptionPlanSlug(db, "acme/forger", false)); got != "" {
 		t.Fatalf("forged internal Active 'max' sub: subscriptionPlanSlug=%q, want \"\" (not payment-backed → no minted allotment)", got)
 	}
 
 	// Unpaid provider row: Stripe/PayPal/Credit status alone without a paid invoice → NOT entitlement-bearing.
 	seedSub(t, db, "acme/unpaid-stripe", "max", subscription.Active, "stripe", "")
-	if got := subscriptionPlanSlug(db, "acme/unpaid-stripe", false); got != "" {
+	if got := must(subscriptionPlanSlug(db, "acme/unpaid-stripe", false)); got != "" {
 		t.Fatalf("unpaid stripe 'max' sub: subscriptionPlanSlug=%q, want \"\"", got)
 	}
 
 	// Dangling CurrentInvoiceId without an actual Paid BillingInvoice row → NOT entitlement-bearing.
 	seedSub(t, db, "acme/dangling", "max", subscription.Active, "internal", "inv_missing")
-	if got := subscriptionPlanSlug(db, "acme/dangling", false); got != "" {
+	if got := must(subscriptionPlanSlug(db, "acme/dangling", false)); got != "" {
 		t.Fatalf("dangling invoice id 'max' sub: subscriptionPlanSlug=%q, want \"\"", got)
 	}
 
 	// Real: Stripe-managed Active paid sub WITH a Paid BillingInvoice → entitlement-bearing.
 	seedPaidSub(t, db, "acme/payer", "max", "stripe")
-	if got := subscriptionPlanSlug(db, "acme/payer", false); got != "max" {
+	if got := must(subscriptionPlanSlug(db, "acme/payer", false)); got != "max" {
 		t.Fatalf("stripe-backed 'max' sub: subscriptionPlanSlug=%q, want \"max\"", got)
 	}
 
 	// Real: internal and backed by a Paid BillingInvoice → entitlement-bearing.
 	seedPaidSub(t, db, "acme/invoiced", "max", "internal")
-	if got := subscriptionPlanSlug(db, "acme/invoiced", false); got != "max" {
+	if got := must(subscriptionPlanSlug(db, "acme/invoiced", false)); got != "max" {
 		t.Fatalf("invoiced internal 'max' sub: subscriptionPlanSlug=%q, want \"max\"", got)
 	}
 
 	// A FREE tier needs no backing (mints nothing) → returned as-is.
 	seedSub(t, db, "acme/freeuser", "developer", subscription.Active, "internal", "")
-	if got := subscriptionPlanSlug(db, "acme/freeuser", false); got != "developer" {
+	if got := must(subscriptionPlanSlug(db, "acme/freeuser", false)); got != "developer" {
 		t.Fatalf("free 'developer' sub: subscriptionPlanSlug=%q, want \"developer\"", got)
 	}
 }
@@ -227,7 +227,7 @@ func TestPlanForGrant_OrgAdminCannotAnchorOnForgedSub(t *testing.T) {
 	c := app.TestCtx("POST", "/")
 	c1OrgAdmin(c)
 
-	if got := planForGrant(c, db, "acme/forger", "max", false); got != "" {
+	if got := must(planForGrant(c, db, "acme/forger", "max", false)); got != "" {
 		t.Fatalf("org-admin planForGrant with forged 'max' sub + explicit 'max': got %q, want \"\" (clamped — allotment mints $0)", got)
 	}
 }

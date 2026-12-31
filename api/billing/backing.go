@@ -1,0 +1,233 @@
+// Copyright (c) 2014-present Hanzo AI, Inc.
+// Licensed under MIT OR Apache-2.0. See LICENSE-MIT and LICENSE-APACHE.
+
+package billing
+
+// Whether a plan has been paid for. Every answer here is three-valued: paid, not
+// paid, or an error when it could not be found out. An error is never read as not
+// paid: callers return it, so a store that fails downgrades nobody.
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billinginvoice"
+	"hanzo.ai/commerce/models/paymentorg"
+	"hanzo.ai/commerce/models/subscription"
+	types "hanzo.ai/commerce/types"
+)
+
+// invoicesOf is every invoice of the subscription.
+func invoicesOf(db *datastore.Datastore, s *subscription.Subscription) ([]*billinginvoice.BillingInvoice, error) {
+	invs := make([]*billinginvoice.BillingInvoice, 0)
+	if _, err := billinginvoice.Query(db).Filter("SubscriptionId=", s.Id()).GetAll(&invs); err != nil {
+		return nil, fmt.Errorf("invoices of subscription %s: %w", s.Id(), err)
+	}
+	return invs, nil
+}
+
+// refundedOf is what refunds have taken of inv. An order paid by wire holds its
+// starting balance on its invoice, so it is read from the payment's record; known
+// is false when nothing recorded that payment.
+func refundedOf(inv *billinginvoice.BillingInvoice) (gone int64, known bool, err error) {
+	if _, ok := orderOf(inv); !ok {
+		return inv.Refunded(), true, nil
+	}
+	po, found, err := paymentorg.Get(inv.PaymentRef)
+	if err != nil {
+		return 0, false, fmt.Errorf("payment record of invoice %s: %w", inv.Id(), err)
+	}
+	if !found {
+		return 0, false, nil
+	}
+	return refunded(inv, po), true, nil
+}
+
+// paidCurrentInvoice reports whether s has a Paid, undisputed, not-fully-refunded
+// BillingInvoice covering its held billing period.
+func paidCurrentInvoice(db *datastore.Datastore, s *subscription.Subscription) (bool, error) {
+	if db == nil || s == nil || s.Id() == "" {
+		return false, nil
+	}
+	invs, err := invoicesOf(db, s)
+	if err != nil {
+		return false, err
+	}
+	for _, inv := range invs {
+		if inv == nil || inv.Status != billinginvoice.Paid || !paysPeriod(inv, s) || inv.Disputed() {
+			continue
+		}
+		if inv.AmountPaid <= 0 && (inv.AmountDue > 0 || inv.CreditApplied <= 0) {
+			continue
+		}
+		if inv.AmountPaid > 0 {
+			gone, known, err := refundedOf(inv)
+			if err != nil {
+				return false, err
+			}
+			if !known || gone >= inv.AmountPaid {
+				continue
+			}
+		}
+		return true, nil
+	}
+	return false, nil
+}
+
+// subscriptionHasPaidBacking reports whether an active subscription has real paid
+// settlement for its current period, rather than trusting ProviderType or a bare
+// invoice id string alone. Preserves free ($0) plans, staff manual_gift grants,
+// SuperAdmin external records (collection=="external"), and active approved NetTerms
+// order-invoice subscriptions (source=="subscribe/invoice") while open/paid.
+func subscriptionHasPaidBacking(db *datastore.Datastore, s *subscription.Subscription) (bool, error) {
+	if db == nil || s == nil {
+		return false, nil
+	}
+	if !paidRow(s) && !paidTier(subscriptionSlug(s)) {
+		return subscriptionPaymentBacked(s), nil
+	}
+	if strings.EqualFold(strings.TrimSpace(s.ProviderType), giftProvider) {
+		return true, nil
+	}
+	if s.Type == subscription.External {
+		if col, _ := s.Metadata["collection"].(string); col == collectionExternal {
+			pay, err := periodPaid(db, s)
+			return pay.settled != "", err
+		}
+		if src, _ := s.Metadata["source"].(string); src == "subscribe/invoice" && strings.TrimSpace(s.CurrentInvoiceId) != "" {
+			inv := billinginvoice.New(db)
+			if err := inv.GetById(s.CurrentInvoiceId); errors.Is(err, datastore.ErrNoSuchEntity) {
+				return false, nil
+			} else if err != nil {
+				return false, fmt.Errorf("invoice %s of subscription %s: %w", s.CurrentInvoiceId, s.Id(), err)
+			}
+			if inv.Status == billinginvoice.Void || inv.Status == billinginvoice.Uncollectible || inv.Disputed() {
+				return false, nil
+			}
+			if inv.Status == billinginvoice.Open {
+				return true, nil
+			}
+			return paidCurrentInvoice(db, s)
+		}
+		return false, nil
+	}
+	if s.Plan.Interval == types.OneTime {
+		return OneTimeInvoicePaid(db, s)
+	}
+	return paidCurrentInvoice(db, s)
+}
+
+// OneTimeInvoicePaid is the entitlement authority for a one-time purchase. The
+// subscription row records who bought; only its paid invoice says whether money
+// still stands. Cloud uses this same predicate so a refund or dispute cannot
+// leave a lifetime grant active. A missing invoice grants nothing; an unread one
+// is an error.
+func OneTimeInvoicePaid(db *datastore.Datastore, s *subscription.Subscription) (bool, error) {
+	var invoices []*billinginvoice.BillingInvoice
+	if _, err := billinginvoice.Query(db).
+		Filter("SubscriptionId=", s.Id()).
+		Filter("UserId=", s.UserId).
+		GetAll(&invoices); err != nil {
+		return false, fmt.Errorf("invoices of subscription %s: %w", s.Id(), err)
+	}
+	for _, inv := range invoices {
+		if inv != nil && inv.Status == billinginvoice.Paid && inv.AmountPaid > 0 && !inv.Disputed() && inv.Refunded() < inv.AmountPaid {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// periodPayment is how a subscription's period in hand was paid, and for what.
+type periodPayment struct {
+	settled string         // Subscription.Settled
+	seats   int            // Subscription.Seats
+	charged int64          // Subscription.ChargedCents
+	by      map[string]int // the seats each seat type's plan line charged, by plan
+}
+
+// periodPaid is how the subscription's period in hand was paid: from that period's
+// paid invoice — its settlement method, the seats its plan line charged, and its plan
+// fee after discount less what was refunded — or, for a plan recorded as collected
+// outside commerce with no invoice, "external:<processor>" with the seats and the
+// price recorded with the period. A period unpaid, unknown, refunded in full or
+// disputed answers the zero value; one that could not be read, an error. An order paid by wire holds its starting
+// balance on its invoice, so what refunds took of that balance counts toward
+// refunded in full (refunded).
+func periodPaid(db *datastore.Datastore, s *subscription.Subscription) (periodPayment, error) {
+	invs, err := invoicesOf(db, s)
+	if err != nil {
+		return periodPayment{}, err
+	}
+	for _, inv := range invs {
+		if inv.Status != billinginvoice.Paid || !paysPeriod(inv, s) {
+			continue
+		}
+		gone, known, err := refundedOf(inv)
+		if err != nil {
+			return periodPayment{}, err
+		}
+		if !known || inv.Disputed() || (inv.AmountPaid > 0 && gone >= inv.AmountPaid) {
+			return periodPayment{}, nil
+		}
+		fee, seats, by := int64(0), int64(0), map[string]int{}
+		for _, li := range inv.LineItems {
+			if li.Type != billinginvoice.LineSubscription {
+				continue
+			}
+			// A plan line states its seats; one that does not is read from its
+			// amount at its unit price, and is one seat when it states neither.
+			n := li.Quantity
+			if n < 1 && li.UnitPrice > 0 {
+				n = li.Amount / li.UnitPrice
+			}
+			fee, seats = fee+li.Amount, seats+max(n, 1)
+			by[li.PlanId] += int(max(n, 1))
+		}
+		charged := min(fee-inv.Discount, inv.AmountPaid) - inv.Refunded()
+		return periodPayment{
+			settled: strings.ToLower(strings.TrimSpace(inv.PaymentMethod)),
+			seats:   int(seats),
+			charged: max(charged, 0),
+			by:      by,
+		}, nil
+	}
+	if c, _ := s.Metadata["collection"].(string); c != collectionExternal {
+		return periodPayment{}, nil
+	}
+	periods, _ := s.Metadata["periods"].([]interface{})
+	for _, p := range periods {
+		m, _ := p.(map[string]interface{})
+		if start, _ := m["start"].(string); start != s.PeriodStart.UTC().Format(time.RFC3339) {
+			continue
+		}
+		// A period recorded without its seats and price reads what the record
+		// checked: the row's seats at the plan's price.
+		seats, ok := numberField(m, "quantity")
+		if !ok {
+			seats = recordedSeats(s)
+		}
+		charged, ok := numberField(m, "priceCents")
+		if !ok {
+			charged = int64(s.Plan.Price) * seats
+		}
+		// A team's other seat types, each with the seats the period paid for.
+		by := map[string]int{}
+		lines, _ := m["lines"].(map[string]interface{})
+		for plan := range lines {
+			if n, ok := numberField(lines, plan); ok && n > 0 {
+				by[plan] = int(n)
+			}
+		}
+		return periodPayment{
+			settled: "external:" + strings.ToLower(strings.TrimSpace(s.ProviderType)),
+			seats:   int(seats),
+			charged: charged,
+			by:      by,
+		}, nil
+	}
+	return periodPayment{}, nil
+}

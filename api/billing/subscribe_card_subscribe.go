@@ -243,7 +243,11 @@ func subscribe(ctx context.Context, org *organization.Organization, in Subscribe
 	// is a lost-response retry of the attempt that created the subscription, and it
 	// must replay that receipt — asking first would answer a conflict to the customer
 	// whose payment actually went through.
-	held := billingSubscription(db, in.Subject, org.TestMode())
+	held, err := billingSubscription(db, in.Subject, org.TestMode())
+	if err != nil {
+		abandon()
+		return nil, saleRefusal{saleUnavailable, "the subscriptions could not be read; nothing was charged, try again"}
+	}
 	testModeCoupon := promo.IsTestModeCoupon(couponCode)
 	if testModeCoupon && !promo.TestModeAllowed(in.Subject, in.Email) {
 		abandon()

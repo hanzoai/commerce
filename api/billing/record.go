@@ -210,7 +210,10 @@ func RecordSubscription(ctx context.Context, org *organization.Organization, in 
 			subscriptionSlug(waiting), waiting.PeriodStart.UTC().Format(time.DateOnly), waiting.Id())}
 	}
 
-	held := billingSubscription(db, subject, org.TestMode())
+	held, err := billingSubscription(db, subject, org.TestMode())
+	if err != nil {
+		return nil, saleRefusal{saleUnavailable, "the subscriptions could not be read; nothing was recorded"}
+	}
 	sameKind := held != nil && (held.ProviderType == processorComp) == comp
 	if held != nil && (in.Replaces == "" || (sameRung(held, planID, p.Interval) && sameKind)) {
 		// The next period of a plan the subject already holds: a renewal, which

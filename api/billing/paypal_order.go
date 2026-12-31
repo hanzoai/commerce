@@ -144,7 +144,10 @@ func CreatePayPalOrder(ctx context.Context, org *organization.Organization, in P
 		}
 
 		testModeCoupon := promo.IsTestModeCoupon(in.Coupon)
-		held := billingSubscription(db, in.Subject, org.TestMode())
+		held, herr := billingSubscription(db, in.Subject, org.TestMode())
+		if herr != nil {
+			return nil, fault(http.StatusServiceUnavailable, "the subscriptions could not be read; nothing was charged, try again", herr)
+		}
 		if held != nil && !testModeCoupon {
 			heldSlug := held.Plan.Slug
 			if heldSlug == "" {

@@ -222,9 +222,9 @@ func TestTheMerchantAPINeverWritesAHanzoSubscription(t *testing.T) {
 	if err := got.GetById(id); err != nil {
 		t.Fatal(err)
 	}
-	if got.PlanId != own.Id() || billing.Unlocks(api.db.Context, got, time.Now()) {
+	if got.PlanId != own.Id() || unlocked(billing.Unlocks(api.db.Context, got, time.Now())) {
 		t.Fatalf("a merchant row naming the Hanzo slug dev: planId %q, unlocks %v; want the merchant plan's id and nothing opened",
-			got.PlanId, billing.Unlocks(api.db.Context, got, time.Now()))
+			got.PlanId, unlocked(billing.Unlocks(api.db.Context, got, time.Now())))
 	}
 
 	// A cancellation is written as every update is: naming a plan the merchant
@@ -239,9 +239,9 @@ func TestTheMerchantAPINeverWritesAHanzoSubscription(t *testing.T) {
 	if err := got.GetById(id); err != nil {
 		t.Fatal(err)
 	}
-	if got.PlanId != own.Id() || billing.Unlocks(api.db.Context, got, time.Now()) {
+	if got.PlanId != own.Id() || unlocked(billing.Unlocks(api.db.Context, got, time.Now())) {
 		t.Fatalf("a merchant cancellation naming ultra: planId %q, unlocks %v; want the merchant plan's id and nothing opened",
-			got.PlanId, billing.Unlocks(api.db.Context, got, time.Now()))
+			got.PlanId, unlocked(billing.Unlocks(api.db.Context, got, time.Now())))
 	}
 
 	if code, body = api.do(t, http.MethodPatch, "/subscribe/"+id, map[string]any{"providerType": "manual_gift", "quantity": 1}); code != http.StatusForbidden {
@@ -258,4 +258,12 @@ func TestTheMerchantAPINeverWritesAHanzoSubscription(t *testing.T) {
 	if code, body = api.do(t, http.MethodPatch, "/subscribe/"+hanzo.Id(), map[string]any{"quantity": 1, "periodEnd": later}); code != http.StatusForbidden {
 		t.Fatalf("the merchant API edited the org's Hanzo plan: %d %s, want 403", code, body)
 	}
+}
+
+// unlocked is Unlocks for a store the test expects to read.
+func unlocked(ok bool, err error) bool {
+	if err != nil {
+		panic(err)
+	}
+	return ok
 }

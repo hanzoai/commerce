@@ -472,10 +472,10 @@ func TestPayPal_ECheckPendingRefusedAndDeniedWebhookRevokes(t *testing.T) {
 		if reloadedSub.Status != subscription.PastDue {
 			t.Fatalf("subscription %s status after failure webhook = %q, want past_due", subID, reloadedSub.Status)
 		}
-		if Unlocks(targetDB.Context, reloadedSub, time.Now()) {
+		if must(Unlocks(targetDB.Context, reloadedSub, time.Now())) {
 			t.Fatalf("denied subscription %s still unlocks access", subID)
 		}
-		if got := servedSubscription(targetDB, reloadedSub.UserId, targetOrg.TestMode()); got != nil {
+		if got := must(servedSubscription(targetDB, reloadedSub.UserId, targetOrg.TestMode())); got != nil {
 			t.Fatalf("servedSubscription still returned denied subscription %+v", got)
 		}
 	}

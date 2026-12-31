@@ -183,8 +183,15 @@ func hasSubscription(db *datastore.Datastore, at time.Time) (bool, string, error
 	if _, err := subscription.Query(db).GetAll(&subs); err != nil {
 		return false, "", err
 	}
+	// A row whose payment cannot be read does not decide against another that
+	// does unlock; with none, the error closes the gate with 503, never 402.
+	var unread error
 	for _, sub := range subs {
-		if !billing.Unlocks(db.Context, sub, at) {
+		ok, err := billing.Unlocks(db.Context, sub, at)
+		if err != nil {
+			unread = err
+		}
+		if !ok {
 			continue
 		}
 		if sub.Status == subscription.Trialing {
@@ -192,7 +199,7 @@ func hasSubscription(db *datastore.Datastore, at time.Time) (bool, string, error
 		}
 		return true, reasonActive, nil
 	}
-	return false, "", nil
+	return false, "", unread
 }
 
 // trialCreditTag is the tag a store trial's credit carried: "trial-credit", or

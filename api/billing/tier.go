@@ -230,11 +230,18 @@ func ReadTier(ctx context.Context, org *organization.Organization, user string) 
 	// ONE row resolution, for the plan and the plan's roster.
 	// Reading it twice is two chances to answer for two different plans in one
 	// payload.
-	served := servedSubscription(db, user, org.TestMode())
+	served, err := servedSubscription(db, user, org.TestMode())
+	if err != nil {
+		return nil, err
+	}
 	slug, servedID, planName := "", "", ""
 	if served != nil {
 		slug, planName = subscriptionSlug(served), served.Plan.Name
-		if rowTier(db, served) == name {
+		t, err := rowTier(db, served)
+		if err != nil {
+			return nil, err
+		}
+		if t == name {
 			servedID = served.Id()
 		}
 	}
@@ -437,7 +444,10 @@ func TierCheck(c *zip.Ctx) error {
 	// report a different roster for one customer.
 	slug := ""
 	if org != nil {
-		slug = subscriptionPlanSlug(datastore.New(org.Namespaced(c.Context())), user, org.TestMode())
+		slug, err = subscriptionPlanSlug(datastore.New(org.Namespaced(c.Context())), user, org.TestMode())
+		if err != nil {
+			return http.Fail(c, 500, "failed to resolve tier", err)
+		}
 	}
 	lim := tierLimits(cfg, slug)
 	resp := map[string]any{
@@ -512,7 +522,8 @@ func dailyUsageCents(ctx context.Context, user string, isTest bool) int64 {
 // plan made for one customer lives only in the plan authority, so what it was
 // sold at is read from the snapshot the subscription carries.
 //
-// Fail-safe: the query error is returned, not collapsed to Free.
+// Fail-safe: a subscription or payment that cannot be read is returned as an
+// error, not collapsed to Free.
 func deriveTier(db *datastore.Datastore, user string, test bool) (tier.Name, error) {
 	subs, err := userSubscriptions(db, user, test)
 	if err != nil {
@@ -520,7 +531,11 @@ func deriveTier(db *datastore.Datastore, user string, test bool) (tier.Name, err
 	}
 	best := tier.Free
 	for _, s := range subs {
-		if t := rowTier(db, s); tierRank(t) > tierRank(best) {
+		t, err := rowTier(db, s)
+		if err != nil {
+			return tier.Free, err
+		}
+		if tierRank(t) > tierRank(best) {
 			best = t
 		}
 	}
@@ -531,23 +546,26 @@ func deriveTier(db *datastore.Datastore, user string, test bool) (tier.Name, err
 // row with paid backing its plan's tier (activeTier), and unpaid / past_due /
 // unpaid / canceled none. A row canceled at the end of its period confers none once
 // that period is over (engine.Over), swept or not.
-func rowTier(db *datastore.Datastore, s *subscription.Subscription) tier.Name {
+func rowTier(db *datastore.Datastore, s *subscription.Subscription) (tier.Name, error) {
 	if engine.Over(s, time.Now()) {
-		return tier.Free
+		return tier.Free, nil
 	}
 	switch s.Status {
 	case subscription.Trialing:
 		if s.TrialStart.IsZero() || !s.TrialEnd.After(time.Now()) || s.TrialEnd.Sub(s.TrialStart) > trialMost {
-			return tier.Free
+			return tier.Free, nil
 		}
-		return tier.Starter
+		return tier.Starter, nil
 	case subscription.Active:
-		if (paidTier(subscriptionSlug(s)) || paidRow(s)) && !subscriptionHasPaidBacking(db, s) {
-			return tier.Free
+		if paidTier(subscriptionSlug(s)) || paidRow(s) {
+			paid, err := subscriptionHasPaidBacking(db, s)
+			if err != nil || !paid {
+				return tier.Free, err
+			}
 		}
-		return activeTier(s)
+		return activeTier(s), nil
 	}
-	return tier.Free
+	return tier.Free, nil
 }
 
 // activeTier is the tier an ACTIVE subscription confers.

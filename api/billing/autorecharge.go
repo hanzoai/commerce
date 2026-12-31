@@ -176,22 +176,26 @@ const ReloadsPerDay = 3
 // reloadsFor is the most reloads a day the sweep makes for payer: the bound the
 // plan row payer is served from states — 0 for unbounded — and ReloadsPerDay when
 // it states none or the payer holds no plan. db is the org's namespace.
-func reloadsFor(ctx context.Context, db *datastore.Datastore, org *organization.Organization, payer string) int {
-	if l := servedLimits(ctx, db, org, payer); l != nil && l.ReloadsPerDay != nil && *l.ReloadsPerDay >= 0 {
-		return *l.ReloadsPerDay
+func reloadsFor(ctx context.Context, db *datastore.Datastore, org *organization.Organization, payer string) (int, error) {
+	l, err := servedLimits(ctx, db, org, payer)
+	if err != nil {
+		return 0, err
 	}
-	return ReloadsPerDay
+	if l != nil && l.ReloadsPerDay != nil && *l.ReloadsPerDay >= 0 {
+		return *l.ReloadsPerDay, nil
+	}
+	return ReloadsPerDay, nil
 }
 
 // servedLimits is the limits block of the plan authority row payer is served
 // from, nil when it holds no plan or the row states none. db is the org's
 // namespace.
-func servedLimits(ctx context.Context, db *datastore.Datastore, org *organization.Organization, payer string) *plan.Limits {
-	s := servedSubscription(db, payer, org.TestMode())
-	if s == nil {
-		return nil
+func servedLimits(ctx context.Context, db *datastore.Datastore, org *organization.Organization, payer string) (*plan.Limits, error) {
+	s, err := servedSubscription(db, payer, org.TestMode())
+	if err != nil || s == nil {
+		return nil, err
 	}
-	return authorityLimits(ctx, servedAs(subscriptionSlug(s)))
+	return authorityLimits(ctx, servedAs(subscriptionSlug(s))), nil
 }
 
 // authorityLimits is the limits block of the plan authority row for slug, nil when
@@ -386,7 +390,11 @@ func ReadAutoRecharge(ctx context.Context, org *organization.Organization, subje
 		return AutoRecharge{}, err
 	}
 	db := datastore.New(org.Namespaced(ctx))
-	return autoRechargeView(loadAutoRecharge(db, payer), payer, reloadsFor(ctx, db, org, payer)), nil
+	bound, err := reloadsFor(ctx, db, org, payer)
+	if err != nil {
+		return AutoRecharge{}, err
+	}
+	return autoRechargeView(loadAutoRecharge(db, payer), payer, bound), nil
 }
 
 // WriteAutoRecharge sets a payer's auto-recharge rule — the WRITE, with no HTTP in
@@ -433,6 +441,11 @@ func WriteAutoRecharge(ctx context.Context, org *organization.Organization, subj
 // trigger): a save that wrote a stale count back would reopen the limit.
 func writeRule(ctx context.Context, org *organization.Organization, payer string, set func(*autorecharge.AutoRecharge) bool) (AutoRecharge, bool, error) {
 	db := datastore.New(org.Namespaced(ctx))
+	// Read before the write, so a read that fails changes nothing.
+	bound, err := reloadsFor(ctx, db, org, payer)
+	if err != nil {
+		return AutoRecharge{}, false, err
+	}
 	cfg, wrote, err := changeRule(db, payer, set)
 	if err != nil {
 		return AutoRecharge{}, false, err
@@ -441,13 +454,13 @@ func writeRule(ctx context.Context, org *organization.Organization, payer string
 		cfg = autorecharge.New(db)
 		cfg.UserId = payer
 		if wrote = set(cfg); !wrote {
-			return autoRechargeView(nil, payer, reloadsFor(ctx, db, org, payer)), false, nil
+			return autoRechargeView(nil, payer, bound), false, nil
 		}
 		if err := cfg.Create(); err != nil {
 			return AutoRecharge{}, false, err
 		}
 	}
-	return autoRechargeView(cfg, payer, reloadsFor(ctx, db, org, payer)), wrote, nil
+	return autoRechargeView(cfg, payer, bound), wrote, nil
 }
 
 // ruleCurrencyOf is a rule's currency as stored: lower case, usd when unnamed.
@@ -547,7 +560,12 @@ func armOnCard(ctx context.Context, org *organization.Organization, subject stri
 	if cfg == nil || !cfg.Waiting || cfg.Plan == "" {
 		return
 	}
-	s := servedSubscription(db, payer, org.TestMode())
+	// Unread, the rule keeps waiting and the next arming asks again.
+	s, err := servedSubscription(db, payer, org.TestMode())
+	if err != nil {
+		log.Warn("auto-recharge for %s stays waiting: %v", payer, err, ctx)
+		return
+	}
 	if s == nil || s.Status != subscription.Active || servedAs(subscriptionSlug(s)) != cfg.Plan {
 		return
 	}

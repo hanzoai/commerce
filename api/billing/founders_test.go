@@ -99,7 +99,7 @@ func TestFoundersEditionPurchaseBindsNamedUserAndExactTerms(t *testing.T) {
 	if !inv.PeriodStart.IsZero() || !inv.PeriodEnd.IsZero() {
 		t.Fatalf("one-time invoice has recurring period %v..%v, want none", inv.PeriodStart, inv.PeriodEnd)
 	}
-	if got := subscriptionPlanSlug(datastore.New(org.Namespaced(ctx)), sub.UserId, false); got != foundersEditionSlug {
+	if got := must(subscriptionPlanSlug(datastore.New(org.Namespaced(ctx)), sub.UserId, false)); got != foundersEditionSlug {
 		t.Fatalf("eligibility = %q, want %s from the paid invoice", got, foundersEditionSlug)
 	}
 	if SubscriptionMRRCents(sub) != 0 {
@@ -156,7 +156,7 @@ func TestFoundersEditionInvoiceRefundAndDisputeStateGatesEligibility(t *testing.
 	ctx, org, _, sub, inv := buyFounders(t)
 	db := datastore.New(org.Namespaced(ctx))
 	eligible := func() bool {
-		return subscriptionPlanSlug(db, sub.UserId, false) == foundersEditionSlug
+		return must(subscriptionPlanSlug(db, sub.UserId, false)) == foundersEditionSlug
 	}
 	if !eligible() {
 		t.Fatal("paid invoice does not grant eligibility")
@@ -209,7 +209,7 @@ func TestFoundersEditionRefundBeforeFirstEligibilityReadFailsClosed(t *testing.T
 	if err := inv.Update(); err != nil {
 		t.Fatal(err)
 	}
-	if got := subscriptionPlanSlug(datastore.New(org.Namespaced(ctx)), sub.UserId, false); got != "" {
+	if got := must(subscriptionPlanSlug(datastore.New(org.Namespaced(ctx)), sub.UserId, false)); got != "" {
 		t.Fatalf("refunded-before-activation eligibility = %q, want none", got)
 	}
 }
@@ -223,7 +223,7 @@ func TestFoundersEditionOneTimePredicateRequiresAPaidReceipt(t *testing.T) {
 	if err := unpaid.Create(); err != nil {
 		t.Fatal(err)
 	}
-	if !OneTimeInvoicePaid(db, sub) {
+	if !must(OneTimeInvoicePaid(db, sub)) {
 		t.Fatal("an unpaid duplicate hid the paid one-time receipt")
 	}
 	if !inv.Refund("full", inv.AmountPaid) {
@@ -232,7 +232,7 @@ func TestFoundersEditionOneTimePredicateRequiresAPaidReceipt(t *testing.T) {
 	if err := inv.Update(); err != nil {
 		t.Fatal(err)
 	}
-	if OneTimeInvoicePaid(db, sub) {
+	if must(OneTimeInvoicePaid(db, sub)) {
 		t.Fatal("an unpaid duplicate granted a refunded one-time purchase")
 	}
 }
@@ -271,7 +271,7 @@ func TestFoundersEditionDuplicatePurchaseAndWebhookAreIdempotent(t *testing.T) {
 	if got := invoicesForSub(t, db, sub.Id()); len(got) != 1 || got[0].Id() != inv.Id() {
 		t.Fatalf("invoices after duplicates = %+v, want only %s", got, inv.Id())
 	}
-	if got := subscriptionPlanSlug(db, sub.UserId, false); got != foundersEditionSlug {
+	if got := must(subscriptionPlanSlug(db, sub.UserId, false)); got != foundersEditionSlug {
 		t.Fatalf("eligibility after duplicates = %q, want %s", got, foundersEditionSlug)
 	}
 }

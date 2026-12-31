@@ -118,7 +118,7 @@ func TestRecordReplaces_TheHeldPlanEndsOnceTheNewOneIsRecorded(t *testing.T) {
 	if opened := reload(t, db, got.Subscription.ID).CreatedAt; old.Ended.Before(opened) {
 		t.Fatalf("the replaced plan ended at %v, before the new one was opened at %v", old.Ended, opened)
 	}
-	if hold := billingSubscription(db, balSubject, org.TestMode()); hold == nil || hold.Id() != got.Subscription.ID {
+	if hold := must(billingSubscription(db, balSubject, org.TestMode())); hold == nil || hold.Id() != got.Subscription.ID {
 		t.Fatalf("the subject holds %v, want the new plan", hold)
 	}
 
@@ -149,7 +149,7 @@ func TestRecordReplaces_ACompOfAPrivatePlanIsTheHeldPlan(t *testing.T) {
 	if err != nil {
 		t.Fatalf("comp: %v", err)
 	}
-	if hold := billingSubscription(db, balSubject, org.TestMode()); hold == nil || hold.Id() != comp.Subscription.ID {
+	if hold := must(billingSubscription(db, balSubject, org.TestMode())); hold == nil || hold.Id() != comp.Subscription.ID {
 		t.Fatalf("held = %v, want the comp", hold)
 	}
 	got, err := RecordSubscription(ctx, org, agencyIn(comp.Subscription.ID, agencyPrice))

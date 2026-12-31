@@ -670,14 +670,20 @@ func revokeFailedInvoice(ctx context.Context, invDB *datastore.Datastore, where 
 				return fmt.Errorf("payment failure %s on subscription %s: %w", charge, inv.SubscriptionId, err)
 			}
 		} else if (sub.Status == subscription.Active || sub.Status == subscription.Trialing) &&
-			(sub.CurrentInvoiceId == inv.Id() || paysPeriod(inv, sub)) &&
-			periodPaid(invDB, sub).settled == "" {
-			sub.Status = subscription.PastDue
-			if !inv.PeriodStart.IsZero() && (sub.PeriodEnd.IsZero() || sub.PeriodEnd.After(inv.PeriodStart)) {
-				sub.PeriodEnd = inv.PeriodStart
+			(sub.CurrentInvoiceId == inv.Id() || paysPeriod(inv, sub)) {
+			// Unread invoices are not an unpaid period: the delivery is retried.
+			pay, err := periodPaid(invDB, sub)
+			if err != nil {
+				return fmt.Errorf("payment failure %s on subscription %s: %w", charge, sub.Id(), err)
 			}
-			if err := sub.Update(); err != nil {
-				return fmt.Errorf("payment failure %s update subscription %s: %w", charge, sub.Id(), err)
+			if pay.settled == "" {
+				sub.Status = subscription.PastDue
+				if !inv.PeriodStart.IsZero() && (sub.PeriodEnd.IsZero() || sub.PeriodEnd.After(inv.PeriodStart)) {
+					sub.PeriodEnd = inv.PeriodStart
+				}
+				if err := sub.Update(); err != nil {
+					return fmt.Errorf("payment failure %s update subscription %s: %w", charge, sub.Id(), err)
+				}
 			}
 		}
 		subject := sub.UserId

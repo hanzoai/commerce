@@ -97,7 +97,7 @@ func TestRecordSubscription_OpensTheExternalPlanAndMovesNoMoney(t *testing.T) {
 	if tier, _ := deriveTier(db, in.Subject, org.TestMode()); tier != "pro" {
 		t.Fatalf("tier=%q, want the paid tier the plan confers", tier)
 	}
-	if held := billingSubscription(db, in.Subject, org.TestMode()); held == nil || held.Id() != s.Id() {
+	if held := must(billingSubscription(db, in.Subject, org.TestMode())); held == nil || held.Id() != s.Id() {
 		t.Fatal("the recorded plan must count as the subject's one paid subscription")
 	}
 

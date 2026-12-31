@@ -323,7 +323,7 @@ func TestRenewDue_AnExternalPlanLapsesAtItsEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("record: %v", err)
 	}
-	if held := billingSubscription(db, balSubject, org.TestMode()); held != nil {
+	if held := must(billingSubscription(db, balSubject, org.TestMode())); held != nil {
 		t.Fatalf("a plan past its end is still held: %s", held.Id())
 	}
 	out := renewDue(ctx, org, "")
@@ -395,7 +395,7 @@ func TestSubscribe_ACardPlanStartsWhenTheExternalPlanEnds(t *testing.T) {
 	if c := reload(t, db, comp.Subscription.ID); !c.EndCancel || c.Status != subscription.Active {
 		t.Fatalf("comp endCancel=%v status=%s, want it active and set to end", c.EndCancel, c.Status)
 	}
-	if hold := billingSubscription(db, org.Name, false); hold == nil || hold.Id() != comp.Subscription.ID {
+	if hold := must(billingSubscription(db, org.Name, false)); hold == nil || hold.Id() != comp.Subscription.ID {
 		t.Fatalf("held = %v, want the comp until its end", hold)
 	}
 	if r := invokeSubscribeCard(org, ctx, `{"sourceId":"cnon:ok","planId":"go"}`, map[string]string{"X-Idempotency-Key": "second"}); r.StatusCode != 409 {

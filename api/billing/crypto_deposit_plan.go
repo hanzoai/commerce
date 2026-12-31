@@ -196,7 +196,11 @@ func activateCryptoPlan(ctx context.Context, orgName, subject string, intent *cr
 		return "", 0, fmt.Errorf("resolve org %q: %w", orgName, err)
 	}
 	db := datastore.New(org.Namespaced(ctx))
-	if held := billingSubscription(db, subject, org.TestMode()); held != nil && held.Status != subscription.Trialing {
+	held, err := billingSubscription(db, subject, org.TestMode())
+	if err != nil {
+		return "", 0, fmt.Errorf("activate plan for %q: %w", subject, err)
+	}
+	if held != nil && held.Status != subscription.Trialing {
 		heldSlug := held.Plan.Slug
 		if heldSlug == "" {
 			heldSlug = held.PlanId

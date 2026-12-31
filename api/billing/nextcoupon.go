@@ -53,7 +53,10 @@ func SetNextCoupon(ctx context.Context, org *organization.Organization, subject,
 		code = ""
 	}
 
-	held := renewing(datastore.New(org.Namespaced(ctx)), subject, org.TestMode())
+	held, err := renewing(datastore.New(org.Namespaced(ctx)), subject, org.TestMode())
+	if err != nil {
+		return nil, err
+	}
 	if held == nil {
 		return nil, fmt.Errorf("%w: %s holds no live subscription", errSubscriptionNotFound, subject)
 	}
@@ -78,18 +81,19 @@ func SetNextCoupon(ctx context.Context, org *organization.Organization, subject,
 // plan (holdsPlan), or else a trial of a paid plan not yet paid for, which bills
 // its first paid period at its end once a card is on it. nil when it holds
 // neither.
-func renewing(db *datastore.Datastore, subject string, test bool) *subscription.Subscription {
-	if held := billingSubscription(db, subject, test); held != nil {
-		return held
+func renewing(db *datastore.Datastore, subject string, test bool) (*subscription.Subscription, error) {
+	held, err := billingSubscription(db, subject, test)
+	if err != nil || held != nil {
+		return held, err
 	}
 	subs, err := userSubscriptions(db, subject, test)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	for _, s := range subs {
 		if s.Status == subscription.Trialing && !strings.EqualFold(strings.TrimSpace(s.ProviderType), "bundle") && paidRow(s) {
-			return s
+			return s, nil
 		}
 	}
-	return nil
+	return nil, nil
 }

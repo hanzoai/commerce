@@ -302,7 +302,10 @@ func reloadPayer(ctx context.Context, ev *events.Client, org *organization.Organ
 	// card the processor refuses is asked at most ReloadsPerDay times a day, on
 	// every plan.
 	today := time.Now().UTC().Format(time.DateOnly)
-	bound := reloadsFor(ctx, db, org, payer)
+	bound, err := reloadsFor(ctx, db, org, payer)
+	if err != nil {
+		return RechargeResult{OrgName: org.Name, UserId: payer, Error: err.Error()}, true
+	}
 	full := ""
 	cfg, reserved, rerr := changeRule(db, payer, func(c *autorecharge.AutoRecharge) bool {
 		if c.Seq != seen || c.Amount > 0 || c.Ref != "" || !owed(c, available) {

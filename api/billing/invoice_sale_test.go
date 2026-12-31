@@ -219,7 +219,7 @@ func TestAPaidInvoiceOpensThePlanAndCreditsOnce(t *testing.T) {
 		t.Fatalf("paid: %+v; host %d, commerce %d", got, held, balanceOf(t, tc, org, org.Name))
 	}
 	db := datastore.New(org.Namespaced(ctx))
-	if held := billingSubscription(db, org.Name, org.TestMode()); held == nil || held.Id() != got.SubscriptionID {
+	if held := must(billingSubscription(db, org.Name, org.TestMode())); held == nil || held.Id() != got.SubscriptionID {
 		t.Fatalf("the paid order holds no plan: %+v", held)
 	}
 	again, err := SettleInvoice(ctx, org, pay)
@@ -425,7 +425,7 @@ func TestAWireRefundedInFullEndsItsPeriod(t *testing.T) {
 	if err := sub.GetById(got.SubscriptionID); err != nil {
 		t.Fatal(err)
 	}
-	if pp := periodPaid(db, sub); pp.settled != "" {
+	if pp := must(periodPaid(db, sub)); pp.settled != "" {
 		t.Errorf("refunded in full, the plan still holds a paid period: %+v", pp)
 	}
 	if _, err := RefundOrder(ctx, org, out.InvoiceID, 4000000, "RF-MORE"); !IsSaleRefused(err) {
@@ -457,7 +457,7 @@ func TestAWirePartlyRefundedKeepsItsPeriod(t *testing.T) {
 	if err := sub.GetById(got.SubscriptionID); err != nil {
 		t.Fatal(err)
 	}
-	if pp := periodPaid(db, sub); pp.settled != "wire" || pp.charged != 480000 {
+	if pp := must(periodPaid(db, sub)); pp.settled != "wire" || pp.charged != 480000 {
 		t.Fatalf("the balance refunded, the seats' period reads %+v", pp)
 	}
 	if _, err := RefundOrder(ctx, org, out.InvoiceID, 480001, "RF-S"); !IsSaleRefused(err) {
