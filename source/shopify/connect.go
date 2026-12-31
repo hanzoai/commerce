@@ -52,8 +52,11 @@ const (
 
 // link is what a state or a confirmation ticket carries, sealed.
 type link struct {
-	Shop, App, Session, Verifier, Org, Nonce string
-	Expires                                  int64
+	Shop, App, Session, Verifier, Nonce string
+	// Who signed in, and the organizations they may connect this shop to.
+	Person, Email string
+	Orgs          []string
+	Expires       int64
 }
 
 var errLink = errors.New("shopify: invalid or expired link")
@@ -182,68 +185,108 @@ func (s *Service) handleLink(c *zip.Ctx) error {
 	return c.JSON(http.StatusOK, map[string]any{"url": at + "/v1/iam/oauth/authorize?" + q.Encode(), "state": state, "window": "top"})
 }
 
-// signedIn redeems code at IAM and answers the organization the person may
-// connect a shop to: their own, when they administer it.
-func (s *Service) signedIn(ctx context.Context, code, verifier, redirect string) (string, error) {
+// signer is who signed in and the organizations they administer.
+type signer struct {
+	Person, Email string
+	Orgs          []string
+}
+
+// administered are the organizations of claims a shop can be connected to: each
+// one its holder owns or administers.
+func administered(ctx context.Context, claims *authz.Claims) []string {
+	out := []string{}
+	names := []string{claims.Owner}
+	for _, m := range claims.Orgs {
+		names = append(names, m.Org)
+	}
+	for _, org := range names {
+		if org == "" || slices.Contains(out, org) || secret.Like(org) || !claims.OrgAdmin(org) {
+			continue
+		}
+		if _, err := hub.OrgDB(ctx, org); err == nil {
+			out = append(out, org)
+		}
+	}
+	return out
+}
+
+// signedIn redeems code at IAM and answers who signed in.
+func (s *Service) signedIn(ctx context.Context, code, verifier, redirect string) (signer, error) {
 	at, ok := s.Config.issuer()
 	if !ok {
-		return "", errLink
+		return signer{}, errLink
 	}
 	form := url.Values{"grant_type": {"authorization_code"}, "client_id": {s.Config.iamClient()},
 		"code": {code}, "code_verifier": {verifier}, "redirect_uri": {redirect}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, at+"/v1/iam/oauth/token", strings.NewReader(form.Encode()))
 	if err != nil {
-		return "", err
+		return signer{}, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := (&http.Client{Timeout: 15 * time.Second, CheckRedirect: noRedirect}).Do(req)
 	if err != nil {
-		return "", err
+		return signer{}, err
 	}
 	defer resp.Body.Close()
 	var out struct {
 		AccessToken string `json:"access_token"`
 	}
 	if resp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&out) != nil {
-		return "", errors.New("shopify: IAM refused the sign-in")
+		return signer{}, errors.New("shopify: IAM refused the sign-in")
 	}
 	// The token came straight from IAM over this request, which is what proves
 	// it (OpenID Connect Core 3.1.3.7); what it says is still checked.
 	parts := strings.Split(out.AccessToken, ".")
 	if len(parts) != 3 {
-		return "", errLink
+		return signer{}, errLink
 	}
 	body, err := base64.RawURLEncoding.DecodeString(parts[1])
 	if err != nil {
-		return "", errLink
+		return signer{}, errLink
 	}
 	claims := &authz.Claims{}
 	if json.Unmarshal(body, claims) != nil || strings.TrimRight(claims.Issuer, "/") != at ||
 		!slices.Contains([]string(claims.Audience), s.Config.iamClient()) ||
 		claims.ExpiresAt == nil || s.now().After(claims.ExpiresAt.Time) {
-		return "", errLink
+		return signer{}, errLink
 	}
-	if claims.Owner == "" || secret.Like(claims.Owner) || !claims.OrgAdmin(claims.Owner) {
-		return "", errNotAdmin
+	who := signer{Person: claims.Subject, Email: claims.Email, Orgs: administered(ctx, claims)}
+	if claims.Subject == "" || len(who.Orgs) == 0 {
+		return signer{}, errNotAdmin
 	}
-	return claims.Owner, nil
+	return who, nil
 }
 
 var errNotAdmin = errors.New("shopify: only an administrator of the organization connects a shop")
 
 func noRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
-// The wording of these two pages is proposed, not approved.
+// The wording of these pages is proposed, not approved.
 var linkPage = template.Must(template.New("link").Parse(`<!doctype html><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hanzo</title>
-{{if .Ticket}}<p>Connect <strong>{{.Shop}}</strong> to the Hanzo organization <strong>{{.Org}}</strong>?</p>
-<form method="post"><input type="hidden" name="ticket" value="{{.Ticket}}"><button>Connect</button></form>
+<style>` + linkStyle + `</style>
+{{if .Ticket}}<form method="post"><input type="hidden" name="ticket" value="{{.Ticket}}">
+{{if gt (len .Orgs) 1}}<fieldset><legend>Connect <strong>{{.Shop}}</strong> to which Hanzo organization?</legend>
+{{range .Orgs}}<label><input type="radio" name="org" value="{{.}}" required> {{.}}</label>
+{{end}}</fieldset>
+{{else}}<p>Connect <strong>{{.Shop}}</strong> to the Hanzo organization <strong>{{index .Orgs 0}}</strong>?</p>
+<input type="hidden" name="org" value="{{index .Orgs 0}}">
+{{end}}<button>Connect</button></form>
 {{else}}<p>{{.Message}}</p>{{end}}`))
+
+// linkStyle keeps long names inside a narrow screen and each choice a line a
+// finger can hit. The policy admits this style and no other.
+const linkStyle = `body{overflow-wrap:anywhere;margin:1rem}fieldset{min-width:0}label{display:block;padding:.75rem 0}button{padding:.75rem 1.5rem}`
+
+var linkStyleHash = func() string {
+	sum := sha256.Sum256([]byte(linkStyle)) // as CSP fixes it
+	return base64.StdEncoding.EncodeToString(sum[:])
+}()
 
 func page(c *zip.Ctx, status int, v map[string]any) error {
 	c.SetHeader("Content-Type", "text/html; charset=utf-8")
-	c.SetHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+	c.SetHeader("Content-Security-Policy", "default-src 'none'; style-src 'sha256-"+linkStyleHash+"'; frame-ancestors 'none'")
 	c.SetHeader("X-Frame-Options", "DENY")
 	c.SetHeader("Referrer-Policy", "no-referrer")
 	c.SetHeader("Cache-Control", "no-store")
@@ -254,6 +297,8 @@ func page(c *zip.Ctx, status int, v map[string]any) error {
 	return c.Bytes(status, []byte(b.String()))
 }
 
+const notAdmin = "Only an administrator of the organization can connect a store."
+
 const taken = "This Shopify store is already connected to another Hanzo organization."
 
 func (s *Service) handleCallback(c *zip.Ctx) error {
@@ -262,24 +307,29 @@ func (s *Service) handleCallback(c *zip.Ctx) error {
 	if err != nil {
 		return page(c, http.StatusUnauthorized, map[string]any{"Message": "This link has expired. Start again from the app."})
 	}
-	org, err := s.signedIn(ctx, c.Query("code"), l.Verifier, hub.PublicURL()+c.Path())
+	who, err := s.signedIn(ctx, c.Query("code"), l.Verifier, hub.PublicURL()+c.Path())
 	switch {
 	case errors.Is(err, errNotAdmin):
-		return page(c, http.StatusForbidden, map[string]any{"Message": "Only an administrator of the organization can connect a store."})
+		return page(c, http.StatusForbidden, map[string]any{"Message": notAdmin})
 	case err != nil:
 		log.Warn("shopify: linking %s: %v", l.Shop, err)
 		return page(c, http.StatusUnauthorized, map[string]any{"Message": "Signing in failed. Start again from the app."})
 	}
-	if prior, err := hub.LookupByShop(ctx, hub.ProviderShopify, l.Shop); err == nil && prior.Status == hub.StatusActive && prior.OrgId != org {
-		return page(c, http.StatusConflict, map[string]any{"Message": taken})
+	// A connected shop stays with its organization: that one is the only
+	// choice, for somebody who administers it.
+	if prior, err := hub.LookupByShop(ctx, hub.ProviderShopify, l.Shop); err == nil && prior.Status == hub.StatusActive {
+		if !slices.Contains(who.Orgs, prior.OrgId) {
+			return page(c, http.StatusConflict, map[string]any{"Message": taken})
+		}
+		who.Orgs = []string{prior.OrgId}
 	}
-	l.Org, l.Verifier, l.Expires = org, "", s.now().Add(confirmTime).Unix()
+	l.Person, l.Email, l.Orgs, l.Verifier, l.Expires = who.Person, who.Email, who.Orgs, "", s.now().Add(confirmTime).Unix()
 	app, _ := s.Config.app(ctx, l.App)
 	ticket, err := sealLink(l, app.Secrets[0], "confirm")
 	if err != nil {
 		return err
 	}
-	return page(c, http.StatusOK, map[string]any{"Shop": l.Shop, "Org": org, "Ticket": ticket})
+	return page(c, http.StatusOK, map[string]any{"Shop": l.Shop, "Orgs": l.Orgs, "Ticket": ticket})
 }
 
 func (s *Service) handleConfirm(c *zip.Ctx) error {
@@ -288,6 +338,12 @@ func (s *Service) handleConfirm(c *zip.Ctx) error {
 	l, err := s.openLink(ctx, form.Get("ticket"), "confirm")
 	if err != nil {
 		return page(c, http.StatusUnauthorized, map[string]any{"Message": "This link has expired. Start again from the app."})
+	}
+	// The choice is checked against what was sealed at sign-in, never taken
+	// from the page.
+	org := form.Get("org")
+	if !slices.Contains(l.Orgs, org) {
+		return page(c, http.StatusForbidden, map[string]any{"Message": notAdmin})
 	}
 	once := sha256.Sum256([]byte(l.Nonce))
 	rec, used, err := idempotencykey.Begin(hub.SystemDB(ctx), "shopify-link", base64.RawURLEncoding.EncodeToString(once[:]))
@@ -299,14 +355,23 @@ func (s *Service) handleConfirm(c *zip.Ctx) error {
 	}
 	// A shop connected to this organization keeps its source and mode; a new
 	// one is read, never written, until staff switch writes on.
-	mode, sourceID := hub.SyncIngestOnly, ""
-	if prior, err := hub.LookupByShop(ctx, hub.ProviderShopify, l.Shop); err == nil && prior.OrgId == l.Org {
-		sourceID = prior.SourceId
-		if prior.Status == hub.StatusActive && hub.ValidSyncMode(prior.SyncMode) {
-			mode = prior.SyncMode
+	mode, sourceID, from := hub.SyncIngestOnly, "", ""
+	if prior, err := hub.LookupByShop(ctx, hub.ProviderShopify, l.Shop); err == nil {
+		if prior.OrgId != org {
+			from = prior.OrgId
+		} else {
+			sourceID = prior.SourceId
+			if prior.Status == hub.StatusActive && hub.ValidSyncMode(prior.SyncMode) {
+				mode = prior.SyncMode
+			}
 		}
 	}
-	_, err = hub.RegisterSource(ctx, hub.RegisterInput{OrgId: l.Org, SourceId: sourceID, Provider: hub.ProviderShopify,
+	record, err := hub.RecordShopConnection(ctx, hub.ShopConnection{Shop: l.Shop, Person: l.Person, Email: l.Email, OrgId: org, FromOrgId: from})
+	if err != nil {
+		log.Warn("shopify: recording the connection of %s: %v", l.Shop, err, ctx)
+		return page(c, http.StatusServiceUnavailable, map[string]any{"Message": "Try again in a moment."})
+	}
+	_, err = hub.RegisterSource(ctx, hub.RegisterInput{OrgId: org, SourceId: sourceID, Provider: hub.ProviderShopify,
 		Shop: l.Shop, App: l.App, SyncMode: mode, Proven: true}) // the state came from Shopify's session token
 	_ = idempotencykey.Complete(rec, "ok")
 	switch {
@@ -316,6 +381,11 @@ func (s *Service) handleConfirm(c *zip.Ctx) error {
 		log.Warn("shopify: connecting %s: %v", l.Shop, err)
 		return page(c, http.StatusBadRequest, map[string]any{"Message": "The store could not be connected."})
 	}
+	record.Done = true
+	if err := record.Put(); err != nil {
+		log.Warn("shopify: recording the connection of %s: %v", l.Shop, err, ctx)
+	}
+	log.Info("audit: %s (%s) connected %s to %s, held before by %q", l.Person, l.Email, l.Shop, org, from, ctx)
 	back := "https://admin.shopify.com/store/" + url.PathEscape(strings.TrimSuffix(l.Shop, ".myshopify.com")) + "/apps/hanzo"
 	if s.Driver.Origin != "" {
 		back = s.Driver.base(l.Shop) + "/admin/apps/hanzo"

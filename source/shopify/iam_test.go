@@ -29,6 +29,8 @@ type iamDouble struct {
 	// Who signs in next.
 	org   string
 	admin bool
+	// also are the other organizations they belong to, org to role.
+	also [][2]string
 }
 
 func newIAM(t *testing.T, now func() time.Time) *iamDouble {
@@ -70,8 +72,12 @@ func (d *iamDouble) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if d.admin {
 		role = "admin"
 	}
-	claims, _ := json.Marshal(map[string]any{"iss": d.url, "aud": r.Form.Get("client_id"), "sub": "usr_1",
-		"exp": d.now().Add(time.Hour).Unix(), "owner": d.org, "type": "access", "orgs": []map[string]any{{"org": d.org, "role": role}}})
+	orgs := []map[string]any{{"org": d.org, "role": role}}
+	for _, m := range d.also {
+		orgs = append(orgs, map[string]any{"org": m[0], "role": m[1]})
+	}
+	claims, _ := json.Marshal(map[string]any{"iss": d.url, "aud": r.Form.Get("client_id"), "sub": "usr_1", "email": "ada@example.com",
+		"exp": d.now().Add(time.Hour).Unix(), "owner": d.org, "type": "access", "orgs": orgs})
 	enc := base64.RawURLEncoding.EncodeToString
 	_ = json.NewEncoder(w).Encode(map[string]string{"access_token": enc([]byte(`{"alg":"ML-DSA-65"}`)) + "." + enc(claims) + ".sig"})
 }
@@ -91,14 +97,36 @@ func (h *readOnlyHarness) link() (int, string) {
 	return h.do(httptest.NewRequest(http.MethodGet, "/v1/source/shopify/callback?"+url.Values{"code": {got}, "state": {state}}.Encode(), nil))
 }
 
-// confirm is the person pressing the button on the callback's page.
+var orgRe = regexp.MustCompile(`name="org" value="([^"]+)"`)
+
+// offered are the organizations the callback's page offers.
+func offered(page string) []string {
+	out := []string{}
+	for _, m := range orgRe.FindAllStringSubmatch(page, -1) {
+		out = append(out, m[1])
+	}
+	return out
+}
+
+// confirm is the person pressing the button on the callback's page, with the
+// organization it offers first.
 func (h *readOnlyHarness) confirm(page string) (int, string) {
+	h.t.Helper()
+	org := ""
+	if o := offered(page); len(o) > 0 {
+		org = o[0]
+	}
+	return h.confirmAs(page, org)
+}
+
+// confirmAs posts the page's ticket with org, offered or not.
+func (h *readOnlyHarness) confirmAs(page, org string) (int, string) {
 	h.t.Helper()
 	m := ticketRe.FindStringSubmatch(page)
 	if m == nil {
 		h.t.Fatalf("no confirmation in %s", page)
 	}
-	req := httptest.NewRequest(http.MethodPost, "/v1/source/shopify/callback", strings.NewReader(url.Values{"ticket": {m[1]}}.Encode()))
+	req := httptest.NewRequest(http.MethodPost, "/v1/source/shopify/callback", strings.NewReader(url.Values{"ticket": {m[1]}, "org": {org}}.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := h.app.Test(req)
 	if err != nil {

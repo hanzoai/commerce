@@ -48,6 +48,12 @@
 //
 // # Connecting a shop
 //
+// The person who signs in chooses among the organizations they own or
+// administer; with one there is nothing to choose, with none the shop is not
+// connected. The choice is checked against the sign-in, and a connected shop
+// stays with its organization. Every connection is recorded with who made it
+// and the organization that held the shop before (hub.ShopConnections).
+//
 // The shop's own profile is read with its token: its currency becomes the
 // source's, and an org with no store gets one with the shop's name and
 // currency, so nothing is typed by hand. A store the org already has keeps its
