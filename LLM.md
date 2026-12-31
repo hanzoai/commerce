@@ -5418,24 +5418,27 @@ A merchant that makes parts to order works like this: a customer orders, a suppl
 
 ## Release note: query-then-write lost data (read before shipping)
 
-`Init` on a record read by a query laid the model's defaults over it, so writing it back stored the defaults. 54 of 151 registered models lost something this way (`models/writeback_test.go` run against `b621ef35`; a separate review counted 51 of the ones it tried). It now restores what was stored, and a field the stored row lacks takes its default on every read (`Preset`, called by the decoder). That test is the guard: keep it passing when a model is added, and list a kind with no id prefix in `unnumbered`.
+### What the owner does
 
-Most: `status` and `currency` fell back to the default. Also `variant.options`, `product.options_/variants_/taxable`, `inventorylevel.metadata_` and `inventoryitem.metadata_`, `order` lines, status, payment status, coupons, history and metadata, `payment.status/feeIds/metadata_`, `organization.enabled/admins/moderators/fees/partners`, `wallet.accounts`, `oauthtoken.claims`.
+1. Before publishing a shop already open to search engines, set `STORE_INDEXABLE=true` (build) and `SPA_STORE_INDEXABLE=true` (server), or it drops out of search.
+2. Know that the first Shopify reconcile re-reads products copied before `Mapping` 3 (`source/shopify/normalize.go`), 100 a pass. It restores variant options AND overwrites local edits to them. Where a deployment already reconciled under 3, nothing is re-read until `Mapping` is raised again.
+3. Restore wiped stock holds BEFORE the orders holding them ship or are cancelled. Each open hold is still a reservation row (`description` "retail order hold"): on the level with its `inventoryItemId` and `locationId`, set `metadata.holds[externalId] = quantity` (`PATCH /v1/commerce/inventorylevel/:id`), with no checkout running: that write is not a swap. Leave `reservedQuantity` as it is; it was not wiped. From reading the code; not rehearsed.
+4. An order that shipped or was cancelled without its hold leaves stock stuck (reserved, and for a shipment still counted as stocked) and its reservation row gone. Staff correct the level with a stock adjustment (`POST` to `AdjustStock`, `api/inventory/handlers.go`): negative `reservedQuantity`, and negative `stockedQuantity` for what shipped. Find them where reserved exceeds the sum of `holds`.
+5. Run `commerce track-stock <org>`, read what it cannot decide, then `--apply`.
+6. Re-enter options of parts made by hand: no source holds them. Counts of Shopify parts return with the reconcile's stock repair.
 
-What could already be lost in production. A model loses data only where code queried it, called `Init` and wrote it. Searching for that in one function finds two paths on `b621ef35` (a write through a helper would not show):
+### What happened
 
-- The stock report (`applySKUDelta`: Shopify inventory webhook, inventory write, reconcile stock repair, a paid order from another store): variant options, and stock level metadata, where `checkout/retail` keeps its holds.
+`Init` on a record read by a query laid the model's defaults over it, so writing it back stored the defaults. 54 of 151 registered models would lose something that way (`models/writeback_test.go` run against `b621ef35`). It now restores what was stored, and a field the stored row lacks takes its default on every read (`Preset`, called by the decoder). Keep that test passing when a model is added, and list a kind with no id prefix in `unnumbered`.
+
+Most lost `status` and `currency`. Also `variant.options`, `product.options_/variants_/taxable`, `inventorylevel.metadata_` and `inventoryitem.metadata_`, `order` lines, statuses, coupons, history and metadata, `payment.status/feeIds/metadata_`, `organization.enabled/admins/moderators/fees/partners`, `wallet.accounts`, `oauthtoken.claims`.
+
+Data was lost only where code queried a record, called `Init` and wrote it. Known paths, each covered by the fix:
+
+- the stock report (`applySKUDelta`: Shopify inventory webhook, inventory write, reconcile stock repair, a paid order from another store): variant options, and stock level metadata, where `checkout/retail` keeps its holds;
+- a referral claim (`api/referral/claim.go`): the referrer's `state`;
 - `EraseCustomer` (its sync jobs).
 
-Recovery:
+A write through a helper would not show in that search.
 
-- Variant options of a Shopify product: Shopify has them. A product webhook or a new import writes them again. A reconcile does NOT on its own: it re-reads only products copied under an older `source/shopify` `Mapping`, so raise `Mapping` to re-read them all (this also overwrites local edits of those products).
-- Counts: a reconcile's stock repair sets them from Shopify.
-- Holds: not recoverable. The level keeps `reservedQuantity` with no hold that releases it; look for levels where reserved exceeds the sum of `holds`.
-- Options or counts of parts made by hand: not recoverable from any source.
-
-Also for the shipper:
-
-- A shop already open to search engines needs `STORE_INDEXABLE=true` (build) and `SPA_STORE_INDEXABLE=true` (server) before publishing.
-- `commerce track-stock <org>` lists old stock that shows a count was set, and what it cannot decide; `--apply` records it. It opens the store only.
-- `commerce sweep` boots through `Embed`, so it also starts the deposit watcher and the payment gateway. Not changed here.
+`commerce sweep` still boots through `Embed`, which also starts the deposit watcher and the payment gateway. Not changed here.
