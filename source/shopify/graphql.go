@@ -16,7 +16,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"hanzo.ai/outbound"
@@ -38,7 +37,6 @@ type Driver struct {
 	Origin string
 	// Sleep waits out a throttle; nil is real time.
 	Sleep func(time.Duration)
-	renew sync.Mutex
 }
 
 func NewDriver(httpClient *http.Client) *Driver {

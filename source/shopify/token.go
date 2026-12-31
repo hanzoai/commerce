@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/models/idempotencykey"
 	"hanzo.ai/commerce/source/hub"
 )
 
@@ -45,7 +46,12 @@ func (d *Driver) grant(ctx context.Context, shop string, params map[string]strin
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return hub.SourceCredentials{}, fmt.Errorf("shopify token grant status %d", resp.StatusCode)
+		err := fmt.Errorf("shopify token grant status %d", resp.StatusCode)
+		switch resp.StatusCode {
+		case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden:
+			err = fmt.Errorf("%w: %w", errRefused, err)
+		}
+		return hub.SourceCredentials{}, err
 	}
 	var out struct {
 		AccessToken  string `json:"access_token"`
@@ -90,8 +96,53 @@ func (d *Driver) fresh(ctx context.Context, src *hub.StoreSource, creds hub.Sour
 	return d.renewed(ctx, src, creds, "")
 }
 
+// errRefused is a grant Shopify will not make; errRenewing one another server is
+// still making.
+var (
+	errRefused  = errors.New("shopify: the token grant was refused")
+	errRenewing = errors.New("shopify: the token is being renewed elsewhere; try again")
+)
+
+// renewWait is how long a caller waits for another to finish renewing.
+const renewWait = 15 * time.Second
+
+// lease holds the renewal of src's token, over every server: a refresh token is
+// spent by one caller, and the rest use what it stored.
+func (d *Driver) lease(ctx context.Context, src *hub.StoreSource) (*idempotencykey.Lease, error) {
+	db, err := hub.OrgDB(ctx, src.OrgId)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, renewWait)
+	defer cancel()
+	for {
+		lease, taken, err := idempotencykey.Hold(db, "shopify-token", src.SourceId)
+		if taken {
+			return lease, nil
+		}
+		select {
+		case <-ctx.Done():
+			if err == nil {
+				err = errRenewing
+			}
+			return nil, err
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+// stored reads the source and credential as they are now.
+func stored(ctx context.Context, src *hub.StoreSource) (*hub.StoreSource, hub.SourceCredentials, error) {
+	held, err := hub.GetSource(ctx, src.OrgId, src.SourceId)
+	if err != nil {
+		return nil, hub.SourceCredentials{}, err
+	}
+	creds, err := hub.OpenCredentials(ctx, held.OrgId, held.SourceId, held.SealedCredential)
+	return held, creds, err
+}
+
 // renewed returns a token other than rejected, spending the refresh token once
-// unless another caller already has.
+// unless another caller already has. src then holds the credential returned.
 func (d *Driver) renewed(ctx context.Context, src *hub.StoreSource, creds hub.SourceCredentials, rejected string) (hub.SourceCredentials, error) {
 	switch {
 	case creds.RefreshToken != "":
@@ -101,18 +152,21 @@ func (d *Driver) renewed(ctx context.Context, src *hub.StoreSource, creds hub.So
 	default:
 		return creds, errNoToken
 	}
-	d.renew.Lock()
-	defer d.renew.Unlock()
-	held, err := hub.GetSource(ctx, src.OrgId, src.SourceId)
+	lease, err := d.lease(ctx, src)
 	if err != nil {
 		return creds, err
 	}
-	if creds, err = hub.OpenCredentials(ctx, held.OrgId, held.SourceId, held.SealedCredential); err != nil {
+	defer lease.Release()
+	held, now, err := stored(ctx, src)
+	if err != nil {
 		return creds, err
 	}
+	src.SealedCredential, creds = held.SealedCredential, now
 	if d.usable(creds) && creds.AccessToken != rejected {
-		src.SealedCredential = held.SealedCredential
 		return creds, nil
+	}
+	if creds.RefreshToken == "" {
+		return creds, hub.ErrReconnect
 	}
 	// The token is renewed by the app that was granted it.
 	app, ok := d.Config.app(ctx, held.App)
@@ -130,6 +184,12 @@ func (d *Driver) renewed(ctx context.Context, src *hub.StoreSource, creds hub.So
 	}
 	next.WebhookSecret = creds.WebhookSecret
 	if err := hub.StoreToken(ctx, held, next); err != nil {
+		// Stored by someone else meanwhile, by opening the app: theirs is newer.
+		if latest, theirs, readErr := stored(ctx, src); errors.Is(err, hub.ErrSourceChanged) && readErr == nil &&
+			latest.Status == hub.StatusActive && d.usable(theirs) && theirs.AccessToken != rejected {
+			src.SealedCredential = latest.SealedCredential
+			return theirs, nil
+		}
 		return creds, err
 	}
 	src.SealedCredential = held.SealedCredential
@@ -146,22 +206,34 @@ func (d *Driver) spend(ctx context.Context, src *hub.StoreSource, creds hub.Sour
 		return err
 	}
 	next, renewErr := d.renewed(ctx, src, creds, creds.AccessToken)
-	if renewErr == nil {
+	switch {
+	case renewErr == nil:
 		if err = call(next.AccessToken); !errors.Is(err, errUnauthorized) {
 			return err
 		}
+		creds = next
 		// Refused though just granted: there is nothing left to renew from, so
 		// the next open of the app exchanges its session token afresh.
-		creds = next
 		creds.RefreshToken = ""
+	case errors.Is(renewErr, hub.ErrReconnect), errors.Is(renewErr, errRefused):
+		creds = next
+	default:
+		return renewErr // nothing is known against the token that is stored
 	}
-	if held, getErr := hub.GetSource(ctx, src.OrgId, src.SourceId); getErr == nil {
-		creds.ExpiresAt = time.Unix(1, 0)
-		if err := hub.StoreToken(ctx, held, creds); err != nil {
-			log.Warn("shopify: marking the token of %s: %v", src.Shop, err, ctx)
-		} else {
-			src.SealedCredential = held.SealedCredential
+	// Marked only if the refused credential is still the stored one: a newer one
+	// is never overwritten, and is used instead.
+	creds.ExpiresAt = time.Unix(1, 0)
+	markErr := hub.StoreToken(ctx, src, creds)
+	if errors.Is(markErr, hub.ErrSourceChanged) {
+		latest, theirs, readErr := stored(ctx, src)
+		if readErr == nil && latest.Status == hub.StatusActive && d.usable(theirs) && theirs.AccessToken != creds.AccessToken {
+			src.SealedCredential = latest.SealedCredential
+			if err = call(theirs.AccessToken); !errors.Is(err, errUnauthorized) {
+				return err
+			}
 		}
+	} else if markErr != nil {
+		log.Warn("shopify: marking the token of %s: %v", src.Shop, markErr, ctx)
 	}
 	return hub.ErrReconnect
 }

@@ -195,6 +195,9 @@ type Shop struct {
 	// Exchanged is the access token a session token is exchanged for, when it
 	// differs from the one a refresh gives.
 	Exchanged string
+	// OneUseRefresh refuses a refresh token already spent.
+	OneUseRefresh bool
+	spent         map[string]bool
 	// OnGrant runs while a token is being granted, for what happens meanwhile.
 	OnGrant func(grantType string)
 	// Throttle answers that many Admin calls with THROTTLED first.
@@ -363,13 +366,24 @@ func readQuery(r *http.Request) query {
 
 func (s *Shop) token(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		GrantType string `json:"grant_type"`
+		GrantType    string `json:"grant_type"`
+		RefreshToken string `json:"refresh_token"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&req)
 	s.mu.Lock()
 	s.grants = append(s.grants, req.GrantType)
 	during := s.OnGrant
+	// A refresh token is good once when the shop rotates them.
+	spent := s.OneUseRefresh && req.GrantType == "refresh_token" && s.spent[req.RefreshToken]
+	if s.spent == nil {
+		s.spent = map[string]bool{}
+	}
+	s.spent[req.RefreshToken] = true
 	s.mu.Unlock()
+	if spent {
+		http.Error(w, `{"error":"invalid_grant"}`, http.StatusBadRequest)
+		return
+	}
 	if during != nil {
 		during(req.GrantType)
 	}
