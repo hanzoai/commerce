@@ -1,11 +1,14 @@
 import type { RuntimeEnv } from "./runtime-env.ts"
 
 /**
- * Search-engine identity of a page. A storefront that is a second front for a
+ * Search-engine identity of a page. A storefront is indexed only when its
+ * configuration says the shop is live: until then robots.txt disallows
+ * everything and every page is noindex. A storefront that is a second front for a
  * shop whose canonical site lives elsewhere must not compete with it: every
  * page either points at its counterpart there (rel=canonical) or asks not to be
  * indexed. Nothing is guessed; a page with no configured counterpart is noindex.
  *
+ *   STORE_INDEXABLE             "true" once the shop is live and may be indexed
  *   STORE_SITE_URL              origin this deployment is served from (sitemap, self-canonical)
  *   STORE_CANONICAL_ORIGIN      origin of the canonical shop; unset = this site is canonical
  *   STORE_CANONICAL_ROUTES      JSON [{"from":"/collections/:handle","to":"/collections/:handle"}]
@@ -84,9 +87,11 @@ export type SeoInput = {
   productMeta?: Record<string, unknown> | null
 }
 
+export const indexable = (env: RuntimeEnv): boolean => env.STORE_INDEXABLE?.trim() === "true"
+
 export const resolveSeo = ({ pathname, selfOrigin, env, productMeta }: SeoInput): Seo => {
   const segs = shopSegments(pathname)
-  if (segs.length && PRIVATE.has(segs[0])) return NOINDEX
+  if (!indexable(env) || (segs.length && PRIVATE.has(segs[0]))) return NOINDEX
 
   const configured = env.STORE_CANONICAL_ORIGIN?.trim()
   if (!configured) {

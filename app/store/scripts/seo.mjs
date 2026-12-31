@@ -5,10 +5,16 @@
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { resolveCommerceApiUrl, resolveDefaultRegion, resolvePublishableKey } from "../src/lib/config-url.ts"
-import { buildRobots, buildSitemap, sitemapEntries } from "../src/lib/sitemap.ts"
+import { indexable } from "../src/lib/seo.ts"
+import { buildRobots, buildSitemap, CLOSED_ROBOTS, sitemapEntries } from "../src/lib/sitemap.ts"
 
 const env = process.env
 const dist = process.argv[2] ?? "dist"
+if (!indexable(env)) {
+  writeFileSync(join(dist, "robots.txt"), CLOSED_ROBOTS)
+  console.log("seo: STORE_INDEXABLE is not true; robots.txt disallows everything, no sitemap.xml")
+  process.exit(0)
+}
 const site = env.STORE_SITE_URL?.trim().replace(/\/+$/, "")
 if (!site) {
   console.log("seo: STORE_SITE_URL not set; no sitemap.xml or robots.txt written")

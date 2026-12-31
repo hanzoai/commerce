@@ -18,14 +18,16 @@ export function normalizeSpaConfig(
   if (!raw || typeof raw !== "object") return {}
   const out: RuntimeEnv = {}
   for (const [k, v] of Object.entries(raw)) {
-    if (typeof v !== "string") continue
-    out[k] = v
+    // `spa serve` emits true, false and all-digit values as JSON, not strings.
+    // `v` is the file's own schema version, not a setting.
+    if (k === "v" || !["string", "boolean", "number"].includes(typeof v)) continue
+    out[k] = String(v)
     const upperSnake = k
       .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
       .replace(/[-\s]+/g, "_")
       .toUpperCase()
     if (upperSnake !== k && out[upperSnake] === undefined) {
-      out[upperSnake] = v
+      out[upperSnake] = String(v)
     }
   }
   return out

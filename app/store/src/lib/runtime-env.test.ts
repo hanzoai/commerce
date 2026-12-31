@@ -29,3 +29,7 @@ test("normalizeSpaConfig preserves direct UPPER_SNAKE_CASE keys", () => {
   assert.equal(out.STORE_BRAND_NAME, "Direct Brand")
   assert.equal(out.HANZO_COMMERCE_API_URL, "/v1/commerce")
 })
+
+test("a value spa serve emits as JSON true still reaches the storefront", () => {
+  assert.equal(normalizeSpaConfig({ storeIndexable: true }).STORE_INDEXABLE, "true")
+})

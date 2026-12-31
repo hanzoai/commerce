@@ -414,16 +414,19 @@ await step("(m) a payment not yet reported waits, then shows the order", async (
   return "waited, then the confirmation"
 })
 
-await step("(q) pages name their canonical twin, and the basket is not indexed", async () => {
+await step("(q) a shop not marked indexable is closed to search engines", async () => {
+  const robots = await (await fetch(`${BASE}/robots.txt`)).text()
+  must(robots === "User-agent: *\nDisallow: /\n", `robots.txt says ${JSON.stringify(robots)}`)
   const { page, close } = await visitor()
-  await page.goto(`${BASE}/ie`)
-  const home = await until(() => page.evaluate(() => document.querySelector('link[rel="canonical"]')?.href), "a canonical link")
-  must(home === `${CANONICAL}/`, `home canonical ${home}`)
-  await page.goto(`${BASE}/ie/cart`)
-  const robots = await until(() => page.evaluate(() => document.querySelector('meta[name="robots"]')?.content), "a robots tag")
-  must(robots.includes("noindex"), `basket robots ${robots}`)
+  for (const path of ["/ie", "/ie/cart"]) {
+    await page.goto(`${BASE}${path}`)
+    await page.locator("footer").waitFor(PATIENCE)
+    const meta = await until(() => page.evaluate(() => document.querySelector('meta[name="robots"]')?.content), "a robots tag")
+    must(meta.includes("noindex"), `${path} robots ${meta}`)
+  }
+  await shot("The shop's pages ask not to be indexed")
   await close()
-  return `home canonical ${home}, basket ${robots}`
+  return "robots.txt: Disallow: /; pages noindex"
 })
 
 const shopFile = () => JSON.parse(readFileSync(process.env.SHOP_FILE, "utf8"))

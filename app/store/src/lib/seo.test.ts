@@ -1,8 +1,9 @@
 import { test } from "node:test"
+import { readFileSync } from "node:fs"
 import assert from "node:assert/strict"
 
 import { applySeo, parseRoutes, resolveSeo } from "./seo.ts"
-import { buildRobots, buildSitemap, MAX_URLS, sitemapEntries } from "./sitemap.ts"
+import { buildRobots, buildSitemap, CLOSED_ROBOTS, MAX_URLS, sitemapEntries } from "./sitemap.ts"
 
 const SELF = "https://shop.example"
 const ROUTES = JSON.stringify([
@@ -10,7 +11,9 @@ const ROUTES = JSON.stringify([
   { from: "/collections/:handle", to: "/collections/:handle" },
   { from: "/products/:handle", to: "/products/:handle" },
 ])
+const live = { STORE_INDEXABLE: "true" }
 const shadow = {
+  ...live,
   STORE_SITE_URL: SELF,
   STORE_CANONICAL_ORIGIN: "https://canon.example/",
   STORE_CANONICAL_ROUTES: ROUTES,
@@ -19,8 +22,8 @@ const seo = (pathname: string, env: Record<string, string> = shadow, productMeta
   resolveSeo({ pathname, selfOrigin: SELF, env, productMeta })
 
 test("with no canonical origin the site is canonical to itself, query and trailing slash removed", () => {
-  assert.deepEqual(seo("/ie/store/", {}), { canonical: `${SELF}/ie/store` })
-  assert.deepEqual(seo("/", { STORE_SITE_URL: "https://x.example/" }), { canonical: "https://x.example/" })
+  assert.deepEqual(seo("/ie/store/", live), { canonical: `${SELF}/ie/store` })
+  assert.deepEqual(seo("/", { ...live, STORE_SITE_URL: "https://x.example/" }), { canonical: "https://x.example/" })
 })
 
 test("a page with a counterpart points at the canonical origin, without the country prefix", () => {
@@ -36,7 +39,7 @@ test("a page with no configured counterpart is noindex", () => {
 })
 
 test("cart, checkout, account and order are noindex whether or not this site is canonical", () => {
-  for (const env of [shadow, {}]) {
+  for (const env of [shadow, live]) {
     for (const p of ["/ie/cart", "/ie/checkout", "/ie/account/orders", "/ie/order/o_1/confirmed"]) {
       assert.deepEqual(seo(p, env), { noindex: true }, p)
     }
@@ -44,7 +47,7 @@ test("cart, checkout, account and order are noindex whether or not this site is 
 })
 
 test("a canonical origin with no routes, or an unparsable one, makes everything noindex", () => {
-  assert.deepEqual(seo("/ie", { STORE_CANONICAL_ORIGIN: "https://canon.example" }), { noindex: true })
+  assert.deepEqual(seo("/ie", { ...live, STORE_CANONICAL_ORIGIN: "https://canon.example" }), { noindex: true })
   assert.deepEqual(seo("/ie", { ...shadow, STORE_CANONICAL_ORIGIN: "not a url" }), { noindex: true })
   assert.deepEqual(seo("/ie", { ...shadow, STORE_CANONICAL_ORIGIN: "javascript:alert(1)" }), { noindex: true })
 })
@@ -110,7 +113,7 @@ test("the sitemap lists only pages whose head will carry a canonical, with escap
 })
 
 test("a self-canonical site lists its own storefront pages and the catalogue", () => {
-  const entries = sitemapEntries({ siteOrigin: SELF, region: "ie", env: { STORE_SITE_URL: SELF }, catalog })
+  const entries = sitemapEntries({ siteOrigin: SELF, region: "ie", env: { ...live, STORE_SITE_URL: SELF }, catalog })
   assert.equal(entries.length, 2 + 1 + 3)
 })
 
@@ -125,4 +128,22 @@ test("robots.txt keeps private pages out under any country prefix and names the 
   }
   assert.ok(r.includes(`Sitemap: ${SELF}/sitemap.xml\n`))
   assert.ok(r.startsWith("User-agent: *\nAllow: /\n"))
+})
+
+test("a shop not marked indexable is noindex on every page, canonical or not", () => {
+  const off = { ...shadow, STORE_INDEXABLE: "" }
+  for (const env of [off, {}, { ...shadow, STORE_INDEXABLE: "yes" }]) {
+    for (const p of ["/", "/ie", "/ie/collections/spoilers", "/ie/products/a-b"]) {
+      assert.deepEqual(seo(p, env), { noindex: true }, p)
+    }
+  }
+  assert.deepEqual(
+    sitemapEntries({ siteOrigin: SELF, region: "ie", env: off, catalog: { products: [{ handle: "a" }], collections: [] } }),
+    []
+  )
+  assert.equal(CLOSED_ROBOTS, "User-agent: *\nDisallow: /\n")
+})
+
+test("the robots file the build ships closes the shop", () => {
+  assert.equal(readFileSync(new URL("../../public/robots.txt", import.meta.url), "utf8"), CLOSED_ROBOTS)
 })

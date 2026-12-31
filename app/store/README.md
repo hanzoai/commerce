@@ -116,6 +116,7 @@ A storefront that fronts a shop whose canonical site lives elsewhere configures 
 
 | Variable | Meaning |
 |---|---|
+| `STORE_INDEXABLE` | `true` once the shop is live. Unset (the default): `robots.txt` disallows everything, every page is `noindex`, no sitemap. The shipped `robots.txt` is closed; an open one and the sitemap are written only by a build with this set. |
 | `STORE_SITE_URL` | Origin this deployment is served from. Required to write `sitemap.xml` and `robots.txt`. |
 | `STORE_CANONICAL_ORIGIN` | Origin of the canonical shop. Unset: this site is canonical to itself. |
 | `STORE_CANONICAL_ROUTES` | JSON `[{"from":"/collections/:handle","to":"/collections/:handle"}]`: pages that also exist there (country prefix removed). |
