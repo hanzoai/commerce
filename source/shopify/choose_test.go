@@ -117,3 +117,27 @@ func TestAHandOverRevokesAndNamesBoth(t *testing.T) {
 		t.Fatalf("record %v: %+v", err, got)
 	}
 }
+
+// Organizations are named as IAM names them; the id shows only where two share a
+// name, or where IAM does not say.
+func TestOrganizationsAreNamed(t *testing.T) {
+	h, _ := many(t)
+	h.iam.also = [][2]string{{secondOrg, "owner"}, {thirdOrg, "admin"}}
+	h.iam.names = map[string]string{roOrg: "Carbon District", secondOrg: "Studio <North>", thirdOrg: "Carbon District"}
+	_, page := h.link()
+	for _, want := range []string{"> Carbon District<small>carbon-district</small></label>", "> Carbon District<small>third-org</small></label>", "> Studio &lt;North&gt;</label>"} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("no %q in %s", want, page)
+		}
+	}
+	// One organization: named, without its id.
+	h.iam.admin, h.iam.also = false, [][2]string{{secondOrg, "owner"}}
+	if _, page = h.link(); !strings.Contains(page, "<strong>Studio &lt;North&gt;</strong>") || strings.Contains(page, "<small>") {
+		t.Fatalf("one: %s", page)
+	}
+	// IAM does not say: the id stands.
+	h.iam.names = nil
+	if _, page = h.link(); !strings.Contains(page, "<strong>second-org</strong>") {
+		t.Fatalf("unnamed: %s", page)
+	}
+}

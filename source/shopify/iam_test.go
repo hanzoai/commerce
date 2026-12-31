@@ -31,6 +31,9 @@ type iamDouble struct {
 	admin bool
 	// also are the other organizations they belong to, org to role.
 	also [][2]string
+	// names are the organizations' display names; one absent is not answered.
+	names map[string]string
+	token string
 }
 
 func newIAM(t *testing.T, now func() time.Time) *iamDouble {
@@ -59,6 +62,16 @@ func (d *iamDouble) approve(t *testing.T, authorize string) (code, state string)
 func (d *iamDouble) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	// An organization, to whoever holds the token just issued.
+	if org, ok := strings.CutPrefix(r.URL.Path, "/v1/iam/organizations/admin/"); ok && r.Method == http.MethodGet {
+		name, known := d.names[org]
+		if !known || r.Header.Get("Authorization") != "Bearer "+d.token {
+			http.Error(w, "{}", http.StatusForbidden)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"name": org, "displayName": name})
+		return
+	}
 	_ = r.ParseForm()
 	asked, ok := d.codes[r.Form.Get("code")]
 	delete(d.codes, r.Form.Get("code"))
@@ -79,7 +92,8 @@ func (d *iamDouble) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	claims, _ := json.Marshal(map[string]any{"iss": d.url, "aud": r.Form.Get("client_id"), "sub": "usr_1", "email": "ada@example.com",
 		"exp": d.now().Add(time.Hour).Unix(), "owner": d.org, "type": "access", "orgs": orgs})
 	enc := base64.RawURLEncoding.EncodeToString
-	_ = json.NewEncoder(w).Encode(map[string]string{"access_token": enc([]byte(`{"alg":"ML-DSA-65"}`)) + "." + enc(claims) + ".sig"})
+	d.token = enc([]byte(`{"alg":"ML-DSA-65"}`)) + "." + enc(claims) + ".sig"
+	_ = json.NewEncoder(w).Encode(map[string]string{"access_token": d.token})
 }
 
 var ticketRe = regexp.MustCompile(`name="ticket" value="([^"]+)"`)

@@ -185,10 +185,63 @@ func (s *Service) handleLink(c *zip.Ctx) error {
 	return c.JSON(http.StatusOK, map[string]any{"url": at + "/v1/iam/oauth/authorize?" + q.Encode(), "state": state, "window": "top"})
 }
 
-// signer is who signed in and the organizations they administer.
+// signer is who signed in and the organizations they administer, with the
+// names IAM gives them.
 type signer struct {
 	Person, Email string
 	Orgs          []string
+	Names         map[string]string
+}
+
+// choice is an organization as the page offers it. Twin is one whose name
+// another offered shares, so its id is shown with it.
+type choice struct {
+	ID, Name string
+	Twin     bool
+}
+
+func choices(orgs []string, names map[string]string) []choice {
+	out, seen := make([]choice, len(orgs)), map[string]int{}
+	for i, id := range orgs {
+		out[i] = choice{ID: id, Name: names[id]}
+		if out[i].Name == "" {
+			out[i].Name = id
+		}
+		seen[out[i].Name]++
+	}
+	for i := range out {
+		out[i].Twin = seen[out[i].Name] > 1
+	}
+	return out
+}
+
+// names asks IAM, as the person who signed in, what each organization is called.
+// One it does not name keeps its id.
+func names(ctx context.Context, at, token string, orgs []string) map[string]string {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	out := map[string]string{}
+	client := &http.Client{CheckRedirect: noRedirect}
+	for _, org := range orgs {
+		// IAM files every organization under its own reserved one.
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, at+"/v1/iam/organizations/"+authz.AdminOrg+"/"+url.PathEscape(org), nil)
+		if err != nil {
+			continue
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := client.Do(req)
+		if err != nil {
+			continue
+		}
+		var got struct {
+			DisplayName string `json:"displayName"`
+		}
+		if resp.StatusCode == http.StatusOK && json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&got) == nil {
+			out[org] = strings.TrimSpace(got.DisplayName)
+		}
+		_ = resp.Body.Close()
+	}
+	return out
 }
 
 // administered are the organizations of claims a shop can be connected to: each
@@ -254,6 +307,7 @@ func (s *Service) signedIn(ctx context.Context, code, verifier, redirect string)
 	if claims.Subject == "" || len(who.Orgs) == 0 {
 		return signer{}, errNotAdmin
 	}
+	who.Names = names(ctx, at, out.AccessToken, who.Orgs)
 	return who, nil
 }
 
@@ -268,16 +322,16 @@ var linkPage = template.Must(template.New("link").Parse(`<!doctype html><meta ch
 <style>` + linkStyle + `</style>
 {{if .Ticket}}<form method="post"><input type="hidden" name="ticket" value="{{.Ticket}}">
 {{if gt (len .Orgs) 1}}<fieldset><legend>Connect <strong>{{.Shop}}</strong> to which Hanzo organization?</legend>
-{{range .Orgs}}<label><input type="radio" name="org" value="{{.}}" required> {{.}}</label>
+{{range .Orgs}}<label><input type="radio" name="org" value="{{.ID}}" required> {{.Name}}{{if .Twin}}<small>{{.ID}}</small>{{end}}</label>
 {{end}}</fieldset>
-{{else}}<p>Connect <strong>{{.Shop}}</strong> to the Hanzo organization <strong>{{index .Orgs 0}}</strong>?</p>
-<input type="hidden" name="org" value="{{index .Orgs 0}}">
+{{else}}{{with index .Orgs 0}}<p>Connect <strong>{{$.Shop}}</strong> to the Hanzo organization <strong>{{.Name}}</strong>?</p>
+<input type="hidden" name="org" value="{{.ID}}">{{end}}
 {{end}}<button>Connect</button></form>
 {{else}}<p>{{.Message}}</p>{{end}}`))
 
 // linkStyle keeps long names inside a narrow screen and each choice a line a
 // finger can hit. The policy admits this style and no other.
-const linkStyle = `body{overflow-wrap:anywhere;margin:1rem}fieldset{min-width:0}label{display:block;padding:.75rem 0}button{padding:.75rem 1.5rem}`
+const linkStyle = `body{overflow-wrap:anywhere;margin:1rem}fieldset{min-width:0}label{display:block;padding:.75rem 0}small{display:block;margin-left:1.6rem}button{padding:.75rem 1.5rem}`
 
 var linkStyleHash = func() string {
 	sum := sha256.Sum256([]byte(linkStyle)) // as CSP fixes it
@@ -329,7 +383,7 @@ func (s *Service) handleCallback(c *zip.Ctx) error {
 	if err != nil {
 		return err
 	}
-	return page(c, http.StatusOK, map[string]any{"Shop": l.Shop, "Orgs": l.Orgs, "Ticket": ticket})
+	return page(c, http.StatusOK, map[string]any{"Shop": l.Shop, "Orgs": choices(l.Orgs, who.Names), "Ticket": ticket})
 }
 
 func (s *Service) handleConfirm(c *zip.Ctx) error {
