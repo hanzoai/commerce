@@ -56,6 +56,24 @@ func (l Ledger) Encode() string {
 	return string(b)
 }
 
+// Track records that the entity's stock is counted: a count was stated for it, so
+// it sells out at zero from then on.
+func Track(raw string) string {
+	l := Decode(raw)
+	l.Managed = true
+	return l.Encode()
+}
+
+// Stated reports whether a written body names a count, zero included.
+func Stated(body []byte) bool {
+	var f map[string]json.RawMessage
+	if json.Unmarshal(body, &f) != nil {
+		return false
+	}
+	n, ok := f["inventory"]
+	return ok && string(n) != "null"
+}
+
 // A product or variant states how it is stocked. Finite is counted and sells out at
 // zero; MadeToOrder is made after the sale and has no limit. Unstated is inferred
 // from the stock it has, as before the attribute existed: counted once it has had

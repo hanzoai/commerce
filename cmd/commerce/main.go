@@ -41,6 +41,13 @@ func main() {
 	// There is a cobra tree in the library (App.RootCmd, serve/admin/seed) and
 	// nothing executes it; putting the sweep there would have been a command no
 	// operator could run, which is the shape of the defect it exists to end.
+	if len(os.Args) > 1 && os.Args[1] == "track-stock" {
+		if err := runTrack(os.Args[2:]); err != nil {
+			fmt.Fprintf(os.Stderr, "commerce: track-stock: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "sweep" {
 		if err := runSweep(os.Args[2:]); err != nil {
 			fmt.Fprintf(os.Stderr, "commerce: sweep: %v\n", err)

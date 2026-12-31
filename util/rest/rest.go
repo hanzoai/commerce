@@ -503,12 +503,25 @@ func (r Rest) create(c *zip.Ctx) error {
 	if err := json.DecodeBytes(c.Body(), entity); err != nil {
 		return r.Fail(c, 400, "Failed decode request body", err)
 	}
+	state(entity, c.Body())
 
 	if err := entity.Create(); err != nil {
 		return r.Fail(c, 500, "Failed to create "+r.Kind, err)
 	}
 	c.SetHeader("Location", c.Path()+"/"+entity.Id())
 	return r.Render(c, 201, entity)
+}
+
+// A kind that keeps facts a body cannot say takes part in a write: stated reads
+// what the body names, replacing carries the stored record's facts over.
+type stated interface{ Stated(body []byte) }
+
+type replacing interface{ Replaces() error }
+
+func state(entity any, body []byte) {
+	if e, ok := entity.(stated); ok {
+		e.Stated(body)
+	}
 }
 
 // Completely replaces an entity for given `id`.
@@ -534,10 +547,17 @@ func (r Rest) update(c *zip.Ctx) error {
 	// Preserve original key
 	entity.SetKey(key)
 
+	if e, ok := any(entity).(replacing); ok {
+		if err := e.Replaces(); err != nil {
+			return r.Fail(c, 500, "Failed to read "+r.Kind, err)
+		}
+	}
+
 	// Decode response body to create new entity
 	if err := json.DecodeBytes(c.Body(), entity); err != nil {
 		return r.Fail(c, 400, "Failed decode request body", err)
 	}
+	state(entity, c.Body())
 
 	// Replace whatever was in the datastore with our new updated entity
 	if err := entity.Update(); err != nil {
@@ -563,6 +583,7 @@ func (r Rest) patch(c *zip.Ctx) error {
 	if err := json.DecodeBytes(c.Body(), entity); err != nil {
 		return r.Fail(c, 400, "Failed decode request body", err)
 	}
+	state(entity, c.Body())
 
 	if err := entity.Update(); err != nil {
 		return r.Fail(c, 500, "Failed to update "+r.Kind, err)

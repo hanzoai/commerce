@@ -3,6 +3,7 @@ package variant
 import (
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/models/stockledger"
 	"hanzo.ai/commerce/models/types/productcachedvalues"
 	"hanzo.ai/commerce/util/val"
 	"hanzo.ai/orm"
@@ -72,6 +73,33 @@ func (v *Variant) Validator() *val.Validator {
 	// 	})
 	// }
 	// return errs
+}
+
+// Save keeps the fact that a variant with stock is counted, however it was
+// written.
+func (v *Variant) Save() ([]datastore.Property, error) {
+	if v.Inventory > 0 && v.StockPolicy != stockledger.MadeToOrder {
+		v.StockLedger = stockledger.Track(v.StockLedger)
+	}
+	return datastore.SaveStruct(v)
+}
+
+// Stated counts the stock a written body names, zero included.
+func (v *Variant) Stated(body []byte) {
+	if stockledger.Stated(body) {
+		v.StockLedger = stockledger.Track(v.StockLedger)
+	}
+}
+
+// Replaces keeps what the server holds of the stored record a new body replaces:
+// the stock held for checkouts, and that the stock is counted.
+func (v *Variant) Replaces() error {
+	was := New(v.Datastore())
+	if err := was.Get(v.Key()); err != nil {
+		return err
+	}
+	v.StockLedger = was.StockLedger
+	return nil
 }
 
 func (v *Variant) Defaults() {

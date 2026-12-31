@@ -6,6 +6,7 @@ import (
 
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/models/mixin"
+	"hanzo.ai/commerce/models/stockledger"
 	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/models/types/productcachedvalues"
 	"hanzo.ai/commerce/models/types/refs"
@@ -180,9 +181,30 @@ func (p *Product) Save() ([]datastore.Property, error) {
 	p.Metadata_ = string(json.EncodeBytes(&p.Metadata))
 	p.Variants_ = string(json.EncodeBytes(&p.Variants))
 	p.Options_ = string(json.Encode(&p.Options))
+	if p.Inventory > 0 && p.StockPolicy != stockledger.MadeToOrder {
+		p.StockLedger = stockledger.Track(p.StockLedger)
+	}
 
 	// Save properties
 	return datastore.SaveStruct(p)
+}
+
+// Stated counts the stock a written body names, zero included.
+func (p *Product) Stated(body []byte) {
+	if stockledger.Stated(body) {
+		p.StockLedger = stockledger.Track(p.StockLedger)
+	}
+}
+
+// Replaces keeps what the server holds of the stored record a new body replaces:
+// the stock held for checkouts, and that the stock is counted.
+func (p *Product) Replaces() error {
+	was := New(p.Datastore())
+	if err := was.Get(p.Key()); err != nil {
+		return err
+	}
+	p.StockLedger = was.StockLedger
+	return nil
 }
 
 func (p Product) DisplayName() string {
