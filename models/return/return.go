@@ -72,7 +72,9 @@ func (c *Return) Load(ps []datastore.Property) (err error) {
 	}
 
 	// Ensure we're initialized
-	c.Defaults()
+	if ps != nil {
+		c.Defaults()
+	}
 
 	// Load supported properties
 	if err = datastore.LoadStruct(c, ps); err != nil {

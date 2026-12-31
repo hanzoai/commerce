@@ -22,6 +22,7 @@ import (
 	"math/rand/v2"
 	"reflect"
 	"time"
+	"unsafe"
 
 	"hanzo.ai/commerce/datastore"
 	dskey "hanzo.ai/commerce/datastore/key"
@@ -61,6 +62,43 @@ func (b *Model[T]) Id() string {
 }
 
 // --- Initialization ---
+
+// Preset gives a model about to be read the defaults of a new one, so that a
+// field the stored row does not have takes its default and a field it has keeps
+// its stored value, zero included. The store calls it before decoding.
+func (b *Model[T]) Preset() {
+	fresh := new(T)
+	m := (*Model[T])(unsafe.Pointer(fresh))
+	m.ds = datastore.New(context.Background())
+	m.Model.Init(NewDatastoreAdapter(m.ds))
+	orm.ApplyDefaults(fresh)
+	preset(reflect.ValueOf(b.self()).Elem(), reflect.ValueOf(fresh).Elem())
+}
+
+// preset copies every default into a field still at its zero. A key is a place,
+// not a value, and stays with the record that has one.
+func preset(into, from reflect.Value) {
+	for i := range into.NumField() {
+		f, d := into.Field(i), from.Field(i)
+		if !f.CanSet() || f.Kind() == reflect.Interface || f.Kind() == reflect.Func {
+			continue
+		}
+		if f.Kind() == reflect.Struct && exported(f.Type()) {
+			preset(f, d)
+		} else if f.IsZero() {
+			f.Set(d)
+		}
+	}
+}
+
+func exported(t reflect.Type) bool {
+	for i := range t.NumField() {
+		if t.Field(i).IsExported() {
+			return true
+		}
+	}
+	return false
+}
 
 // Init wires the bridge to a commerce datastore.
 // Creates an ORM adapter, initializes the orm.Model, and applies defaults: all

@@ -691,8 +691,12 @@ func isEmptyValue(v reflect.Value) bool {
 func unmarshalForDB(data []byte, dst any) error {
 	v := dbDeref(reflect.ValueOf(dst))
 	if !v.IsValid() || v.Kind() != reflect.Struct {
-		var m map[string]json.RawMessage
-		return json.Unmarshal(data, &m)
+		// A row read into a map is the row.
+		return json.Unmarshal(data, dst)
+	}
+
+	if p, ok := dst.(interface{ Preset() }); ok {
+		p.Preset()
 	}
 
 	item := decoderPool.Get().(*decoderPoolItem)

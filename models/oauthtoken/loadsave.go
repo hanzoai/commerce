@@ -6,7 +6,9 @@ import (
 
 func (t *Token) Load(properties []datastore.Property) error {
 	// Ensure we're initialized
-	t.Defaults()
+	if properties != nil {
+		t.Defaults()
+	}
 
 	// Load supported properties
 	err := datastore.LoadStruct(t, properties)

@@ -55,7 +55,9 @@ func (l *InventoryLevel) Load(ps []datastore.Property) (err error) {
 	}
 
 	// Ensure we're initialized
-	l.Defaults()
+	if ps != nil {
+		l.Defaults()
+	}
 
 	// Load supported properties
 	if err = datastore.LoadStruct(l, ps); err != nil {
