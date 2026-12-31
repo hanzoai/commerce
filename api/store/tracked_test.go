@@ -73,14 +73,18 @@ func TestAHandMadeCountIsStoredAndOldStockIsTrackedOnce(t *testing.T) {
 	}
 	old("OLD-SOLD", 1)
 	old("OLD-NONE", 0)
-	first, err := TrackStock(db)
+	dry, err := TrackStock(db, false)
+	if err != nil || !slices.Equal(dry.Counted, []string{"OLD-SOLD"}) {
+		t.Fatalf("dry run: %+v %v", dry, err)
+	}
+	first, err := TrackStock(db, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(first.Counted, []string{"OLD-SOLD"}) || !slices.Equal(first.Undecided, []string{"OLD-NONE"}) {
-		t.Fatalf("first run: %+v", first)
+		t.Fatalf("first run changed by the dry run: %+v", first)
 	}
-	again, err := TrackStock(db)
+	again, err := TrackStock(db, true)
 	if err != nil || len(again.Counted) != 0 {
 		t.Fatalf("second run: %+v %v", again, err)
 	}

@@ -27,8 +27,8 @@ type Tracking struct {
 // records are counted. A record that names a policy, or is already marked, is
 // left alone. It was counted if it has stock, if checkouts held or sold from its
 // ledger, or if an inventory level exists for its sku. Running it again changes
-// nothing.
-func TrackStock(db *datastore.Datastore) (Tracking, error) {
+// nothing. With apply false it only reports what it would mark.
+func TrackStock(db *datastore.Datastore, apply bool) (Tracking, error) {
 	var out Tracking
 	levelled := map[string]bool{}
 	items := make([]*inventory.InventoryItem, 0)
@@ -61,6 +61,10 @@ func TrackStock(db *datastore.Datastore) (Tracking, error) {
 			}
 			if stock <= 0 && len(l.Holds) == 0 && len(l.Sold) == 0 && !levelled[sku] {
 				out.Undecided = append(out.Undecided, sku)
+				return nil
+			}
+			if !apply {
+				out.Counted = append(out.Counted, sku)
 				return nil
 			}
 			*ledger = stockledger.Track(*ledger)
@@ -108,6 +112,8 @@ func TrackStock(db *datastore.Datastore) (Tracking, error) {
 			failed = append(failed, fmt.Errorf("product %s: %w", row.Id_, err))
 		}
 	}
-	InvalidateStoreCatalogCache("")
+	if apply {
+		InvalidateStoreCatalogCache("")
+	}
 	return out, errors.Join(failed...)
 }
