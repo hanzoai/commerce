@@ -85,7 +85,9 @@ const pick = (page, value) =>
     () =>
       page.evaluate((v) => {
         const all = [...document.querySelectorAll('[data-testid="option-button"]')]
-        const found = v ? all.find((b) => b.textContent.trim().startsWith(v)) : all[0]
+        const found = v
+          ? all.find((b) => b.textContent.trim().startsWith(v))
+          : all.find((b) => !["soldOut", "unavailable"].includes(b.dataset.state))
         found?.click()
         return !!found
       }, value),
@@ -497,6 +499,8 @@ await step("(o3) a part with finishes: picking one changes the price, a sold-out
   const two = shopFile().products.find((p) => p.variants.length > 1 && p.variants.every((v) => v.stock > 0))
   await page.goto(`${BASE}/ie/products/${two.handle}`)
   await see(page, "add-product-button")
+  // Both finishes are still offered, after the sales this journey made.
+  must((await has(page, '[data-testid="option-button"][data-state="unavailable"]')) === 0, "a finish stopped being offered")
   await shot("A part with two finishes and pictures")
   must((await has(page, '[data-testid="option-button"]')) > 0, "no finish can be chosen: the part has two variants and no options")
   await pick(page, "Matte")
