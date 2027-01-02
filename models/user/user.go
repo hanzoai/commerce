@@ -156,6 +156,10 @@ func (u *User) Load(ps []datastore.Property) (err error) {
 	return
 }
 
+// Replaces starts a whole replacement from the stored record, so the fields no
+// caller can read or send survive it.
+func (u *User) Replaces() error { return u.Get(u.Key()) }
+
 func (u *User) Save() (ps []datastore.Property, err error) {
 	// Serialize unsupported properties
 	u.Metadata_ = string(json.EncodeBytes(&u.Metadata))

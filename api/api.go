@@ -186,12 +186,18 @@ func Route(api, billing *zip.Group) {
 	planApi.AdminRoute(api, billingApi.SeedRows, adminRequired)
 
 	// Hanzo APIs, using default namespace (internal use only)
-	organizationApi.Route(api, tokenRequired)
+	platform := func(c *zip.Ctx) error {
+		if !middleware.RequirePlatformAdmin(c) {
+			return nil
+		}
+		return c.Next()
+	}
+	organizationApi.Route(api, tokenRequired, platform)
 
 	user := rest.New(user.User{})
 	user.DefaultNamespace = true
 	user.Prefix = "/c/"
-	user.Route(api, tokenRequired)
+	user.Route(api, tokenRequired, platform)
 
 	searchApi.Route(api, tokenRequired)
 

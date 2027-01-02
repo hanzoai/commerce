@@ -131,6 +131,8 @@ func TestStandaloneSignInReachesStaffAndShopperRoutes(t *testing.T) {
 		{"shopper", shopper, "/v1/commerce/store/products", true},
 		{"shopper", shopper, "/v1/commerce/order", false},
 		{"shopper", shopper, "/v1/commerce/c/organization", false},
+		{"staff", staff, "/v1/commerce/c/organization", false},
+		{"staff", staff, "/v1/commerce/c/user", false},
 		{"staff", staff, "/v1/commerce/store/customers/me", false},
 		{"nobody", "", "/v1/commerce/order", false},
 		{"nobody", "", "/v1/commerce/store/customers/me", false},

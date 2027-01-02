@@ -19,10 +19,10 @@ type AccessTokens struct {
 	Entity Entity `json:"-" datastore:"-"`
 
 	// JWT secret (persisted for token verification)
-	SecretKey []byte `json:"secretKey,omitempty"`
+	SecretKey []byte `json:"-"`
 
 	// UseTokenId as JWT "jti" param, randomly generate upon generating a new key to expire all existing keys
-	Tokens []accesstoken.AccessToken `json:"tokens,omitempty"`
+	Tokens []accesstoken.AccessToken `json:"-"`
 }
 
 func (at *AccessTokens) Init(e Entity) {

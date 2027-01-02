@@ -236,6 +236,10 @@ func (o *Organization) Load(ps []datastore.Property) (err error) {
 	return err
 }
 
+// Replaces starts a whole replacement from the stored record, so the fields no
+// caller can read or send survive it.
+func (o *Organization) Replaces() error { return o.Get(o.Key()) }
+
 func (o *Organization) Save() (ps []datastore.Property, err error) {
 	// Serialize unsupported properties
 	o.Integrations_ = string(json.EncodeBytes(o.Integrations))
