@@ -56,7 +56,7 @@ require (
 	hanzo.ai/cek v0.2.12
 	hanzo.ai/decimal v0.1.3
 	hanzo.ai/kms/sdk/go v1.1.10
-	hanzo.ai/kv/v10 v10.1.0
+	hanzo.ai/kv v1.0.0
 	hanzo.ai/money v0.2.6
 	hanzo.ai/namespace v1.2.1
 	hanzo.ai/orm v0.6.46

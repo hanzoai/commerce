@@ -4,7 +4,7 @@
 // the distributed lock. By DEFAULT it is served by hanzo/base — a per-org/user
 // embedded SQLite store, so commerce runs WITHOUT any external datastore. When
 // KV_URL is set, the SAME client is instead backed by an external Hanzo KV
-// instance (hanzo.ai/kv/v10 — brand-correct, NOT raw go-redis), selected
+// instance (hanzo.ai/kv — brand-correct, NOT raw go-redis), selected
 // at construction. The method set the rest of commerce consumes (Get/Set/Delete/
 // Exists/Health/Close plus the SetNX-family the distributed lock builds on) is
 // identical either way, so nothing downstream knows or cares which backend is
@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	kv "hanzo.ai/kv/v10"
+	kv "hanzo.ai/kv"
 	"hanzo.ai/commerce/store"
 )
 
