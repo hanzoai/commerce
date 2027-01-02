@@ -83,9 +83,9 @@ func TestPublishableKey(t *testing.T) {
 		}
 	}
 
-	// An old token is refused on a live shop's host.
+	// An old token, and no credential at all, are refused on a live shop's host.
 	for name, app := range map[string]*zip.App{"gate": shop, "token": catalog} {
-		for _, headers := range []map[string]string{{"Authorization": "Bearer old-token"}} {
+		for _, headers := range []map[string]string{nil, {"Authorization": "Bearer old-token"}} {
 			if code := doGateReq(t, app, nethttp.MethodGet, "carbon.hanzo.app", headers); code != nethttp.StatusUnauthorized {
 				t.Fatalf("%s %v: %d", name, headers, code)
 			}
