@@ -9,6 +9,7 @@ import (
 	"hanzo.ai/commerce/models/fixtures"
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/util/test/ae"
+	"hanzo.ai/commerce/util/test/tokens"
 	"hanzo.ai/commerce/util/test/zipclient"
 	"hanzo.ai/commerce/util/zipctx"
 
@@ -40,6 +41,7 @@ var _ = BeforeSuite(func() {
 	// Admit the org through the billing paywall; without it every request here
 	// gets 402 subscription_required.
 	fixtures.ProSubscription(c)
+	tokens.Add(org)
 	accessToken, _ := org.GetTokenByName("test-secret-key")
 	org.MustUpdate()
 

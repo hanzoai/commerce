@@ -3,7 +3,6 @@ package organization
 import (
 	"context"
 	"errors"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -17,23 +16,17 @@ import (
 
 // A storefront key is an org's Published-only read key, one for each application
 // that serves a storefront of it. The application with no name is the org's
-// first, the key named "storefront".
+// first, the key named "storefront". No new keys are issued: a storefront uses
+// an IAM publishable key. Held keys are honoured until revoked.
 //
-// Which key an application holds is a record of its own, written only by
-// MintStorefrontKey and RevokeStorefrontKey. The org record does not hold it,
-// so saving an org, from however stale a copy and on whichever server, can
-// neither bring a revoked key back nor end a new one. A key minted before these
-// records is still in the org's Tokens and counts until its application is
-// minted or revoked.
+// Which key an application holds is a record of its own. The org record does not
+// hold it, so saving an org, from however stale a copy and on whichever server,
+// can neither bring a revoked key back nor end a newer one. A key older than
+// these records is in the org's Tokens and counts until it is revoked.
 const storefrontKey = "storefront"
-
-var applicationName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 
 // ErrNoStorefrontKey means the application holds no key.
 var ErrNoStorefrontKey = errors.New("organization: no storefront key for this application")
-
-// ErrApplicationName means an application name is not a lower-case slug.
-var ErrApplicationName = errors.New("organization: application must be a lower-case slug")
 
 func init() { orm.Register[StorefrontKey]("storefront-key") }
 
@@ -87,24 +80,6 @@ func (o *Organization) record(application string) (*StorefrontKey, bool, error) 
 		return nil, false, err
 	}
 	return k, true, k.SetKey(key)
-}
-
-// MintStorefrontKey gives an application a new key, ending its previous one.
-func (o *Organization) MintStorefrontKey(application string) (string, error) {
-	if application != "" && !applicationName.MatchString(application) {
-		return "", ErrApplicationName
-	}
-	k, _, err := o.record(application)
-	if err != nil {
-		return "", err
-	}
-	tok := accesstoken.New(keyName(application), o.Id(), permission.Published)
-	tok.Encode(o.SecretKey)
-	k.JTI = tok.JTI
-	if err := k.Put(); err != nil {
-		return "", err
-	}
-	return tok.String, nil
 }
 
 // RevokeStorefrontKey ends an application's key.

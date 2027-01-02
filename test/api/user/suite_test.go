@@ -10,6 +10,7 @@ import (
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/util/nscontext"
 	"hanzo.ai/commerce/util/test/ae"
+	"hanzo.ai/commerce/util/test/tokens"
 	"hanzo.ai/commerce/util/test/zipclient"
 	"hanzo.ai/commerce/util/zipctx"
 
@@ -38,6 +39,7 @@ var _ = BeforeSuite(func() {
 
 	// Run default fixtures to setup organization and default store
 	org = fixtures.Organization(c).(*organization.Organization)
+	tokens.Add(org)
 	accessToken, _ := org.GetTokenByName("test-secret-key")
 	org.MustUpdate()
 

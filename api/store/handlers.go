@@ -57,12 +57,8 @@ func route(router *zip.Group, withStorefront bool, args ...zip.Handler) {
 	access := append(append([]zip.Handler{}, args...), getAccess)
 	api.GET("/access", access...)
 
-	// Mint the org's least-privilege Published storefront read key (design
-	// path b). Admin-gated + org-bound; the returned token is stored in KMS and
-	// injected as HANZO_COMMERCE_STOREFRONT_TOKEN on the storefront.
-	// One key per application of the org; see token.go.
+	// The applications holding a storefront key, and revoking one; see token.go.
 	keys := middleware.TokenRequired(permission.Admin, permission.WriteStore)
-	api.POST("/token", keys, namespaced, mintStorefrontToken)
 	api.GET("/token", keys, namespaced, listStorefrontTokens)
 	api.DELETE("/token", keys, namespaced, revokeStorefrontToken)
 

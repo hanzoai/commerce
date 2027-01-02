@@ -331,7 +331,6 @@ func TestPublicStorefrontUnauthenticatedReadsAndAuthBoundaries(t *testing.T) {
 		{http.MethodGet, "/store/access", ""},
 		{http.MethodGet, "/store/" + carbonStore.Id() + "/listing", ""},
 		{http.MethodPost, "/store", `{"name":"Hack"}`},
-		{http.MethodPost, "/store/token", ""},
 		{http.MethodPut, "/store/" + carbonStore.Id() + "/listing/g80-carbon-front-lip", `{"name":"Hack"}`},
 		{http.MethodDelete, "/store/" + carbonStore.Id() + "/listing/g80-carbon-front-lip", ""},
 	}

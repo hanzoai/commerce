@@ -14,6 +14,7 @@ import (
 	"hanzo.ai/commerce/models/user"
 	"hanzo.ai/commerce/models/wallet"
 	"hanzo.ai/commerce/util/nscontext"
+	"hanzo.ai/commerce/util/test/tokens"
 	"hanzo.ai/commerce/util/zipctx"
 
 	//"hanzo.ai/commerce/log"
@@ -59,6 +60,7 @@ var _ = BeforeSuite(func() {
 	organizationApi.Route(cl.Router, adminRequired)
 
 	// Create organization for tests, accessToken
+	tokens.Add(org)
 	accessToken, _ := org.GetTokenByName("test-secret-key")
 	err := org.Put()
 	Expect(err).NotTo(HaveOccurred())

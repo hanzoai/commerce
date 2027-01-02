@@ -117,24 +117,18 @@ three ways to spell one:
 - **`COMMERCE_SERVICE_TOKEN`** — ONE global platform machine identity (the
   cloud→commerce S2S dispatch). Checked FIRST in `TokenRequired`, ahead of the IAM
   branch, so an S2S call never meets the per-user scope gate.
-- **Published storefront token** — a PER-ORG machine credential, one for each
-  application of the org that serves a storefront, managed by an org admin at
-  `/v1/store/token?application=<slug>` (POST mints or replaces that one, GET lists
-  applications, DELETE revokes; no application is the org's first key, named
-  `storefront`). Which key an application holds is its own `storefront-key`
-  record, written only by mint and revoke, so saving an org cannot touch it.
-  Consumed as `HANZO_COMMERCE_STOREFRONT_TOKEN`. Org-bound, Published scope only,
-  NOT bound to a store: an org's stores share its catalogue. A revoked key counts
-  as no key: on the org's own verified host the anonymous visitor can still read
-  the catalogue and fill and complete baskets, with the revoked key or without
-  any. Not built: a rate limit per key, a cap on the number of applications.
+- **Stored access tokens** — Commerce issues no token, signing key or secret: a
+  storefront uses an IAM publishable key, a program an IAM service account. Tokens
+  already stored are still verified (`GetWithAccessToken` → `Verify`) because live
+  storefronts hold them. A storefront key is listed and revoked at
+  `/v1/store/token?application=<slug>` (no application is the org's first, named
+  `storefront`); there is no route that issues one. A revoked key counts as no
+  key: on the org's own verified host an anonymous visitor can still read the
+  catalogue and fill and complete baskets.
 
-That third one rides the legacy per-org access-token path in
-`middleware/accesstoken.go` — `GetWithAccessToken` → `tok.Verify(org.SecretKey)` →
-`tok.Permissions` → `org.Live`. It LOOKS like dead duplication and is not: delete
-it and every storefront's checkout stops authenticating. IAM does not currently
-issue per-org, org-admin-mintable, revocable scoped keys, so folding this into IAM
-is a migration that needs that capability first — not a cleanup.
+The stored-token path in `middleware/accesstoken.go` goes when no caller holds
+one. First IAM publishable keys must be accepted on the storefront routes, and
+each holder moved to one or to an IAM service account.
 
 ## Shopify sells: one owner per field
 
@@ -516,7 +510,7 @@ Security invariants (do not regress):
   (`catalogPrice`); the client `unitPrice` is ignored. Emits `checkout.started`.
 
 The legitimate storefront BFF (server-side, holds the service token or the
-per-org Published storefront token — mint via `POST /v1/store/token`)
+per-org stored storefront key)
 is the ONE reachable checkout entry. A browser must never call this endpoint
 directly with a client-chosen org.
 
@@ -3028,17 +3022,7 @@ three ways to spell one:
 - **`COMMERCE_SERVICE_TOKEN`** — ONE global platform machine identity (the
   cloud→commerce S2S dispatch). Checked FIRST in `TokenRequired`, ahead of the IAM
   branch, so an S2S call never meets the per-user scope gate.
-- **Published storefront token** — a PER-ORG machine credential, minted by an org
-  admin via `POST /v1/store/token` (`org.AddToken("storefront",
-  permission.Published)`) and consumed as `HANZO_COMMERCE_STOREFRONT_TOKEN` by the
-  storefront BFF. Org-bound, scoped, revocable by re-minting.
-
-That third one rides the legacy per-org access-token path in
-`middleware/accesstoken.go` — `GetWithAccessToken` → `tok.Verify(org.SecretKey)` →
-`tok.Permissions` → `org.Live`. It LOOKS like dead duplication and is not: delete
-it and every storefront's checkout stops authenticating. IAM does not currently
-issue per-org, org-admin-mintable, revocable scoped keys, so folding this into IAM
-is a migration that needs that capability first — not a cleanup.
+- **Stored access tokens** — verified, never issued; see "Stored access tokens" above.
 
 ## Multi-Tenancy
 
@@ -3376,7 +3360,7 @@ Security invariants (do not regress):
   (`catalogPrice`); the client `unitPrice` is ignored. Emits `checkout.started`.
 
 The legitimate storefront BFF (server-side, holds the service token or the
-per-org Published storefront token — mint via `POST /v1/store/token`)
+per-org stored storefront key)
 is the ONE reachable checkout entry. A browser must never call this endpoint
 directly with a client-chosen org.
 

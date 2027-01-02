@@ -13,7 +13,8 @@ var ErrorExpiredToken = errors.New("This token is expired")
 var TokenNotFound = errors.New("Token not found")
 var TokenNotFoundByName = errors.New("Token not found by name")
 
-// AccessTokens is a mixin for securing objects with an AccessTokens
+// AccessTokens holds the access tokens an organization was given before sign-in
+// moved to Hanzo IAM. They are still verified; none are issued.
 type AccessTokens struct {
 	// Entity is a struct with a Entity mixin
 	Entity Entity `json:"-" datastore:"-"`
@@ -21,7 +22,7 @@ type AccessTokens struct {
 	// JWT secret (persisted for token verification)
 	SecretKey []byte `json:"-"`
 
-	// UseTokenId as JWT "jti" param, randomly generate upon generating a new key to expire all existing keys
+	// A token is honoured while its name, id and permissions match one stored here.
 	Tokens []accesstoken.AccessToken `json:"-"`
 }
 
@@ -29,8 +30,8 @@ func (at *AccessTokens) Init(e Entity) {
 	at.Entity = e
 }
 
+// AddToken signs and appends a token. Only tests call it, to build stored rows.
 func (at *AccessTokens) AddToken(name string, permissions bit.Mask) string {
-	// Generate a new TokenId to invalidate previous key
 	tok := accesstoken.New(name, at.Entity.Id(), permissions)
 	tok.Encode(at.SecretKey)
 
@@ -59,14 +60,6 @@ func (at *AccessTokens) GetTokenByName(name string) (*accesstoken.AccessToken, e
 
 	log.Warn("Token not found by name '%s'", name)
 	return nil, TokenNotFoundByName
-}
-
-func (at *AccessTokens) MustGetTokenByName(name string) *accesstoken.AccessToken {
-	tok, err := at.GetTokenByName(name)
-	if err != nil {
-		panic(err)
-	}
-	return tok
 }
 
 func (at *AccessTokens) GetToken(accessToken string) (*accesstoken.AccessToken, error) {
@@ -117,10 +110,6 @@ func (at *AccessTokens) RemoveToken(name string) {
 	}
 
 	at.Tokens = tokens
-}
-
-func (at *AccessTokens) ClearTokens() {
-	at.Tokens = make([]accesstoken.AccessToken, 0)
 }
 
 func (at *AccessTokens) GetWithAccessToken(accessToken string) (*accesstoken.AccessToken, error) {

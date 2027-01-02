@@ -18,6 +18,7 @@ import (
 	"hanzo.ai/commerce/models/types/georate"
 	"hanzo.ai/commerce/util/permission"
 	"hanzo.ai/commerce/util/test/ae"
+	"hanzo.ai/commerce/util/test/tokens"
 	"hanzo.ai/commerce/util/test/zipclient"
 	"hanzo.ai/commerce/util/zipctx"
 
@@ -59,6 +60,7 @@ var _ = BeforeSuite(func() {
 	libraryApi.Route(cl.Router, publishedRequired)
 
 	// Create organization for tests, accessToken
+	tokens.Add(org)
 	accessToken, _ := org.GetTokenByName("test-published-key")
 	err = org.Put()
 	Expect(err).NotTo(HaveOccurred())

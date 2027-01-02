@@ -9,6 +9,7 @@ import (
 	"hanzo.ai/commerce/models/fixtures"
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/util/test/ae"
+	"hanzo.ai/commerce/util/test/tokens"
 	"hanzo.ai/commerce/util/test/zipclient"
 	"hanzo.ai/commerce/util/zipctx"
 
@@ -41,6 +42,7 @@ var _ = BeforeSuite(func() {
 	// this suite gets 402 subscription_required — the gate doing its job, not
 	// a fault in the test.
 	fixtures.ProSubscription(c)
+	tokens.Add(org)
 	accessToken, _ := org.GetTokenByName("test-secret-key")
 	org.MustUpdate()
 

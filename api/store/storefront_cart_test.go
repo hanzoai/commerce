@@ -720,7 +720,6 @@ func TestStorefrontCart_NegativeAuthzNoStorePatchingAuthority(t *testing.T) {
 				{http.MethodPost, "/store/" + storeID, `{"name":"Pwned"}`, true},
 				{http.MethodPost, "/store", `{"name":"Rogue Store"}`, false},
 				{http.MethodDelete, "/store/" + storeID, "", false},
-				{http.MethodPost, "/store/token", "", false},
 				{http.MethodPatch, "/store/" + storeID + "/listing/lip", `{"sku":"PWNED"}`, false},
 				{http.MethodPut, "/store/" + storeID + "/listing/lip", `{"sku":"PWNED"}`, false},
 				{http.MethodPost, "/store/" + storeID + "/listing/lip", `{"sku":"PWNED"}`, false},
