@@ -138,7 +138,11 @@ func TestFieldPathLegitimateNamesStillWork(t *testing.T) {
 	} {
 		q := d.Query("thing").Order(field).(*sqliteQuery)
 		sql, _ := q.buildSQL()
-		if !strings.Contains(sql, "'$."+want+"') ASC") {
+		if field == "__key__" {
+			if !strings.Contains(sql, "ORDER BY id ASC") {
+				t.Errorf("Order(%q) should sort by physical id ASC, SQL = %s", field, sql)
+			}
+		} else if !strings.Contains(sql, "'$."+want+"') ASC") {
 			t.Errorf("Order(%q) should sort by %q ASC, SQL = %s", field, want, sql)
 		}
 

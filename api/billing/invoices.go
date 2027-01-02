@@ -13,6 +13,7 @@ import (
 
 	"hanzo.ai/commerce/billing/engine"
 	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/db"
 	"hanzo.ai/commerce/log"
 	"hanzo.ai/commerce/middleware"
 	"hanzo.ai/commerce/models/billinginvoice"
@@ -120,7 +121,7 @@ func ListInvoices(ctx context.Context, org *organization.Organization, userID, s
 	if clientRef != "" {
 		q = q.Filter("ClientRef=", clientRef)
 	}
-	q = q.Order("-CreatedAt").Limit(limit).Offset(offset)
+	q = q.Order("-CreatedAt").Order("-__key__").Limit(limit).Offset(offset)
 
 	invoices := make([]*billinginvoice.BillingInvoice, 0)
 	if _, err := q.GetAll(&invoices); err != nil {
@@ -132,6 +133,121 @@ func ListInvoices(ctx context.Context, org *organization.Organization, userID, s
 		items = append(items, invoiceResponse(inv))
 	}
 	return items, nil
+}
+
+// PageCursorKeyset encodes a keyset cursor targeting (-CreatedAt, -__key__)
+// so deep invoice pages seek directly via idx_entities_tenant_kind_created_id
+// without scanning skipped OFFSET rows. The timestamp preserves its stored
+// RFC3339Nano wire representation (matching time.Time.MarshalJSON) and rowID is
+// the physical _entities.id key.
+func PageCursorKeyset(createdAt time.Time, rowID string) string {
+	tok := "ks:" + createdAt.Format(time.RFC3339Nano) + "|" + rowID
+	return base64.RawURLEncoding.EncodeToString([]byte(tok))
+}
+
+func physicalKeyID(k interface {
+	StringID() string
+	IntID() int64
+}) string {
+	if k == nil {
+		return ""
+	}
+	if s := k.StringID(); s != "" {
+		return s
+	}
+	if n := k.IntID(); n != 0 {
+		return strconv.FormatInt(n, 10)
+	}
+	return ""
+}
+
+// ListInvoicesPage lists one page of billing invoices using limit+1 lookahead
+// and either a keyset cursor (preferred, O(1) index seek) or a legacy numeric
+// offset cursor (retained for seamless rolling upgrades).
+func ListInvoicesPage(ctx context.Context, org *organization.Organization, userID, status, subscriptionID, clientRef string, limit int, cursor string) ([]Invoice, string, error) {
+	if org == nil {
+		return nil, "", fmt.Errorf("invoices: %w", errNoOrg)
+	}
+	effLimit, _ := PageParams(limit, 0)
+	var (
+		offset    int
+		keysetCur db.Cursor
+	)
+	if cursor != "" {
+		raw, err := base64.RawURLEncoding.DecodeString(cursor)
+		if err != nil {
+			return nil, "", fmt.Errorf("invoices: cursor does not decode: %w", err)
+		}
+		tok := string(raw)
+		if strings.HasPrefix(tok, "ks:") {
+			c, cerr := db.DecodeCursor(tok)
+			if cerr != nil {
+				return nil, "", fmt.Errorf("invoices: invalid keyset cursor: %w", cerr)
+			}
+			keysetCur = c
+		} else {
+			off, perr := strconv.Atoi(tok)
+			if perr != nil || off < 0 {
+				return nil, "", fmt.Errorf("invoices: cursor names no row position")
+			}
+			offset = off
+		}
+	}
+
+	store := datastore.New(org.Namespaced(ctx))
+	q := billinginvoice.Query(store)
+	if userID != "" {
+		q = q.Filter("UserId=", userID)
+	}
+	if status != "" {
+		q = q.Filter("Status=", status)
+	}
+	if subscriptionID != "" {
+		q = q.Filter("SubscriptionId=", subscriptionID)
+	}
+	if clientRef != "" {
+		q = q.Filter("ClientRef=", clientRef)
+	}
+	q = q.Order("-CreatedAt").Order("-__key__").Limit(effLimit + 1)
+	if keysetCur != nil {
+		q = q.Start(keysetCur)
+	} else if offset > 0 {
+		q = q.Offset(offset)
+	}
+
+	invoices := make([]*billinginvoice.BillingInvoice, 0, effLimit+1)
+	keys, err := q.GetAll(&invoices)
+	if err != nil {
+		return nil, "", err
+	}
+
+	hasMore := len(invoices) > effLimit
+	if hasMore {
+		invoices = invoices[:effLimit]
+		if len(keys) > effLimit {
+			keys = keys[:effLimit]
+		}
+	}
+
+	items := make([]Invoice, 0, len(invoices))
+	for _, inv := range invoices {
+		items = append(items, invoiceResponse(inv))
+	}
+
+	nextCursor := ""
+	if hasMore && len(invoices) > 0 {
+		lastInv := invoices[len(invoices)-1]
+		var lastPhysID string
+		if len(keys) == len(invoices) {
+			lastPhysID = physicalKeyID(keys[len(keys)-1])
+		}
+		if !lastInv.CreatedAt.IsZero() && lastPhysID != "" {
+			nextCursor = PageCursorKeyset(lastInv.CreatedAt, lastPhysID)
+		} else {
+			nextCursor = PageCursor(offset + len(items))
+		}
+	}
+	return items, nextCursor, nil
 }
 
 // Invoice page shape: one answer holds at most InvoicePageMax rows, and a
@@ -201,26 +317,25 @@ func ListBillingInvoices(c *zip.Ctx) error {
 	if s := c.Query("limit"); s != "" {
 		limit, _ = strconv.Atoi(s) // a malformed limit is the default, not a 500
 	}
-	offset, err := PageOffset(c.Query("cursor"))
-	if err != nil {
-		return http.Fail(c, 400, "failed to list invoices", err)
-	}
+	rawCursor := strings.TrimSpace(c.Query("cursor"))
 
-	items, err := ListInvoices(c.Context(), org,
+	items, nextCursor, err := ListInvoicesPage(c.Context(), org,
 		strings.TrimSpace(c.Query("userId")),
 		strings.TrimSpace(c.Query("status")),
 		strings.TrimSpace(c.Query("subscriptionId")),
 		strings.TrimSpace(c.Query("clientRef")),
-		limit, offset)
+		limit, rawCursor)
 	if err != nil {
+		if strings.Contains(err.Error(), "cursor") {
+			return http.Fail(c, 400, "failed to list invoices", err)
+		}
 		log.Error("Failed to list invoices: %v", err, c)
 		return http.Fail(c, 500, "failed to list invoices", err)
 	}
 
 	resp := map[string]any{"invoices": items, "count": len(items)}
-	// A full page is the only shape that may hold a next page.
-	if eff, _ := PageParams(limit, offset); len(items) == eff {
-		resp["cursor"] = PageCursor(offset + eff)
+	if nextCursor != "" {
+		resp["cursor"] = nextCursor
 	}
 	return c.JSON(200, resp)
 }

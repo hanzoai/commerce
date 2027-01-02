@@ -396,6 +396,7 @@ func (db *PostgresDB) schemaDDL() []string {
 		db.q(`CREATE INDEX IF NOT EXISTS idx_entities_tenant ON _entities(tenant_id)`),
 		`CREATE INDEX IF NOT EXISTS idx_entities_parent ON _entities(parent_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_entities_deleted ON _entities(deleted)`,
+		db.q(`CREATE INDEX IF NOT EXISTS idx_entities_tenant_kind_created_id ON _entities (tenant_id, kind, (data->>'createdAt') DESC, id DESC) WHERE deleted = FALSE`),
 		`CREATE INDEX IF NOT EXISTS idx_entities_data ON _entities USING GIN (data)`,
 
 		// The named-counter table. See db.Sequencer.

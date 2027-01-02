@@ -184,9 +184,17 @@ func (q *sqliteQuery) Ancestor(ancestor Key) Query {
 
 // Start sets the cursor to start from
 func (q *sqliteQuery) Start(cursor Cursor) Query {
+	if cursor == nil {
+		return q
+	}
 	newQ := q.clone()
-	if c, ok := cursor.(*sqliteCursor); ok {
-		newQ.startCursor = c
+	if c := parseCursorToken(cursor); c != nil {
+		if c.keyset {
+			newQ.startCursor = c
+			newQ.offset = 0
+		} else if c.offset > 0 {
+			newQ.offset = c.offset
+		}
 	}
 	return newQ
 }
@@ -489,8 +497,13 @@ func (q *sqliteQuery) appendWhere(sb *strings.Builder, args []any) []any {
 
 	// Cursor filters
 	if q.startCursor != nil {
-		sb.WriteString(" AND id >= ?")
-		args = append(args, q.startCursor.id)
+		if q.startCursor.keyset && q.hasCreatedAtIDDescOrder() {
+			sb.WriteString(" AND (json_extract(data, '$.createdAt') < ? OR (json_extract(data, '$.createdAt') = ? AND id < ?))")
+			args = append(args, q.startCursor.createdAt, q.startCursor.createdAt, q.startCursor.rowID)
+		} else if q.startCursor.offset == 0 && q.startCursor.id != "" {
+			sb.WriteString(" AND id >= ?")
+			args = append(args, q.startCursor.id)
+		}
 	}
 	if q.endCursor != nil {
 		sb.WriteString(" AND id < ?")
@@ -498,6 +511,12 @@ func (q *sqliteQuery) appendWhere(sb *strings.Builder, args []any) []any {
 	}
 
 	return args
+}
+
+func (q *sqliteQuery) hasCreatedAtIDDescOrder() bool {
+	return len(q.orders) >= 2 &&
+		strings.EqualFold(q.orders[0].field, "createdAt") && q.orders[0].desc &&
+		q.orders[1].field == "__key__" && q.orders[1].desc
 }
 
 // buildOrderBy constructs the ORDER BY clause
@@ -526,12 +545,20 @@ func (q *sqliteQuery) appendOrderBy(sb *strings.Builder) {
 		} else {
 			sb.WriteString(", ")
 		}
-		sb.WriteString("json_extract(data, '$.")
-		writeJSONFieldName(sb, o.field)
-		if o.desc {
-			sb.WriteString("') DESC")
+		if o.field == "__key__" {
+			if o.desc {
+				sb.WriteString("id DESC")
+			} else {
+				sb.WriteString("id ASC")
+			}
 		} else {
-			sb.WriteString("') ASC")
+			sb.WriteString("json_extract(data, '$.")
+			writeJSONFieldName(sb, o.field)
+			if o.desc {
+				sb.WriteString("') DESC")
+			} else {
+				sb.WriteString("') ASC")
+			}
 		}
 		wrote++
 	}
@@ -780,17 +807,66 @@ func (it *sqliteIterator) Close() error {
 	return nil
 }
 
-// sqliteCursor implements Cursor
+// sqliteCursor implements Cursor for both legacy offset and keyset tuple seeks.
 type sqliteCursor struct {
-	id     string
-	offset int
+	id        string
+	offset    int
+	keyset    bool
+	createdAt string
+	rowID     string
 }
 
 func (c *sqliteCursor) String() string {
 	return c.id
 }
 
-// DecodeCursor parses a cursor string
+// KeysetCursor constructs a bound keyset cursor for (-CreatedAt, -__key__)
+// pagination against _entities.
+func KeysetCursor(createdAt, rowID string) Cursor {
+	tok := "ks:" + createdAt + "|" + rowID
+	return &sqliteCursor{
+		id:        tok,
+		keyset:    true,
+		createdAt: createdAt,
+		rowID:     rowID,
+	}
+}
+
+func parseCursorToken(c Cursor) *sqliteCursor {
+	if c == nil {
+		return nil
+	}
+	if sc, ok := c.(*sqliteCursor); ok {
+		if sc.keyset || sc.offset > 0 {
+			return sc
+		}
+	}
+	s := strings.TrimSpace(c.String())
+	if s == "" {
+		return nil
+	}
+	if strings.HasPrefix(s, "ks:") {
+		rest := strings.TrimPrefix(s, "ks:")
+		if sep := strings.LastIndexByte(rest, '|'); sep > 0 && sep < len(rest)-1 {
+			return &sqliteCursor{
+				id:        s,
+				keyset:    true,
+				createdAt: rest[:sep],
+				rowID:     rest[sep+1:],
+			}
+		}
+		return nil
+	}
+	if n, err := strconv.Atoi(s); err == nil && n > 0 {
+		return &sqliteCursor{id: s, offset: n}
+	}
+	return nil
+}
+
+// DecodeCursor parses a cursor string (keyset "ks:<createdAt>|<id>" or legacy offset).
 func DecodeCursor(s string) (Cursor, error) {
+	if sc := parseCursorToken(&sqliteCursor{id: s}); sc != nil {
+		return sc, nil
+	}
 	return &sqliteCursor{id: s}, nil
 }

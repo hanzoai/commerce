@@ -26,6 +26,7 @@ type postgresQuery struct {
 	ancestor    Key
 	limit       int
 	offset      int
+	startCursor *sqliteCursor
 	distinct    bool
 }
 
@@ -102,8 +103,19 @@ func (q *postgresQuery) Ancestor(ancestor Key) Query {
 }
 
 func (q *postgresQuery) Start(cursor Cursor) Query {
-	// PostgreSQL uses OFFSET for pagination
-	return q
+	if cursor == nil {
+		return q
+	}
+	newQ := q.clone()
+	if sc := parseCursorToken(cursor); sc != nil {
+		if sc.keyset {
+			newQ.startCursor = sc
+			newQ.offset = 0
+		} else if sc.offset > 0 {
+			newQ.offset = sc.offset
+		}
+	}
+	return newQ
 }
 
 func (q *postgresQuery) End(cursor Cursor) Query {
@@ -387,7 +399,25 @@ func (q *postgresQuery) appendWhere(sb *strings.Builder, tenant string, args []i
 		argNum++
 	}
 
+	// Bound tuple keyset seek for (-CreatedAt, -__key__) queries matching
+	// idx_entities_tenant_kind_created_id.
+	if q.startCursor != nil && q.startCursor.keyset && q.hasCreatedAtIDDescOrder() {
+		sb.WriteString(" AND (data->>'createdAt', id) < ($")
+		sb.Write(strconv.AppendInt(numBuf[:0], int64(argNum), 10))
+		sb.WriteString(", $")
+		sb.Write(strconv.AppendInt(numBuf[:0], int64(argNum+1), 10))
+		sb.WriteByte(')')
+		args = append(args, q.startCursor.createdAt, q.startCursor.rowID)
+		argNum += 2
+	}
+
 	return args
+}
+
+func (q *postgresQuery) hasCreatedAtIDDescOrder() bool {
+	return len(q.orders) >= 2 &&
+		strings.EqualFold(q.orders[0].field, "createdAt") && q.orders[0].desc &&
+		q.orders[1].field == "__key__" && q.orders[1].desc
 }
 
 func appendCompare(sb *strings.Builder, field, op string, v any, n int) any {
@@ -509,12 +539,20 @@ func (q *postgresQuery) appendOrderBy(sb *strings.Builder) {
 		} else {
 			sb.WriteString(", ")
 		}
-		sb.WriteString("data->>'")
-		sb.WriteString(lowercaseFirst(o.field))
-		if o.desc {
-			sb.WriteString("' DESC")
+		if o.field == "__key__" {
+			if o.desc {
+				sb.WriteString("id DESC")
+			} else {
+				sb.WriteString("id ASC")
+			}
 		} else {
-			sb.WriteString("' ASC")
+			sb.WriteString("data->>'")
+			sb.WriteString(lowercaseFirst(o.field))
+			if o.desc {
+				sb.WriteString("' DESC")
+			} else {
+				sb.WriteString("' ASC")
+			}
 		}
 		wrote++
 	}
