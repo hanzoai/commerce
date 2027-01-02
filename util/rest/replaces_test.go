@@ -22,7 +22,7 @@ func TestReplacingAnOrganizationKeepsItsSecrets(t *testing.T) {
 	o.SecretKey = []byte("signs tokens")
 	o.WalletPassphrase = "opens the wallet"
 	o.Mailchimp.APIKey = "mail key"
-	o.AddToken("test", 1)
+	o.Tokens = []byte(`[{"name":"test"}]`)
 	if err := o.Create(); err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestReplacingAnOrganizationKeepsItsSecrets(t *testing.T) {
 	if got.FullName != "New" {
 		t.Errorf("the name was not replaced: %q", got.FullName)
 	}
-	if string(got.SecretKey) != "signs tokens" || len(got.Tokens) != 1 ||
+	if string(got.SecretKey) != "signs tokens" || string(got.Tokens) != `[{"name":"test"}]` ||
 		got.WalletPassphrase != "opens the wallet" || got.Mailchimp.APIKey != "mail key" {
 		t.Error("a stored secret was erased or replaced")
 	}

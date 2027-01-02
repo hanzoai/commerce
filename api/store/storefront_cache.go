@@ -118,7 +118,7 @@ func setStorefrontCacheHeaders(c *zip.Ctx, snap *storeCatalogSnap, maxAgeSec int
 	c.SetHeader("Vary", "Host, x-publishable-api-key, Authorization, Accept-Encoding, Accept-Language")
 
 	hasAuth := strings.TrimSpace(c.Header("Cookie")) != "" ||
-		(!middleware.IsPublicStorefront(c) && strings.TrimSpace(c.Header("Authorization")) != "")
+		strings.TrimSpace(c.Header("Authorization")) != ""
 	if hasAuth {
 		c.SetHeader("Cache-Control", "no-store, private")
 		c.SetHeader("CDN-Cache-Control", "no-store")

@@ -7,19 +7,13 @@ import (
 
 	"zap-proto.io/zip"
 
-	"hanzo.ai/commerce/config"
-	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/log"
 	"hanzo.ai/commerce/middleware/iammiddleware"
-	"hanzo.ai/commerce/models/mixin"
-	"hanzo.ai/commerce/models/organization"
 	orgpkg "hanzo.ai/commerce/pkg/org"
 	"hanzo.ai/commerce/secret"
-	"hanzo.ai/commerce/types/accesstoken"
 	"hanzo.ai/commerce/util/bit"
 	"hanzo.ai/commerce/util/json/http"
 	"hanzo.ai/commerce/util/permission"
-	"hanzo.ai/commerce/util/session"
 )
 
 func splitAuthorization(fieldValue string) (string, string) {
@@ -39,15 +33,8 @@ func accessTokenFromHeader(fieldValue string) string {
 	return accessToken
 }
 
-// ParseToken is the route-middleware form: extract, stash, continue.
-func ParseToken(c *zip.Ctx) error {
-	parseAccessToken(c)
-	return c.Next()
-}
-
-// parseAccessToken extracts the access token from query/header/session and
-// stashes it in locals. Pure helper — no chain control, so in-gate callers
-// (TokenRequired) can parse without running the rest of the chain.
+// parseAccessToken extracts the credential from the query or headers and
+// stashes it in locals.
 func parseAccessToken(c *zip.Ctx) {
 	// Check for `key` query param by default
 	accessToken := c.Query("key")
@@ -67,37 +54,12 @@ func parseAccessToken(c *zip.Ctx) {
 		accessToken = strings.TrimSpace(c.Header("x-publishable-api-key"))
 	}
 
-	// If it's still not set and dev server is running, grab from session
-	if accessToken == "" && config.IsDevelopment {
-		value, _ := session.Get(c, "access-token")
-		if tokstr, ok := value.(string); ok {
-			accessToken = tokstr
-		}
-	}
-
 	c.Locals("access-token", accessToken)
 }
 
-// Permissions required to access route
-func TokenPermits(masks ...bit.Mask) zip.Handler {
-	// Any permissions acceptable by default (i.e., only valid token required)
-	permissions := permission.All
-
-	// Any arguments passed will be used as new permissions
-	if len(masks) > 0 {
-		permissions = permission.None
-		for _, mask := range masks {
-			permissions |= mask
-		}
-	}
-
-	return func(c *zip.Ctx) error {
-		// Verify permissions
-		if !GetPermissions(c).Has(permissions) {
-			return http.Fail(c, 403, "Token doesn't support this scope", errors.New("Token doesn't support this scope"))
-		}
-		return c.Next()
-	}
+// refuseToken answers a credential that is neither an IAM sign-in nor an IAM key.
+func refuseToken(c *zip.Ctx) error {
+	return http.Fail(c, 401, "This access token is not accepted. Use an IAM key.", errors.New("not an IAM credential"))
 }
 
 // ensureIAMOrg resolves the request's org from the VALIDATED IAM identity (the
@@ -129,7 +91,8 @@ func ensureIAMOrg(c *zip.Ctx) {
 	c.Locals("active-organization", org.Id())
 }
 
-// Parses token, default permissions check
+// TokenRequired admits an IAM principal or a publishable key that holds one of
+// the masks.
 func TokenRequired(masks ...bit.Mask) zip.Handler {
 	// A route that names nothing is the store staff's: an admin, or a
 	// credential that may write the store. There is no "any token" class.
@@ -184,53 +147,8 @@ func TokenRequired(masks ...bit.Mask) zip.Handler {
 			return publishableKey(c, accessToken, permissions)
 		}
 
-		ctx := c.Context()
-		db := datastore.New(ctx)
-		org := organization.New(db)
-
-		// Try to find organization using access token
-		tok, err := org.GetWithAccessToken(accessToken)
-		if err != nil {
-			status, msg := tokenFailure(accessToken, err)
-			return http.Fail(c, status, msg, err)
-		}
-
-		// Verify token signature
-		if ok, err := tok.Verify(org.SecretKey); !ok {
-			log.Error("Org '%s' == '%s', Token '%s' == '%s', Verify error '%s'", org.Id(), tok.Subject, tok.String, accessToken, err, ctx)
-			return http.Fail(c, 403, "Unable to verify token.", err)
-		}
-
-		// Verify permissions
-		if !tok.HasPermission(permissions) {
-			return http.Fail(c, 403, "Token doesn't support this scope", errors.New("Token doesn't support this scope"))
-		}
-
-		// Whether or not we can make live calls
-		org.Live = tok.HasPermission(permission.Live)
-
-		// Save organization in context
-		c.Locals("permissions", tok.Permissions)
-		c.Locals("organization", org)
-		c.Locals("token", tok)
-		return c.Next()
+		return refuseToken(c)
 	}
-}
-
-// tokenFailure answers a failed token lookup. A token that is malformed,
-// expired or unknown is the caller's fault (401). Anything else means the
-// lookup did not happen, and is 503: a 401 would tell a client its session had
-// ended when only the database was away. The cause is never sent.
-func tokenFailure(token string, err error) (int, string) {
-	rejected := errors.Is(err, mixin.ErrorExpiredToken) ||
-		errors.Is(err, mixin.TokenNotFound) ||
-		errors.Is(err, datastore.ErrNoSuchEntity) ||
-		errors.Is(err, datastore.ErrInvalidKey) ||
-		(&accesstoken.AccessToken{}).Peek(token) != nil
-	if rejected {
-		return 401, "Unable to retrieve organization associated with access token: " + err.Error()
-	}
-	return 503, "The store is briefly unavailable. Try again."
 }
 
 // Principal guards a route that acts on an org's records: its staff, whether

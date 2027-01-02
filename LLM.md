@@ -117,18 +117,10 @@ three ways to spell one:
 - **`COMMERCE_SERVICE_TOKEN`** — ONE global platform machine identity (the
   cloud→commerce S2S dispatch). Checked FIRST in `TokenRequired`, ahead of the IAM
   branch, so an S2S call never meets the per-user scope gate.
-- **Stored access tokens** — Commerce issues no token, signing key or secret: a
-  storefront uses an IAM publishable key, a program an IAM service account. Tokens
-  already stored are still verified (`GetWithAccessToken` → `Verify`) because live
-  storefronts hold them. A storefront key is listed and revoked at
-  `/v1/store/token?application=<slug>` (no application is the org's first, named
-  `storefront`); there is no route that issues one. A revoked key counts as no
-  key: on the org's own verified host an anonymous visitor can still read the
-  catalogue and fill and complete baskets.
-
-The stored-token path in `middleware/accesstoken.go` goes when no caller holds
-one. First IAM publishable keys must be accepted on the storefront routes, and
-each holder moved to one or to an IAM service account.
+- **No stored access tokens** — commerce issues and reads none. A storefront
+  sends an IAM publishable key, a program an IAM service account token. Any other
+  credential is a 401. The organization's `SecretKey` and `Tokens` columns are
+  kept and unread.
 
 An IAM publishable key (`pk-`) is admitted to routes that ask for Published, in
 the key's organization. The host resolves it with IAM through
@@ -167,7 +159,7 @@ it.
 - Namespace-based: `Organization.Name` IS the namespace
 - `middleware.Namespace()` sets context namespace for downstream datastore
 - `rest.New()` auto-applies namespace middleware unless `DefaultNamespace = true`
-- Dual auth: legacy access token (org-bound) + IAM JWT (OIDC/JWKS via hanzo.ai)
+- Auth: IAM JWT (OIDC/JWKS via hanzo.ai) or IAM publishable key
 - Every org (incl. `"platform"`) is STRICTLY scoped to its own name. The legacy
   `"platform" -> "" (cross-org) namespace` bypass was REMOVED (1.42.40, Red M1):
   it keyed cross-org datastore on an org-NAME string, not real platform-admin
@@ -513,8 +505,8 @@ Security invariants (do not regress):
 - Item prices are server-authoritative from the org's per-org catalog
   (`catalogPrice`); the client `unitPrice` is ignored. Emits `checkout.started`.
 
-The legitimate storefront BFF (server-side, holds the service token or the
-per-org stored storefront key)
+The legitimate storefront BFF (server-side, holds the service token or an
+IAM credential)
 is the ONE reachable checkout entry. A browser must never call this endpoint
 directly with a client-chosen org.
 
@@ -3026,14 +3018,14 @@ three ways to spell one:
 - **`COMMERCE_SERVICE_TOKEN`** — ONE global platform machine identity (the
   cloud→commerce S2S dispatch). Checked FIRST in `TokenRequired`, ahead of the IAM
   branch, so an S2S call never meets the per-user scope gate.
-- **Stored access tokens** — verified, never issued; see "Stored access tokens" above.
+- **No stored access tokens** — see above.
 
 ## Multi-Tenancy
 
 - Namespace-based: `Organization.Name` IS the namespace
 - `middleware.Namespace()` sets context namespace for downstream datastore
 - `rest.New()` auto-applies namespace middleware unless `DefaultNamespace = true`
-- Dual auth: legacy access token (org-bound) + IAM JWT (OIDC/JWKS via hanzo.ai)
+- Auth: IAM JWT (OIDC/JWKS via hanzo.ai) or IAM publishable key
 - Every org (incl. `"platform"`) is STRICTLY scoped to its own name. The legacy
   `"platform" -> "" (cross-org) namespace` bypass was REMOVED (1.42.40, Red M1):
   it keyed cross-org datastore on an org-NAME string, not real platform-admin
@@ -3363,8 +3355,8 @@ Security invariants (do not regress):
 - Item prices are server-authoritative from the org's per-org catalog
   (`catalogPrice`); the client `unitPrice` is ignored. Emits `checkout.started`.
 
-The legitimate storefront BFF (server-side, holds the service token or the
-per-org stored storefront key)
+The legitimate storefront BFF (server-side, holds the service token or an
+IAM credential)
 is the ONE reachable checkout entry. A browser must never call this endpoint
 directly with a client-chosen org.
 

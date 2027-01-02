@@ -92,7 +92,7 @@ func Route(api, billing *zip.Group) {
 
 	// Index
 	if config.IsDevelopment {
-		api.Raw(http.MethodGet, "/", middleware.ParseToken, rest.ListRoutes())
+		api.Raw(http.MethodGet, "/", rest.ListRoutes())
 	} else {
 		api.Raw(http.MethodGet, "/", router.Ok)
 		api.Raw(http.MethodHead, "/", router.Empty)

@@ -45,5 +45,5 @@ func authedOrg(c *zip.Ctx) (*organization.Organization, bool) {
 func Route(router *zip.Group, args ...zip.Handler) {
 	api := router.Group("checkout")
 	api.Use(middleware.AccessControl("*"))
-	api.Raw(nethttp.MethodPost, "/sessions", middleware.PublicStorefrontCartOrToken(permission.Admin, permission.Published), Sessions)
+	api.Raw(nethttp.MethodPost, "/sessions", middleware.PublicStorefrontOrToken(permission.Admin, permission.Published), Sessions)
 }

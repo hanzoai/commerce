@@ -9,7 +9,6 @@ import (
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/log"
 	"hanzo.ai/commerce/models/organization"
-	"hanzo.ai/commerce/types/accesstoken"
 	"hanzo.ai/commerce/util/session"
 )
 
@@ -82,10 +81,6 @@ func GetOrganizationOK(c *zip.Ctx) (*organization.Organization, bool) {
 	}
 	org, ok := v.(*organization.Organization)
 	return org, ok
-}
-
-func GetToken(c *zip.Ctx) *accesstoken.AccessToken {
-	return c.Locals("token").(*accesstoken.AccessToken)
 }
 
 func GetNamespace(c *zip.Ctx) context.Context {

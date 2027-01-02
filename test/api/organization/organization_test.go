@@ -14,12 +14,13 @@ import (
 	"hanzo.ai/commerce/models/user"
 	"hanzo.ai/commerce/models/wallet"
 	"hanzo.ai/commerce/util/nscontext"
-	"hanzo.ai/commerce/util/test/tokens"
 	"hanzo.ai/commerce/util/zipctx"
 
 	//"hanzo.ai/commerce/log"
+	"hanzo.ai/commerce/middleware/iammiddleware"
 	"hanzo.ai/commerce/util/permission"
 	"hanzo.ai/commerce/util/test/ae"
+	"hanzo.ai/commerce/util/test/identity"
 	"hanzo.ai/commerce/util/test/zipclient"
 
 	. "hanzo.ai/commerce/util/test/ginkgo"
@@ -32,13 +33,12 @@ func Test(t *testing.T) {
 }
 
 var (
-	ctx         ae.Context
-	cl          *zipclient.Client
-	accessToken string
-	db          *datastore.Datastore
-	org         *organization.Organization
-	u           *user.User
-	bcDb        *datastore.Datastore
+	ctx  ae.Context
+	cl   *zipclient.Client
+	db   *datastore.Datastore
+	org  *organization.Organization
+	u    *user.User
+	bcDb *datastore.Datastore
 )
 
 // Setup test context
@@ -57,17 +57,16 @@ var _ = BeforeSuite(func() {
 
 	// Setup client and add routes for account API tests.
 	cl = zipclient.New(ctx)
+	cl.Router.Use(iammiddleware.IAMTokenRequired())
 	organizationApi.Route(cl.Router, adminRequired)
 
 	// Create organization for tests, accessToken
-	tokens.Add(org)
-	accessToken, _ := org.GetTokenByName("test-secret-key")
 	err := org.Put()
 	Expect(err).NotTo(HaveOccurred())
 
 	// Set authorization header for subsequent requests
 	cl.Defaults(func(r *http.Request) {
-		r.Header.Set("Authorization", accessToken.String)
+		identity.Set(r, org.Name, permission.Admin|permission.Test)
 	})
 
 	// Save namespaced db

@@ -318,7 +318,6 @@ func TestStorefrontCheckout_StripeSessionAndCompleteBridge(t *testing.T) {
 	env.carbon.Stripe.Test.PublishableKey = "pk_test_sandbox_fake_1234567890"
 	env.carbon.Stripe.Live.AccessToken = "sk_live_fake_1234567890"
 	env.carbon.Stripe.Live.PublishableKey = "pk_live_fake_1234567890"
-	livePubTok := env.carbon.AddToken("storefront-live", permission.Published|permission.Live)
 	if err := env.carbon.Update(); err != nil {
 		t.Fatalf("update carbon stripe keys: %v", err)
 	}
@@ -346,7 +345,6 @@ func TestStorefrontCheckout_StripeSessionAndCompleteBridge(t *testing.T) {
 
 	cl := f.cl
 	testHdr := map[string]string{"x-publishable-api-key": env.activePubTok}
-	liveHdr := map[string]string{"x-publishable-api-key": livePubTok}
 
 	// 1. Test mode advertises pp_stripe_stripe only.
 	w := doJSONReq(cl, http.MethodGet, "/store/payment-providers", "carbon.hanzo.app", "", testHdr)
@@ -359,16 +357,6 @@ func TestStorefrontCheckout_StripeSessionAndCompleteBridge(t *testing.T) {
 	}
 	if len(provResp.PaymentProviders) != 1 || provResp.PaymentProviders[0].ID != "pp_stripe_stripe" {
 		t.Fatalf("expected [pp_stripe_stripe] in test mode, got %+v", provResp.PaymentProviders)
-	}
-
-	// 2. Live mode with live Stripe keys advertises ONLY pp_stripe_stripe (never pp_stripe_stripe).
-	w = doJSONReq(cl, http.MethodGet, "/store/payment-providers", "carbon.hanzo.app", "", liveHdr)
-	expectStatus(t, "live", "GET /store/payment-providers", w, http.StatusOK)
-	if err := json.Unmarshal(w.Body.Bytes(), &provResp); err != nil {
-		t.Fatal(err)
-	}
-	if len(provResp.PaymentProviders) != 1 || provResp.PaymentProviders[0].ID != "pp_stripe_stripe" {
-		t.Fatalf("expected only [pp_stripe_stripe] in live mode, got %+v", provResp.PaymentProviders)
 	}
 
 	// 3. Create cart with item, address, shipping, and payment collection.

@@ -12,7 +12,6 @@ import (
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/util/permission"
 	"hanzo.ai/commerce/util/test/ae"
-	"hanzo.ai/commerce/util/test/tokens"
 	"hanzo.ai/commerce/util/test/zipclient"
 	"hanzo.ai/commerce/util/zipctx"
 
@@ -30,11 +29,10 @@ func Test(t *testing.T) {
 }
 
 var (
-	ctx         ae.Context
-	db          *datastore.Datastore
-	org         *organization.Organization
-	cl          *zipclient.Client
-	accessToken string
+	ctx ae.Context
+	db  *datastore.Datastore
+	org *organization.Organization
+	cl  *zipclient.Client
 )
 
 // Setup test context
@@ -47,11 +45,7 @@ var _ = BeforeSuite(func() {
 
 	// Run default fixtures to setup organization
 	org = fixtures.Organization(c).(*organization.Organization)
-	tokens.Add(org)
-	tok, _ := org.GetTokenByName("test-secret-key")
 	org.MustUpdate()
-
-	accessToken = tok.String
 
 	// Save namespaced db
 	db = datastore.New(org.Namespaced(ctx))

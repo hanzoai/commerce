@@ -4,6 +4,7 @@ import (
 	"hanzo.ai/commerce/models/transaction"
 	"hanzo.ai/commerce/models/transaction/util"
 	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/permission"
 
 	// "hanzo.ai/commerce/util/json"
 	// "hanzo.ai/commerce/log"
@@ -15,8 +16,8 @@ import (
 var _ = Describe("transaction", func() {
 	Context("Permissions", func() {
 		It("Should fail without token", func() {
-			at := accessToken
-			accessToken = "123"
+			at := caller
+			caller = 0
 
 			req := &transaction.Transaction{
 				DestinationId:   "1",
@@ -29,14 +30,14 @@ var _ = Describe("transaction", func() {
 			cl.Post("/transaction", req, res)
 
 			Expect(res.Error.Type).To(Equal("api-error"))
-			Expect(res.Error.Message).To(Equal("Unable to retrieve organization associated with access token: Token contains an invalid number of segments"))
+			Expect(res.Error.Message).To(Equal("This access token is not accepted. Use an IAM key."))
 
-			accessToken = at
+			caller = at
 		})
 
 		It("Should fail with token", func() {
-			at := accessToken
-			accessToken = pAccessToken
+			at := caller
+			caller = permission.Published | permission.Test
 
 			req := &transaction.Transaction{
 				DestinationId:   "2",
@@ -51,7 +52,7 @@ var _ = Describe("transaction", func() {
 			Expect(res.Error.Type).To(Equal("api-error"))
 			Expect(res.Error.Message).To(Equal("Token doesn't support this scope"))
 
-			accessToken = at
+			caller = at
 		})
 	})
 

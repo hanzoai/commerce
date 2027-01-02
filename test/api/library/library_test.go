@@ -8,6 +8,7 @@ import (
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/log"
 	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/middleware/iammiddleware"
 	"hanzo.ai/commerce/models/fixtures"
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/models/shippingrates"
@@ -18,7 +19,7 @@ import (
 	"hanzo.ai/commerce/models/types/georate"
 	"hanzo.ai/commerce/util/permission"
 	"hanzo.ai/commerce/util/test/ae"
-	"hanzo.ai/commerce/util/test/tokens"
+	"hanzo.ai/commerce/util/test/identity"
 	"hanzo.ai/commerce/util/test/zipclient"
 	"hanzo.ai/commerce/util/zipctx"
 
@@ -32,12 +33,11 @@ func Test(t *testing.T) {
 }
 
 var (
-	ctx         ae.Context
-	cl          *zipclient.Client
-	accessToken string
-	db          *datastore.Datastore
-	org         *organization.Organization
-	stor        *store.Store
+	ctx  ae.Context
+	cl   *zipclient.Client
+	db   *datastore.Datastore
+	org  *organization.Organization
+	stor *store.Store
 )
 
 // Setup test context
@@ -57,17 +57,16 @@ var _ = BeforeSuite(func() {
 
 	// Setup client and add routes for account API tests.
 	cl = zipclient.New(ctx)
+	cl.Router.Use(iammiddleware.IAMTokenRequired())
 	libraryApi.Route(cl.Router, publishedRequired)
 
 	// Create organization for tests, accessToken
-	tokens.Add(org)
-	accessToken, _ := org.GetTokenByName("test-published-key")
 	err = org.Put()
 	Expect(err).NotTo(HaveOccurred())
 
 	// Set authorization header for subsequent requests
 	cl.Defaults(func(r *http.Request) {
-		r.Header.Set("Authorization", accessToken.String)
+		identity.Set(r, org.Name, permission.Published|permission.Test|permission.ReadCoupon|permission.ReadProduct|permission.WriteReferrer)
 	})
 
 	// Save namespaced db

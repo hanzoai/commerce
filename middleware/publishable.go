@@ -59,6 +59,7 @@ func publishableKey(c *zip.Ctx, key string, need bit.Mask) error {
 	if !org.Enabled {
 		return http.Fail(c, 403, "Storefront is not published", errors.New("organization disabled"))
 	}
+	c.Locals("public_storefront", true)
 	c.Locals("permissions", bit.Field(permission.Published))
 	c.Locals("organization", org)
 	c.Locals("active-organization", org.Id())

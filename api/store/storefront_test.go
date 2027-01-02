@@ -18,8 +18,8 @@ import (
 	"hanzo.ai/commerce/models/product"
 	"hanzo.ai/commerce/models/region"
 	"hanzo.ai/commerce/models/types/currency"
-	"hanzo.ai/commerce/util/permission"
 	"hanzo.ai/commerce/util/test/ae"
+	"hanzo.ai/commerce/util/test/identity"
 	"hanzo.ai/commerce/util/test/zipclient"
 )
 
@@ -32,22 +32,26 @@ func TestStorefrontReadAndTenantIsolation(t *testing.T) {
 	// Create two orgs: carbon (EUR) and acme (USD).
 	carbon := organization.New(sysDB)
 	carbon.Name = "carbon"
+	carbon.Enabled = true
 	carbon.FullName = "Carbon District"
 	if err := carbon.Create(); err != nil {
 		t.Fatalf("create carbon org: %v", err)
 	}
-	carbonPub := carbon.AddToken("storefront", permission.Published)
+	carbonPub := identity.Key("carbon")
+	middleware.SetPublishableKeyResolver(identity.Org)
+	t.Cleanup(func() { middleware.SetPublishableKeyResolver(nil) })
 	if err := carbon.Update(); err != nil {
 		t.Fatalf("save carbon token: %v", err)
 	}
 
 	acme := organization.New(sysDB)
 	acme.Name = "acme"
+	acme.Enabled = true
 	acme.FullName = "Acme Corp"
 	if err := acme.Create(); err != nil {
 		t.Fatalf("create acme org: %v", err)
 	}
-	acmePub := acme.AddToken("storefront", permission.Published)
+	acmePub := identity.Key("acme")
 	if err := acme.Update(); err != nil {
 		t.Fatalf("save acme token: %v", err)
 	}

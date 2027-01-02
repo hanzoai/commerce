@@ -455,7 +455,6 @@ func (o *Organization) Defaults() {
 
 func (o *Organization) Init(db *datastore.Datastore) {
 	o.Model.Init(db)
-	o.AccessTokens.Init(o)
 }
 
 func New(db *datastore.Datastore) *Organization {

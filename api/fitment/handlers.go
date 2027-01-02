@@ -29,6 +29,7 @@ import (
 	"hanzo.ai/commerce/models/vehicle"
 	"hanzo.ai/commerce/util/json"
 	"hanzo.ai/commerce/util/json/http"
+	"hanzo.ai/commerce/util/permission"
 	"hanzo.ai/commerce/util/val"
 )
 
@@ -48,7 +49,7 @@ func Route(router *zip.Group, args ...zip.Handler) {
 	publicChain := func(h zip.Handler) []zip.Handler {
 		hs := make([]zip.Handler, 0, 3)
 		if len(args) > 0 {
-			hs = append(hs, middleware.PublicStorefrontOrToken())
+			hs = append(hs, middleware.PublicStorefrontOrToken(permission.Admin, permission.Published, permission.ReadStore))
 		}
 		hs = append(hs, middleware.Namespace(), h)
 		return hs

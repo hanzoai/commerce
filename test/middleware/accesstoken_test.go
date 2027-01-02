@@ -8,11 +8,13 @@ import (
 
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/middleware/iammiddleware"
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/models/user"
 	"hanzo.ai/commerce/util/nscontext"
 	"hanzo.ai/commerce/util/permission"
 	"hanzo.ai/commerce/util/test/ae"
+	"hanzo.ai/commerce/util/test/identity"
 	"hanzo.ai/commerce/util/test/zipclient"
 
 	. "hanzo.ai/commerce/util/test/ginkgo"
@@ -53,7 +55,6 @@ var _ = Describe("middleware/accesstoken", func() {
 			// create an org
 			o := organization.New(db)
 			o.Name = "Justin"
-			o.SecretKey = []byte("AAA")
 			o.Owners = []string{u.Id()}
 
 			// insert into db
@@ -62,16 +63,10 @@ var _ = Describe("middleware/accesstoken", func() {
 
 			id := o.Name
 
-			// generate accessToken with any permission
-			accessToken := o.AddToken("some-token", permission.All)
-
-			// Update organization, so middleware can find it
-			err = o.Put()
-			Expect(err).NotTo(HaveOccurred())
-
-			// Make request using access token
+			// Make request as a principal of the org
 			client := zipclient.New(ctx)
 			// Setup client router to check for token required
+			client.Use(iammiddleware.IAMTokenRequired())
 			client.Use(middleware.TokenRequired())
 			// TokenRequired (above) resolves the org into the request locals; the
 			// *Ctx is pooled and reset once the request returns, so capture the
@@ -81,9 +76,9 @@ var _ = Describe("middleware/accesstoken", func() {
 				org = middleware.GetOrganization(c)
 				return c.String(200, "ok")
 			})
-			// Set access token on client
+			// Set the identity on the client
 			client.Defaults(func(r *http.Request) {
-				r.Header.Set("Authorization", accessToken)
+				identity.Set(r, id, permission.Admin)
 			})
 			// Make request
 			client.Get("/", nil)
