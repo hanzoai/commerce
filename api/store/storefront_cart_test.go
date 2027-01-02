@@ -766,7 +766,7 @@ func TestStorefrontCart_NegativeAuthzNoStorePatchingAuthority(t *testing.T) {
 			}
 			for _, host := range []string{"private.hanzo.app", "suspended.hanzo.app"} {
 				w := doJSONReq(cl, http.MethodPost, "/store/carts", host, `{}`, nil)
-				expectStatus(t, mode+"-unpub-"+host, "POST /store/carts", w, http.StatusUnauthorized)
+				expectStatus(t, mode+"-unpub-"+host, "POST /store/carts", w, http.StatusForbidden)
 			}
 			w = doJSONReq(cl, http.MethodPost, "/store/carts", "carbon.hanzo.app", `{}`, map[string]string{
 				"Authorization": "Bearer " + env.expiredAdmTok,

@@ -433,6 +433,9 @@ func Sessions(c *zip.Ctx) error {
 			return http.Fail(c, 503, "Checkout is not available", ErrSoldOnShopify)
 		}
 	}
+	if middleware.IsAnonymousStorefront(c) {
+		return http.Fail(c, 401, "Authentication required", errors.New("a storefront key is required"))
+	}
 	var req checkoutSessionRequest
 	if err := c.Bind(&req); err != nil {
 		return http.Fail(c, 400, "Invalid request", err)

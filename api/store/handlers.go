@@ -35,6 +35,7 @@ func route(router *zip.Group, withStorefront bool, args ...zip.Handler) {
 	// Strictly read-only public storefront catalog projections accept a valid
 	// An IAM principal or a publishable key; see PublicStorefrontOrToken.
 	publicStorefrontRead := middleware.PublicStorefrontOrToken(permission.Admin, permission.Published, permission.ReadStore)
+	publicStorefrontCart := middleware.PublicStorefrontCartOrToken(permission.Admin, permission.Published, permission.ReadStore)
 	namespaced := middleware.Namespace()
 
 	api := rest.New(store.Store{})
@@ -59,24 +60,24 @@ func route(router *zip.Group, withStorefront bool, args ...zip.Handler) {
 	// standalone Commerce and embedded Hanzo Cloud serve /store/carts ahead of
 	// generic store CRUD (POST /store/:storeid). Gated by
 	// PublicStorefrontOrToken and org-namespaced datastore isolation.
-	api.POST("/carts", publicStorefrontRead, namespaced, createStoreCart)
-	api.GET("/carts/:cartid", publicStorefrontRead, namespaced, getStoreCart)
-	api.POST("/carts/:cartid", publicStorefrontRead, namespaced, updateStoreCart)
-	api.POST("/carts/:cartid/line-items", publicStorefrontRead, namespaced, addStoreCartLineItem)
-	api.POST("/carts/:cartid/line-items/:lineid", publicStorefrontRead, namespaced, updateStoreCartLineItem)
-	api.DELETE("/carts/:cartid/line-items/:lineid", publicStorefrontRead, namespaced, deleteStoreCartLineItem)
-	api.POST("/carts/:cartid/shipping-methods", publicStorefrontRead, namespaced, addStoreCartShippingMethod)
-	api.POST("/carts/:cartid/complete", publicStorefrontRead, namespaced, completeStoreCart)
+	api.POST("/carts", publicStorefrontCart, namespaced, createStoreCart)
+	api.GET("/carts/:cartid", publicStorefrontCart, namespaced, getStoreCart)
+	api.POST("/carts/:cartid", publicStorefrontCart, namespaced, updateStoreCart)
+	api.POST("/carts/:cartid/line-items", publicStorefrontCart, namespaced, addStoreCartLineItem)
+	api.POST("/carts/:cartid/line-items/:lineid", publicStorefrontCart, namespaced, updateStoreCartLineItem)
+	api.DELETE("/carts/:cartid/line-items/:lineid", publicStorefrontCart, namespaced, deleteStoreCartLineItem)
+	api.POST("/carts/:cartid/shipping-methods", publicStorefrontCart, namespaced, addStoreCartShippingMethod)
+	api.POST("/carts/:cartid/complete", publicStorefrontCart, namespaced, completeStoreCart)
 	// The signed-in shopper's own orders.
-	api.GET("/orders", publicStorefrontRead, namespaced, listStoreOrders)
+	api.GET("/orders", publicStorefrontCart, namespaced, listStoreOrders)
 	// An order, to the owner of the cart it came from.
-	api.GET("/orders/:orderid", publicStorefrontRead, namespaced, getStoreOrder)
+	api.GET("/orders/:orderid", publicStorefrontCart, namespaced, getStoreOrder)
 	// Storefront payment collection & payment session routes (@hanzo/commerce-sdk
 	// / Medusa v2 checkout protocol). Mounted unconditionally in both Route and
 	// RouteCore ahead of generic store CRUD (POST /store/:storeid) so publishable
 	// storefronts initialize checkout payments without ever reaching patchStore.
-	api.POST("/payment-collections", publicStorefrontRead, namespaced, createStorePaymentCollection)
-	api.POST("/payment-collections/:paycolid/payment-sessions", publicStorefrontRead, namespaced, createStorePaymentSession)
+	api.POST("/payment-collections", publicStorefrontCart, namespaced, createStorePaymentCollection)
+	api.POST("/payment-collections/:paycolid/payment-sessions", publicStorefrontCart, namespaced, createStorePaymentSession)
 	// The payment provider's signed delivery: authenticated by its signature, in the
 	// org that owns the storefront host.
 	api.POST("/webhooks/stripe", stripeWebhook)
