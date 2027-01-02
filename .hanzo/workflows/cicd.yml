@@ -1,45 +1,17 @@
+# Canonical caller — every knob lives in /hanzo.yml, none here.
+# Runs on the Factory runner fleet (hanzoai/ci@v2).
 name: CI/CD
-# The ONE pipeline for commerce, now where it belongs: on our own runners,
-# against git.zt. Same ~7-line caller it has always been — every real
-# detail (4 images, 3 test gates, no deploy block) lives in the repo-root
-# `hanzo.yml`, which platform.hanzo.ai reads too. Moving the file did not move
-# any build logic, because there is none here to move.
-#
-# It absorbed the two bespoke GitHub workflows that ran beside it:
-#   frontend-build.yml → hanzo.yml `images:` (commerce-store was the one image
-#     it built that hanzo.yml lacked; it also re-pushed fixed semver + :latest
-#     tags on every push, which the shared builder does not do)
-#   test.yml          → hanzo.yml `test:` (go-vet + go-unit were already
-#     duplicated there; the ginkgo API suites were not)
 on:
   push:
     branches: [main]
     tags: ['v*']
   pull_request:
   workflow_dispatch:
-concurrency:
-  group: cicd-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  # A pull request's code runs on a host runner on a production server, so it is
-  # given no secret and may write nothing. A fork's does not run at all.
-  cicd-check:
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-    permissions:
-      contents: read
-    uses: hanzoai/ci/.github/workflows/build.yml@v2
   cicd:
-    if: github.event_name != 'pull_request'
+    uses: hanzoai/ci/.github/workflows/build.yml@v2
     permissions:
       contents: write
       packages: write
       id-token: write
-    uses: hanzoai/ci/.github/workflows/build.yml@v2
-    # By name: what publishing and the money gate read, and no other.
-    secrets:
-      KMS_CLIENT_ID: ${{ secrets.KMS_CLIENT_ID }}
-      KMS_CLIENT_SECRET: ${{ secrets.KMS_CLIENT_SECRET }}
-      GH_PAT: ${{ secrets.GH_PAT }}
-      REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
-      REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
+    secrets: inherit
