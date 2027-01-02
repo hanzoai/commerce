@@ -89,6 +89,7 @@ func ListSubscriptionItems(c *zip.Ctx) error {
 	}
 
 	iter := q.Order("-Created").Run()
+	defer closeIter(iter)
 	for {
 		si := subscriptionitem.New(db)
 		if _, err := iter.Next(si); err != nil {

@@ -397,6 +397,8 @@ func (db *SQLDB) schemaDDL() []string {
 		`CREATE INDEX IF NOT EXISTS idx_entities_parent ON _entities(parent_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_entities_deleted ON _entities(deleted)`,
 		db.q(`CREATE INDEX IF NOT EXISTS idx_entities_tenant_kind_created_id ON _entities (tenant_id, kind, (data->>'createdAt') DESC, id DESC) WHERE deleted = FALSE`),
+		db.q(`CREATE INDEX IF NOT EXISTS idx_entities_tenant_kind_parent ON _entities (tenant_id, kind, parent_id) WHERE deleted = FALSE AND parent_id IS NOT NULL`),
+		db.q(`CREATE INDEX IF NOT EXISTS idx_entities_kind_tenant_live ON _entities (kind, tenant_id) WHERE deleted = FALSE AND tenant_id <> ''`),
 		`CREATE INDEX IF NOT EXISTS idx_entities_data ON _entities USING GIN (data)`,
 
 		// The named-counter table. See db.Sequencer.

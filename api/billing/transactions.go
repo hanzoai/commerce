@@ -13,6 +13,7 @@ import (
 
 	"hanzo.ai/commerce/middleware"
 	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/transaction"
 	"hanzo.ai/commerce/models/transaction/util"
 	"hanzo.ai/commerce/util/json/http"
 )
@@ -86,41 +87,39 @@ func ListTransactions(ctx context.Context, org *organization.Organization, user,
 		return nil, err
 	}
 
-	// Flatten all transactions across currencies.
-	all := make([]Transaction, 0)
+	// Flatten and sort lightweight entries first, then project (and JSON-marshal
+	// metadata) ONLY for the requested page slice instead of the entire history.
+	totalCap := 0
+	for code, data := range datas.Data {
+		if cur != "" && string(code) != cur {
+			continue
+		}
+		totalCap += len(data.Transactions)
+	}
+	type sortItem struct {
+		tx        *transaction.Transaction
+		createdAt string
+	}
+	entries := make([]sortItem, 0, totalCap)
 	for code, data := range datas.Data {
 		if cur != "" && string(code) != cur {
 			continue
 		}
 		for _, tx := range data.Transactions {
-			r := Transaction{
-				Id:        tx.Id(),
-				Type:      string(tx.Type),
-				Amount:    int64(tx.Amount),
-				Currency:  string(tx.Currency),
-				Tags:      tx.Tags,
-				Notes:     tx.Notes,
-				CreatedAt: tx.GetCreatedAt().Format("2006-01-02T15:04:05Z"),
-			}
-			if len(tx.Metadata) > 0 {
-				if b, err := json.Marshal(tx.Metadata); err == nil {
-					r.Metadata = b
-				}
-			}
-			if !tx.ExpiresAt.IsZero() {
-				r.ExpiresAt = tx.ExpiresAt.Format("2006-01-02T15:04:05Z")
-			}
-			all = append(all, r)
+			entries = append(entries, sortItem{
+				tx:        tx,
+				createdAt: tx.GetCreatedAt().Format("2006-01-02T15:04:05Z"),
+			})
 		}
 	}
 
 	// Sort newest first.
-	slices.SortFunc(all, func(a, b Transaction) int {
-		return cmp.Compare(b.CreatedAt, a.CreatedAt) // newest first
+	slices.SortFunc(entries, func(a, b sortItem) int {
+		return cmp.Compare(b.createdAt, a.createdAt) // newest first
 	})
 
 	// Apply limit + offset.
-	total := len(all)
+	total := len(entries)
 	if offset > total {
 		offset = total
 	}
@@ -129,7 +128,30 @@ func ListTransactions(ctx context.Context, org *organization.Organization, user,
 		end = total
 	}
 
-	return &TransactionList{Transactions: all[offset:end], Count: total, User: user}, nil
+	page := make([]Transaction, 0, end-offset)
+	for _, item := range entries[offset:end] {
+		tx := item.tx
+		r := Transaction{
+			Id:        tx.Id(),
+			Type:      string(tx.Type),
+			Amount:    int64(tx.Amount),
+			Currency:  string(tx.Currency),
+			Tags:      tx.Tags,
+			Notes:     tx.Notes,
+			CreatedAt: item.createdAt,
+		}
+		if len(tx.Metadata) > 0 {
+			if b, err := json.Marshal(tx.Metadata); err == nil {
+				r.Metadata = b
+			}
+		}
+		if !tx.ExpiresAt.IsZero() {
+			r.ExpiresAt = tx.ExpiresAt.Format("2006-01-02T15:04:05Z")
+		}
+		page = append(page, r)
+	}
+
+	return &TransactionList{Transactions: page, Count: total, User: user}, nil
 }
 
 // ListBillingTransactions returns transactions for an IAM user, newest first.

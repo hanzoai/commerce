@@ -334,6 +334,10 @@ var catalog []staticPlan
 // dnsPlans is a filtered view containing only DNS plans for the /dns/plans endpoint.
 var dnsPlans []staticPlan
 
+// catalogBySlug maps each catalog plan slug to its index in catalog for O(1)
+// lookup and canonical embed-order sorting on hot billing paths.
+var catalogBySlug map[string]int
+
 func init() {
 	catalog = loadPlansFromEmbed(subscriptionJSON, "plans/subscription.json")
 	successor = successorsFromEmbed(subscriptionJSON, "plans/subscription.json")
@@ -341,6 +345,11 @@ func init() {
 	dns := loadPlansFromEmbed(dnsJSON, "plans/dns.json")
 	dnsPlans = dns
 	catalog = append(catalog, dns...)
+
+	catalogBySlug = make(map[string]int, len(catalog))
+	for i := range catalog {
+		catalogBySlug[catalog[i].Slug] = i
+	}
 }
 
 // loadPlansFromEmbed reads an embedded JSON file and converts canonical plans

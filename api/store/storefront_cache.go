@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sync/singleflight"
 	"zap-proto.io/zip"
 
 	"hanzo.ai/commerce/datastore"
@@ -64,6 +65,7 @@ type storeCatalogSnap struct {
 var (
 	storeCatalogMu    sync.RWMutex
 	storeCatalogCache = map[string]*storeCatalogSnap{}
+	storeCatalogGroup singleflight.Group
 )
 
 // InvalidateStoreCatalogCache clears the in-memory storefront snapshot for an org (or all orgs if empty).
@@ -167,8 +169,34 @@ func getStoreCatalogSnapForOrg(ctx context.Context, org *organization.Organizati
 		if ok && now.Before(snap.expiresAt) {
 			return snap, nil
 		}
+
+		// Coalesce concurrent cache misses per org via singleflight so a TTL
+		// expiry under storefront traffic never triggers a stampede of
+		// parallel full-catalog scans.
+		v, err, _ := storeCatalogGroup.Do(cacheKey, func() (any, error) {
+			storeCatalogMu.RLock()
+			cached, ok := storeCatalogCache[cacheKey]
+			storeCatalogMu.RUnlock()
+			if ok && time.Now().Before(cached.expiresAt) {
+				return cached, nil
+			}
+			// Detach individual caller cancellation while preserving tenant
+			// namespace values and bounding the shared load.
+			loadCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+			defer cancel()
+			return loadStoreCatalogSnap(loadCtx, org, cacheKey)
+		})
+		if err != nil {
+			return nil, err
+		}
+		return v.(*storeCatalogSnap), nil
 	}
 
+	return loadStoreCatalogSnap(ctx, org, cacheKey)
+}
+
+func loadStoreCatalogSnap(ctx context.Context, org *organization.Organization, cacheKey string) (*storeCatalogSnap, error) {
+	now := time.Now()
 	db := datastore.NewNamespaced(org.Namespaced(ctx))
 	regions, fallbackCur, _ := loadStoreRegionsForOrg(ctx, org)
 

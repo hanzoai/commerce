@@ -58,6 +58,10 @@ func GetBillingStatus(c *zip.Ctx) error {
 	if _, err := iter.Next(probe); err == nil {
 		hasPaymentMethod = true
 	}
+	// Release the pooled connection immediately before running the balance
+	// queries — a Limit(1) iterator that found a row is never exhausted on its
+	// own, so leaving it open leaks a connection until ConnMaxLifetime.
+	closeIter(iter)
 
 	// 2. Get available credit balance (USD).
 	var creditBalance currency.Cents

@@ -182,7 +182,10 @@ func ReadTier(ctx context.Context, org *organization.Organization, user string) 
 	}
 	ctx = org.Namespaced(ctx)
 	db := datastore.New(ctx)
-	name, err := deriveTier(db, user, org.TestMode())
+	// ONE subscription + invoice backing pass resolves BOTH the highest tier
+	// and the serving row (and its tier), eliminating 3 redundant DB queries
+	// per /v1/billing/tier gate call.
+	name, served, servedTier, err := resolveTierAndServed(db, user, org.TestMode())
 	if err != nil {
 		return nil, err
 	}
@@ -227,21 +230,10 @@ func ReadTier(ctx context.Context, org *organization.Organization, user string) 
 		}
 	}
 
-	// ONE row resolution, for the plan and the plan's roster.
-	// Reading it twice is two chances to answer for two different plans in one
-	// payload.
-	served, err := servedSubscription(db, user, org.TestMode())
-	if err != nil {
-		return nil, err
-	}
 	slug, servedID, planName := "", "", ""
 	if served != nil {
 		slug, planName = subscriptionSlug(served), served.Plan.Name
-		t, err := rowTier(db, served)
-		if err != nil {
-			return nil, err
-		}
-		if t == name {
+		if servedTier == name {
 			servedID = served.Id()
 		}
 	}
@@ -434,21 +426,21 @@ func TierCheck(c *zip.Ctx) error {
 	// tier is Free, the slug is empty, the catalog is silent, and `capacity`
 	// serves without a bound rather than refusing on nothing.
 	org, _ := middleware.GetOrganizationOK(c)
-	tierName, err := TierOf(c.Context(), org, user)
-	if err != nil {
-		return http.Fail(c, 500, "failed to resolve tier", err)
-	}
-	cfg := tier.Get(tierName)
-
-	// The SAME composition ReadTier answers with, so a check and a read cannot
-	// report a different roster for one customer.
+	tierName := tier.Free
 	slug := ""
 	if org != nil {
-		slug, err = subscriptionPlanSlug(datastore.New(org.Namespaced(c.Context())), user, org.TestMode())
+		db := datastore.New(org.Namespaced(c.Context()))
+		var served *subscription.Subscription
+		var err error
+		tierName, served, _, err = resolveTierAndServed(db, user, org.TestMode())
 		if err != nil {
 			return http.Fail(c, 500, "failed to resolve tier", err)
 		}
+		if served != nil {
+			slug = subscriptionSlug(served)
+		}
 	}
+	cfg := tier.Get(tierName)
 	lim := tierLimits(cfg, slug)
 	resp := map[string]any{
 		"user": user,

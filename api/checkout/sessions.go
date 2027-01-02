@@ -220,18 +220,25 @@ func itemRef(it checkoutSessionItem) string {
 // keyed by its product's id, which is how GET /store/:id/product/:key finds the
 // record a listing overlays.
 type orgCatalog struct {
-	listings store.Listings
-	hidden   func(key string) bool // true when a product record keyed key is hidden
+	listings   store.Listings
+	sortedKeys []string              // pre-sorted listing keys for deterministic fallback scans
+	hidden     func(key string) bool // true when a product record keyed key is hidden
 }
 
-// recordHidden returns the probe for products in db. A key with no product
-// record is a listing-only item and is never hidden by a record.
+// recordHidden returns a per-request memoized probe for products in db. A key
+// with no product record is a listing-only item and is never hidden by a record.
 func recordHidden(db *datastore.Datastore) func(string) bool {
+	seen := make(map[string]bool)
 	return func(key string) bool {
+		if h, ok := seen[key]; ok {
+			return h
+		}
 		p := product.New(db)
 		if err := p.GetById(key); err != nil {
+			seen[key] = false
 			return false
 		}
+		seen[key] = p.Hidden
 		return p.Hidden
 	}
 }
@@ -247,7 +254,24 @@ func loadOrgCatalog(c *zip.Ctx, org *organization.Organization) orgCatalog {
 	if _, err := s.Query().All().Limit(1).GetAll(&stores); err != nil || len(stores) == 0 {
 		return orgCatalog{}
 	}
-	return orgCatalog{listings: stores[0].Listings, hidden: recordHidden(db)}
+	listings := stores[0].Listings
+	keys := make([]string, 0, len(listings))
+	for k := range listings {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return orgCatalog{listings: listings, sortedKeys: keys, hidden: recordHidden(db)}
+}
+
+func listingDisplayName(key string, l store.Listing) string {
+	name := key
+	if l.Name != nil && strings.TrimSpace(*l.Name) != "" {
+		name = strings.TrimSpace(*l.Name)
+	}
+	if len(name) > 60 {
+		name = name[:60]
+	}
+	return name
 }
 
 // catalogPrice resolves a checkout item against the org's real catalog and
@@ -268,21 +292,33 @@ func catalogPrice(cat orgCatalog, it checkoutSessionItem) (string, int64, bool) 
 	sku := strings.TrimSpace(it.VariantSku)
 	id := strings.TrimSpace(it.ID)
 
-	keys := make([]string, 0, len(cat.listings))
-	for key := range cat.listings {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	// The listing keyed by the product id is the one GET /store/:id/product/:key
-	// returns, so it is the one a shopper saw priced.
-	for _, ref := range []string{pid, id} {
+	// Fast path: O(1) direct lookup by the item's product id (or id) avoids
+	// allocating/sorting keys on the common path. Matches the exact priority of
+	// GET /store/:id/product/:key.
+	for _, ref := range [2]string{pid, id} {
 		if ref == "" {
 			continue
 		}
-		if _, ok := cat.listings[ref]; ok {
-			keys = append([]string{ref}, keys...)
-			break
+		l, ok := cat.listings[ref]
+		if !ok {
+			continue
 		}
+		if (l.Hidden == nil || !*l.Hidden) && (cat.hidden == nil || !cat.hidden(ref)) {
+			if l.Price == nil {
+				return "", 0, false
+			}
+			return listingDisplayName(ref, l), int64(*l.Price), true
+		}
+		break
+	}
+
+	keys := cat.sortedKeys
+	if len(keys) != len(cat.listings) {
+		keys = make([]string, 0, len(cat.listings))
+		for key := range cat.listings {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
 	}
 
 	for _, key := range keys {
@@ -304,14 +340,7 @@ func catalogPrice(cat orgCatalog, it checkoutSessionItem) (string, int64, bool) 
 			// Matched listing with no price cannot be sold.
 			return "", 0, false
 		}
-		name := key
-		if l.Name != nil && strings.TrimSpace(*l.Name) != "" {
-			name = strings.TrimSpace(*l.Name)
-		}
-		if len(name) > 60 {
-			name = name[:60]
-		}
-		return name, int64(*l.Price), true
+		return listingDisplayName(key, l), int64(*l.Price), true
 	}
 	return "", 0, false
 }

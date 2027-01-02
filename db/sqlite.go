@@ -191,6 +191,8 @@ var baseSchemaDDL = []string{
 	`CREATE INDEX IF NOT EXISTS idx_entities_ns ON _entities(namespace)`,
 	`CREATE INDEX IF NOT EXISTS idx_entities_parent ON _entities(parent_id)`,
 	`CREATE INDEX IF NOT EXISTS idx_entities_deleted ON _entities(deleted)`,
+	`CREATE INDEX IF NOT EXISTS idx_entities_ns_kind_id ON _entities (namespace, kind, id) WHERE deleted = 0`,
+	`CREATE INDEX IF NOT EXISTS idx_entities_ns_kind_parent ON _entities (namespace, kind, parent_id) WHERE deleted = 0 AND parent_id IS NOT NULL`,
 	// The named-counter table. See db.Sequencer.
 	sequenceDDL,
 }

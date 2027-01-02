@@ -303,13 +303,9 @@ func planAuthorityRows(ctx context.Context) ([]staticPlan, bool) {
 // (so a seeded==embed authority serves the same order the client expects);
 // admin-added plans not in the embed sort after, by slug. Stable + deterministic.
 func sortByEmbedOrder(rows []staticPlan) {
-	idx := make(map[string]int, len(catalog))
-	for i := range catalog {
-		idx[catalog[i].Slug] = i
-	}
 	sort.SliceStable(rows, func(i, j int) bool {
-		oi, oki := idx[rows[i].Slug]
-		oj, okj := idx[rows[j].Slug]
+		oi, oki := catalogBySlug[rows[i].Slug]
+		oj, okj := catalogBySlug[rows[j].Slug]
 		if oki && okj {
 			return oi < oj
 		}

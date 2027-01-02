@@ -99,6 +99,7 @@ func ListBalanceTransactions(c *zip.Ctx) error {
 	}
 
 	iter := q.Order("-Created").Run()
+	defer closeIter(iter)
 	for {
 		bt := balancetransaction.New(db)
 		if _, err := iter.Next(bt); err != nil {

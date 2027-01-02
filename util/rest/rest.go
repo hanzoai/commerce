@@ -464,22 +464,33 @@ func (r Rest) listBasic(c *zip.Ctx, entity mixin.Entity, pageStr, displayStr, li
 		return r.Fail(c, 500, "Failed to list "+r.Kind, err)
 	}
 
-	count, err := entity.Query().All().Count()
-	if err != nil {
-		return r.Fail(c, 500, "Could not count the models.", err)
-	}
-	// Test orders are listed, marked, and counted in no total.
-	if r.Kind == "order" {
-		tests, err := entity.Query().All().Filter("Test=", true).Count()
-		if err != nil {
-			return r.Fail(c, 500, "Could not count the models.", err)
-		}
-		count -= tests
-	}
-
+	var count int
+	hasLimitOverride := false
 	if limitStr != "" {
 		if limit, err := strconv.Atoi(limitStr); err == nil && limit > 0 {
 			count = limit
+			hasLimitOverride = true
+		}
+	}
+
+	if !hasLimitOverride {
+		if displayStr == "" {
+			// Unpaginated list already loaded all rows; reuse slice length
+			// instead of issuing a redundant full-table COUNT(*) query.
+			count = reflect.ValueOf(entities).Elem().Len()
+		} else {
+			count, err = entity.Query().All().Count()
+			if err != nil {
+				return r.Fail(c, 500, "Could not count the models.", err)
+			}
+		}
+		// Test orders are listed, marked, and counted in no total.
+		if r.Kind == "order" {
+			tests, err := entity.Query().All().Filter("Test=", true).Count()
+			if err != nil {
+				return r.Fail(c, 500, "Could not count the models.", err)
+			}
+			count -= tests
 		}
 	}
 

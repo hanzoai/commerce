@@ -27,6 +27,8 @@ func DisplayTitle(title string) string {
 	return strings.Replace(title, "-", "&#8209;", -1)
 }
 
+var paragraphSplitRe = regexp.MustCompile(`\n\s*\n`)
+
 func SplitParagraph(text string) []string {
-	return regexp.MustCompile("\\n\\s*\\n").Split(text, -1)
+	return paragraphSplitRe.Split(text, -1)
 }

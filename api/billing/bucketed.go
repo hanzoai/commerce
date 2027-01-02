@@ -34,6 +34,16 @@ type cardOnFileStatus struct {
 	IsDefault bool   `json:"isDefault,omitempty"`
 }
 
+// closeIter releases the underlying *sql.Rows of a datastore iterator when
+// iteration stops before exhaustion (early return/break or mid-stream error),
+// returning its pooled DB connection immediately rather than holding it until
+// ConnMaxLifetime.
+func closeIter(iter interface{}) {
+	if cl, ok := iter.(interface{ Close() error }); ok {
+		_ = cl.Close()
+	}
+}
+
 // getCardOnFile reports whether the subject has a chargeable card vaulted. It is
 // what the balance, tier and me reads report as `card{onFile,brand,last4}`.
 func getCardOnFile(db *datastore.Datastore, subject string) cardOnFileStatus {
@@ -45,6 +55,7 @@ func getCardOnFile(db *datastore.Datastore, subject string) cardOnFileStatus {
 	iter := paymentmethod.Query(db).Ancestor(rootKey).
 		Filter("CustomerId=", subject).
 		Run()
+	defer closeIter(iter)
 
 	var status cardOnFileStatus
 	for {

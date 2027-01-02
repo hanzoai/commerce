@@ -43,7 +43,7 @@ func GetTransactions(ctx context.Context, id, kind string, test bool) (*Transact
 		return nil, err
 	}
 
-	log.Info("GetTransactions (Test:%v) '%v/%v': %v", test, kind, id, json.Encode(transs), ctx)
+	log.Info("GetTransactions (Test:%v) '%v/%v': count=%d", test, kind, id, len(transs), ctx)
 
 	return TallyTransactions(ctx, id, kind, transs)
 }
@@ -67,7 +67,7 @@ func GetTransactionsByCurrency(ctx context.Context, id, kind string, cur currenc
 		return nil, err
 	}
 
-	log.Info("GetTransactionsByCurrency (Test:%v) '%v/%v', '%v': %v", test, kind, id, cur, json.Encode(transs), ctx)
+	log.Info("GetTransactionsByCurrency (Test:%v) '%v/%v', '%v': count=%d", test, kind, id, cur, len(transs), ctx)
 
 	return TallyTransactions(ctx, id, kind, transs)
 }

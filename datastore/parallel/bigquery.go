@@ -85,6 +85,9 @@ func (fn *ParallelFn) createBigQueryDelayFn(name string) {
 
 		// Run query
 		t := q.Run()
+		if cl, ok := t.(interface{ Close() error }); ok {
+			defer cl.Close()
+		}
 
 		client, err := bigquery.NewClient(ctx)
 		if err != nil {

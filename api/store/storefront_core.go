@@ -12,6 +12,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -226,49 +227,71 @@ func StorefrontProduct(ctx context.Context, org *organization.Organization, id s
 	db := datastore.NewNamespaced(org.Namespaced(ctx))
 	_, fallbackCur, _ := loadStoreRegionsForOrg(ctx, org)
 
-	prods := make([]*product.Product, 0)
-	if _, err := product.Query(db).GetAll(&prods); err != nil {
-		return nil, false, err
-	}
-	for _, p := range prods {
-		if p == nil || p.Deleted || p.Hidden {
-			continue
-		}
-		if p.Id() == id || strings.EqualFold(p.Slug, id) {
-			vs := make([]*variant.Variant, 0)
-			_, _ = variant.Query(db).Filter("ProductId=", p.Id()).GetAll(&vs)
-			if len(vs) == 0 && len(p.Variants) > 0 {
-				vs = p.Variants
+	// Fast path: direct primary-key / exact-slug lookup avoids scanning and
+	// deserializing every product in the org on single-product detail pages.
+	var matched *product.Product
+	if id != "" {
+		direct := product.New(db)
+		if err := direct.GetById(id); err == nil {
+			if direct.Deleted || direct.Hidden {
+				return nil, false, nil
 			}
-			cid := ""
-			if p.Metadata != nil {
-				if cs, ok := p.Metadata["collection_id"].(string); ok {
-					cid = cs
-				}
-			}
-			if cid == "" {
-				colls := make([]*collection.Collection, 0)
-				_, _ = collection.Query(db).GetAll(&colls)
-				for _, co := range colls {
-					if co == nil || co.Deleted {
-						continue
-					}
-					for _, pid := range co.ProductIds {
-						if pid == p.Id() {
-							cid = co.Id()
-							break
-						}
-					}
-					if cid != "" {
-						break
-					}
-				}
-			}
-			dto := projectProduct(p, vs, cid, fallbackCur)
-			return &dto, true, nil
+			matched = direct
+		} else if !errors.Is(err, datastore.ErrNoSuchEntity) {
+			return nil, false, err
 		}
 	}
-	return nil, false, nil
+	if matched == nil {
+		prods := make([]*product.Product, 0)
+		if _, err := product.Query(db).GetAll(&prods); err != nil {
+			return nil, false, err
+		}
+		for _, p := range prods {
+			if p == nil || p.Deleted || p.Hidden {
+				continue
+			}
+			if p.Id() == id || strings.EqualFold(p.Slug, id) {
+				matched = p
+				break
+			}
+		}
+	}
+	if matched == nil {
+		return nil, false, nil
+	}
+
+	p := matched
+	vs := make([]*variant.Variant, 0)
+	_, _ = variant.Query(db).Filter("ProductId=", p.Id()).GetAll(&vs)
+	if len(vs) == 0 && len(p.Variants) > 0 {
+		vs = p.Variants
+	}
+	cid := ""
+	if p.Metadata != nil {
+		if cs, ok := p.Metadata["collection_id"].(string); ok {
+			cid = cs
+		}
+	}
+	if cid == "" {
+		colls := make([]*collection.Collection, 0)
+		_, _ = collection.Query(db).GetAll(&colls)
+		for _, co := range colls {
+			if co == nil || co.Deleted {
+				continue
+			}
+			for _, pid := range co.ProductIds {
+				if pid == p.Id() {
+					cid = co.Id()
+					break
+				}
+			}
+			if cid != "" {
+				break
+			}
+		}
+	}
+	dto := projectProduct(p, vs, cid, fallbackCur)
+	return &dto, true, nil
 }
 
 // StorefrontSearchIndex builds or returns the cached compact catalog search index for org.
@@ -327,6 +350,21 @@ func StorefrontCollection(ctx context.Context, org *organization.Organization, i
 	}
 	id = strings.TrimSpace(id)
 	db := datastore.NewNamespaced(org.Namespaced(ctx))
+
+	// Fast path: direct primary-key / exact-slug lookup avoids full collection scan.
+	if id != "" {
+		direct := collection.New(db)
+		if err := direct.GetById(id); err == nil {
+			if direct.Deleted {
+				return nil, false, nil
+			}
+			dto := projectCollection(direct)
+			return &dto, true, nil
+		} else if !errors.Is(err, datastore.ErrNoSuchEntity) {
+			return nil, false, err
+		}
+	}
+
 	rows := make([]*collection.Collection, 0)
 	if _, err := collection.Query(db).GetAll(&rows); err != nil {
 		return nil, false, err

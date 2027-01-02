@@ -129,6 +129,7 @@ func ListSubscriptionSchedules(c *zip.Ctx) error {
 	}
 
 	iter := q.Order("-Created").Run()
+	defer closeIter(iter)
 	for {
 		s := subscriptionschedule.New(db)
 		if _, err := iter.Next(s); err != nil {
