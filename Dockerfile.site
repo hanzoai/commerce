@@ -9,13 +9,12 @@ ARG SPA_IMAGE=ghcr.io/hanzoai/spa:sha-ba7e21c@sha256:c6c95dd0c19ccbfcb5d97e025a1
 FROM ${SPA_IMAGE} AS spa-bin
 
 # ── Stage 1: typecheck + native Go `spa build` ────────────────────────────────
-FROM node:24-alpine AS builder
+FROM oven/bun:1.3.9-alpine AS builder
 COPY --from=spa-bin /spa /usr/local/bin/spa
-RUN corepack enable && corepack prepare pnpm@9.15.9 --activate
 WORKDIR /app
 COPY app/ ./
-RUN pnpm install --frozen-lockfile
-RUN pnpm turbo run typecheck build --filter=@hanzo/commerce-site
+RUN bun install
+RUN bunx turbo run typecheck build --filter=@hanzo/commerce-site
 
 # ── Stage 2: native Go hanzoai/spa runtime (zero Node runtime) ────────────────
 FROM ${SPA_IMAGE}
