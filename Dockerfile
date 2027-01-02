@@ -58,7 +58,7 @@ FROM ${PAY_IMAGE} AS pay-dist
 FROM ${BILLING_IMAGE} AS billing-dist
 
 # ── Stage 4: Build Go binary (with embedded admin + pay + billing SPAs) ──
-FROM golang:1.27.1-alpine AS builder
+FROM golang:1.27.5-alpine AS builder
 
 # Install build dependencies
 RUN apk add --no-cache git ca-certificates tzdata gcc musl-dev
@@ -98,6 +98,8 @@ COPY go.mod go.sum ./
 # stale committed go.work.sum, and fails sum verification ("SECURITY ERROR").
 # The image builds the single root module, so force module mode.
 ENV GOTOOLCHAIN=local \
+    GOPRIVATE=hanzo.ai/kv,hanzo.ai/kv/* \
+    GONOSUMDB=hanzo.ai/kv,hanzo.ai/kv/* \
     GOWORK=off
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=secret,id=gh_token \

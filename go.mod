@@ -1,6 +1,6 @@
 module hanzo.ai/commerce
 
-go 1.27.1
+go 1.27.5
 
 require (
 	filippo.io/edwards25519 v1.2.0
@@ -25,7 +25,6 @@ require (
 	github.com/hanzoai/pubsub-go v1.53.0
 	github.com/hanzoai/search-go v0.36.0
 	github.com/hanzoai/sendgrid-go v1.3.1
-	github.com/hanzokv/go/v9 v9.22.0
 	github.com/hanzos3/go v1.0.2
 	github.com/hashicorp/golang-lru/v2 v2.0.7
 	github.com/huandu/facebook v2.3.1+incompatible
@@ -57,6 +56,7 @@ require (
 	hanzo.ai/cek v0.2.12
 	hanzo.ai/decimal v0.1.3
 	hanzo.ai/kms/sdk/go v1.1.10
+	hanzo.ai/kv/v10 v10.1.0
 	hanzo.ai/money v0.2.6
 	hanzo.ai/namespace v1.2.1
 	hanzo.ai/orm v0.6.46
@@ -115,6 +115,7 @@ require (
 	github.com/gtank/merlin v0.1.1 // indirect
 	github.com/gtank/ristretto255 v0.2.0 // indirect
 	github.com/hanzo-ds/native v0.71.0 // indirect
+	github.com/hanzokv/go/v9 v9.22.0 // indirect
 	github.com/hanzos3/crc64nvme v1.1.2 // indirect
 	github.com/hanzos3/md5-simd v1.1.3 // indirect
 	github.com/holiman/uint256 v1.3.2 // indirect

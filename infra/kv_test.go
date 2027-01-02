@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	kv "github.com/hanzokv/go/v9"
+	kv "hanzo.ai/kv/v10"
 	"hanzo.ai/commerce/store"
 )
 

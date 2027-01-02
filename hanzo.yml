@@ -75,7 +75,7 @@ test:
       set -e
       export GOWORK=off CGO_ENABLED=1 GOFLAGS=-tags=sqlite_math_functions
       # The tests that need Stripe's test keys run in stripe-test-mode, below.
-      go test -count=1 -timeout=10m \
+      GOPRIVATE="${GOPRIVATE:+$GOPRIVATE,}hanzo.ai/kv,hanzo.ai/kv/*" GONOSUMDB="${GONOSUMDB:+$GONOSUMDB,}hanzo.ai/kv,hanzo.ai/kv/*" go test -count=1 -timeout=10m \
         -skip 'TestLiveStripe_|TestRed_SaleWebhook|TestExistingSquareCard|TestRenewalsMove' \
         ./agentic/... \
         ./api/billing/... \
@@ -153,7 +153,7 @@ test:
       done
       case "$STRIPE_TEST_SECRET_KEY" in sk_test_*|rk_test_*) ;; *) echo "::error::STRIPE_TEST_SECRET_KEY is not a test-mode key; refusing to run money tests against it"; exit 1 ;; esac
       export GOWORK=off CGO_ENABLED=1 GOFLAGS=-tags=sqlite_math_functions
-      go test -count=1 -timeout=10m -run 'TestLiveStripe_|TestRed_SaleWebhook|TestExistingSquareCard|TestRenewalsMove' ./api/billing/
+      GOPRIVATE="${GOPRIVATE:+$GOPRIVATE,}hanzo.ai/kv,hanzo.ai/kv/*" GONOSUMDB="${GONOSUMDB:+$GONOSUMDB,}hanzo.ai/kv,hanzo.ai/kv/*" go test -count=1 -timeout=10m -run 'TestLiveStripe_|TestRed_SaleWebhook|TestExistingSquareCard|TestRenewalsMove' ./api/billing/
   # API suites (test/), the gate .github/workflows/test.yml used to own alone.
   # All 49 green. It was red on arrival for two unrelated reasons, both since
   # fixed at the cause rather than skipped: four suites got 402
