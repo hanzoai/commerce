@@ -16,14 +16,13 @@ FROM ${SPA_IMAGE} AS spa-bin
 # static SPA) on @hanzo/ui + @hanzo/gui — zero Next.js, zero Webpack, zero npm
 # esbuild. @hanzo/ui comes from the registry at the same range the console pins,
 # so this build and a developer's build resolve the identical package.
-FROM node:24-alpine AS admin-build
+FROM oven/bun:1.3.9-alpine AS admin-build
 COPY --from=spa-bin /spa /usr/local/bin/spa
-RUN corepack enable && corepack prepare pnpm@9.15.9 --activate
 WORKDIR /build
-# The FE pnpm workspace is the only input the admin build needs.
+# The FE Bun workspace is the only input the admin build needs.
 COPY app/ ./app/
 WORKDIR /build/app
-RUN pnpm install --frozen-lockfile
+RUN bun install
 
 # Prod defaults templated into /admin/config.json by `spa build` (and read from
 # window.__HANZO_SPA_CONFIG__ at boot).
@@ -33,7 +32,7 @@ ENV SPA_COMMERCE_API_URL=https://api.hanzo.ai \
 
 # typecheck is a real gate: the admin renders @hanzo/ui/product from source, so a
 # drift in the shared component set fails HERE, not in a browser.
-RUN pnpm turbo run typecheck build --filter=@hanzo/commerce-dashboard
+RUN bunx turbo run typecheck build --filter=@hanzo/commerce-dashboard
 
 # ── Stage 2+3: the pay and billing UIs, TAKEN not REBUILT ────────────────────
 # Both stages used to `git clone` their repo and run `pnpm build` — commerce
