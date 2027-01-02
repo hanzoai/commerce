@@ -192,7 +192,9 @@ func startZAPSigner(t *testing.T, s *signer, addr string) *MPCProcessor {
 // without bookkeeping.
 func serveZAP(t *testing.T, s *signer, addr string) (stop func()) {
 	t.Helper()
+	srvTLS := secureZAP(t)
 	node := zap.NewNode(zap.NodeConfig{
+		TLS:         srvTLS,
 		NodeID:      "fake-mpcd",
 		ServiceType: "_mpc._tcp",
 		Address:     addr,
@@ -202,6 +204,9 @@ func serveZAP(t *testing.T, s *signer, addr string) (stop func()) {
 		var req zapKeygenReq
 		if err := json.Unmarshal(msg.Root().Bytes(zapwire.FieldPayload), &req); err != nil {
 			return zapwire.Error("bad request: " + err.Error()), nil
+		}
+		if req.Token != testToken {
+			return zapwire.Error("invalid authorization token"), nil
 		}
 		if req.OrgID == "" || req.WalletID == "" {
 			return zapwire.Error("org_id and wallet_id required"), nil
@@ -216,7 +221,11 @@ func serveZAP(t *testing.T, s *signer, addr string) (stop func()) {
 		}
 		return zapwire.OK(body), nil
 	})
-	node.Handle(opMPCStatus, func(context.Context, string, *zap.Message) (*zap.Message, error) {
+	node.Handle(opMPCStatus, func(_ context.Context, _ string, msg *zap.Message) (*zap.Message, error) {
+		var req zapKeygenReq
+		if err := json.Unmarshal(msg.Root().Bytes(zapwire.FieldPayload), &req); err != nil || req.Token != testToken {
+			return zapwire.Error("invalid authorization token"), nil
+		}
 		return zapwire.OK([]byte(`{"status":"ok"}`)), nil
 	})
 	if err := node.Start(); err != nil {
