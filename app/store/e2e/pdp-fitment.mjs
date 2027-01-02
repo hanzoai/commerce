@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Product-page fitment against a RUNNING store (BASE=http://127.0.0.1:8011,
- * backed by e2e/stub.mjs with HANZO_COMMERCE_STOREFRONT_TOKEN=stub-token): the
+ * backed by e2e/stub.mjs with HANZO_COMMERCE_PUBLISHABLE_KEY=pk-stub): the
  * verdict for the car in the garage (per option chosen), how it is known, the
  * cars it fits and is excluded from, and the comparison with other parts that
  * fit the same car. The merchant's sources, notes and staff never reach the

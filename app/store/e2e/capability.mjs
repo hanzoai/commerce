@@ -24,7 +24,7 @@ const children = [
       PORT: String(SHOP),
       ROOT: dist,
       SPA_HANZO_COMMERCE_API_URL: api,
-      SPA_HANZO_COMMERCE_STOREFRONT_TOKEN: "stub-token",
+      SPA_HANZO_COMMERCE_PUBLISHABLE_KEY: "pk-stub",
       SPA_STORE_DEFAULT_REGION: "us",
     },
     stdio: "ignore",

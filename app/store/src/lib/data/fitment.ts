@@ -18,7 +18,7 @@ import {
  * garage never invents a vehicle or a fit to fill a gap.
  *
  * The reads carry the merchant org's storefront token only:
- * `HANZO_COMMERCE_STOREFRONT_TOKEN` (server only). Without it nothing is sent
+ * `HANZO_COMMERCE_PUBLISHABLE_KEY` (server only). Without it nothing is sent
  * and the pages say fitment is unavailable; a shopper's own token is never
  * used, because fitment is scoped to the caller's org.
  */
