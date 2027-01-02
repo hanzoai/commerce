@@ -121,6 +121,7 @@ func ListPayouts(ctx context.Context, org *organization.Organization) ([]Payout,
 	rootKey := db.NewKey("synckey", "", 1, nil)
 	payouts := make([]Payout, 0)
 	iter := payout.Query(db).Ancestor(rootKey).Order("-Created").Run()
+	defer closeIter(iter)
 
 	for {
 		p := payout.New(db)

@@ -71,42 +71,51 @@ func InvoicePreview(c *zip.Ctx) error {
 	}
 
 	// 2. Get all pricing rules
-	rules := make([]*pricingrule.PricingRule, 0)
-	rq := pricingrule.Query(db).Ancestor(rootKey)
-	if _, err := rq.GetAll(&rules); err != nil {
-		log.Error("Failed to query pricing rules: %v", err, c)
-		return http.Fail(c, 500, "failed to query pricing rules", err)
-	}
-
-	// Index pricing rules by meterId
 	rulesByMeter := make(map[string]*pricingrule.PricingRule)
-	for _, r := range rules {
-		rulesByMeter[r.MeterId] = r
-	}
+	eventsByMeter := make(map[string][]*meter.MeterEvent)
+	if len(meters) > 0 {
+		rules := make([]*pricingrule.PricingRule, 0)
+		rq := pricingrule.Query(db).Ancestor(rootKey)
+		if _, err := rq.GetAll(&rules); err != nil {
+			log.Error("Failed to query pricing rules: %v", err, c)
+			return http.Fail(c, 500, "failed to query pricing rules", err)
+		}
 
-	// 3. For each meter, aggregate events and calculate cost
-	var totalCost int64
-	lineItems := make([]lineItem, 0)
+		// Index pricing rules by meterId
+		rulesByMeter = make(map[string]*pricingrule.PricingRule, len(rules))
+		for _, r := range rules {
+			rulesByMeter[r.MeterId] = r
+		}
 
-	for _, m := range meters {
-		// Query events for this meter+user+period
-		events := make([]*meter.MeterEvent, 0)
+		// Batch-fetch all meter events for this user+period in ONE query and group
+		// by meterId, eliminating the N+1 per-meter query loop.
+		allEvents := make([]*meter.MeterEvent, 0)
 		eq := meter.QueryEvents(db).Ancestor(rootKey).
-			Filter("MeterId=", m.Id()).
 			Filter("UserId=", req.UserId)
-
 		if !periodStart.IsZero() {
 			eq = eq.Filter("Timestamp>=", periodStart)
 		}
 		if !periodEnd.IsZero() {
 			eq = eq.Filter("Timestamp<=", periodEnd)
 		}
-
-		if _, err := eq.GetAll(&events); err != nil {
-			log.Error("Failed to query meter events for %s: %v", m.Id(), err, c)
-			continue
+		if _, err := eq.GetAll(&allEvents); err != nil {
+			log.Error("Failed to query meter events for user %s: %v", req.UserId, err, c)
+		} else {
+			eventsByMeter = make(map[string][]*meter.MeterEvent, len(meters))
+			for _, evt := range allEvents {
+				if evt != nil && evt.MeterId != "" {
+					eventsByMeter[evt.MeterId] = append(eventsByMeter[evt.MeterId], evt)
+				}
+			}
 		}
+	}
 
+	// 3. For each meter, aggregate events and calculate cost
+	var totalCost int64
+	lineItems := make([]lineItem, 0, len(eventsByMeter))
+
+	for _, m := range meters {
+		events := eventsByMeter[m.Id()]
 		if len(events) == 0 {
 			continue
 		}

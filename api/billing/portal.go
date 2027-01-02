@@ -32,26 +32,24 @@ func PortalOverview(c *zip.Ctx) error {
 		balance = cb.Balance
 	}
 
-	// Count active subscriptions
+	// Count active subscriptions directly via SQL COUNT(*) without loading rows.
 	rootKey := db.NewKey("synckey", "", 1, nil)
-	subs := make([]*subscription.Subscription, 0)
-	sq := subscription.Query(db).Ancestor(rootKey).
+	activeSubs, _ := subscription.Query(db).Ancestor(rootKey).
 		Filter("UserId=", customerId).
-		Filter("Status=", string(subscription.Active))
-	_, _ = sq.GetAll(&subs)
+		Filter("Status=", string(subscription.Active)).
+		Count()
 
-	// Count payment methods
-	pms := make([]*paymentmethod.PaymentMethod, 0)
-	pmq := paymentmethod.Query(db).Ancestor(rootKey).
-		Filter("CustomerId=", customerId)
-	_, _ = pmq.GetAll(&pms)
+	// Count payment methods directly via SQL COUNT(*) without loading rows.
+	pmCount, _ := paymentmethod.Query(db).Ancestor(rootKey).
+		Filter("CustomerId=", customerId).
+		Count()
 
 	return c.JSON(200, map[string]any{
 		"customerId":          customerId,
 		"balance":             balance,
 		"currency":            "usd",
-		"activeSubscriptions": len(subs),
-		"paymentMethods":      len(pms),
+		"activeSubscriptions": activeSubs,
+		"paymentMethods":      pmCount,
 	})
 }
 

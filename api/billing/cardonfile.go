@@ -108,6 +108,7 @@ func providerOf(pm *paymentmethod.PaymentMethod) processor.ProcessorType {
 func existingCustomerID(db *datastore.Datastore, subject string, via processor.ProcessorType) string {
 	rootKey := db.NewKey("synckey", "", 1, nil)
 	iter := paymentmethod.Query(db).Ancestor(rootKey).Filter("CustomerId=", subject).Run()
+	defer closeIter(iter)
 	for {
 		pm := paymentmethod.New(db)
 		if _, err := iter.Next(pm); err != nil {
@@ -320,6 +321,7 @@ func duplicateOf(db *datastore.Datastore, subject string, via processor.Processo
 	}
 	rootKey := db.NewKey("synckey", "", 1, nil)
 	iter := paymentmethod.Query(db).Ancestor(rootKey).Filter("CustomerId=", subject).Run()
+	defer closeIter(iter)
 	for {
 		pm := paymentmethod.New(db)
 		if _, err := iter.Next(pm); err != nil {
@@ -561,6 +563,7 @@ func heirOf(db *datastore.Datastore, subject, gone string) *paymentmethod.Paymen
 	var best *paymentmethod.PaymentMethod
 	bestScore := 0
 	iter := paymentmethod.Query(db).Ancestor(db.NewKey("synckey", "", 1, nil)).Filter("CustomerId=", subject).Run()
+	defer closeIter(iter)
 	for {
 		pm := paymentmethod.New(db)
 		if _, err := iter.Next(pm); err != nil {

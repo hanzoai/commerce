@@ -107,6 +107,7 @@ func ListBankTransferInstructions(c *zip.Ctx) error {
 	}
 
 	iter := q.Order("-Created").Run()
+	defer closeIter(iter)
 	items := make([]map[string]interface{}, 0)
 	for {
 		item := banktransferinstruction.New(db)

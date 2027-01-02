@@ -28,6 +28,7 @@ func ListBillingEvents(c *zip.Ctx) error {
 	}
 
 	iter := q.Order("-Created").Limit(100).Run()
+	defer closeIter(iter)
 	for {
 		evt := billingevent.New(db)
 		if _, err := iter.Next(evt); err != nil {

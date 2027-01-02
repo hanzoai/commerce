@@ -88,6 +88,7 @@ func ListCreditNotes(c *zip.Ctx) error {
 	}
 
 	iter := q.Order("-Created").Run()
+	defer closeIter(iter)
 	for {
 		cn := credit.New(db)
 		if _, err := iter.Next(cn); err != nil {

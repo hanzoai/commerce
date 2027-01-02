@@ -5,6 +5,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"hanzo.ai/commerce/models/organization"
 )
 
@@ -42,8 +44,9 @@ type CachedOrgLoader struct {
 	ttl     time.Duration
 	timeout time.Duration
 
-	mu      sync.Mutex
+	mu      sync.RWMutex
 	entries map[string]orgEntry
+	sf      singleflight.Group
 }
 
 type orgEntry struct {
@@ -79,24 +82,38 @@ func (c *CachedOrgLoader) Load(slug string) (*organization.Organization, bool) {
 	}
 
 	now := time.Now()
-	c.mu.Lock()
+	c.mu.RLock()
 	e, ok := c.entries[slug]
-	c.mu.Unlock()
+	c.mu.RUnlock()
 	if ok && now.Sub(e.at) < c.ttl {
 		return e.org, e.org != nil
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), c.timeout)
-	defer cancel()
+	// Coalesce concurrent misses per slug so a TTL expiry under SPA boot traffic
+	// executes one bounded datastore lookup instead of stampeding the DB pool.
+	v, _, _ := c.sf.Do(slug, func() (any, error) {
+		now := time.Now()
+		c.mu.RLock()
+		e, ok := c.entries[slug]
+		c.mu.RUnlock()
+		if ok && now.Sub(e.at) < c.ttl {
+			return e.org, nil
+		}
 
-	org, err := c.read(ctx, slug)
-	if err != nil {
-		org = nil // a failed read is a MISS, never a live org
-	}
+		ctx, cancel := context.WithTimeout(context.Background(), c.timeout)
+		defer cancel()
 
-	c.mu.Lock()
-	c.entries[slug] = orgEntry{org: org, at: now}
-	c.mu.Unlock()
+		org, err := c.read(ctx, slug)
+		if err != nil {
+			org = nil // a failed read is a MISS, never a live org
+		}
 
+		c.mu.Lock()
+		c.entries[slug] = orgEntry{org: org, at: now}
+		c.mu.Unlock()
+
+		return org, nil
+	})
+	org, _ := v.(*organization.Organization)
 	return org, org != nil
 }

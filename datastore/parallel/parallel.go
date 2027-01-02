@@ -90,6 +90,9 @@ func (fn *ParallelFn) createDelayFn(name string) {
 
 		// Run query
 		t := q.Run()
+		if cl, ok := t.(interface{ Close() error }); ok {
+			defer cl.Close()
+		}
 
 		// Loop over entities passing them into workerFunc one at a time
 		for {

@@ -41,6 +41,7 @@ func ListDisputes(c *zip.Ctx) error {
 	}
 
 	iter := q.Order("-Created").Run()
+	defer closeIter(iter)
 	for {
 		d := dispute.New(db)
 		if _, err := iter.Next(d); err != nil {

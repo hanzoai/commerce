@@ -67,6 +67,140 @@ func subscriptionPlanSlug(db *datastore.Datastore, user string, test bool) (stri
 	return subscriptionSlug(s), nil
 }
 
+// resolveTierAndServed evaluates a subject's subscriptions in ONE pass,
+// computing BOTH the highest tier conferred (same semantics as deriveTier) and
+// the governing subscription row that serves their plan (same semantics as
+// servedSubscription), with at most one paid-backing / invoice query per
+// subscription instead of re-querying subscriptions and invoices across
+// separate deriveTier, servedSubscription, and rowTier passes.
+func resolveTierAndServed(db *datastore.Datastore, user string, test bool) (tier.Name, *subscription.Subscription, tier.Name, error) {
+	subs, err := userSubscriptions(db, user, test)
+	if err != nil {
+		return tier.Free, nil, tier.Free, err
+	}
+
+	bestTier := tier.Free
+	var served *subscription.Subscription
+	servedTier := tier.Free
+	now := time.Now()
+
+	for _, s := range subs {
+		if engine.Over(s, now) {
+			continue // canceled at the end of a period that is over
+		}
+		// A seat is served and confers a tier exactly when what pays for it does (seatTier).
+		if isSeat(s) {
+			if s.Status != subscription.Active && s.Status != subscription.Trialing {
+				continue
+			}
+			t, err := seatTier(db, s)
+			if err != nil {
+				return tier.Free, nil, tier.Free, err
+			}
+			if tierRank(t) > tierRank(bestTier) {
+				bestTier = t
+			}
+			if t != tier.Free && (served == nil || outranks(t, s, servedTier, served)) {
+				served, servedTier = s, t
+			}
+			continue
+		}
+
+		switch s.Status {
+		case subscription.Trialing:
+			if s.TrialStart.IsZero() || !s.TrialEnd.After(now) || s.TrialEnd.Sub(s.TrialStart) > trialMost {
+				continue
+			}
+			t := tier.Starter
+			if tierRank(t) > tierRank(bestTier) {
+				bestTier = t
+			}
+			if s.Plan.Interval == types.OneTime {
+				paid, err := OneTimeInvoicePaid(db, s)
+				if err != nil {
+					return tier.Free, nil, tier.Free, err
+				}
+				if !paid {
+					continue
+				}
+			}
+			if served == nil || outranks(t, s, servedTier, served) {
+				served, servedTier = s, t
+			}
+
+		case subscription.Active:
+			owes := owesPayment(s)
+			if s.Plan.Interval == types.OneTime {
+				// Standard paid one-time rows share OneTimeInvoicePaid for both
+				// tier backing and servability — evaluate once.
+				if owes && !strings.EqualFold(strings.TrimSpace(s.ProviderType), giftProvider) && s.Type != subscription.External {
+					paid, err := OneTimeInvoicePaid(db, s)
+					if err != nil {
+						return tier.Free, nil, tier.Free, err
+					}
+					if !paid {
+						continue
+					}
+					t := activeTier(s)
+					if tierRank(t) > tierRank(bestTier) {
+						bestTier = t
+					}
+					if served == nil || outranks(t, s, servedTier, served) {
+						served, servedTier = s, t
+					}
+					continue
+				}
+				t := activeTier(s)
+				if owes {
+					paid, err := subscriptionHasPaidBacking(db, s)
+					if err != nil {
+						return tier.Free, nil, tier.Free, err
+					}
+					if !paid {
+						t = tier.Free
+					}
+				}
+				if tierRank(t) > tierRank(bestTier) {
+					bestTier = t
+				}
+				otPaid, err := OneTimeInvoicePaid(db, s)
+				if err != nil {
+					return tier.Free, nil, tier.Free, err
+				}
+				if !otPaid {
+					continue
+				}
+				if owes && t == tier.Free {
+					continue
+				}
+				if served == nil || outranks(t, s, servedTier, served) {
+					served, servedTier = s, t
+				}
+				continue
+			}
+
+			if owes {
+				paid, err := subscriptionHasPaidBacking(db, s)
+				if err != nil {
+					return tier.Free, nil, tier.Free, err
+				}
+				if !paid {
+					continue
+				}
+			}
+			t := activeTier(s)
+			if tierRank(t) > tierRank(bestTier) {
+				bestTier = t
+			}
+			if served == nil || outranks(t, s, servedTier, served) {
+				served, servedTier = s, t
+			}
+		}
+	}
+
+	return bestTier, served, servedTier, nil
+}
+
 // servedSubscription is the row a subject's plan is served from: among its
 // active/trialing rows that may anchor a plan, the one conferring the highest tier
 // (rowTier), the newest of those on a tie. nil when there is none, and an error
@@ -82,68 +216,8 @@ func subscriptionPlanSlug(db *datastore.Datastore, user string, test bool) (stri
 // The highest tier wins, so a free row held beside a paid one never answers for the
 // subject, whichever of their periods began last.
 func servedSubscription(db *datastore.Datastore, user string, test bool) (*subscription.Subscription, error) {
-	subs, err := userSubscriptions(db, user, test)
-	if err != nil {
-		return nil, err
-	}
-
-	var best *subscription.Subscription
-	var top tier.Name
-	now := time.Now()
-	for _, s := range subs {
-		switch s.Status {
-		case subscription.Active:
-		case subscription.Trialing:
-			if s.TrialStart.IsZero() || !s.TrialEnd.After(now) || s.TrialEnd.Sub(s.TrialStart) > trialMost {
-				continue
-			}
-		default:
-			continue
-		}
-		if engine.Over(s, now) {
-			continue // canceled at the end of a period that is over
-		}
-		// A seat is served exactly when what pays for it is (seatTier).
-		if isSeat(s) {
-			t, err := rowTier(db, s)
-			if err != nil {
-				return nil, err
-			}
-			if t != tier.Free && (best == nil || outranks(t, s, top, best)) {
-				best, top = s, t
-			}
-			continue
-		}
-		// A lifetime grant stands only while its invoice still holds paid funds.
-		if s.Plan.Interval == types.OneTime {
-			paid, err := OneTimeInvoicePaid(db, s)
-			if err != nil {
-				return nil, err
-			}
-			if !paid {
-				continue
-			}
-		}
-		// Require a real paid current-period invoice (or verified grant/external/open-wire
-		// backing) on Active paid subscriptions before minting allotments or serving plan tier.
-		if s.Status == subscription.Active && owesPayment(s) {
-			paid, err := subscriptionHasPaidBacking(db, s)
-			if err != nil {
-				return nil, err
-			}
-			if !paid {
-				continue
-			}
-		}
-		t, err := rowTier(db, s)
-		if err != nil {
-			return nil, err
-		}
-		if best == nil || outranks(t, s, top, best) {
-			best, top = s, t
-		}
-	}
-	return best, nil
+	_, served, _, err := resolveTierAndServed(db, user, test)
+	return served, err
 }
 
 // outranks reports whether s, conferring t, is served over best, conferring top:

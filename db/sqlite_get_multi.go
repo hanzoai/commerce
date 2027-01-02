@@ -44,7 +44,7 @@ func (db *SQLiteDB) GetMulti(ctx context.Context, keys []Key, dst any) error {
 	}
 	defer rows.Close()
 
-	results := make(map[string][]byte)
+	results := make(map[string][]byte, len(keys))
 	for rows.Next() {
 		var id string
 		var data []byte
@@ -52,6 +52,9 @@ func (db *SQLiteDB) GetMulti(ctx context.Context, keys []Key, dst any) error {
 			return err
 		}
 		results[id] = data
+	}
+	if err := rows.Err(); err != nil {
+		return err
 	}
 
 	dstVal := reflect.ValueOf(dst)
@@ -74,6 +77,7 @@ func (db *SQLiteDB) GetMulti(ctx context.Context, keys []Key, dst any) error {
 	if elemIsPtr {
 		baseType = elemType.Elem()
 	}
+	postLoad := getPostLoadInvoker(reflect.PointerTo(baseType))
 
 	// Fill in-place if slice has the right length, otherwise build new slice
 	inPlace := sliceVal.Len() == len(keys)
@@ -91,7 +95,10 @@ func (db *SQLiteDB) GetMulti(ctx context.Context, keys []Key, dst any) error {
 		if err := unmarshalForDB(data, elem.Interface()); err != nil {
 			return err
 		}
-		callPostLoad(elem)
+		if postLoad != nil {
+			args := [2]reflect.Value{elem, postLoad.zeroArg}
+			postLoad.fn.Call(args[:])
+		}
 
 		if inPlace {
 			if elemIsPtr {

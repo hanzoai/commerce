@@ -30,16 +30,11 @@ import (
 // the charge — so a child snapshot can never be invoiced. Returns nil if the slug
 // is unknown to the embed.
 func childSnapshotPlan(db *datastore.Datastore, childSlug string) *plan.Plan {
-	var sc *staticPlan
-	for i := range catalog {
-		if catalog[i].Slug == childSlug {
-			sc = &catalog[i]
-			break
-		}
-	}
-	if sc == nil {
+	idx, ok := catalogBySlug[childSlug]
+	if !ok {
 		return nil
 	}
+	sc := &catalog[idx]
 	// Bound to db (so StartSubscription's .Id() is safe) but NEVER Create()d — the
 	// child is an in-memory snapshot, exactly like provisionMembers' *base copy;
 	// the authority is never written from the subscription flow.
@@ -311,13 +306,34 @@ func Subscriptions(ctx context.Context, org *organization.Organization, userID, 
 		return nil, err
 	}
 	db := datastore.New(org.Namespaced(ctx))
+	// Batch-load all of this user's invoices in one query when projecting
+	// multiple subscriptions (e.g., parent + bundle rows), avoiding N+1
+	// per-subscription billing-invoice queries.
+	var invsBySub map[string][]*billinginvoice.BillingInvoice
+	if len(rows) > 1 && userID != "" {
+		allInvs := make([]*billinginvoice.BillingInvoice, 0)
+		if _, err := billinginvoice.Query(db).Filter("UserId=", userID).GetAll(&allInvs); err != nil {
+			return nil, fmt.Errorf("invoices of user %s: %w", userID, err)
+		}
+		invsBySub = make(map[string][]*billinginvoice.BillingInvoice, len(rows))
+		for _, inv := range allInvs {
+			if inv != nil && inv.SubscriptionId != "" {
+				invsBySub[inv.SubscriptionId] = append(invsBySub[inv.SubscriptionId], inv)
+			}
+		}
+	}
 	out := make([]Subscription, 0, len(rows))
 	for _, s := range rows {
 		if s == nil {
 			continue
 		}
 		v := viewSubscription(s)
-		pay, err := periodPaid(db, s)
+		var pay periodPayment
+		if invsBySub != nil {
+			pay, err = periodPaidFromInvoices(s, invsBySub[s.Id()])
+		} else {
+			pay, err = periodPaid(db, s)
+		}
 		if err != nil {
 			return nil, err
 		}

@@ -168,7 +168,7 @@ func (db *SQLDB) GetMulti(ctx context.Context, keys []Key, dst interface{}) erro
 	defer rows.Close()
 
 	// Build result map
-	results := make(map[string][]byte)
+	results := make(map[string][]byte, len(keys))
 	for rows.Next() {
 		var id string
 		var data []byte
@@ -176,6 +176,9 @@ func (db *SQLDB) GetMulti(ctx context.Context, keys []Key, dst interface{}) erro
 			return err
 		}
 		results[id] = data
+	}
+	if err := rows.Err(); err != nil {
+		return err
 	}
 
 	// Unmarshal into destination slice
@@ -186,6 +189,12 @@ func (db *SQLDB) GetMulti(ctx context.Context, keys []Key, dst interface{}) erro
 
 	sliceVal := dstVal.Elem()
 	elemType := sliceVal.Type().Elem()
+	elemIsPtr := elemType.Kind() == reflect.Ptr
+	baseType := elemType
+	if elemIsPtr {
+		baseType = elemType.Elem()
+	}
+	postLoad := getPostLoadInvoker(reflect.PointerTo(baseType))
 
 	// A slice as long as the keys is filled in place, as SQLiteDB fills it: the
 	// datastore layer allocates one that long and reads the answers from it, so
@@ -197,14 +206,27 @@ func (db *SQLDB) GetMulti(ctx context.Context, keys []Key, dst interface{}) erro
 				sliceVal.Index(i).Set(reflect.Zero(elemType))
 				continue
 			}
-			elem := reflect.New(elemType.Elem())
+			elem := reflect.New(baseType)
 			if err := unmarshalForDB(data, elem.Interface()); err != nil {
 				return err
 			}
-			callPostLoad(elem)
-			sliceVal.Index(i).Set(elem)
+			if postLoad != nil {
+				args := [2]reflect.Value{elem, postLoad.zeroArg}
+				postLoad.fn.Call(args[:])
+			}
+			if elemIsPtr {
+				sliceVal.Index(i).Set(elem)
+			} else {
+				sliceVal.Index(i).Set(elem.Elem())
+			}
 		}
 		return nil
+	}
+
+	if sliceVal.Cap()-sliceVal.Len() < len(keys) {
+		grown := reflect.MakeSlice(sliceVal.Type(), sliceVal.Len(), sliceVal.Len()+len(keys))
+		reflect.Copy(grown, sliceVal)
+		sliceVal = grown
 	}
 
 	for _, k := range keys {
@@ -214,12 +236,19 @@ func (db *SQLDB) GetMulti(ctx context.Context, keys []Key, dst interface{}) erro
 			continue
 		}
 
-		elem := reflect.New(elemType.Elem())
+		elem := reflect.New(baseType)
 		if err := unmarshalForDB(data, elem.Interface()); err != nil {
 			return err
 		}
-		callPostLoad(elem)
-		sliceVal = reflect.Append(sliceVal, elem)
+		if postLoad != nil {
+			args := [2]reflect.Value{elem, postLoad.zeroArg}
+			postLoad.fn.Call(args[:])
+		}
+		if elemIsPtr {
+			sliceVal = reflect.Append(sliceVal, elem)
+		} else {
+			sliceVal = reflect.Append(sliceVal, elem.Elem())
+		}
 	}
 
 	dstVal.Elem().Set(sliceVal)

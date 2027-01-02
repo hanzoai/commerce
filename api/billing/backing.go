@@ -306,6 +306,10 @@ func periodPaid(db *datastore.Datastore, s *subscription.Subscription) (periodPa
 	if err != nil {
 		return periodPayment{}, err
 	}
+	return periodPaidFromInvoices(s, invs)
+}
+
+func periodPaidFromInvoices(s *subscription.Subscription, invs []*billinginvoice.BillingInvoice) (periodPayment, error) {
 	for _, inv := range invs {
 		if inv.Status != billinginvoice.Paid || !paysPeriod(inv, s) {
 			continue

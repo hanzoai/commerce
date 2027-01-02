@@ -689,6 +689,7 @@ func cardOfIntent(ctx context.Context, db *datastore.Datastore, reg *processor.R
 	ref, _ := tx.Metadata["payment_method"].(string)
 	rootKey := db.NewKey("synckey", "", 1, nil)
 	iter := paymentmethod.Query(db).Ancestor(rootKey).Filter("CustomerId=", subject).Run()
+	defer closeIter(iter)
 	for {
 		pm := paymentmethod.New(db)
 		if _, err := iter.Next(pm); err != nil {

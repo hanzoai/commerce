@@ -23,6 +23,9 @@ func AggregateUsage(db *datastore.Datastore, userId string, periodStart, periodE
 	if _, err := mq.GetAll(&meters); err != nil {
 		return nil, 0, err
 	}
+	if len(meters) == 0 {
+		return []billinginvoice.LineItem{}, 0, nil
+	}
 
 	// 2. Get all pricing rules, index by meterId
 	rules := make([]*pricingrule.PricingRule, 0)
@@ -31,32 +34,37 @@ func AggregateUsage(db *datastore.Datastore, userId string, periodStart, periodE
 		return nil, 0, err
 	}
 
-	rulesByMeter := make(map[string]*pricingrule.PricingRule)
+	rulesByMeter := make(map[string]*pricingrule.PricingRule, len(rules))
 	for _, r := range rules {
 		rulesByMeter[r.MeterId] = r
 	}
 
-	// 3. For each meter, aggregate events and calculate cost
+	// 3. Batch-fetch all meter events for this user+period in ONE query and group
+	// by meterId, eliminating the N+1 per-meter query loop.
+	allEvents := make([]*meter.MeterEvent, 0)
+	eq := meter.QueryEvents(db).Ancestor(rootKey).
+		Filter("UserId=", userId)
+	if !periodStart.IsZero() {
+		eq = eq.Filter("Timestamp>=", periodStart)
+	}
+	if !periodEnd.IsZero() {
+		eq = eq.Filter("Timestamp<=", periodEnd)
+	}
+	eventsByMeter := make(map[string][]*meter.MeterEvent, len(meters))
+	if _, err := eq.GetAll(&allEvents); err == nil {
+		for _, evt := range allEvents {
+			if evt != nil && evt.MeterId != "" {
+				eventsByMeter[evt.MeterId] = append(eventsByMeter[evt.MeterId], evt)
+			}
+		}
+	}
+
+	// 4. For each meter, aggregate events and calculate cost
 	var totalCost int64
-	lineItems := make([]billinginvoice.LineItem, 0)
+	lineItems := make([]billinginvoice.LineItem, 0, len(eventsByMeter))
 
 	for _, m := range meters {
-		events := make([]*meter.MeterEvent, 0)
-		eq := meter.QueryEvents(db).Ancestor(rootKey).
-			Filter("MeterId=", m.Id()).
-			Filter("UserId=", userId)
-
-		if !periodStart.IsZero() {
-			eq = eq.Filter("Timestamp>=", periodStart)
-		}
-		if !periodEnd.IsZero() {
-			eq = eq.Filter("Timestamp<=", periodEnd)
-		}
-
-		if _, err := eq.GetAll(&events); err != nil {
-			continue
-		}
-
+		events := eventsByMeter[m.Id()]
 		if len(events) == 0 {
 			continue
 		}

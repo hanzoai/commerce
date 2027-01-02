@@ -245,10 +245,8 @@ func lookupPlan(slug string) *staticPlan {
 	if next, ok := successor[slug]; ok {
 		slug = next
 	}
-	for i := range catalog {
-		if catalog[i].Slug == slug {
-			return &catalog[i]
-		}
+	if i, ok := catalogBySlug[slug]; ok {
+		return &catalog[i]
 	}
 	return nil
 }

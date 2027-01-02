@@ -266,16 +266,11 @@ func resolveSubscriptionPlan(db *datastore.Datastore, planId string) (*plan.Plan
 			log.Error("billing plans: authority read of %q FAILED: %v", planId, err, nil)
 			return nil, errPlanUnread
 		}
-		var staticP *staticPlan
-		for i := range catalog {
-			if catalog[i].Slug == planId {
-				staticP = &catalog[i]
-				break
-			}
-		}
-		if staticP == nil {
+		idx, ok := catalogBySlug[planId]
+		if !ok {
 			return nil, err
 		}
+		staticP := &catalog[idx]
 		p.Slug = staticP.Slug
 		p.Name = staticP.Name
 		p.Description = staticP.Description
@@ -553,12 +548,11 @@ func createSubscription(db *datastore.Datastore, p *plan.Plan, req *createSubscr
 // a parent plan. Reads from the static catalog so we never need to hit
 // the DB for plan metadata that is already baked into the binary.
 func bundledPlansForSlug(slug string) []string {
-	for i := range catalog {
-		if catalog[i].Slug == slug {
-			out := make([]string, len(catalog[i].Bundles))
-			copy(out, catalog[i].Bundles)
-			return out
-		}
+	idx, ok := catalogBySlug[slug]
+	if !ok {
+		return nil
 	}
-	return nil
+	out := make([]string, len(catalog[idx].Bundles))
+	copy(out, catalog[idx].Bundles)
+	return out
 }
