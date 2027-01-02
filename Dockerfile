@@ -37,13 +37,8 @@ RUN pnpm turbo run typecheck build --filter=@hanzo/commerce-dashboard
 
 # ── Stage 2+3: the pay and billing UIs, TAKEN not REBUILT ────────────────────
 # Both stages used to `git clone` their repo and run `pnpm build` — commerce
-# rebuilding two other repos from source inside its own image. That needs a git
-# credential for two PRIVATE repos in an org this build cannot see, and it
-# didn't have one: the buildx `gh_token` secret is a real, working GitHub token
-# (KMS hanzo /deploy GITHUB_TOKEN, user hanzo-dev), and hanzo-dev is not a
-# member of hanzo-inc, so an AUTHENTICATED clone still got `Repository not
-# found` — GitHub's 404 for "exists, not yours". No token that reaches this
-# build can fix that; only a membership change could.
+# rebuilding two other repos from source inside its own image, which required
+# extra git credentials and duplicate Node toolchains in this build.
 #
 # But nothing here ever wanted pay's SOURCE. It wanted pay's dist/. And pay
 # already builds and publishes that, on every push, through the same

@@ -1026,7 +1026,7 @@ served under `limits` (`Capacity`) and edited with the row.
 ### A plan states no AI usage
 
 What a plan allows of AI — per model class, per session and day, per model — is
-cloud's usage policy (`hanzo-inc/cloud` `apps/ai/limits`), config in cloud's flags
+cloud's usage policy (`cloud` `apps/ai/limits`), config in cloud's flags
 store, edited by a SuperAdmin at admin.hanzo.ai and read by customers at
 `/v1/ai/limits`. Commerce holds no second statement of it:
 
@@ -1488,7 +1488,7 @@ pool waits until a target is resolved + onboarded.
   `/credits` (+ void), customer-balance adjustments, bank-transfer matches and
   comp subscriptions stamp `minter(c)` on the row they write.
 - **commerce keeps no metering client.** Every product meters through cloud's
-  one package (`hanzo-inc/cloud/metering`), which has no off switch: a balance or
+  one package (`cloud/metering`), which has no off switch: a balance or
   spend cap it cannot read refuses the call (503 `balance_unavailable` /
   `spend_cap_unavailable`). The `metering/` module that was here — its own copy of
   that client, the `meter-proxy` sidecar and the `deploy` renderer — is deleted.
@@ -2792,7 +2792,7 @@ Dockerfile ships — is green. Not caused by the headers.
 hanzoai/commerce is public and starts at a single root commit. The history
 before it carried third-party credentials, customer data and old customer orgs,
 so it was not published: every branch, archive ref and tag the repo used to
-carry lives privately in `hanzo-inc/commerce` under `refs/archive/public/*`.
+carry lives privately under `refs/archive/public/*`.
 
 Test data is fictional and stays that way: the Such Tees store in
 `models/fixtures`, `example.com` and `acme.test` addresses. Never a customer
@@ -3695,7 +3695,7 @@ half-fail, and a minimum that a single cancel breaks.
 ### A plan states no AI usage
 
 What a plan allows of AI — per model class, per session and day, per model — is
-cloud's usage policy (`hanzo-inc/cloud` `apps/ai/limits`), config in cloud's flags
+cloud's usage policy (`cloud` `apps/ai/limits`), config in cloud's flags
 store, edited by a SuperAdmin at admin.hanzo.ai and read by customers at
 `/v1/ai/limits`. Commerce holds no second statement of it:
 
@@ -4078,7 +4078,7 @@ pool waits until a target is resolved + onboarded.
   `/credits` (+ void), customer-balance adjustments, bank-transfer matches and
   comp subscriptions stamp `minter(c)` on the row they write.
 - **commerce keeps no metering client.** Every product meters through cloud's
-  one package (`hanzo-inc/cloud/metering`), which has no off switch: a balance or
+  one package (`cloud/metering`), which has no off switch: a balance or
   spend cap it cannot read refuses the call (503 `balance_unavailable` /
   `spend_cap_unavailable`). The `metering/` module that was here — its own copy of
   that client, the `meter-proxy` sidecar and the `deploy` renderer — is deleted.
@@ -5260,7 +5260,7 @@ Dockerfile ships — is green. Not caused by the headers.
 hanzoai/commerce is public and starts at a single root commit. The history
 before it carried third-party credentials, customer data and old customer orgs,
 so it was not published: every branch, archive ref and tag the repo used to
-carry lives privately in `hanzo-inc/commerce` under `refs/archive/public/*`.
+carry lives privately under `refs/archive/public/*`.
 
 Test data is fictional and stays that way: the Such Tees store in
 `models/fixtures`, `example.com` and `acme.test` addresses. Never a customer
@@ -5474,3 +5474,10 @@ Data was lost only where code queried a record, called `Init` and wrote it. Know
 A write through a helper would not show in that search.
 
 `commerce sweep` still boots through `Embed`, which also starts the deposit watcher and the payment gateway. Not changed here.
+
+## Canonical Standards (HIP-1528)
+
+- **Naming:** Plain CS/systems nouns only (`db`, `lease`, `id`, `idempotency`, `redact`, `geo`, `meter`, `drain`, `rpc`, `cluster`, `testutil`). Never invent poetic or thesaurus-Latin package/type/symbol names.
+- **Data Topology:** 1 DB per service (`<service>.db` SQLite locally, `<service>` DB on shared `hanzo-sql` in prod) + `org_id` column + fail-closed Postgres RLS (`USING (org_id = NULLIF(current_setting('app.org_id', true), ''))`). Zero per-tenant `s_<52>` schemas (lazy-only per-tenant isolation is restricted to `hanzoai/base` user-defined custom tables). Heavy append-only/index data (`audit_log`, search indexes, CI logs, o11y) lives in `hanzo-datastore` + `s3`, never Postgres.
+- **Transport & Ports:** Unified Pure-PQ mTLS 1.3 (`ML-KEM-1024 + ML-DSA-65/87`) ZAP `:9999` (`zap://<host>.zt`, zero port numbers in config) over the network and ZAP over UDS locally. Zero HTTP consensus; zero legacy `:9182`/`:2380`/`:9631`/`:19653`/`:6222`/`:8222`; zero hybrid `ML-KEM-768`/`X-Wing` or `ringtail` on ZAP/consensus.
+- **Multi-Agent Coordination & Factory:** Coordinate via `hanzo-mcp` (`memory`, `tracker`, `agent`/`inbox`, `think`, `research`). All pushes, PRs, issues, and CI run exclusively on Hanzo Factory (`git@git.zt` / `https://factory.hanzo.ai`) — never push to GitHub. `LLM.md` is the sole tracked project memory file; `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, and `QWEN.md` are local gitignored symlinks to `LLM.md`.

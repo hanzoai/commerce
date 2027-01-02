@@ -269,10 +269,11 @@ func TestLockMutualExclusion(t *testing.T) {
 
 func TestIsZAPKVURL(t *testing.T) {
 	for _, u := range []string{
-		"zap+pq://127.0.0.1:9182",
-		"zap+purepq://127.0.0.1:9182/0?tls_dir=/etc/hanzo/pq-zap-tls",
-		"zap://127.0.0.1:9182",
-		"  ZAP+PQ://127.0.0.1:9182  ",
+		"zap://127.0.0.1:9999",
+		"zap://kv.zt",
+		"zap+pq://127.0.0.1:9999",
+		"zap+purepq://127.0.0.1:9999/0?tls_dir=/etc/hanzo/pq-zap-tls",
+		"  ZAP://127.0.0.1:9999  ",
 	} {
 		if !isZAPKVURL(u) {
 			t.Fatalf("isZAPKVURL(%q) = false, want true", u)
@@ -334,7 +335,7 @@ func TestExternalBackendNativeCASCommands(t *testing.T) {
 			return 0
 		},
 	}
-	client := kv.NewClient(&kv.Options{Addr: "127.0.0.1:9182"})
+	client := kv.NewClient(&kv.Options{Addr: "127.0.0.1:9999"})
 	t.Cleanup(func() { _ = client.Close() })
 	client.AddHook(hook)
 

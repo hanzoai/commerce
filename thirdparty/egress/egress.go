@@ -107,8 +107,8 @@ func RouteBaseURL(routeID string) (string, bool) {
 }
 
 // HTTPClient returns an *http.Client that injects a fresh Hanzo IAM JWT
-// (aud=hanzo-egress) onto requests routed to /v1/route/* and dials zap://,
-// zaps://, and zap+pq:// endpoints strictly over Pure-PQ mTLS 1.3 ZAP (:9653).
+// (aud=hanzo-egress) onto requests routed to /v1/route/* and dials zap://
+// (canonical, default :9999) endpoints strictly over Pure-PQ mTLS 1.3 ZAP.
 func HTTPClient(timeout time.Duration) *http.Client {
 	if timeout <= 0 {
 		timeout = 30 * time.Second

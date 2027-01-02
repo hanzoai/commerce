@@ -6,7 +6,7 @@
  * Auth is the only gate: an unauthenticated visitor goes to `/login`, and the IAM
  * bearer is synced into the commerce client so every `/v1` read is org-scoped.
  * The top bar exposes both `OrgProjectSwitcher` (with cross-tenant search for
- * admins across `hanzo`, `hanzo-inc`, `lecce`, `lux`, `zoo`, `pars`, etc.) and
+ * admins across `hanzo`, `lux`, `zoo`, `pars`, etc.) and
  * `UserMenu` on the same `useActiveOrg()` state.
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'

@@ -113,8 +113,8 @@ var (
 )
 
 // isZAPKVURL reports whether kvURL uses Hanzo's native binary ZAP KV transport
-// (zap+pq://, zap+purepq://, or zap://) targeting hanzod's embedded Quasar
-// ZapDB KV (:9182).
+// (zap:// canonical, plus legacy zap+pq:// / zap+purepq:// aliases) targeting
+// hanzod's embedded Quasar ZapDB KV (:9999).
 func isZAPKVURL(kvURL string) bool {
 	u := strings.ToLower(strings.TrimSpace(kvURL))
 	return strings.HasPrefix(u, "zap+pq://") ||
@@ -212,14 +212,14 @@ func NewKVClientFromStore(cfg *KVConfig, s *store.Store) *KVClient {
 }
 
 // NewKVClientFromURL backs the client with an external Hanzo KV instance reached
-// over kvURL — supporting Pure-PQ binary ZAP (zap+pq:// / zap+purepq:// to
-// hanzod's embedded Quasar ZapDB KV on :9182, using native CASDEL / CASEXTEND
+// over kvURL — supporting Pure-PQ binary ZAP (canonical zap:// to
+// hanzod's embedded Quasar ZapDB KV on :9999, using native CASDEL / CASEXTEND
 // with zero Lua) alongside kv://[:pass@]host:port[/db], kvs:// (TLS), and
 // unix://. The method set is identical to the Base-backed client, so every
 // caller is unchanged. A malformed URL is a FAIL-CLOSED config error, never a
 // silent fallback to Base.
 //
-// SCHEME (kv-go v9.22+): zap+pq://, zap+purepq://, zap:// (kv-go v9.23+),
+// SCHEME (kv-go v9.23+): zap:// (canonical), zap+pq:// / zap+purepq:// aliases,
 // kv://, kvs://, and unix:// parse. The legacy redis:// / rediss:// schemes
 // fail closed at boot (commerce.go turns this error into "commerce: invalid
 // KV_URL").

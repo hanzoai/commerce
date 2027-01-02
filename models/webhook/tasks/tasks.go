@@ -2,8 +2,8 @@
 // Licensed under MIT OR Apache-2.0. See LICENSE-MIT and LICENSE-APACHE.
 
 // Package tasks delivers commerce's legacy per-org webhooks while their rows move
-// to the platform's one webhook layer, /v1/webhook (hanzo-inc/cloud apps/webhook:
-// HMAC-signed, retried, every platform event). It is on its way out: no route
+// to the platform's one webhook layer, /v1/webhook (HMAC-signed, retried, every
+// platform event). It is on its way out: no route
 // creates a row any more, and the sender goes once the census
 // (census.Subscribers) has been read and its subscribers re-registered there.
 //
