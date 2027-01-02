@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 /**
  * Product-page fitment against a RUNNING store (BASE=http://127.0.0.1:8011,
  * backed by e2e/stub.mjs with HANZO_COMMERCE_STOREFRONT_TOKEN=stub-token): the
@@ -7,7 +7,7 @@
  * fit the same car. The merchant's sources, notes and staff never reach the
  * page. Exits 1 on any failure.
  */
-import { chromium } from "@playwright/test"
+import { chromium } from "./browser-harness.ts"
 
 const BASE = process.env.BASE || "http://127.0.0.1:8011"
 const SPORT = {
@@ -24,6 +24,7 @@ const BASE_CAR = {
 const PRIVATE = ["internal-source", "internal note text", "staff@example.test"]
 
 const br = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+try {
 const out = []
 const ok = (n, c) => {
   out.push((c ? "PASS " : "FAIL ") + n)
@@ -127,4 +128,6 @@ async function visit(path, car, width = 1280) {
 ok("no source, note or staff name reaches the page", leaks === 0)
 
 console.log(out.join("\n"))
-await br.close()
+} finally {
+  await br.close()
+}

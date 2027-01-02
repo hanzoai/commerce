@@ -258,7 +258,7 @@ func TestSpendCap_MutateOrgScoped_CrossOrgRefused(t *testing.T) {
 	}
 }
 
-// THE bug the live Playwright e2e caught (integration: writer-key vs reader-key).
+// THE bug the live browser e2e caught (integration: writer-key vs reader-key).
 // The WRITER (console POST — an IAM user whose SUB differs from the org) and the
 // READER (the gate, keyed per-ORG) MUST key the cap identically. The cap must be
 // stored under the ORG so the org-keyed reader finds it and enforcement binds; a

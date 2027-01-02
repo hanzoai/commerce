@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 /**
  * Vehicle-aware search against a BUILT store served by `hanzo serve out`
  * (BASE=http://127.0.0.1:3410; built with HANZO_COMMERCE_API_URL pointing at
@@ -12,7 +12,7 @@
  * verdict; a vehicle with no fits and an unknown vehicle say so. Exits 1 on
  * any failure.
  */
-import { chromium } from "@playwright/test"
+import { chromium } from "./browser-harness.ts"
 
 const BASE = process.env.BASE || "http://127.0.0.1:3410"
 const SPORT = "examplar.series-3.g80.saloon.sport.sport-bumper"
@@ -20,6 +20,7 @@ const br = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH,
   channel: process.env.PW_CHANNEL,
 })
+try {
 const p = await br.newPage({ viewport: { width: 1280, height: 900 } })
 const out = []
 const ok = (n, c) => {
@@ -117,4 +118,6 @@ if (process.env.SHOTS) {
 }
 
 console.log(out.join("\n"))
-await br.close()
+} finally {
+  await br.close()
+}

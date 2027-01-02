@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 /**
  * The build studio against a RUNNING store (BASE=http://127.0.0.1:8055: the built
  * SPA served with fallback to index.html, built with HANZO_COMMERCE_API_URL
@@ -10,12 +10,13 @@
  * (never success). With SHOTS=<dir> it also writes the key states at 1280 and
  * 375 wide. Exits 1 on any failure.
  */
-import { chromium } from "@playwright/test"
+import { chromium } from "./browser-harness.ts"
 
 const BASE = process.env.BASE || "http://127.0.0.1:8055"
 const STUB = process.env.STUB || "http://127.0.0.1:9800"
 const V = "examplar.series-3.g80.saloon.sport.sport-bumper"
 const br = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+try {
 const ctx = await br.newContext({ viewport: { width: 1280, height: 900 } })
 const p = await ctx.newPage()
 const out = []
@@ -146,4 +147,6 @@ await p.getByTestId("cart-container").waitFor({ timeout: 15000 }).catch(() => {}
 await shot("add-to-cart-succeeded")
 
 console.log(out.join("\n"))
-await br.close()
+} finally {
+  await br.close()
+}

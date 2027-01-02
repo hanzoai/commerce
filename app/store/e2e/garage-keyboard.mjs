@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 /**
  * Keyboard-only check of the garage against a RUNNING store
  * (BASE=http://127.0.0.1:8055, backed by e2e/stub.mjs): the picker is walked
@@ -7,8 +7,9 @@
  * vehicle, and its disclosure opens with Enter and closes with Escape returning
  * focus to its button. Exits 1 on any failure.
  */
-import { chromium } from "@playwright/test"
+import { chromium } from "./browser-harness.ts"
 const br = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+try {
 const p = await br.newPage({ viewport: { width: 1440, height: 900 } })
 await p.goto(`${process.env.BASE || "http://127.0.0.1:8055"}/us/garage`, { waitUntil: "networkidle" })
 const out = []
@@ -57,4 +58,6 @@ await p.keyboard.press("Escape")
 ok("Escape closes it", (await btn.getAttribute("aria-expanded")) === "false")
 ok("and returns focus to the button", await btn.evaluate((e) => e === document.activeElement))
 console.log(out.join("\n"))
-await br.close()
+} finally {
+  await br.close()
+}

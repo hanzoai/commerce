@@ -10,12 +10,13 @@
   ],
   "scripts": {
     "dev": "spa dev -root . -entry src/main.tsx -port 3410",
-    "build": "spa build -root . -entry src/main.tsx -out dist -title \"Hanzo Commerce\" && node scripts/seo.mjs dist",
+    "build": "spa build -root . -entry src/main.tsx -out dist -title \"Hanzo Commerce\" && bun scripts/seo.mjs dist",
     "preview": "spa serve -root dist -port 3410",
     "start": "spa serve -root dist -port 3410",
-    "e2e:css": "node e2e/css-check.mjs",
-    "e2e:capability": "node e2e/capability.mjs",
-    "test": "node --test \"src/**/*.test.ts\"",
+    "e2e:css": "bun e2e/css-check.mjs",
+    "e2e:capability": "bun e2e/capability.mjs",
+    "e2e:harness": "bun test --timeout 60000 e2e/browser-harness.test.ts",
+    "test": "bun test \"src/**/*.test.ts\"",
     "typecheck": "../node_modules/tsgo/bin/tsc --noEmit --incremental false"
   },
   "dependencies": {
@@ -47,7 +48,6 @@
   "devDependencies": {
     "@hanzo/browser": "0.1.0",
     "@hanzo/commerce-types": "workspace:*",
-    "@playwright/test": "catalog:",
     "@types/lodash": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
