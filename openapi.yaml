@@ -781,35 +781,6 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
-  /user/{userid}/wallet/account:
-    post:
-      tags:
-        - Users
-      summary: Create wallet account
-      operationId: createWalletAccount
-      parameters:
-        - name: userid
-          in: path
-          required: true
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                name:
-                  type: string
-                currency:
-                  type: string
-      responses:
-        '201':
-          description: Account created
-        '400':
-          $ref: '#/components/responses/BadRequest'
-
   /user/{userid}/wallet/account/{name}:
     get:
       tags:
@@ -837,38 +808,6 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
-  /user/{userid}/wallet/pay:
-    post:
-      tags:
-        - Users
-      summary: Send payment from wallet
-      operationId: walletPay
-      parameters:
-        - name: userid
-          in: path
-          required: true
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                to:
-                  type: string
-                amount:
-                  type: integer
-                currency:
-                  type: string
-      responses:
-        '200':
-          description: Payment sent
-        '400':
-          $ref: '#/components/responses/BadRequest'
-
-  # ============ PRODUCTS ============
   /product:
     get:
       tags:

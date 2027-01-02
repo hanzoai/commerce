@@ -31,7 +31,6 @@ var _ = Describe("Order.UpdateAndTally", func() {
 			ord.Total = currency.Cents(rand.Int64())
 			ord.TokenSaleId = ""
 			ord.WalletId = ""
-			ord.WalletPassphrase = ""
 			ord.Mode = order.DefaultMode
 		})
 
@@ -128,7 +127,6 @@ var _ = Describe("Order.UpdateAndTally", func() {
 			ord.Total = currency.Cents(rand.Int64())
 			ord.TokenSaleId = ""
 			ord.WalletId = ""
-			ord.WalletPassphrase = ""
 			ord.Mode = order.DefaultMode
 		})
 

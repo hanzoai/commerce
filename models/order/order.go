@@ -221,7 +221,7 @@ type Order struct {
 
 	Test bool `json:"test"` // Whether our internal test flag is active or not
 
-	// Passphrase for the wallet accounts the order controls, never send to the client
+	// Opens the stored keys of this record's wallet.
 	WalletPassphrase string `json:"-"`
 
 	Subscriptions []Subscription `json:"subscriptions,omitempty"`

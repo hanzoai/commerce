@@ -72,13 +72,11 @@ var _ = BeforeSuite(func() {
 	db = datastore.New(org.Namespaced(ctx))
 	usr := user.New(db)
 	usr.Email = "dev@hanzo.ai"
-	usr.SetPassword("Z0rd0N")
 	usr.Enabled = true
 	usr.MustPut()
 
 	usr2 := user.New(db)
 	usr2.Email = "dev@hanzo.ai"
-	usr2.SetPassword("ilikedragons")
 	usr2.Enabled = false
 	usr2.MustPut()
 
@@ -93,7 +91,6 @@ var _ = BeforeSuite(func() {
 	usr4.FirstName = "Z"
 	usr4.LastName = "T"
 	usr4.Email = "dev@hanzo.ai"
-	usr4.SetPassword("blackisthenewred")
 	usr4.Enabled = true
 	usr4.MustPut()
 
@@ -111,15 +108,8 @@ type retrieveWalletRes struct {
 	wallet.WalletHolder
 }
 
-type createAccountRes struct {
-	wallet.Account
-}
-
 type retrieveAccountRes struct {
 	wallet.Account
-}
-type payFromAccountRes struct {
-	TransactionId string
 }
 type loginRes struct {
 	Token string `json:"token"`
@@ -129,18 +119,6 @@ type getWithdrawableAccountsRes struct {
 }
 
 var _ = Describe("organization", func() {
-	Context("Create", func() {
-		It("Should create wallet account", func() {
-			req := `{
-				"name": "test-wallet-account-1",
-				"blockchain": "ethereum"
-			}`
-			res := createAccountRes{}
-
-			cl.Post("/c/organization/"+org.Id()+"/wallet/account", req, &res)
-		})
-	})
-
 	Context("Get", func() {
 		It("Should retrieve wallet", func() {
 			res := retrieveWalletRes{}
@@ -149,8 +127,8 @@ var _ = Describe("organization", func() {
 		})
 		It("Should retrieve created wallet account", func() {
 			orgWallet, _ := org.GetOrCreateWallet(org.Datastore())
-			_, err := orgWallet.CreateAccount("test-wallet-account-2", blockchains.EthereumType, []byte("shamma-lamma-ding-dong"))
-			Expect(err).ToNot(HaveOccurred())
+			orgWallet.Accounts = append(orgWallet.Accounts, wallet.Account{Name: "test-wallet-account-2", Type: blockchains.EthereumType})
+			orgWallet.MustUpdate()
 			org.MustUpdate()
 
 			resRetrieve := retrieveAccountRes{}
@@ -159,52 +137,25 @@ var _ = Describe("organization", func() {
 		})
 		It("Should retrieve withdrawable wallet accounts", func() {
 			orgWallet, _ := org.GetOrCreateWallet(org.Datastore())
-			_, err := orgWallet.CreateAccount("test-wallet-account-3", blockchains.EthereumType, []byte("shamma-lamma-ding-dong"))
-			Expect(err).ToNot(HaveOccurred())
-
-			a, err := orgWallet.CreateAccount("test-wallet-account-4", blockchains.EthereumType, []byte("shamma-lamma-ding-dong"))
-			a.Withdrawable = true
-			Expect(err).ToNot(HaveOccurred())
-
-			a, err = orgWallet.CreateAccount("test-wallet-account-5", blockchains.EthereumRopstenType, []byte("shamma-lamma-ding-dong"))
-			a.Withdrawable = true
-			Expect(err).ToNot(HaveOccurred())
-
-			a, err = orgWallet.CreateAccount("test-wallet-account-6", blockchains.BitcoinType, []byte("shamma-lamma-ding-dong"))
-			a.Withdrawable = true
-			Expect(err).ToNot(HaveOccurred())
-
-			a, err = orgWallet.CreateAccount("test-wallet-account-7", blockchains.BitcoinTestnetType, []byte("shamma-lamma-ding-dong"))
-			a.Withdrawable = true
-			Expect(err).ToNot(HaveOccurred())
+			add := func(name string, typ blockchains.Type, withdrawable bool) {
+				orgWallet.Accounts = append(orgWallet.Accounts, wallet.Account{Name: name, Type: typ, Withdrawable: withdrawable})
+			}
+			add("test-wallet-account-3", blockchains.EthereumType, false)
+			add("test-wallet-account-4", blockchains.EthereumType, true)
+			add("test-wallet-account-5", blockchains.EthereumRopstenType, true)
+			add("test-wallet-account-6", blockchains.BitcoinType, true)
+			add("test-wallet-account-7", blockchains.BitcoinTestnetType, true)
 
 			orgWallet.MustUpdate()
 			org.MustUpdate()
 
 			resRetrieve := getWithdrawableAccountsRes{}
 			cl.Get("/organization/publicwithdrawableaccounts", &resRetrieve)
-			Expect(len(resRetrieve.Accounts)).To(Equal(6))
-			// It starts with 2 accounts
-			Expect(resRetrieve.Accounts[2]).To(Equal(newroutes.AccountNameRes{Name: "test-wallet-account-4", Type: blockchains.EthereumType, Currency: currency.ETH}))
-			Expect(resRetrieve.Accounts[3]).To(Equal(newroutes.AccountNameRes{Name: "test-wallet-account-5", Type: blockchains.EthereumRopstenType, Currency: currency.ETH}))
-			Expect(resRetrieve.Accounts[4]).To(Equal(newroutes.AccountNameRes{Name: "test-wallet-account-6", Type: blockchains.BitcoinType, Currency: currency.BTC}))
-			Expect(resRetrieve.Accounts[5]).To(Equal(newroutes.AccountNameRes{Name: "test-wallet-account-7", Type: blockchains.BitcoinTestnetType, Currency: currency.BTC}))
+			Expect(len(resRetrieve.Accounts)).To(Equal(4))
+			Expect(resRetrieve.Accounts[0]).To(Equal(newroutes.AccountNameRes{Name: "test-wallet-account-4", Type: blockchains.EthereumType, Currency: currency.ETH}))
+			Expect(resRetrieve.Accounts[1]).To(Equal(newroutes.AccountNameRes{Name: "test-wallet-account-5", Type: blockchains.EthereumRopstenType, Currency: currency.ETH}))
+			Expect(resRetrieve.Accounts[2]).To(Equal(newroutes.AccountNameRes{Name: "test-wallet-account-6", Type: blockchains.BitcoinType, Currency: currency.BTC}))
+			Expect(resRetrieve.Accounts[3]).To(Equal(newroutes.AccountNameRes{Name: "test-wallet-account-7", Type: blockchains.BitcoinTestnetType, Currency: currency.BTC}))
 		})
-		/*It("Should make ordered payment", func() {
-			req := `{
-				"name": "test-wallet-account",
-				"blockchain": "ethereum-ropsten"
-			}`
-			req2 := `{
-				"name": "test-wallet-account",
-				"to": "0x123f681646d4a755815f9cb19e1acc8565a0c2ac",
-				"amount": "234923838"
-			}`
-			res := createAccountRes{}
-			res2 := payFromAccountRes{}
-
-			cl.Post("/c/organization/"+org.Id()+"/wallet/createaccount", req, &res)
-			cl.Post("/c/organization/"+org.Id()+"/wallet/pay", req2, &res2)
-		})*/
 	})
 })

@@ -164,7 +164,7 @@ type OrderDB struct {
 	// Test flag
 	Test bool `json:"test"`
 
-	// Wallet passphrase (never sent to client)
+	// Opens the stored keys of this record's wallet.
 	WalletPassphrase string `json:"-"`
 
 	// Subscriptions

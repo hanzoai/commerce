@@ -17,10 +17,6 @@ type retrieveWalletRes struct {
 	wallet.WalletHolder
 }
 
-type createAccountRes struct {
-	wallet.Account
-}
-
 type retrieveAccountRes struct {
 	wallet.Account
 }
@@ -170,18 +166,10 @@ var _ = Describe("user", func() {
 
 			cl.Get("/user/"+req.Id()+"/wallet", &res)
 		})
-		It("Should create wallet account", func() {
-			walletReq := `{
-				"name": "test-wallet-account",
-				"blockchain": "ethereum"
-			}`
-			res := createAccountRes{}
-
-			cl.Post("/user/"+req.Id()+"/wallet/account", walletReq, &res)
-		})
 		It("Should retrieve created wallet account", func() {
 			userWallet, _ := req.GetOrCreateWallet(db)
-			userWallet.CreateAccount("test-wallet-account", blockchains.EthereumType, []byte("shamma-lamma-ding-dong"))
+			userWallet.Accounts = append(userWallet.Accounts, wallet.Account{Name: "test-wallet-account", Type: blockchains.EthereumType})
+			userWallet.MustUpdate()
 			req.MustUpdate()
 
 			resRetrieve := retrieveAccountRes{}

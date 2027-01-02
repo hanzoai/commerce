@@ -3,7 +3,6 @@ package fixtures
 import (
 	"zap-proto.io/zip"
 
-	"hanzo.ai/commerce/auth/password"
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/models/user"
 )
@@ -19,7 +18,6 @@ var User = New("user", func(c *zip.Ctx) *user.User {
 	usr.FirstName = "Jackson"
 	usr.LastName = "Shirts"
 	usr.Phone = "(999) 999-9999"
-	usr.PasswordHash, _ = password.Hash("suchtees")
 	usr.MustPut()
 	return usr
 })

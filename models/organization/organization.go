@@ -49,12 +49,13 @@ type Organization struct {
 	Moderators []string `json:"moderators,omitempty" datastore:",noindex"`
 	Enabled    bool     `json:"enabled"`
 
-	BillingEmail     string                  `json:"billingEmail,omitempty"`
-	Phone            string                  `json:"phone,omitempty"`
-	Address          Address                 `json:"address,omitempty"`
-	SocialMedia      socialmedia.SocialMedia `json:"socialMedia,omitEmpty"`
-	Websites         []website.Website       `json:"websites,omitEmpty"`
-	WalletPassphrase string                  `json:"-"`
+	BillingEmail string                  `json:"billingEmail,omitempty"`
+	Phone        string                  `json:"phone,omitempty"`
+	Address      Address                 `json:"address,omitempty"`
+	SocialMedia  socialmedia.SocialMedia `json:"socialMedia,omitEmpty"`
+	Websites     []website.Website       `json:"websites,omitEmpty"`
+	// Opens the stored keys of this record's wallet.
+	WalletPassphrase string `json:"-"`
 
 	Timezone string `json:"timezone"`
 
