@@ -1094,7 +1094,7 @@
       "Run Hanzo in your cloud, on your servers or fully offline",
       "Dedicated compute for your organization",
       "Train and host your own models",
-      "An uptime guarantee and security review in your contract",
+      "A security review and a data agreement",
       "24/7 engineering support and hands-on onboarding"
     ],
     "payouts": {
@@ -1129,7 +1129,6 @@
       "commerce.shared_billing": true,
       "commerce.audit_log": true,
       "commerce.support_tier": "dedicated",
-      "commerce.sla": "99.99%",
       "commerce.on_prem": true,
       "commerce.idle_resale_percent": 20,
       "ai.agents": -1,

@@ -149,7 +149,7 @@ export const HANZO_PLANS: SubscriptionPlan[] = [
   {
     id: 'cloud:enterprise',
     name: 'Enterprise',
-    description: 'For mission-critical deployments with custom SLAs',
+    description: 'For mission-critical deployments',
     price: 2499,
     billingPeriod: 'monthly',
     currency: 'usd',
