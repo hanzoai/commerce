@@ -150,7 +150,8 @@ func (t *zapTransport) forget() {
 }
 
 // clientTLS is the mutual TLS mpcd requires: the certificate, key and CA named by
-// HANZO_ZAP_TLS_CERT, HANZO_ZAP_TLS_KEY and HANZO_ZAP_TLS_CA.
+// HANZO_ZAP_TLS_CERT, HANZO_ZAP_TLS_KEY and HANZO_ZAP_TLS_CA. The server's
+// certificate is checked against HANZO_ZAP_TLS_SERVER_NAME, else the dialled host.
 func clientTLS(addr string) (*tls.Config, error) {
 	cert, err := tls.LoadX509KeyPair(os.Getenv("HANZO_ZAP_TLS_CERT"), os.Getenv("HANZO_ZAP_TLS_KEY"))
 	if err != nil {
@@ -164,9 +165,11 @@ func clientTLS(addr string) (*tls.Config, error) {
 	if !roots.AppendCertsFromPEM(ca) {
 		return nil, errors.New("mpc: HANZO_ZAP_TLS_CA holds no certificate")
 	}
-	host, _, err := net.SplitHostPort(addr)
-	if err != nil {
-		host = "localhost" // a unix socket path names no host
+	host := os.Getenv("HANZO_ZAP_TLS_SERVER_NAME")
+	if host == "" {
+		if host, _, err = net.SplitHostPort(addr); err != nil {
+			host = "localhost" // a unix socket path names no host
+		}
 	}
 	return transport.PurePQTLSConfig(&tls.Config{
 		Certificates: []tls.Certificate{cert},

@@ -137,3 +137,17 @@ func TestZAPRequiresAClientCertificate(t *testing.T) {
 		t.Fatal("reached the signer with no client certificate")
 	}
 }
+
+func TestZAPServerName(t *testing.T) {
+	secureZAP(t)
+	for name, want := range map[string]string{"": "mpc.zt", "hanzo-pq-zap.internal": "hanzo-pq-zap.internal"} {
+		t.Setenv("HANZO_ZAP_TLS_SERVER_NAME", name)
+		cfg, err := clientTLS("mpc.zt:9801")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.ServerName != want {
+			t.Fatalf("server name = %q, want %q", cfg.ServerName, want)
+		}
+	}
+}
