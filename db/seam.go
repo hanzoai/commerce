@@ -17,14 +17,14 @@ func skipBootMigrateEnv() bool {
 	return v == "1" || strings.EqualFold(v, "true")
 }
 
-// SharedPostgresOption configures OpenSharedPostgres.
-type SharedPostgresOption func(*PostgresDBConfig)
+// SharedSQLOption configures OpenSharedSQL.
+type SharedSQLOption func(*SQLDBConfig)
 
-// WithSkipMigrate controls whether OpenSharedPostgres skips the advisory-locked
-// schema migration transaction. When omitted, OpenSharedPostgres defaults to
+// WithSkipMigrate controls whether OpenSharedSQL skips the advisory-locked
+// schema migration transaction. When omitted, OpenSharedSQL defaults to
 // skipping migration when CLOUD_SKIP_BOOT_MIGRATE is "1" or "true".
-func WithSkipMigrate(skip bool) SharedPostgresOption {
-	return func(cfg *PostgresDBConfig) {
+func WithSkipMigrate(skip bool) SharedSQLOption {
+	return func(cfg *SQLDBConfig) {
 		cfg.SkipMigrate = skip
 	}
 }
@@ -57,7 +57,7 @@ func (m *Manager) openSeam(typ, id string) (DB, error) {
 	}
 	store, err := m.config.Seam(ns, func(h *sql.DB, postgres bool) (io.Closer, error) {
 		if postgres {
-			return NewPostgresDBOn(h, &PostgresDBConfig{
+			return NewSQLDBOn(h, &SQLDBConfig{
 				TenantID:     id,
 				TenantType:   typ,
 				TenantColumn: seamTenantColumn,
@@ -95,7 +95,7 @@ func NewSQLiteDBOn(h *sql.DB, cfg *SQLiteDBConfig) (*SQLiteDB, error) {
 	return db, nil
 }
 
-// NewPostgresDBOn is NewPostgresDB over a pool the host opened.
+// NewSQLDBOn is NewSQLDB over a pool the host opened.
 //
 // In dedicated-pool mode (cfg.SharedPool == false, cfg.Schema == ""), the host's
 // pool pins search_path to the tenant's schema.
@@ -110,12 +110,12 @@ func NewSQLiteDBOn(h *sql.DB, cfg *SQLiteDBConfig) (*SQLiteDB, error) {
 // cfg.DSN is not read. It never touches a table that is already migrated —
 // replicas open one tenant's store while others write to it, and a DROP TRIGGER
 // or CREATE INDEX on a live table waits for every writer.
-func NewPostgresDBOn(h *sql.DB, cfg *PostgresDBConfig) (*PostgresDB, error) {
+func NewSQLDBOn(h *sql.DB, cfg *SQLDBConfig) (*SQLDB, error) {
 	if h == nil {
-		return nil, fmt.Errorf("db: NewPostgresDBOn requires a non-nil *sql.DB")
+		return nil, fmt.Errorf("db: NewSQLDBOn requires a non-nil *sql.DB")
 	}
 	if cfg == nil {
-		return nil, fmt.Errorf("db: NewPostgresDBOn requires a non-nil *PostgresDBConfig")
+		return nil, fmt.Errorf("db: NewSQLDBOn requires a non-nil *SQLDBConfig")
 	}
 	if cfg.SharedPool && cfg.Schema == "" {
 		return nil, fmt.Errorf("%w: SharedPool mode requires a non-empty Schema", ErrInvalidSchema)
@@ -129,7 +129,7 @@ func NewPostgresDBOn(h *sql.DB, cfg *PostgresDBConfig) (*PostgresDB, error) {
 		}
 	}
 
-	pdb := &PostgresDB{
+	pdb := &SQLDB{
 		config:       cfg,
 		db:           h,
 		tenantCol:    cfg.column(),
@@ -157,7 +157,7 @@ func NewPostgresDBOn(h *sql.DB, cfg *PostgresDBConfig) (*PostgresDB, error) {
 	return pdb, nil
 }
 
-// OpenSharedPostgres constructs a tenant PostgresDB over a host-owned shared
+// OpenSharedSQL constructs a tenant SQLDB over a host-owned shared
 // *sql.DB pool, scoped exclusively to schema via explicit schema qualification
 // and transaction-local migration DDL. Closing the returned store releases only
 // per-tenant state and never closes h.
@@ -165,14 +165,14 @@ func NewPostgresDBOn(h *sql.DB, cfg *PostgresDBConfig) (*PostgresDB, error) {
 // When CLOUD_SKIP_BOOT_MIGRATE=1 (or WithSkipMigrate(true) is passed), the
 // advisory-locked migration transaction is skipped because the caller knows
 // the schema is already populated.
-func OpenSharedPostgres(h *sql.DB, ns namespace.Namespace, schema string, opts ...SharedPostgresOption) (io.Closer, error) {
+func OpenSharedSQL(h *sql.DB, ns namespace.Namespace, schema string, opts ...SharedSQLOption) (io.Closer, error) {
 	if h == nil {
-		return nil, fmt.Errorf("db: OpenSharedPostgres requires a non-nil *sql.DB")
+		return nil, fmt.Errorf("db: OpenSharedSQL requires a non-nil *sql.DB")
 	}
 	if ns.IsZero() || ns.ID() == "" {
-		return nil, fmt.Errorf("db: OpenSharedPostgres requires a non-empty namespace")
+		return nil, fmt.Errorf("db: OpenSharedSQL requires a non-empty namespace")
 	}
-	cfg := &PostgresDBConfig{
+	cfg := &SQLDBConfig{
 		TenantID:     ns.ID(),
 		TenantType:   tenantOrg,
 		TenantColumn: seamTenantColumn,
@@ -185,7 +185,7 @@ func OpenSharedPostgres(h *sql.DB, ns namespace.Namespace, schema string, opts .
 			opt(cfg)
 		}
 	}
-	return NewPostgresDBOn(h, cfg)
+	return NewSQLDBOn(h, cfg)
 }
 
 // migrate makes the tenant's schema once. It runs in one transaction under an advisory
@@ -196,7 +196,7 @@ func OpenSharedPostgres(h *sql.DB, ns namespace.Namespace, schema string, opts .
 // search_path = "<schema>" inside the transaction. PostgreSQL automatically
 // discards SET LOCAL on commit, rollback, error, cancellation, or timeout, so
 // pooled connections never retain session-level search_path state.
-func (db *PostgresDB) migrate(ctx context.Context) error {
+func (db *SQLDB) migrate(ctx context.Context) error {
 	tx, err := db.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -223,7 +223,7 @@ func (db *PostgresDB) migrate(ctx context.Context) error {
 			return err
 		}
 	}
-	for _, stmt := range postgresGuardDDL(db.tenantCol) {
+	for _, stmt := range sqlGuardDDL(db.tenantCol) {
 		if _, err := tx.ExecContext(ctx, stmt); err != nil {
 			return fmt.Errorf("credential guard: %w", err)
 		}

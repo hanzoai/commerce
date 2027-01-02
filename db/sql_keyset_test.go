@@ -11,12 +11,12 @@ import (
 	"testing"
 )
 
-func TestPostgresQuery_OrderByPhysicalKeyAndKeysetStart(t *testing.T) {
-	q := (&postgresQuery{kind: "billing-invoice"}).
+func TestSQLQuery_OrderByPhysicalKeyAndKeysetStart(t *testing.T) {
+	q := (&sqlQuery{kind: "billing-invoice"}).
 		Order("-CreatedAt").
 		Order("-__key__").
 		Start(KeysetCursor("2026-12-31T23:59:59Z", "inv_042")).
-		Limit(51).(*postgresQuery)
+		Limit(51).(*sqlQuery)
 
 	sqlStr, args := q.buildSQL("hanzo")
 	if !strings.Contains(sqlStr, "ORDER BY data->>'createdAt' DESC, id DESC") {
@@ -36,15 +36,15 @@ func TestPostgresQuery_OrderByPhysicalKeyAndKeysetStart(t *testing.T) {
 	}
 }
 
-func TestPostgresQuery_StartHonorsLegacyOffsetCursor(t *testing.T) {
+func TestSQLQuery_StartHonorsLegacyOffsetCursor(t *testing.T) {
 	cur, err := DecodeCursor("100")
 	if err != nil {
 		t.Fatalf("DecodeCursor: %v", err)
 	}
-	q := (&postgresQuery{kind: "billing-invoice"}).
+	q := (&sqlQuery{kind: "billing-invoice"}).
 		Order("-CreatedAt").
 		Start(cur).
-		Limit(50).(*postgresQuery)
+		Limit(50).(*sqlQuery)
 
 	sqlStr, _ := q.buildSQL("hanzo")
 	if !strings.Contains(sqlStr, "LIMIT 50 OFFSET 100") {
@@ -52,14 +52,14 @@ func TestPostgresQuery_StartHonorsLegacyOffsetCursor(t *testing.T) {
 	}
 }
 
-func TestPostgresSchemaDDL_IncludesEntitiesPageIndex(t *testing.T) {
-	pdb := &PostgresDB{tenantCol: "tenant_id"}
+func TestSQLSchemaDDL_IncludesEntitiesPageIndex(t *testing.T) {
+	pdb := &SQLDB{tenantCol: "tenant_id"}
 	joined := strings.Join(pdb.schemaDDL(), "\n")
 	if !strings.Contains(joined, "idx_entities_tenant_kind_created_id") ||
 		!strings.Contains(joined, "(tenant_id, kind, (data->>'createdAt') DESC, id DESC) WHERE deleted = FALSE") {
 		t.Fatalf("schemaDDL missing composite pagination index:\n%s", joined)
 	}
-	nsdb := &PostgresDB{tenantCol: "namespace"}
+	nsdb := &SQLDB{tenantCol: "namespace"}
 	if !strings.Contains(strings.Join(nsdb.schemaDDL(), "\n"), "(namespace, kind, (data->>'createdAt') DESC, id DESC) WHERE deleted = FALSE") {
 		t.Fatalf("namespace-scoped schemaDDL did not rewrite tenant_id -> namespace")
 	}

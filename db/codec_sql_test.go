@@ -13,8 +13,8 @@ import (
 // read it (encoding/json); and a filter on a field whose tag is not its name
 // (Code_, tagged "code") finds the row written now, as it does on SQLite.
 //
-// Env-gated as TestPostgresNextSequence is (postgresSeqDB).
-func TestPostgresRowsReadBothWays(t *testing.T) {
+// Env-gated as TestSQLNextSequence is (postgresSeqDB).
+func TestSQLRowsReadBothWays(t *testing.T) {
 	pdb := postgresSeqDB(t)
 	ctx := context.Background()
 	if _, err := pdb.db.Exec(`TRUNCATE _entities`); err != nil {

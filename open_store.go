@@ -38,7 +38,7 @@ func (app *App) openStore() error {
 	// fall back to per-org SQLite for local/dev environments.
 	var systemDB db.DB
 	if sqlURL := getEnv("SQL_URL", ""); sqlURL != "" && app.config.Seam == nil {
-		pdb, pgErr := db.NewPostgresDB(&db.PostgresDBConfig{
+		pdb, pgErr := db.NewSQLDB(&db.SQLDBConfig{
 			DSN:                sqlURL,
 			MaxOpenConns:       4,
 			MaxIdleConns:       2,

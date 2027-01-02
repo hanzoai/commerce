@@ -14,7 +14,7 @@ import (
 // A numeric or boolean filter binds as the type it compares, not as text: pgx cannot
 // encode an int into the text that data->>'f' yields, and a text comparison of
 // numbers orders "10" before "9".
-func TestPostgresFilterBindsTheValuesType(t *testing.T) {
+func TestSQLFilterBindsTheValuesType(t *testing.T) {
 	cases := []struct {
 		name  string
 		op    string
@@ -33,7 +33,7 @@ func TestPostgresFilterBindsTheValuesType(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			q := (&postgresQuery{kind: "k"}).FilterField("F", c.op, c.value).(*postgresQuery)
+			q := (&sqlQuery{kind: "k"}).FilterField("F", c.op, c.value).(*sqlQuery)
 			where, args := q.buildWhere("acme")
 			if !strings.Contains(where, c.want) {
 				t.Fatalf("where = %q, want it to contain %q", where, c.want)
@@ -48,15 +48,15 @@ func TestPostgresFilterBindsTheValuesType(t *testing.T) {
 // The same filters against a real Postgres: a number compares as a number ("10" is
 // above "9"), a row whose field is not one matches nothing, and a bool binds.
 //
-// Point COMMERCE_TEST_POSTGRES_DSN at a throwaway database, as TestPostgresGuard does.
-func TestPostgresFilterRunsAgainstARealServer(t *testing.T) {
+// Point COMMERCE_TEST_POSTGRES_DSN at a throwaway database, as TestSQLGuard does.
+func TestSQLFilterRunsAgainstARealServer(t *testing.T) {
 	dsn := os.Getenv("COMMERCE_TEST_POSTGRES_DSN")
 	if dsn == "" {
 		t.Skip("COMMERCE_TEST_POSTGRES_DSN not set")
 	}
-	pdb, err := NewPostgresDB(&PostgresDBConfig{DSN: dsn, TenantID: "acme", TenantType: "org"})
+	pdb, err := NewSQLDB(&SQLDBConfig{DSN: dsn, TenantID: "acme", TenantType: "org"})
 	if err != nil {
-		t.Fatalf("NewPostgresDB: %v", err)
+		t.Fatalf("NewSQLDB: %v", err)
 	}
 	defer pdb.Close()
 	if _, err := pdb.db.Exec(`TRUNCATE _entities`); err != nil {

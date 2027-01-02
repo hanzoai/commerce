@@ -13,9 +13,9 @@ import (
 	_ "github.com/lib/pq" // PostgreSQL driver
 )
 
-// postgresQuery implements Query for PostgreSQL
-type postgresQuery struct {
-	db       *PostgresDB
+// sqlQuery implements Query for PostgreSQL
+type sqlQuery struct {
+	db       *SQLDB
 	tx       *sql.Tx
 	kind     string
 	tenantID string
@@ -31,19 +31,19 @@ type postgresQuery struct {
 }
 
 // tenantColumn is the column the query scopes by: the store's, tenant_id when it has none.
-func (q *postgresQuery) tenantColumn() string {
+func (q *sqlQuery) tenantColumn() string {
 	if q.db == nil || q.db.tenantCol == "" {
 		return "tenant_id"
 	}
 	return q.db.tenantCol
 }
 
-func (q *postgresQuery) Filter(filterStr string, value interface{}) Query {
+func (q *sqlQuery) Filter(filterStr string, value interface{}) Query {
 	field, op := parseFilterString(filterStr)
 	return q.FilterField(field, op, value)
 }
 
-func (q *postgresQuery) FilterField(fieldPath string, op string, value interface{}) Query {
+func (q *sqlQuery) FilterField(fieldPath string, op string, value interface{}) Query {
 	newQ := q.clone()
 	newQ.filters = append(newQ.filters, queryFilter{
 		field: fieldPath,
@@ -53,7 +53,7 @@ func (q *postgresQuery) FilterField(fieldPath string, op string, value interface
 	return newQ
 }
 
-func (q *postgresQuery) Order(fieldPath string) Query {
+func (q *sqlQuery) Order(fieldPath string) Query {
 	newQ := q.clone()
 	if strings.HasPrefix(fieldPath, "-") {
 		newQ.orders = append(newQ.orders, queryOrder{
@@ -66,43 +66,43 @@ func (q *postgresQuery) Order(fieldPath string) Query {
 	return newQ
 }
 
-func (q *postgresQuery) OrderDesc(fieldPath string) Query {
+func (q *sqlQuery) OrderDesc(fieldPath string) Query {
 	newQ := q.clone()
 	newQ.orders = append(newQ.orders, queryOrder{field: fieldPath, desc: true})
 	return newQ
 }
 
-func (q *postgresQuery) Limit(limit int) Query {
+func (q *sqlQuery) Limit(limit int) Query {
 	newQ := q.clone()
 	newQ.limit = limit
 	return newQ
 }
 
-func (q *postgresQuery) Offset(offset int) Query {
+func (q *sqlQuery) Offset(offset int) Query {
 	newQ := q.clone()
 	newQ.offset = offset
 	return newQ
 }
 
-func (q *postgresQuery) Project(fieldNames ...string) Query {
+func (q *sqlQuery) Project(fieldNames ...string) Query {
 	newQ := q.clone()
 	newQ.projections = append(newQ.projections, fieldNames...)
 	return newQ
 }
 
-func (q *postgresQuery) Distinct() Query {
+func (q *sqlQuery) Distinct() Query {
 	newQ := q.clone()
 	newQ.distinct = true
 	return newQ
 }
 
-func (q *postgresQuery) Ancestor(ancestor Key) Query {
+func (q *sqlQuery) Ancestor(ancestor Key) Query {
 	newQ := q.clone()
 	newQ.ancestor = ancestor
 	return newQ
 }
 
-func (q *postgresQuery) Start(cursor Cursor) Query {
+func (q *sqlQuery) Start(cursor Cursor) Query {
 	if cursor == nil {
 		return q
 	}
@@ -118,11 +118,11 @@ func (q *postgresQuery) Start(cursor Cursor) Query {
 	return newQ
 }
 
-func (q *postgresQuery) End(cursor Cursor) Query {
+func (q *sqlQuery) End(cursor Cursor) Query {
 	return q
 }
 
-func (q *postgresQuery) GetAll(ctx context.Context, dst interface{}) ([]Key, error) {
+func (q *sqlQuery) GetAll(ctx context.Context, dst interface{}) ([]Key, error) {
 	query, args := q.buildSQL(q.db.tenantFor(ctx))
 
 	var rows *sql.Rows
@@ -196,8 +196,8 @@ func (q *postgresQuery) GetAll(ctx context.Context, dst interface{}) ([]Key, err
 	return keys, rows.Err()
 }
 
-func (q *postgresQuery) First(ctx context.Context, dst interface{}) (Key, error) {
-	limitedQ := q.Limit(1).(*postgresQuery)
+func (q *sqlQuery) First(ctx context.Context, dst interface{}) (Key, error) {
+	limitedQ := q.Limit(1).(*sqlQuery)
 	query, args := limitedQ.buildSQL(q.db.tenantFor(ctx))
 
 	var row *sql.Row
@@ -225,14 +225,14 @@ func (q *postgresQuery) First(ctx context.Context, dst interface{}) (Key, error)
 	return rowKey(q.kind, id, q.tenantID), nil
 }
 
-func (q *postgresQuery) entitiesTable() string {
+func (q *sqlQuery) entitiesTable() string {
 	if q.db == nil {
 		return "_entities"
 	}
 	return q.db.entitiesTable()
 }
 
-func (q *postgresQuery) Count(ctx context.Context) (int, error) {
+func (q *sqlQuery) Count(ctx context.Context) (int, error) {
 	var sb strings.Builder
 	sb.Grow(96 + len(q.filters)*48)
 	sb.WriteString(`SELECT COUNT(*) FROM `)
@@ -254,7 +254,7 @@ func (q *postgresQuery) Count(ctx context.Context) (int, error) {
 	return count, err
 }
 
-func (q *postgresQuery) Keys(ctx context.Context) ([]Key, error) {
+func (q *sqlQuery) Keys(ctx context.Context) ([]Key, error) {
 	var sb strings.Builder
 	sb.Grow(128 + len(q.filters)*48 + len(q.orders)*32)
 	sb.WriteString(`SELECT id FROM `)
@@ -292,7 +292,7 @@ func (q *postgresQuery) Keys(ctx context.Context) ([]Key, error) {
 	return keys, rows.Err()
 }
 
-func (q *postgresQuery) Run(ctx context.Context) Iterator {
+func (q *sqlQuery) Run(ctx context.Context) Iterator {
 	query, args := q.buildSQL(q.db.tenantFor(ctx))
 
 	var rows *sql.Rows
@@ -304,7 +304,7 @@ func (q *postgresQuery) Run(ctx context.Context) Iterator {
 		rows, err = q.db.db.QueryContext(ctx, query, args...)
 	}
 
-	return &postgresIterator{
+	return &sqlIterator{
 		rows:      rows,
 		err:       err,
 		kind:      q.kind,
@@ -312,7 +312,7 @@ func (q *postgresQuery) Run(ctx context.Context) Iterator {
 	}
 }
 
-func (q *postgresQuery) buildSQL(tenant string) (string, []interface{}) {
+func (q *sqlQuery) buildSQL(tenant string) (string, []interface{}) {
 	var sb strings.Builder
 	sb.Grow(128 + len(q.filters)*48 + len(q.orders)*32)
 	if q.distinct {
@@ -335,14 +335,14 @@ func (q *postgresQuery) buildSQL(tenant string) (string, []interface{}) {
 // resolved from the request ctx by the executor. The tenant filter is ALWAYS
 // applied (even for the empty/default tenant, which matches tenant_id = ”), so
 // a list/count/keys scan can never enumerate another tenant's rows (Red CRIT-2).
-func (q *postgresQuery) buildWhere(tenant string) (string, []interface{}) {
+func (q *sqlQuery) buildWhere(tenant string) (string, []interface{}) {
 	var sb strings.Builder
 	args := make([]interface{}, 0, 1+len(q.filters)+1)
 	args = q.appendWhere(&sb, tenant, args)
 	return sb.String(), args
 }
 
-func (q *postgresQuery) appendWhere(sb *strings.Builder, tenant string, args []interface{}) []interface{} {
+func (q *sqlQuery) appendWhere(sb *strings.Builder, tenant string, args []interface{}) []interface{} {
 	var numBuf [24]byte
 	argNum := 2 // $1 is kind
 
@@ -414,7 +414,7 @@ func (q *postgresQuery) appendWhere(sb *strings.Builder, tenant string, args []i
 	return args
 }
 
-func (q *postgresQuery) hasCreatedAtIDDescOrder() bool {
+func (q *sqlQuery) hasCreatedAtIDDescOrder() bool {
 	return len(q.orders) >= 2 &&
 		strings.EqualFold(q.orders[0].field, "createdAt") && q.orders[0].desc &&
 		q.orders[1].field == "__key__" && q.orders[1].desc
@@ -516,13 +516,13 @@ func number(v any) (any, bool) {
 	return nil, false
 }
 
-func (q *postgresQuery) buildOrderBy() string {
+func (q *sqlQuery) buildOrderBy() string {
 	var sb strings.Builder
 	q.appendOrderBy(&sb)
 	return sb.String()
 }
 
-func (q *postgresQuery) appendOrderBy(sb *strings.Builder) {
+func (q *sqlQuery) appendOrderBy(sb *strings.Builder) {
 	if len(q.orders) == 0 {
 		return
 	}
@@ -558,13 +558,13 @@ func (q *postgresQuery) appendOrderBy(sb *strings.Builder) {
 	}
 }
 
-func (q *postgresQuery) buildLimitOffset() string {
+func (q *sqlQuery) buildLimitOffset() string {
 	var sb strings.Builder
 	q.appendLimitOffset(&sb)
 	return sb.String()
 }
 
-func (q *postgresQuery) appendLimitOffset(sb *strings.Builder) {
+func (q *sqlQuery) appendLimitOffset(sb *strings.Builder) {
 	var buf [24]byte
 	if q.limit > 0 {
 		sb.WriteString(" LIMIT ")
@@ -576,7 +576,7 @@ func (q *postgresQuery) appendLimitOffset(sb *strings.Builder) {
 	}
 }
 
-func (q *postgresQuery) clone() *postgresQuery {
+func (q *sqlQuery) clone() *sqlQuery {
 	newQ := *q
 	if len(q.filters) > 0 {
 		newQ.filters = append(make([]queryFilter, 0, len(q.filters)+1), q.filters...)
@@ -590,8 +590,8 @@ func (q *postgresQuery) clone() *postgresQuery {
 	return &newQ
 }
 
-// postgresIterator implements Iterator
-type postgresIterator struct {
+// sqlIterator implements Iterator
+type sqlIterator struct {
 	rows      *sql.Rows
 	err       error
 	kind      string
@@ -599,7 +599,7 @@ type postgresIterator struct {
 	offset    int
 }
 
-func (it *postgresIterator) Next(dst interface{}) (Key, error) {
+func (it *sqlIterator) Next(dst interface{}) (Key, error) {
 	if it.err != nil {
 		return nil, it.err
 	}
@@ -630,7 +630,7 @@ func (it *postgresIterator) Next(dst interface{}) (Key, error) {
 	return rowKey(it.kind, id, it.namespace), nil
 }
 
-func (it *postgresIterator) Cursor() (Cursor, error) {
+func (it *sqlIterator) Cursor() (Cursor, error) {
 	return &sqliteCursor{
 		id:     strconv.Itoa(it.offset),
 		offset: it.offset,
@@ -643,7 +643,7 @@ func (it *postgresIterator) Cursor() (Cursor, error) {
 // Close, or database/sql keeps the connection checked out until ConnMaxLifetime
 // — a leak that starves MaxOpenConns and makes every subsequent query block in
 // (*DB).conn until its context deadline.
-func (it *postgresIterator) Close() error {
+func (it *sqlIterator) Close() error {
 	if it.rows != nil {
 		return it.rows.Close()
 	}

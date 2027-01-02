@@ -59,7 +59,7 @@ func dedent(s string) string {
 	return strings.Join(lines, "\n")
 }
 
-// postgresGuardDDL creates the credential predicate and the trigger that
+// sqlGuardDDL creates the credential predicate and the trigger that
 // enforces it. Every statement is idempotent, so it is safe to run against a
 // database that already carries the out-of-band original.
 //
@@ -67,7 +67,7 @@ func dedent(s string) string {
 // secret_like beside it whoever writes the row: a store that lives in a schema of
 // its own is also written by a session whose path is another's (a bulk copy
 // moving a file's rows into it), and that session must meet the same guard.
-func postgresGuardDDL(tenantCol string) []string {
+func sqlGuardDDL(tenantCol string) []string {
 	// Normalize exactly as secret.Normalize does: strip Blank runes, trim,
 	// lowercase. btrim removes ASCII spaces only, which is why the non-ASCII
 	// spaces are in Blank and stripped rather than trimmed.

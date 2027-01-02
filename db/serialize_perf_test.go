@@ -274,7 +274,7 @@ func BenchmarkSQLiteQueryBuild(b *testing.B) {
 
 func BenchmarkPostgresQueryBuild(b *testing.B) {
 	root := &postgresKey{kind: "synckey", intID: 1, namespace: "hanzo"}
-	base := &postgresQuery{kind: "transaction", tenantID: "hanzo"}
+	base := &sqlQuery{kind: "transaction", tenantID: "hanzo"}
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
@@ -284,7 +284,7 @@ func BenchmarkPostgresQueryBuild(b *testing.B) {
 			Filter("SourceId=", "hanzo/alice").
 			Filter("Currency=", "usd").
 			Order("-CreatedAt").
-			Limit(50).(*postgresQuery)
+			Limit(50).(*sqlQuery)
 		_, _ = q.buildSQL("hanzo")
 	}
 }

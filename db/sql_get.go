@@ -14,7 +14,7 @@ import (
 
 // Get retrieves an entity by key, scoped to the ctx tenant. A row written by
 // another tenant with the SAME id+kind is invisible here (Red CRIT-2).
-func (db *PostgresDB) Get(ctx context.Context, key Key, dst interface{}) error {
+func (db *SQLDB) Get(ctx context.Context, key Key, dst interface{}) error {
 	if db.isClosed() {
 		return ErrDatabaseClosed
 	}
@@ -45,7 +45,7 @@ func (db *PostgresDB) Get(ctx context.Context, key Key, dst interface{}) error {
 }
 
 // Put stores an entity
-func (db *PostgresDB) Put(ctx context.Context, key Key, src interface{}) (Key, error) {
+func (db *SQLDB) Put(ctx context.Context, key Key, src interface{}) (Key, error) {
 	if db.isClosed() {
 		return nil, ErrDatabaseClosed
 	}
@@ -83,7 +83,7 @@ func (db *PostgresDB) Put(ctx context.Context, key Key, src interface{}) (Key, e
 // read (db.Swapper): its updatedAt still prev, or nothing stored when prev is "" —
 // a deleted entity is nothing stored, so a swap writes it anew.
 // One statement, so READ COMMITTED is enough: the row's update is the check.
-func (db *PostgresDB) Swap(ctx context.Context, key Key, prev string, src interface{}) (bool, error) {
+func (db *SQLDB) Swap(ctx context.Context, key Key, prev string, src interface{}) (bool, error) {
 	if db.isClosed() {
 		return false, ErrDatabaseClosed
 	}
@@ -125,7 +125,7 @@ func (db *PostgresDB) Swap(ctx context.Context, key Key, prev string, src interf
 }
 
 // Delete removes an entity (soft delete), scoped to the ctx tenant.
-func (db *PostgresDB) Delete(ctx context.Context, key Key) error {
+func (db *SQLDB) Delete(ctx context.Context, key Key) error {
 	if db.isClosed() {
 		return ErrDatabaseClosed
 	}
@@ -143,7 +143,7 @@ func (db *PostgresDB) Delete(ctx context.Context, key Key) error {
 }
 
 // GetMulti retrieves multiple entities
-func (db *PostgresDB) GetMulti(ctx context.Context, keys []Key, dst interface{}) error {
+func (db *SQLDB) GetMulti(ctx context.Context, keys []Key, dst interface{}) error {
 	if db.isClosed() {
 		return ErrDatabaseClosed
 	}
@@ -227,7 +227,7 @@ func (db *PostgresDB) GetMulti(ctx context.Context, keys []Key, dst interface{})
 }
 
 // PutMulti stores multiple entities
-func (db *PostgresDB) PutMulti(ctx context.Context, keys []Key, src interface{}) ([]Key, error) {
+func (db *SQLDB) PutMulti(ctx context.Context, keys []Key, src interface{}) ([]Key, error) {
 	if db.isClosed() {
 		return nil, ErrDatabaseClosed
 	}
@@ -284,7 +284,7 @@ func (db *PostgresDB) PutMulti(ctx context.Context, keys []Key, src interface{})
 }
 
 // DeleteMulti removes multiple entities
-func (db *PostgresDB) DeleteMulti(ctx context.Context, keys []Key) error {
+func (db *SQLDB) DeleteMulti(ctx context.Context, keys []Key) error {
 	if db.isClosed() {
 		return ErrDatabaseClosed
 	}
@@ -306,8 +306,8 @@ func (db *PostgresDB) DeleteMulti(ctx context.Context, keys []Key) error {
 }
 
 // Query returns a new query for the given kind
-func (db *PostgresDB) Query(kind string) Query {
-	return &postgresQuery{
+func (db *SQLDB) Query(kind string) Query {
+	return &sqlQuery{
 		db:       db,
 		kind:     kind,
 		tenantID: db.config.TenantID,
@@ -315,7 +315,7 @@ func (db *PostgresDB) Query(kind string) Query {
 }
 
 // VectorSearch performs similarity search using pgvector
-func (db *PostgresDB) VectorSearch(ctx context.Context, opts *VectorSearchOptions) ([]VectorResult, error) {
+func (db *SQLDB) VectorSearch(ctx context.Context, opts *VectorSearchOptions) ([]VectorResult, error) {
 	if db.isClosed() {
 		return nil, ErrDatabaseClosed
 	}
@@ -390,7 +390,7 @@ func (db *PostgresDB) VectorSearch(ctx context.Context, opts *VectorSearchOption
 }
 
 // PutVector stores a vector embedding
-func (db *PostgresDB) PutVector(ctx context.Context, kind string, id string, vector []float32, metadata map[string]interface{}) error {
+func (db *SQLDB) PutVector(ctx context.Context, kind string, id string, vector []float32, metadata map[string]interface{}) error {
 	if db.isClosed() {
 		return ErrDatabaseClosed
 	}
@@ -406,7 +406,7 @@ func (db *PostgresDB) PutVector(ctx context.Context, kind string, id string, vec
 	}
 
 	// Tag the stored vector with the REQUEST tenant (Red LOW-2), not the static
-	// config tenant, so a shared PostgresDB scoping by ctx stores it under the
+	// config tenant, so a shared SQLDB scoping by ctx stores it under the
 	// right tenant.
 	var tenantID *string
 	if tenant := db.tenantFor(ctx); tenant != "" {
@@ -425,7 +425,7 @@ func (db *PostgresDB) PutVector(ctx context.Context, kind string, id string, vec
 }
 
 // NewKey creates a new key
-func (db *PostgresDB) NewKey(kind string, stringID string, intID int64, parent Key) Key {
+func (db *SQLDB) NewKey(kind string, stringID string, intID int64, parent Key) Key {
 	return &postgresKey{
 		kind:      kind,
 		stringID:  stringID,
@@ -436,7 +436,7 @@ func (db *PostgresDB) NewKey(kind string, stringID string, intID int64, parent K
 }
 
 // NewIncompleteKey creates a key that will be assigned an ID on Put
-func (db *PostgresDB) NewIncompleteKey(kind string, parent Key) Key {
+func (db *SQLDB) NewIncompleteKey(kind string, parent Key) Key {
 	return &postgresKey{
 		kind:       kind,
 		parent:     parent,
@@ -446,7 +446,7 @@ func (db *PostgresDB) NewIncompleteKey(kind string, parent Key) Key {
 }
 
 // AllocateIDs pre-allocates entity IDs
-func (db *PostgresDB) AllocateIDs(kind string, parent Key, n int) ([]Key, error) {
+func (db *SQLDB) AllocateIDs(kind string, parent Key, n int) ([]Key, error) {
 	keys := make([]Key, n)
 	for i := 0; i < n; i++ {
 		keys[i] = &postgresKey{
@@ -463,7 +463,7 @@ func (db *PostgresDB) AllocateIDs(kind string, parent Key, n int) ([]Key, error)
 // Because every statement in postgresTransaction explicitly qualifies the tenant
 // schema when Schema is set, aborted transactions, errors, cancellations, and
 // timeouts leave zero session-level search_path state on the pooled connection.
-func (db *PostgresDB) RunInTransaction(ctx context.Context, fn func(tx Transaction) error, opts *TransactionOptions) error {
+func (db *SQLDB) RunInTransaction(ctx context.Context, fn func(tx Transaction) error, opts *TransactionOptions) error {
 	if db.isClosed() {
 		return ErrDatabaseClosed
 	}
@@ -557,7 +557,7 @@ func (k *postgresKey) Equal(other Key) bool {
 // RunInTransaction ctx (the caller org) and scopes every op in the tx, so a
 // transaction can never read or write across tenants (Red CRIT-2).
 type postgresTransaction struct {
-	db     *PostgresDB
+	db     *SQLDB
 	tx     *sql.Tx
 	tenant string
 }
@@ -603,7 +603,7 @@ func (t *postgresTransaction) Delete(key Key) error {
 }
 
 func (t *postgresTransaction) Query(kind string) Query {
-	return &postgresQuery{
+	return &sqlQuery{
 		db:       t.db,
 		kind:     kind,
 		tenantID: t.tenant,

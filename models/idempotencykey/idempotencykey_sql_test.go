@@ -23,7 +23,7 @@ import (
 // reachable.
 //
 // Why this test needs the real Postgres backend: production commerce runs on
-// Postgres — commerce.go wires db.NewPostgresDB when SQL_URL is set and installs
+// Postgres — commerce.go wires db.NewSQLDB when SQL_URL is set and installs
 // it via datastore.SetDefaultDB, and the billing usage path calls datastore.New
 // directly against it. The in-repo unit tests, by contrast, run on SQLite
 // (util/test/ae). The idempotency round-trip defect is INVISIBLE on SQLite —
@@ -65,11 +65,11 @@ func openReproPostgres(t *testing.T) (backend db.DB, cleanup func()) {
 	}
 	childURL.Path = "/" + name
 
-	pg, err := db.NewPostgresDB(&db.PostgresDBConfig{DSN: childURL.String(), TenantID: "system"})
+	pg, err := db.NewSQLDB(&db.SQLDBConfig{DSN: childURL.String(), TenantID: "system"})
 	if err != nil {
 		admin.Exec("DROP DATABASE " + name)
 		admin.Close()
-		t.Fatalf("NewPostgresDB: %v", err)
+		t.Fatalf("NewSQLDB: %v", err)
 	}
 
 	return pg, func() {

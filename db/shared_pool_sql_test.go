@@ -40,7 +40,7 @@ func TestSharedPoolSchemaValidationRejectsSQLInjection(t *testing.T) {
 	dummyDB := &sql.DB{}
 
 	// SharedPool without Schema must fail closed.
-	if _, err := NewPostgresDBOn(dummyDB, &PostgresDBConfig{
+	if _, err := NewSQLDBOn(dummyDB, &SQLDBConfig{
 		TenantID:   "acme",
 		TenantType: tenantOrg,
 		SharedPool: true,
@@ -68,16 +68,16 @@ func TestSharedPoolSchemaValidationRejectsSQLInjection(t *testing.T) {
 		`s_a"; SET search_path = public;--`,
 	}
 	for _, bad := range malicious {
-		if _, err := NewPostgresDBOn(dummyDB, &PostgresDBConfig{
+		if _, err := NewSQLDBOn(dummyDB, &SQLDBConfig{
 			TenantID:   "acme",
 			TenantType: tenantOrg,
 			Schema:     bad,
 			SharedPool: true,
 		}); !errors.Is(err, ErrInvalidSchema) {
-			t.Errorf("NewPostgresDBOn(schema=%q) = %v, want ErrInvalidSchema", bad, err)
+			t.Errorf("NewSQLDBOn(schema=%q) = %v, want ErrInvalidSchema", bad, err)
 		}
-		if _, err := OpenSharedPostgres(dummyDB, namespace.MustOrg("acme"), bad); !errors.Is(err, ErrInvalidSchema) {
-			t.Errorf("OpenSharedPostgres(schema=%q) = %v, want ErrInvalidSchema", bad, err)
+		if _, err := OpenSharedSQL(dummyDB, namespace.MustOrg("acme"), bad); !errors.Is(err, ErrInvalidSchema) {
+			t.Errorf("OpenSharedSQL(schema=%q) = %v, want ErrInvalidSchema", bad, err)
 		}
 	}
 }
@@ -123,12 +123,12 @@ func TestSharedPoolHighConcurrencyMultiTenantIsolationAndAbortSafety(t *testing.
 			schema := schemas[idx]
 			ns := namespace.MustOrg(org)
 
-			closer, err := OpenSharedPostgres(shared, ns, schema)
+			closer, err := OpenSharedSQL(shared, ns, schema)
 			if err != nil {
 				errCh <- fmt.Errorf("open %s: %w", org, err)
 				return
 			}
-			store := closer.(*PostgresDB)
+			store := closer.(*SQLDB)
 			// Closing tenant store must NOT close the shared pool.
 			defer func() { _ = store.Close() }()
 
@@ -275,7 +275,7 @@ func TestSharedPoolSeamWithManagerEvictionKeepsHostPoolAlive(t *testing.T) {
 		if _, err := shared.Exec(`CREATE SCHEMA IF NOT EXISTS "` + schema + `"`); err != nil {
 			return nil, err
 		}
-		return OpenSharedPostgres(shared, ns, schema)
+		return OpenSharedSQL(shared, ns, schema)
 	}
 
 	cfg := DefaultConfig()

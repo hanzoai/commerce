@@ -102,14 +102,14 @@ func TestPostgresOrderAndFilterFieldCannotEscapeJSONPath(t *testing.T) {
 		`then data->>'name' else '' end) desc --`
 
 	for _, payload := range append(injectionPayloads, crossTenant) {
-		oq := (&postgresQuery{kind: "thing"}).Order(payload).(*postgresQuery)
+		oq := (&sqlQuery{kind: "thing"}).Order(payload).(*sqlQuery)
 		sql := oq.buildOrderBy()
 		assertNoLeak(t, "Order", payload, sql)
 		if sql != "" {
 			t.Errorf("Order(%q) emitted an ORDER BY: %s", payload, sql)
 		}
 
-		fq := (&postgresQuery{kind: "thing"}).Filter(payload+"=", "x").(*postgresQuery)
+		fq := (&sqlQuery{kind: "thing"}).Filter(payload+"=", "x").(*sqlQuery)
 		where, _ := fq.buildWhere("acme")
 		assertNoLeak(t, "Filter", payload, where)
 		if !strings.Contains(where, "1 = 0") {

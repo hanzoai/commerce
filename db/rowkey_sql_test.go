@@ -11,8 +11,8 @@ import (
 // a row written by an integer key reported its decimal id where a row got by
 // key reported its hashid, and a GetById of the decimal id missed the row.
 //
-// Env-gated as TestPostgresNextSequence is (postgresSeqDB).
-func TestPostgresQueryRowsKeepTheirKey(t *testing.T) {
+// Env-gated as TestSQLNextSequence is (postgresSeqDB).
+func TestSQLQueryRowsKeepTheirKey(t *testing.T) {
 	pdb := postgresSeqDB(t)
 	ctx := context.Background()
 	if _, err := pdb.db.Exec(`TRUNCATE _entities`); err != nil {

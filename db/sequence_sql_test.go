@@ -18,22 +18,22 @@ import (
 // client at all, and an argument about isolation levels deserves to be measured
 // rather than asserted.
 //
-// Env-gated exactly like TestPostgresGuard, so CI never depends on a database.
+// Env-gated exactly like TestSQLGuard, so CI never depends on a database.
 // Point it at a THROWAWAY database; it creates and writes tables:
 //
 //	docker run -d --rm --name commerce-seq-pg -e POSTGRES_PASSWORD=x -p 15433:5432 postgres:16-alpine
 //	COMMERCE_TEST_POSTGRES_DSN='postgres://postgres:x@127.0.0.1:15433/postgres?sslmode=disable' \
-//	  go test ./db/ -run TestPostgresNextSequence -v -count=1
+//	  go test ./db/ -run TestSQLNextSequence -v -count=1
 //
 // ⚠ -count=1 matters: the sequence is durable, so a cached PASS would report a
 // previous run's evidence for a table that now starts at a different value.
-func postgresSeqDB(t *testing.T) *PostgresDB {
+func postgresSeqDB(t *testing.T) *SQLDB {
 	t.Helper()
 	dsn := os.Getenv("COMMERCE_TEST_POSTGRES_DSN")
 	if dsn == "" {
 		t.Skip("COMMERCE_TEST_POSTGRES_DSN not set")
 	}
-	pdb, err := NewPostgresDB(&PostgresDBConfig{
+	pdb, err := NewSQLDB(&SQLDBConfig{
 		DSN:      dsn,
 		TenantID: "acme", TenantType: "org",
 		// Real concurrency needs real connections. One connection would let the
@@ -41,7 +41,7 @@ func postgresSeqDB(t *testing.T) *PostgresDB {
 		MaxOpenConns: 16, MaxIdleConns: 16,
 	})
 	if err != nil {
-		t.Fatalf("NewPostgresDB: %v", err)
+		t.Fatalf("NewSQLDB: %v", err)
 	}
 	t.Cleanup(func() { pdb.Close() })
 	// Re-runnable: the counter is durable, so a second run would otherwise
@@ -53,7 +53,7 @@ func postgresSeqDB(t *testing.T) *PostgresDB {
 	return pdb
 }
 
-func TestPostgresNextSequence_StartsAtZeroAndCounts(t *testing.T) {
+func TestSQLNextSequence_StartsAtZeroAndCounts(t *testing.T) {
 	pdb := postgresSeqDB(t)
 	ctx := context.Background()
 
@@ -72,7 +72,7 @@ func TestPostgresNextSequence_StartsAtZeroAndCounts(t *testing.T) {
 // connection, which is precisely what two pods look like to Postgres: it cannot
 // tell, and does not care, whether two connections come from one process or
 // several. So this measures the multi-replica claim directly.
-func TestPostgresNextSequence_ConcurrentAllocationsAreAllDistinct(t *testing.T) {
+func TestSQLNextSequence_ConcurrentAllocationsAreAllDistinct(t *testing.T) {
 	pdb := postgresSeqDB(t)
 	ctx := context.Background()
 

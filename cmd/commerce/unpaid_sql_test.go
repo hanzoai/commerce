@@ -53,7 +53,7 @@ func postgres(t *testing.T) (owner, reader string, exec func(string)) {
 	owner = u.String()
 	exec = func(stmt string) { run(owner, stmt) }
 
-	store, err := db.NewPostgresDB(&db.PostgresDBConfig{DSN: owner, TenantID: "system", TenantType: "org"})
+	store, err := db.NewSQLDB(&db.SQLDBConfig{DSN: owner, TenantID: "system", TenantType: "org"})
 	if err != nil {
 		t.Fatal(err)
 	}

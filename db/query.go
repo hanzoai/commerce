@@ -797,7 +797,7 @@ func (it *sqliteIterator) Cursor() (Cursor, error) {
 	}, nil
 }
 
-// Close releases the underlying *sql.Rows (see postgresIterator.Close): a
+// Close releases the underlying *sql.Rows (see sqlIterator.Close): a
 // partially-consumed iterator (Query.First) must be closed or the pooled
 // connection leaks.
 func (it *sqliteIterator) Close() error {

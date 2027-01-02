@@ -129,7 +129,7 @@ func BenchmarkSQLiteRoundTrip(b *testing.B) {
 }
 
 // ==========================================================================
-// 2. PostgresDB Put + Get round-trip (requires SQL_URL)
+// 2. SQLDB Put + Get round-trip (requires SQL_URL)
 // ==========================================================================
 
 func BenchmarkPostgresRoundTrip(b *testing.B) {
@@ -138,7 +138,7 @@ func BenchmarkPostgresRoundTrip(b *testing.B) {
 		b.Skip("SQL_URL not set")
 	}
 
-	pdb, err := db.NewPostgresDB(&db.PostgresDBConfig{
+	pdb, err := db.NewSQLDB(&db.SQLDBConfig{
 		DSN:          sqlURL,
 		MaxOpenConns: 10,
 		MaxIdleConns: 5,
@@ -146,7 +146,7 @@ func BenchmarkPostgresRoundTrip(b *testing.B) {
 		TenantType:   "org",
 	})
 	if err != nil {
-		b.Fatalf("NewPostgresDB: %v", err)
+		b.Fatalf("NewSQLDB: %v", err)
 	}
 	defer pdb.Close()
 

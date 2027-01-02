@@ -15,13 +15,13 @@ func nsCtx(ns string) context.Context {
 	return nscontext.WithNamespace(context.Background(), ns)
 }
 
-// TestPostgresQuery_AlwaysTenantScoped proves the CRIT-2 Postgres property:
+// TestSQLQuery_AlwaysTenantScoped proves the CRIT-2 Postgres property:
 // EVERY entity query is scoped to the caller's tenant. buildSQL/buildWhere always
 // emit a `tenant_id = $2` predicate bound to the resolved tenant — with or
 // without field filters or an ancestor — so a List/Count/Keys/Run can never
 // enumerate another org's rows. On the pre-fix schema (PK on id alone, static
 // TenantID="system") a per-org read fell through to the shared/system rows.
-func TestPostgresQuery_AlwaysTenantScoped(t *testing.T) {
+func TestSQLQuery_AlwaysTenantScoped(t *testing.T) {
 	for _, tenant := range []string{"acme", "beta", ""} {
 		name := tenant
 		if name == "" {
@@ -29,14 +29,14 @@ func TestPostgresQuery_AlwaysTenantScoped(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			// Bare query.
-			bare := &postgresQuery{kind: "order"}
+			bare := &sqlQuery{kind: "order"}
 			sql, args := bare.buildSQL(tenant)
 			assertTenantScoped(t, sql, args, tenant)
 
 			// With a field filter — tenant predicate must still be present and the
 			// filter must be additive (AND), never replacing the tenant scope.
-			filtered := (&postgresQuery{kind: "order"}).
-				FilterField("Status", "=", "paid").(*postgresQuery)
+			filtered := (&sqlQuery{kind: "order"}).
+				FilterField("Status", "=", "paid").(*sqlQuery)
 			fsql, fargs := filtered.buildSQL(tenant)
 			assertTenantScoped(t, fsql, fargs, tenant)
 			if !strings.Contains(fsql, "data->>'status'") {
@@ -72,13 +72,13 @@ func assertTenantScoped(t *testing.T, sql string, args []interface{}, tenant str
 	}
 }
 
-// TestPostgresTenantFor proves tenantFor resolves the per-request namespace over
-// the static config tenant: a namespaced context wins (shared PostgresDB scoping
+// TestSQLTenantFor proves tenantFor resolves the per-request namespace over
+// the static config tenant: a namespaced context wins (shared SQLDB scoping
 // by ctx), and absent a namespace it falls back to the instance's configured
-// tenant (per-org PostgresDB). Either way a caller can never read tenant "" by
+// tenant (per-org SQLDB). Either way a caller can never read tenant "" by
 // omission when a namespace is in play.
-func TestPostgresTenantFor(t *testing.T) {
-	db := &PostgresDB{config: &PostgresDBConfig{TenantID: "system"}}
+func TestSQLTenantFor(t *testing.T) {
+	db := &SQLDB{config: &SQLDBConfig{TenantID: "system"}}
 
 	// Namespaced context overrides the static config tenant.
 	if got := db.tenantFor(nsCtx("acme")); got != "acme" {

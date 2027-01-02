@@ -532,7 +532,7 @@ var ErrKindTenantListUnsupported = errors.New("db: kind tenant listing not suppo
 
 // KindTenantLister is an optional DB capability that returns distinct non-empty
 // tenant IDs currently storing at least one live (non-deleted) entity of kind.
-// Backends that share one table across tenants (e.g. PostgresDB) implement this
+// Backends that share one table across tenants (e.g. SQLDB) implement this
 // with a single SQL query instead of enumerating every organization.
 type KindTenantLister interface {
 	TenantsWithKind(ctx context.Context, kind string) ([]string, error)

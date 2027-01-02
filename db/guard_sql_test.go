@@ -19,8 +19,8 @@ import (
 //	kubectl -n hanzo port-forward sql-0 15432:5432
 //	psql -h 127.0.0.1 -p 15432 -U hanzo -d postgres -c 'CREATE DATABASE guard_check'
 //	COMMERCE_TEST_POSTGRES_DSN='postgres://hanzo@127.0.0.1:15432/guard_check?sslmode=disable' \
-//	  go test ./db/ -run TestPostgresGuard -v
-func TestPostgresGuard(t *testing.T) {
+//	  go test ./db/ -run TestSQLGuard -v
+func TestSQLGuard(t *testing.T) {
 	dsn := os.Getenv("COMMERCE_TEST_POSTGRES_DSN")
 	if dsn == "" {
 		t.Skip("COMMERCE_TEST_POSTGRES_DSN not set")
@@ -28,9 +28,9 @@ func TestPostgresGuard(t *testing.T) {
 
 	// Opening the store runs initSchema, which installs the guard alongside
 	// the table — the property that was missing, and the one under test.
-	pdb, err := NewPostgresDB(&PostgresDBConfig{DSN: dsn, TenantID: "acme", TenantType: "org"})
+	pdb, err := NewSQLDB(&SQLDBConfig{DSN: dsn, TenantID: "acme", TenantType: "org"})
 	if err != nil {
-		t.Fatalf("NewPostgresDB: %v", err)
+		t.Fatalf("NewSQLDB: %v", err)
 	}
 	defer pdb.Close()
 

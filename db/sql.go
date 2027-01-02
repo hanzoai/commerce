@@ -14,8 +14,8 @@ import (
 	"hanzo.ai/commerce/util/nscontext"
 )
 
-// PostgresDBConfig holds configuration for a PostgreSQL database
-type PostgresDBConfig struct {
+// SQLDBConfig holds configuration for a PostgreSQL database
+type SQLDBConfig struct {
 	// DSN is the connection string
 	// Format: postgres://user:pass@host:port/dbname?sslmode=disable
 	DSN string
@@ -41,7 +41,7 @@ type PostgresDBConfig struct {
 	// search_path. Validated fail-closed against SQL injection.
 	Schema string
 
-	// SharedPool indicates that the *sql.DB handed to NewPostgresDBOn is owned
+	// SharedPool indicates that the *sql.DB handed to NewSQLDBOn is owned
 	// by the host and shared across multiple tenant schemas. When true:
 	//   - Schema is required and strictly validated fail-closed.
 	//   - All runtime statements explicitly qualify tables with "<schema>"."<table>".
@@ -51,7 +51,7 @@ type PostgresDBConfig struct {
 
 	// TenantColumn names the column of _entities that holds a row's tenant. The
 	// zero value is "tenant_id", the shared store's. A store a host keeps for one
-	// tenant (NewPostgresDBOn) uses "namespace", which is what the SQLite store
+	// tenant (NewSQLDBOn) uses "namespace", which is what the SQLite store
 	// calls it: the two stores are one shape, so a tenant's file can be moved to
 	// the server as it is.
 	TenantColumn string
@@ -109,9 +109,9 @@ func quotePGSchema(schema string) (string, error) {
 	return `"` + schema + `"`, nil
 }
 
-// PostgresDB implements the DB interface using PostgreSQL
-type PostgresDB struct {
-	config *PostgresDBConfig
+// SQLDB implements the DB interface using PostgreSQL
+type SQLDB struct {
+	config *SQLDBConfig
 	db     *sql.DB
 	mu     sync.RWMutex
 	closed bool
@@ -137,35 +137,35 @@ type PostgresDB struct {
 	stmtDel *sql.Stmt // Soft-delete: (id, kind, tenant_id)
 }
 
-func (db *PostgresDB) isClosed() bool {
+func (db *SQLDB) isClosed() bool {
 	db.mu.RLock()
 	c := db.closed
 	db.mu.RUnlock()
 	return c
 }
 
-func (db *PostgresDB) entitiesTable() string {
+func (db *SQLDB) entitiesTable() string {
 	if db.quotedSchema != "" {
 		return db.quotedSchema + `."_entities"`
 	}
 	return `_entities`
 }
 
-func (db *PostgresDB) sequencesTable() string {
+func (db *SQLDB) sequencesTable() string {
 	if db.quotedSchema != "" {
 		return db.quotedSchema + `."_sequences"`
 	}
 	return `_sequences`
 }
 
-func (db *PostgresDB) vectorsTable() string {
+func (db *SQLDB) vectorsTable() string {
 	if db.quotedSchema != "" {
 		return db.quotedSchema + `."_vectors"`
 	}
 	return `_vectors`
 }
 
-func (db *PostgresDB) initQuerySQL() {
+func (db *SQLDB) initQuerySQL() {
 	ent := db.entitiesTable()
 	db.sqlGet = db.q(`SELECT data FROM ` + ent + ` WHERE id = $1 AND kind = $2 AND tenant_id = $3 AND deleted = FALSE`)
 	db.sqlPut = db.q(`
@@ -185,7 +185,7 @@ func (db *PostgresDB) initQuerySQL() {
 // SQLite store, which scopes every row by the ctx namespace — so the SHARED
 // Postgres store can never let org B read, list, or overwrite org A's rows
 // (Red CRIT-2). Empty is a valid tenant value (the global/default partition).
-func (db *PostgresDB) tenantFor(ctx context.Context) string {
+func (db *SQLDB) tenantFor(ctx context.Context) string {
 	if ns := nscontext.GetNamespace(ctx); ns != "" {
 		return ns
 	}
@@ -199,7 +199,7 @@ func (db *PostgresDB) tenantFor(ctx context.Context) string {
 }
 
 // column is the name of the tenant column a config asks for.
-func (c *PostgresDBConfig) column() string {
+func (c *SQLDBConfig) column() string {
 	if c.TenantColumn != "" {
 		return c.TenantColumn
 	}
@@ -207,17 +207,17 @@ func (c *PostgresDBConfig) column() string {
 }
 
 // q renders a statement over _entities with the tenant column this store keeps it in.
-func (db *PostgresDB) q(statement string) string {
+func (db *SQLDB) q(statement string) string {
 	if db.tenantCol == "" || db.tenantCol == "tenant_id" {
 		return statement
 	}
 	return strings.ReplaceAll(statement, "tenant_id", db.tenantCol)
 }
 
-// NewPostgresDB creates a new PostgreSQL database connection
-func NewPostgresDB(cfg *PostgresDBConfig) (*PostgresDB, error) {
+// NewSQLDB creates a new PostgreSQL database connection
+func NewSQLDB(cfg *SQLDBConfig) (*SQLDB, error) {
 	if cfg == nil || cfg.DSN == "" {
-		return nil, errors.New("db: PostgresDBConfig with DSN is required")
+		return nil, errors.New("db: SQLDBConfig with DSN is required")
 	}
 
 	var quotedSchema string
@@ -265,7 +265,7 @@ func NewPostgresDB(cfg *PostgresDBConfig) (*PostgresDB, error) {
 		return nil, fmt.Errorf("db: failed to ping postgres: %w", err)
 	}
 
-	pdb := &PostgresDB{
+	pdb := &SQLDB{
 		config:       cfg,
 		db:           db,
 		tenantCol:    cfg.column(),
@@ -301,7 +301,7 @@ func NewPostgresDB(cfg *PostgresDBConfig) (*PostgresDB, error) {
 
 // prepareStatements creates prepared statements for frequently-executed queries.
 // Every statement is tenant-scoped on the composite key (id, kind, tenant_id).
-func (db *PostgresDB) prepareStatements() error {
+func (db *SQLDB) prepareStatements() error {
 	var err error
 
 	db.stmtGet, err = db.db.Prepare(db.sqlGet)
@@ -325,7 +325,7 @@ func (db *PostgresDB) prepareStatements() error {
 // initSchema creates the base tables. When Schema is set, it is validated and
 // double-quoted, and DDL runs inside a transaction with transaction-local
 // SET LOCAL search_path so connection-level session state is never mutated.
-func (db *PostgresDB) initSchema() error {
+func (db *SQLDB) initSchema() error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 
@@ -351,7 +351,7 @@ func (db *PostgresDB) initSchema() error {
 	}
 
 	// The credential guard travels with the table it protects — see guard.go.
-	for _, stmt := range postgresGuardDDL(db.tenantCol) {
+	for _, stmt := range sqlGuardDDL(db.tenantCol) {
 		if _, err := tx.ExecContext(ctx, stmt); err != nil {
 			return fmt.Errorf("credential guard: %w", err)
 		}
@@ -361,7 +361,7 @@ func (db *PostgresDB) initSchema() error {
 }
 
 // schemaDDL is the statements that make the store's tables and indexes, in order.
-func (db *PostgresDB) schemaDDL() []string {
+func (db *SQLDB) schemaDDL() []string {
 	return []string{
 		// Create metadata table
 		`CREATE TABLE IF NOT EXISTS _metadata (
@@ -423,7 +423,7 @@ func (db *PostgresDB) schemaDDL() []string {
 // That holds at READ COMMITTED, which is what this pool runs — it does NOT
 // depend on an isolation level nobody sets, and it holds across replicas
 // because they share the row.
-func (db *PostgresDB) NextSequence(ctx context.Context, name string) (uint64, error) {
+func (db *SQLDB) NextSequence(ctx context.Context, name string) (uint64, error) {
 	if db.isClosed() {
 		return 0, ErrDatabaseClosed
 	}
@@ -450,7 +450,7 @@ func (db *PostgresDB) NextSequence(ctx context.Context, name string) (uint64, er
 // at least one live (non-deleted) entity of kind. Used by cross-tenant background
 // sweeps (e.g. crypto deposit watcher) so they query only active tenants instead
 // of deserializing and scanning every organization on every tick.
-func (db *PostgresDB) TenantsWithKind(ctx context.Context, kind string) ([]string, error) {
+func (db *SQLDB) TenantsWithKind(ctx context.Context, kind string) ([]string, error) {
 	if db.isClosed() {
 		return nil, ErrDatabaseClosed
 	}
@@ -486,7 +486,7 @@ func (db *PostgresDB) TenantsWithKind(ctx context.Context, kind string) ([]strin
 // and re-evaluates DO UPDATE against the newest committed value, so concurrent
 // additions queue on the row and each returns its own total, at READ COMMITTED
 // and across replicas.
-func (db *PostgresDB) Add(ctx context.Context, name string, delta int64) (int64, error) {
+func (db *SQLDB) Add(ctx context.Context, name string, delta int64) (int64, error) {
 	if db.isClosed() {
 		return 0, ErrDatabaseClosed
 	}
@@ -507,7 +507,7 @@ func (db *PostgresDB) Add(ctx context.Context, name string, delta int64) (int64,
 }
 
 // initVectorSearch initializes pgvector extension
-func (db *PostgresDB) initVectorSearch() error {
+func (db *SQLDB) initVectorSearch() error {
 	// Enable pgvector extension
 	_, err := db.db.Exec(`CREATE EXTENSION IF NOT EXISTS vector`)
 	if err != nil {
@@ -556,19 +556,19 @@ func (db *PostgresDB) initVectorSearch() error {
 }
 
 // TenantID returns the tenant identifier
-func (db *PostgresDB) TenantID() string {
+func (db *SQLDB) TenantID() string {
 	return db.config.TenantID
 }
 
 // TenantType returns "user" or "org"
-func (db *PostgresDB) TenantType() string {
+func (db *SQLDB) TenantType() string {
 	return db.config.TenantType
 }
 
-// Close closes prepared statements and — when this PostgresDB owns its pool
+// Close closes prepared statements and — when this SQLDB owns its pool
 // (SharedPool == false) — closes the underlying *sql.DB. In SharedPool mode
 // the shared *sql.DB belongs to the host and is left open for other tenants.
-func (db *PostgresDB) Close() error {
+func (db *SQLDB) Close() error {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 

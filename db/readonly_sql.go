@@ -35,8 +35,8 @@ func OpenPostgresReadOnly(dsn string) (DB, error) {
 		h.Close()
 		return nil, fmt.Errorf("db: %s", withoutPassword(err.Error(), dsn))
 	}
-	cfg := &PostgresDBConfig{DSN: dsn, TenantID: "system", TenantType: tenantOrg}
-	store := &PostgresDB{config: cfg, db: h, tenantCol: cfg.column()}
+	cfg := &SQLDBConfig{DSN: dsn, TenantID: "system", TenantType: tenantOrg}
+	store := &SQLDB{config: cfg, db: h, tenantCol: cfg.column()}
 	store.initQuerySQL()
 	return store, nil
 }
