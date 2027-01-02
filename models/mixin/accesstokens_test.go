@@ -1,53 +1,36 @@
-// Copyright (c) 2014-present Hanzo AI, Inc.
-// Licensed under MIT OR Apache-2.0. See LICENSE-MIT and LICENSE-APACHE.
-
-package mixin
+package mixin_test
 
 import (
 	"testing"
 
-	"hanzo.ai/commerce/types/accesstoken"
-	"hanzo.ai/commerce/util/permission"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/util/test/ae"
 )
 
-type stubEntity struct {
-	Entity
-	id string
-}
+// Saving an organization keeps the stored columns nothing reads.
+func TestSaveKeepsStoredTokenColumns(t *testing.T) {
+	ctx := ae.NewContext()
+	defer ctx.Close()
+	db := datastore.New(ctx)
 
-func (s *stubEntity) Id() string           { return s.id }
-func (s *stubEntity) Kind() string         { return "organization" }
-func (s *stubEntity) GetById(string) error { return nil }
-
-func TestAccessTokensGetTokenMatchesAnyActiveSameNameEntry(t *testing.T) {
-	at := &AccessTokens{
-		SecretKey: []byte("test-secret-key"),
+	o := organization.New(db)
+	o.Name = "kept"
+	o.SecretKey = []byte("stored key")
+	o.Tokens = []byte(`[{"name":"storefront"}]`)
+	if err := o.Create(); err != nil {
+		t.Fatal(err)
 	}
-	at.Init(&stubEntity{id: "org_1"})
-
-	first := at.AddToken("storefront", permission.Published)
-	second := at.AddToken("storefront", permission.Published)
-
-	// Both entries exist in Tokens; the newer second token must match rather than
-	// failing early on the first entry's JTI mismatch.
-	if _, err := at.GetToken(second); err != nil {
-		t.Fatalf("GetToken(second) returned %v, want nil", err)
-	}
-	if _, err := at.GetToken(first); err != nil {
-		t.Fatalf("GetToken(first) returned %v, want nil", err)
-	}
-
-	// After rotating out old entries and adding a fresh token, the revoked token
-	// must fail with ErrorExpiredToken while the current token succeeds.
-	at.RemoveToken("storefront")
-	current := at.AddToken("storefront", permission.Published)
-	if _, err := at.GetToken(current); err != nil {
-		t.Fatalf("GetToken(current) returned %v, want nil", err)
-	}
-	if _, err := at.GetToken(first); err != ErrorExpiredToken {
-		t.Fatalf("GetToken(revoked) = %v, want ErrorExpiredToken", err)
-	}
-	if _, err := at.GetToken(accesstoken.New("unknown", "org_1", permission.Published).Encode(at.SecretKey)); err != TokenNotFound {
-		t.Fatalf("GetToken(unknown) = %v, want TokenNotFound", err)
+	for range 2 {
+		got := organization.New(db)
+		if err := got.GetById(o.Id()); err != nil {
+			t.Fatal(err)
+		}
+		if string(got.SecretKey) != "stored key" || string(got.Tokens) != `[{"name":"storefront"}]` {
+			t.Fatalf("stored columns read back as %q and %s", got.SecretKey, got.Tokens)
+		}
+		if err := got.Update(); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

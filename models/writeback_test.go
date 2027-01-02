@@ -80,7 +80,6 @@ import (
 	_ "hanzo.ai/commerce/models/networktoken"
 	_ "hanzo.ai/commerce/models/note"
 	_ "hanzo.ai/commerce/models/notification"
-	_ "hanzo.ai/commerce/models/oauthtoken"
 	_ "hanzo.ai/commerce/models/order"
 	_ "hanzo.ai/commerce/models/organization"
 	_ "hanzo.ai/commerce/models/ossaccrual"

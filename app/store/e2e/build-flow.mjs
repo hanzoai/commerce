@@ -2,7 +2,7 @@
 /**
  * The build studio against a RUNNING store (BASE=http://127.0.0.1:8055: the built
  * SPA served with fallback to index.html, built with HANZO_COMMERCE_API_URL
- * pointing at e2e/stub.mjs and HANZO_COMMERCE_STOREFRONT_TOKEN=stub-token): only fits can
+ * pointing at e2e/stub.mjs and HANZO_COMMERCE_PUBLISHABLE_KEY=pk-stub): only fits can
  * be chosen, each lands in its view, the total and budget are the arithmetic of
  * the prices shown, a shared link drops a part that no longer fits, a build is
  * saved on the device and survives a reload, the keyboard reaches and works

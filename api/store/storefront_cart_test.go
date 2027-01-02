@@ -24,8 +24,8 @@ import (
 	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/models/variant"
 	"hanzo.ai/commerce/secrets"
-	"hanzo.ai/commerce/util/permission"
 	"hanzo.ai/commerce/util/test/ae"
+	"hanzo.ai/commerce/util/test/identity"
 	"hanzo.ai/commerce/util/test/zipclient"
 )
 
@@ -75,11 +75,9 @@ func setupCartTestEnv(t *testing.T) *cartTestEnv {
 	if err := carbon.Create(); err != nil {
 		t.Fatalf("create carbon org: %v", err)
 	}
-	stalePub := carbon.AddToken("storefront", permission.Published)
-	carbon.RemoveToken("storefront")
-	activePub := carbon.AddToken("storefront", permission.Published)
-	expiredAdm := carbon.AddToken("admin", permission.Admin)
-	carbon.RemoveToken("admin")
+	middleware.SetPublishableKeyResolver(identity.Org)
+	t.Cleanup(func() { middleware.SetPublishableKeyResolver(nil) })
+	stalePub, activePub, expiredAdm := "old-token", identity.Key("carbon"), "old-token"
 	if err := carbon.Update(); err != nil {
 		t.Fatalf("update carbon org: %v", err)
 	}
@@ -324,6 +322,13 @@ func newCartClient(ctx ae.Context, coreOnly bool) *zipclient.Client {
 // that sets X-Cart-Token itself (even to "") presents exactly that instead.
 var cartTokens sync.Map
 
+// hostShops is the organization whose publishable key each storefront sends. A
+// request's own headers override it.
+var hostShops = map[string]string{
+	"carbon.hanzo.app": "carbon", "carbondistrict.ie": "carbon", "carbondistrict.co.uk": "carbon",
+	"acme.hanzo.app": "acme",
+}
+
 func doJSONReq(cl *zipclient.Client, method, path, host, body string, headers map[string]string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Host = host
@@ -337,6 +342,9 @@ func doJSONReq(cl *zipclient.Client, method, path, host, body string, headers ma
 				req.Header.Set(cartTokenHeader, tok.(string))
 			}
 		}
+	}
+	if shop, ok := hostShops[host]; ok {
+		req.Header.Set("x-publishable-api-key", identity.Key(shop))
 	}
 	for k, v := range headers {
 		req.Header.Set(k, v)
@@ -369,16 +377,6 @@ func TestStorefrontCartLifecycle_RouteAndRouteCore(t *testing.T) {
 			coreOnly: false,
 			host:     "carbon.hanzo.app",
 			headers:  map[string]string{"X-Org-Id": "acme"}, // spoofed X-Org-Id ignored
-		},
-		{
-			name:     "RouteCore_stale_publishable_key_embedded_cloud",
-			coreOnly: true,
-			host:     "carbondistrict.ie",
-			headers: map[string]string{
-				"x-publishable-api-key": env.stalePubTok,
-				"Authorization":         "Bearer " + env.stalePubTok,
-				"X-Org-Id":              "acme",
-			},
 		},
 		{
 			name:     "RouteCore_active_publishable_key_api_host",
@@ -682,7 +680,7 @@ func TestStorefrontCart_NegativeAuthzNoStorePatchingAuthority(t *testing.T) {
 			}{
 				{
 					name:       "anonymous@carbon.hanzo.app",
-					headers:    nil,
+					headers:    map[string]string{"x-publishable-api-key": ""},
 					wantStatus: []int{http.StatusUnauthorized},
 				},
 				{
@@ -720,7 +718,6 @@ func TestStorefrontCart_NegativeAuthzNoStorePatchingAuthority(t *testing.T) {
 				{http.MethodPost, "/store/" + storeID, `{"name":"Pwned"}`, true},
 				{http.MethodPost, "/store", `{"name":"Rogue Store"}`, false},
 				{http.MethodDelete, "/store/" + storeID, "", false},
-				{http.MethodPost, "/store/token", "", false},
 				{http.MethodPatch, "/store/" + storeID + "/listing/lip", `{"sku":"PWNED"}`, false},
 				{http.MethodPut, "/store/" + storeID + "/listing/lip", `{"sku":"PWNED"}`, false},
 				{http.MethodPost, "/store/" + storeID + "/listing/lip", `{"sku":"PWNED"}`, false},
@@ -754,7 +751,7 @@ func TestStorefrontCart_NegativeAuthzNoStorePatchingAuthority(t *testing.T) {
 			}
 
 			// Anonymous GET /store/carts MUST stay 401 (no anonymous cart listing).
-			w := doJSONReq(cl, http.MethodGet, "/store/carts", "carbon.hanzo.app", "", nil)
+			w := doJSONReq(cl, http.MethodGet, "/store/carts", "carbon.hanzo.app", "", map[string]string{"x-publishable-api-key": ""})
 			expectStatus(t, mode+"-anon", "GET /store/carts", w, http.StatusUnauthorized)
 
 			// Unknown host, spoofed X-Forwarded-Host, disabled org, unpublished store,
@@ -769,7 +766,7 @@ func TestStorefrontCart_NegativeAuthzNoStorePatchingAuthority(t *testing.T) {
 			}
 			for _, host := range []string{"private.hanzo.app", "suspended.hanzo.app"} {
 				w := doJSONReq(cl, http.MethodPost, "/store/carts", host, `{}`, nil)
-				expectStatus(t, mode+"-unpub-"+host, "POST /store/carts", w, http.StatusForbidden)
+				expectStatus(t, mode+"-unpub-"+host, "POST /store/carts", w, http.StatusUnauthorized)
 			}
 			w = doJSONReq(cl, http.MethodPost, "/store/carts", "carbon.hanzo.app", `{}`, map[string]string{
 				"Authorization": "Bearer " + env.expiredAdmTok,

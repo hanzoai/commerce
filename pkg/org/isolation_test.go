@@ -49,8 +49,8 @@ func TestResolve_NeverServesAnotherTenant(t *testing.T) {
 			if ns := o.Namespace(); ns != n {
 				t.Fatalf("CROSS-TENANT: Resolve(%q) returned namespace %q", n, ns)
 			}
-			if o.SecretKey == nil {
-				t.Fatalf("Resolve(%q) returned an org with no secret key", n)
+			if o.SecretKey != nil || len(o.Tokens) != 0 {
+				t.Fatalf("Resolve(%q) gave a new org a signing key or token", n)
 			}
 		}
 	}

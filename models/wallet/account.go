@@ -4,19 +4,17 @@ import (
 	"time"
 
 	"hanzo.ai/commerce/models/blockchains"
-
-	"hanzo.ai/commerce/util/crypto/aes"
-	"hanzo.ai/commerce/util/rand"
 )
 
 type Account struct {
-	Encrypted string `json:"encrypted"`
-	Salt      string `json:"salt"`
+	// The key material of an old account. The database codec stores these; JSON
+	// leaves them out of every response and ignores them in every request.
+	Encrypted string `json:"-"`
+	Salt      string `json:"-"`
 
-	Name       string `json:"name"`
-	PrivateKey string `json:"-" datastore:"-"`
-	PublicKey  string `json:"-"`
-	Address    string `json:"address,omitempty"`
+	Name      string `json:"name"`
+	PublicKey string `json:"-"`
+	Address   string `json:"address,omitempty"`
 
 	// Can this account be withdrawn from?  This is on the org.
 	Withdrawable bool             `json:"-"`
@@ -28,56 +26,6 @@ type Account struct {
 	// Ignore these, this is deprecated
 	TestNetAddress string `json:"-"`
 	AddressBackup  string `json:"-"`
-}
-
-// Encrypt the Account's Private Key
-func (a *Account) Encrypt(withPassword []byte) error {
-	if a.PrivateKey == "" {
-		return ErrorNoPrivateKeySet
-	}
-
-	// generate salt
-	salt := rand.SecretKey()
-	a.Salt = salt
-
-	key, err := aes.AES128KeyFromPassword(withPassword, []byte(salt))
-
-	if err != nil {
-		return err
-	}
-
-	e, err := aes.EncryptCBC(key, a.PrivateKey)
-
-	if err != nil {
-		return err
-	}
-
-	a.Encrypted = e
-
-	return nil
-}
-
-// Decrypt the Account's Private Key
-func (a *Account) Decrypt(withPassword []byte) error {
-	if a.Encrypted == "" {
-		return ErrorNoEncryptedKeyFound
-	}
-
-	if a.Salt == "" {
-		return ErrorNoSaltSetError
-	}
-
-	key, err := aes.AES128KeyFromPassword(withPassword, []byte(a.Salt))
-
-	p, err := aes.DecryptCBC(key, a.Encrypted)
-
-	if err != nil {
-		return err
-	}
-
-	a.PrivateKey = p
-
-	return nil
 }
 
 func (a *Account) Delete() {

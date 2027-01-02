@@ -96,8 +96,6 @@ func Upsert(c *zip.Ctx) error {
 			}
 		}
 
-		log.Warn("Saved %s", json.Encode(org.Integrations), c)
-
 		ans := analytics.Analytics{}
 
 		for _, in := range org.Integrations {

@@ -15,6 +15,7 @@ import (
 	"hanzo.ai/commerce/models/order"
 	"hanzo.ai/commerce/source/hub"
 	"hanzo.ai/commerce/util/permission"
+	"hanzo.ai/commerce/util/test/identity"
 
 	fulfillmentApi "hanzo.ai/commerce/api/fulfillment"
 )
@@ -27,10 +28,6 @@ func TestShippingRefusesShopifyTestAndCancelledOrders(t *testing.T) {
 	v1 := e.app.Group("/v1")
 	productionApi.Route(v1, middleware.TokenRequired())
 	fulfillmentApi.Route(v1, middleware.TokenRequired())
-	admin := e.org.AddToken("admin", permission.Admin)
-	if err := e.org.Update(); err != nil {
-		t.Fatal(err)
-	}
 	test := e.paid(7800, "", 501, 1, "2026-12-30T10:00:00Z")
 	test["test"] = true
 	e.ok("orders/paid", test)
@@ -46,7 +43,7 @@ func TestShippingRefusesShopifyTestAndCancelledOrders(t *testing.T) {
 		for _, path := range []string{"/v1/production/orders/%s/jobs", "/v1/fulfillment/orders/%s/shipments"} {
 			req := httptest.NewRequest(http.MethodPost, fmt.Sprintf(path, row.Id_), strings.NewReader(`{"items":[{"lineIndex":0,"quantity":1}]}`))
 			req.Header.Set("Content-Type", "application/json")
-			req.Header.Set("Authorization", "Bearer "+admin)
+			identity.Set(req, e.org.Name, permission.Admin|permission.Test)
 			if code, body := e.do(req); code != http.StatusConflict {
 				t.Errorf("POST "+path+" = %d: %s", row.Id_, code, body)
 			}

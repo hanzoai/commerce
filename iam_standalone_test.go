@@ -21,10 +21,11 @@ import (
 	"zap-proto.io/zip"
 
 	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware"
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/models/token"
 	"hanzo.ai/commerce/payment/processor"
-	"hanzo.ai/commerce/util/permission"
+	"hanzo.ai/commerce/util/test/identity"
 )
 
 type signedShop struct {
@@ -72,11 +73,9 @@ func bootSignedShop(t *testing.T) *signedShop {
 	if err := org.Create(); err != nil {
 		t.Fatal(err)
 	}
-	pub := org.AddToken("storefront", permission.Published)
-	if err := org.Update(); err != nil {
-		t.Fatal(err)
-	}
-	return &signedShop{app, pub, key}
+	middleware.SetPublishableKeyResolver(identity.Org)
+	t.Cleanup(func() { middleware.SetPublishableKeyResolver(nil) })
+	return &signedShop{app, identity.Key("signedshop"), key}
 }
 
 func (s *signedShop) sign(t *testing.T, c jwt.MapClaims) string {
@@ -131,6 +130,8 @@ func TestStandaloneSignInReachesStaffAndShopperRoutes(t *testing.T) {
 		{"shopper", shopper, "/v1/commerce/store/products", true},
 		{"shopper", shopper, "/v1/commerce/order", false},
 		{"shopper", shopper, "/v1/commerce/c/organization", false},
+		{"staff", staff, "/v1/commerce/c/organization", false},
+		{"staff", staff, "/v1/commerce/c/user", false},
 		{"staff", staff, "/v1/commerce/store/customers/me", false},
 		{"nobody", "", "/v1/commerce/order", false},
 		{"nobody", "", "/v1/commerce/store/customers/me", false},

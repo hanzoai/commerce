@@ -26,6 +26,8 @@
 package resources
 
 import (
+	"errors"
+
 	"zap-proto.io/zip"
 
 	return_ "hanzo.ai/commerce/models/return"
@@ -46,6 +48,7 @@ import (
 	"hanzo.ai/commerce/models/wallet"
 	"hanzo.ai/commerce/models/watchlist"
 
+	"hanzo.ai/commerce/util/json/http"
 	"hanzo.ai/commerce/util/permission"
 	"hanzo.ai/commerce/util/rest"
 )
@@ -75,7 +78,11 @@ func Route(api *zip.Group, tokenRequired, adminRequired, requireAccess, productE
 	// money we owe. Admin-gated, not any token holder.
 	rest.New(transfer.Transfer{}).Route(api, adminRequired)
 	rest.New(variant.Variant{}).Route(api, tokenRequired, requireAccess)
-	rest.New(wallet.Wallet{}).Route(api, adminRequired)
+	// A wallet is read only: an update would replace the accounts whose stored
+	// keys no request can state.
+	wallets := rest.New(wallet.Wallet{})
+	wallets.Create, wallets.Update, wallets.Patch, wallets.Delete = refuse, refuse, refuse, refuse
+	wallets.Route(api, adminRequired)
 	rest.New(watchlist.Watchlist{}).Route(api, tokenRequired)
 	// No webhook CRUD: an org's webhooks are the platform's one webhook layer,
 	// /v1/webhook (signed, retried, every platform event). The legacy rows are
@@ -86,4 +93,8 @@ func Route(api *zip.Group, tokenRequired, adminRequired, requireAccess, productE
 
 	rest.New(disclosure.Disclosure{}).Route(api, tokenRequired)
 	rest.New(tokentransaction.Transaction{}).Route(api, tokenRequired)
+}
+
+func refuse(c *zip.Ctx) error {
+	return http.Fail(c, 405, "Method not allowed", errors.New("wallet is read only"))
 }

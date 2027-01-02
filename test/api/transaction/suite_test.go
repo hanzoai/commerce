@@ -6,9 +6,13 @@ import (
 
 	transactionApi "hanzo.ai/commerce/api/transaction"
 	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware/iammiddleware"
 	"hanzo.ai/commerce/models/fixtures"
 	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/util/bit"
+	"hanzo.ai/commerce/util/permission"
 	"hanzo.ai/commerce/util/test/ae"
+	"hanzo.ai/commerce/util/test/identity"
 	"hanzo.ai/commerce/util/test/zipclient"
 	"hanzo.ai/commerce/util/zipctx"
 
@@ -20,12 +24,11 @@ func Test(t *testing.T) {
 }
 
 var (
-	ctx          ae.Context
-	db           *datastore.Datastore
-	org          *organization.Organization
-	cl           *zipclient.Client
-	accessToken  string
-	pAccessToken string
+	ctx    ae.Context
+	db     *datastore.Datastore
+	org    *organization.Organization
+	cl     *zipclient.Client
+	caller bit.Mask
 )
 
 // Setup test context
@@ -38,12 +41,9 @@ var _ = BeforeSuite(func() {
 
 	// Run default fixtures to setup organization and default store
 	org = fixtures.Organization(c).(*organization.Organization)
-	tok1, _ := org.GetTokenByName("test-secret-key")
-	tok2, _ := org.GetTokenByName("test-published-key")
 	org.MustUpdate()
 
-	accessToken = tok1.String
-	pAccessToken = tok2.String
+	caller = permission.Admin | permission.Test
 
 	// Save namespaced db
 	db = datastore.New(org.Namespaced(ctx))
@@ -53,12 +53,17 @@ var _ = BeforeSuite(func() {
 
 	// Set authorization header for subsequent requests
 	cl.Defaults(func(r *http.Request) {
-		r.Header.Set("Authorization", accessToken)
+		if caller == 0 {
+			r.Header.Set("Authorization", "old-token")
+			return
+		}
+		identity.Set(r, org.Name, caller)
 	})
 
 	cl.IgnoreErrors(true)
 
 	// Add API routes to client
+	cl.Router.Use(iammiddleware.IAMTokenRequired())
 	transactionApi.Route(cl.Router)
 })
 

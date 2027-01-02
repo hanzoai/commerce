@@ -18,6 +18,7 @@ import (
 	"hanzo.ai/commerce/models/order"
 	"hanzo.ai/commerce/source/hub"
 	"hanzo.ai/commerce/util/permission"
+	"hanzo.ai/commerce/util/test/identity"
 )
 
 // sold is a shop with one real order and one Shopify test order, and the
@@ -28,10 +29,6 @@ func sold(t *testing.T) (*shopEnv, *order.Order, func(string) (int, string)) {
 	e.sell(50, 501, "TEE", 9)
 	v1 := e.app.Group("/v1")
 	orderApi.Route(v1, middleware.TokenRequired())
-	admin := e.org.AddToken("admin", permission.Admin)
-	if err := e.org.Update(); err != nil {
-		t.Fatal(err)
-	}
 	e.ok("orders/paid", e.paid(7900, "", 501, 1, "2026-12-30T10:00:00Z"))
 	o := e.paid(7901, "", 501, 1, "2026-12-30T10:00:00Z")
 	o["test"] = true
@@ -51,7 +48,7 @@ func sold(t *testing.T) (*shopEnv, *order.Order, func(string) (int, string)) {
 	}
 	return e, test, func(path string) (int, string) {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
-		req.Header.Set("Authorization", "Bearer "+admin)
+		identity.Set(req, e.org.Name, permission.Admin|permission.Test)
 		return e.do(req)
 	}
 }

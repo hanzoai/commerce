@@ -88,7 +88,7 @@ func TestDeriveTier_HighestWins(t *testing.T) {
 
 	seedSub(t, db, user, "enterprise", subscription.Canceled, "stripe", "") // ignored
 	seedSub(t, db, user, "starter", subscription.Trialing, "trial", "")     // Starter
-	seedPaidSub(t, db, user, "dev", "stripe") // Pro
+	seedPaidSub(t, db, user, "dev", "stripe")                               // Pro
 
 	got, err := deriveTier(db, user, false)
 	if err != nil {

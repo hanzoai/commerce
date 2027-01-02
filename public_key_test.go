@@ -16,8 +16,10 @@ import (
 	"zap-proto.io/zip"
 
 	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware"
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/util/permission"
+	"hanzo.ai/commerce/util/test/identity"
 )
 
 type keyedShop struct {
@@ -34,11 +36,9 @@ func bootKeyedShop(t *testing.T) *keyedShop {
 	if err := org.Create(); err != nil {
 		t.Fatal(err)
 	}
-	key := org.AddToken("storefront", permission.Published)
-	if err := org.Update(); err != nil {
-		t.Fatal(err)
-	}
-	return &keyedShop{app, org, key}
+	middleware.SetPublishableKeyResolver(identity.Org)
+	t.Cleanup(func() { middleware.SetPublishableKeyResolver(nil) })
+	return &keyedShop{app, org, identity.Key(org.Name)}
 }
 
 // call sends one request, with the publishable key or with no credential.
@@ -134,11 +134,14 @@ func TestPublishableKeyOpensOnlyTheseRoutes(t *testing.T) {
 // A member with no rights changes nothing.
 func TestAdjustingStockNeedsWritePermission(t *testing.T) {
 	s := bootKeyedShop(t)
-	key := s.org.AddToken("nobody", permission.ReadCoupon)
-	if err := s.org.Update(); err != nil {
+	req := httptest.NewRequest(http.MethodPost, "/v1/commerce/inventorylevel/x/adjust", strings.NewReader(`{"adjustment":5}`))
+	identity.Set(req, s.org.Name, permission.ReadCoupon)
+	resp, err := s.app.Router.Test(req)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if code, body := s.call(t, "POST", "/v1/commerce/inventorylevel/x/adjust", `{"adjustment":5}`, key); code != http.StatusForbidden {
-		t.Fatalf("got %d: %s", code, body)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("got %d, want 403", resp.StatusCode)
 	}
 }

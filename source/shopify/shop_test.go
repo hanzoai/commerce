@@ -36,7 +36,7 @@ import (
 	"hanzo.ai/commerce/source/hub"
 	"hanzo.ai/commerce/source/shopify"
 	"hanzo.ai/commerce/source/shopify/shopifytest"
-	"hanzo.ai/commerce/util/permission"
+	"hanzo.ai/commerce/util/test/identity"
 )
 
 type shopEnv struct {
@@ -120,11 +120,8 @@ func newOrg(t *testing.T, name string) (*organization.Organization, string) {
 	if err := org.Create(); err != nil {
 		t.Fatalf("create org: %v", err)
 	}
-	pub := org.AddToken("storefront", permission.Published)
-	if err := org.Update(); err != nil {
-		t.Fatalf("update org: %v", err)
-	}
-	return org, pub
+	middleware.SetPublishableKeyResolver(identity.Org)
+	return org, identity.Key(name)
 }
 
 // webhook delivers a signed topic to commerce.

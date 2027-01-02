@@ -6,9 +6,12 @@ import (
 
 	"hanzo.ai/commerce/api"
 	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/middleware/iammiddleware"
 	"hanzo.ai/commerce/models/fixtures"
 	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/util/permission"
 	"hanzo.ai/commerce/util/test/ae"
+	"hanzo.ai/commerce/util/test/identity"
 	"hanzo.ai/commerce/util/test/zipclient"
 	"hanzo.ai/commerce/util/zipctx"
 
@@ -36,7 +39,6 @@ var _ = BeforeSuite(func() {
 
 	// Run default fixtures to setup organization and default store
 	org = fixtures.Organization(c).(*organization.Organization)
-	accessToken, _ := org.GetTokenByName("test-secret-key")
 	org.MustUpdate()
 
 	// Save namespaced db
@@ -47,10 +49,11 @@ var _ = BeforeSuite(func() {
 
 	// Set authorization header for subsequent requests
 	cl.Defaults(func(r *http.Request) {
-		r.Header.Set("Authorization", accessToken.String)
+		identity.Set(r, org.Name, permission.Admin|permission.Test)
 	})
 
 	// Add API routes to client
+	cl.Router.Use(iammiddleware.IAMTokenRequired())
 	api.Route(cl.Router, cl.Router)
 })
 

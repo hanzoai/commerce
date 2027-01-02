@@ -184,7 +184,6 @@ func TestTypeParseIsTheOnlyDecimalToMinorConversion(t *testing.T) {
 	// The two legitimate homes for a direct money.ParseMinor call.
 	allowed := map[string]string{
 		"models/types/currency/currency.go": "the one implementation — this IS Type.Parse",
-		"thirdparty/bitcoin/bitcoin.go":     "a satoshi is 1e-8 BTC, a chain scale this table does not model",
 	}
 
 	var offences []string

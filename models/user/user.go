@@ -5,7 +5,6 @@ import (
 
 	"time"
 
-	"hanzo.ai/commerce/auth/password"
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/demo/tokentransaction"
 	"hanzo.ai/commerce/log"
@@ -62,19 +61,21 @@ type User struct {
 	// Subject is the IAM subject who signs in as this customer.
 	Subject string `json:"subject,omitempty"`
 
-	Username         string   `json:"username,omitempty"`
-	FirstName        string   `json:"firstName"`
-	LastName         string   `json:"lastName"`
-	Company          string   `json:"company,omitempty"`
-	Phone            string   `json:"phone,omitempty"`
-	BillingAddress   Address  `json:"billingAddress,omitempty"`
-	ShippingAddress  Address  `json:"shippingAddress,omitempty"`
-	Email            string   `json:"email"`
-	PaypalEmail      string   `json:"paypalEmail,omitempty"`
-	PasswordHash     []byte   `schema:"-" datastore:",noindex" json:"-"`
-	Organizations    []string `json:"-" datastore:",noindex"`
-	StoreId          string   `json:"storeId,omitempty"`
-	WalletPassphrase string   `json:"-"`
+	Username        string  `json:"username,omitempty"`
+	FirstName       string  `json:"firstName"`
+	LastName        string  `json:"lastName"`
+	Company         string  `json:"company,omitempty"`
+	Phone           string  `json:"phone,omitempty"`
+	BillingAddress  Address `json:"billingAddress,omitempty"`
+	ShippingAddress Address `json:"shippingAddress,omitempty"`
+	Email           string  `json:"email"`
+	PaypalEmail     string  `json:"paypalEmail,omitempty"`
+	// Marks a record somebody once signed in with.
+	PasswordHash  []byte   `schema:"-" datastore:",noindex" json:"-"`
+	Organizations []string `json:"-" datastore:",noindex"`
+	StoreId       string   `json:"storeId,omitempty"`
+	// Opens the stored keys of this record's wallet.
+	WalletPassphrase string `json:"-"`
 
 	Facebook struct {
 		AccessToken string `facebook:"-"`
@@ -155,6 +156,10 @@ func (u *User) Load(ps []datastore.Property) (err error) {
 	return
 }
 
+// Replaces starts a whole replacement from the stored record, so the fields no
+// caller can read or send survive it.
+func (u *User) Replaces() error { return u.Get(u.Key()) }
+
 func (u *User) Save() (ps []datastore.Property, err error) {
 	// Serialize unsupported properties
 	u.Metadata_ = string(json.EncodeBytes(&u.Metadata))
@@ -170,14 +175,6 @@ func (u *User) Save() (ps []datastore.Property, err error) {
 
 func (u User) Name() string {
 	return u.FirstName + " " + u.LastName
-}
-
-func (u User) HasPassword() bool {
-	return len(u.PasswordHash) != 0
-}
-
-func (u User) ComparePassword(pass string) bool {
-	return password.HashAndCompare(u.PasswordHash, pass)
 }
 
 func (u User) Buyer() Buyer {
@@ -332,16 +329,6 @@ func (u *User) CalculateBalances(test bool) error {
 	u.Transactions = res.Data
 
 	return err
-}
-
-func (u *User) SetPassword(newPassword string) error {
-	hash, err := password.Hash(newPassword)
-	if err != nil {
-		return err
-	}
-
-	u.PasswordHash = hash
-	return nil
 }
 
 // Check if user is part of an organization

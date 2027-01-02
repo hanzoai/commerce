@@ -400,7 +400,7 @@ func (app *App) newSeedCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "seed [org-name]",
 		Short: "Seed organization and plans for a service",
-		Long:  "Bootstrap an organization with API tokens and subscription plans.\nDefault org: bootnode",
+		Long:  "Bootstrap an organization and its subscription plans.\nDefault org: bootnode",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			orgName := "bootnode"
@@ -423,23 +423,9 @@ func (app *App) seedOrganization(orgName string) error {
 	org.GetOrCreate("Name=", org.Name)
 	org.FullName = orgName + " Platform"
 	org.Enabled = true
-	org.AddDefaultTokens()
-
 	org.MustPut()
 
-	// Get the test-secret-key token for API access
-	tok, err := org.GetTokenByName("test-secret-key")
-	if err != nil {
-		return fmt.Errorf("failed to get API token: %w", err)
-	}
-
 	fmt.Printf("Organization: %s (ID: %s)\n", org.Name, org.Id())
-	fmt.Printf("API Key (test): %s\n", tok.String)
-
-	liveTok, err := org.GetTokenByName("live-secret-key")
-	if err == nil {
-		fmt.Printf("API Key (live): %s\n", liveTok.String)
-	}
 
 	// Create plans in the org's namespace
 	nsDs := commerceDatastore.New(ctx)

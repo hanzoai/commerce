@@ -213,7 +213,7 @@ func Resolve(ctx context.Context, name string) (*organization.Organization, erro
 //
 // The struct copy above is shallow, so every reference-typed field must be
 // cloned or the cache and each request would share one backing array — a
-// concurrent AddToken append or an Owners edit would be visible to the cached
+// concurrent append or an Owners edit would be visible to the cached
 // entry and to other in-flight requests for the same org. bind_test.go walks
 // the struct by reflection and fails if a new reference field is added without
 // being cloned here.
@@ -238,7 +238,6 @@ func bind(cached *organization.Organization, ctx context.Context) *organization.
 	o.Wallet = nil
 
 	o.Rebind(datastore.New(ctx))
-	o.AccessTokens.Init(o)
 	return o
 }
 

@@ -53,30 +53,6 @@ type Config struct {
 		Provider integration.Integration
 	}
 
-	Ethereum struct {
-		TestPassword    string
-		DepositPassword string
-		MainNetNodes    []string
-		TestNetNodes    []string
-
-		WebhookPassword string
-	}
-
-	Bitcoin struct {
-		TestPassword    string
-		DepositPassword string
-
-		MainNetNodes     []string
-		MainNetUsernames []string
-		MainNetPasswords []string
-
-		TestNetNodes     []string
-		TestNetUsernames []string
-		TestNetPasswords []string
-
-		WebhookPassword string
-	}
-
 	Secret      string
 	SessionName string
 
@@ -264,13 +240,11 @@ var config = Get()
 // Expose global config.
 var AutoCompileAssets = config.AutoCompileAssets
 var AutoLoadFixtures = config.AutoLoadFixtures
-var Bitcoin = config.Bitcoin
 var Cloudflare = config.Cloudflare
 var CookieDomain = config.CookieDomain
 var DatastoreWarn = config.DatastoreWarn
 var DemoMode = config.DemoMode
 var Email = config.Email
-var Ethereum = config.Ethereum
 var Facebook = config.Facebook
 var Fee = config.Fee
 var Google = config.Google

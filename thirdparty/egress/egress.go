@@ -119,6 +119,15 @@ func HTTPClient(timeout time.Duration) *http.Client {
 	}
 }
 
+// ServiceToken returns the IAM access tokens of the service account named by
+// IAM_CLIENT_ID and IAM_CLIENT_SECRET, issued for audience.
+func ServiceToken(audience string) func(context.Context) (string, error) {
+	st := newStateFromEnv()
+	st.appID, st.appKey = firstEnv("IAM_CLIENT_ID"), firstEnv("IAM_CLIENT_SECRET")
+	st.audience, st.static = audience, ""
+	return st.bearer
+}
+
 func (c *clientState) bearer(ctx context.Context) (string, error) {
 	c.mu.Lock()
 	if c.token != "" && c.now().Add(tokenMargin).Before(c.expires) {

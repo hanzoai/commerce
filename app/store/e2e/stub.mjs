@@ -183,8 +183,8 @@ routes["/store/payment-providers"] = { payment_providers: [{ id: "pp_system_defa
 
 // ---- BEGIN fitment fixtures (CFE-02): /v1/vehicle and /v1/fitment, shaped like
 // api/fitment/handlers.go answers. Test fixture data, not the live catalogue.
-// Like the Go API, every read needs a bearer token.
-const FITMENT_TOKEN = "stub-token"
+// Like the Go API, every read needs the publishable key.
+const FITMENT_KEY = "pk-stub"
 const veh = (id, v) => ({ id, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z", ...v })
 const vehicles = [
   veh("examplar.series-3.g80.saloon.sport.sport-bumper", {
@@ -255,7 +255,7 @@ const fitments = [
 
 const fitmentRoute = (path, query, auth) => {
   if (!path.startsWith("/v1/vehicle") && !path.startsWith("/v1/fitment")) return undefined
-  if (auth !== `Bearer ${FITMENT_TOKEN}`) return [401, { error: { type: "api-error", message: "No access token provided." } }]
+  if (auth !== FITMENT_KEY) return [401, { error: { type: "api-error", message: "No access token provided." } }]
   if (path === "/v1/vehicle") return [200, book === "0" ? [] : vehicles]
   if (path === "/v1/fitment" && query.get("productId")) {
     return [200, fitments.filter((f) => f.productId === query.get("productId"))]
@@ -323,7 +323,7 @@ createServer((req, res) => {
   const fit =
     book === "fail" && /^\/v1\/(vehicle|fitment)/.test(path)
       ? [503, { error: { type: "api-error", message: "stub: fitment is down" } }]
-      : fitmentRoute(path, q, req.headers.authorization)
+      : fitmentRoute(path, q, req.headers["x-publishable-api-key"])
   if (fit) {
     res.writeHead(fit[0], { "content-type": "application/json" })
     return res.end(JSON.stringify(fit[1]))

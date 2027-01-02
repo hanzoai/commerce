@@ -4,7 +4,6 @@ import (
 	"zap-proto.io/zip"
 
 	"hanzo.ai/commerce/datastore"
-	"hanzo.ai/commerce/models/blockchains"
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/models/shippingrates"
 	"hanzo.ai/commerce/models/store"
@@ -28,13 +27,11 @@ var Organization = New("organization", func(c *zip.Ctx) *organization.Organizati
 	// Our fake T-shirt company
 	org := organization.New(db)
 	org.Name = "suchtees"
-	org.SecretKey = []byte("prettyprettyteesplease")
 	org.GetOrCreate("Name=", org.Name)
 
 	org.FullName = "Such Tees, Inc."
 	org.Owners = []string{usr.Id()}
 	org.Websites = []website.Website{website.Website{Type: website.Production, Url: "http://suchtees.com"}}
-	org.AddDefaultTokens()
 
 	org.AuthorizeNet.Sandbox.LoginId = ""
 	org.AuthorizeNet.Sandbox.TransactionKey = ""
@@ -59,21 +56,6 @@ var Organization = New("organization", func(c *zip.Ctx) *organization.Organizati
 	org.Paypal.Test.ApplicationId = "APP-80W284485P519543T"
 	org.Paypal.Test.SecurityPassword = ""
 	org.Paypal.Test.SecuritySignature = ""
-
-	org.WalletPassphrase = "1234"
-
-	{
-		w, _ := org.GetOrCreateWallet(org.Datastore())
-		a1, _ := w.CreateAccount("Test Ethereum", blockchains.EthereumRopstenType, []byte(org.WalletPassphrase))
-		a1.Withdrawable = true
-		a2, _ := w.CreateAccount("Test Bitcoin", blockchains.BitcoinTestnetType, []byte(org.WalletPassphrase))
-		a2.Withdrawable = true
-		w.MustUpdate()
-	}
-
-	// Add default access tokens
-	// org.AddDefaultTokens()
-	// log.Debug("Adding tokens: %v", org.Tokens)
 
 	// Add default analytics config
 	integrations := []Integration{

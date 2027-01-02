@@ -12,7 +12,6 @@ import (
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/models/types/pricing"
-	"hanzo.ai/commerce/types/accesstoken"
 )
 
 // cachedOrg builds an entry as it sits in the cache after a real resolve: an org
@@ -34,7 +33,7 @@ func cachedOrg(t *testing.T, name string) *organization.Organization {
 	o.Moderators = []string{"user_mod_1"}
 	o.Partners = []pricing.Partner{{Id: "partner_1"}}
 	o.SecretKey = []byte("super-secret-signing-key")
-	o.Tokens = []accesstoken.AccessToken{{String: "tok_1"}}
+	o.Tokens = []byte("tok_1")
 	o.CryptoDeposit = map[string]pricing.CryptoDeposit{"usdc": {FeeCents: 50}}
 	o.Fees.Card.Percent = 0.005 // negotiated rate, 10x below the default
 	o.Fees.Card.Flat = 0
@@ -111,7 +110,7 @@ func TestInitClobbersStoredFields(t *testing.T) {
 // in bind is shallow, so every reference field must be cloned. Otherwise the
 // cache and every in-flight request for the same org share one backing array,
 // and a mutation in request A appears in the cached entry and in request B.
-// AddToken appending to Tokens is the live vector: decoded slices commonly have
+// An append is the live vector: decoded slices commonly have
 // cap>len, so two requests write the same backing slot.
 func TestBind_CopiesAreFullyIndependent(t *testing.T) {
 	setup(t)
@@ -131,7 +130,7 @@ func TestBind_CopiesAreFullyIndependent(t *testing.T) {
 	a.Moderators[0] = "ATTACKER"
 	a.Partners[0].Id = "ATTACKER"
 	a.SecretKey[0] = 'X'
-	a.Tokens[0].String = "ATTACKER"
+	a.Tokens[0] = 'X'
 	a.CryptoDeposit["usdc"] = pricing.CryptoDeposit{FeeCents: 0}
 	a.CryptoDeposit["btc"] = pricing.CryptoDeposit{FeeCents: 1}
 
@@ -151,38 +150,12 @@ func TestBind_CopiesAreFullyIndependent(t *testing.T) {
 		if o.SecretKey[0] == 'X' {
 			t.Errorf("%s: SecretKey aliased — a credential is shared mutable state", label)
 		}
-		if o.Tokens[0].String == "ATTACKER" {
+		if o.Tokens[0] == 'X' {
 			t.Errorf("%s: Tokens aliased", label)
 		}
 		if o.CryptoDeposit["usdc"].FeeCents != 50 || len(o.CryptoDeposit) != 1 {
 			t.Errorf("%s: CryptoDeposit aliased — a deposit fee is shared mutable state", label)
 		}
-	}
-}
-
-// TestBind_AppendCannotWriteIntoSharedBacking covers the cap>len case directly:
-// AddToken appends, and if two copies share a backing array with spare capacity
-// the appends collide in the same slot.
-func TestBind_AppendCannotWriteIntoSharedBacking(t *testing.T) {
-	setup(t)
-	cached := cachedOrg(t, "capacity")
-	// Give Tokens spare capacity, as a decoded slice commonly has.
-	big := make([]accesstoken.AccessToken, 1, 8)
-	big[0] = accesstoken.AccessToken{String: "tok_1"}
-	cached.Tokens = big
-	ctx := context.Background()
-
-	a := bind(cached, ctx)
-	b := bind(cached, ctx)
-
-	a.Tokens = append(a.Tokens, accesstoken.AccessToken{String: "from_a"})
-	b.Tokens = append(b.Tokens, accesstoken.AccessToken{String: "from_b"})
-
-	if a.Tokens[1].String != "from_a" {
-		t.Errorf("request A's appended token was overwritten by B: %q", a.Tokens[1].String)
-	}
-	if len(cached.Tokens) != 1 {
-		t.Errorf("cached Tokens grew to %d — an append reached the cache", len(cached.Tokens))
 	}
 }
 
@@ -198,27 +171,6 @@ func TestBind_WalletNotShared(t *testing.T) {
 	}
 }
 
-// TestBind_RebindsAccessTokenBackReference pins that the copy's AccessTokens
-// mixin points at the COPY, not at the cached org — otherwise AddToken on a
-// request's org would mint a token against the cached entity's identity.
-func TestBind_RebindsAccessTokenBackReference(t *testing.T) {
-	setup(t)
-	cached := cachedOrg(t, "backref")
-
-	bound := bind(cached, context.Background())
-
-	got, ok := bound.AccessTokens.Entity.(*organization.Organization)
-	if !ok {
-		t.Fatalf("AccessTokens.Entity is %T, want *organization.Organization", bound.AccessTokens.Entity)
-	}
-	if got == cached {
-		t.Error("AccessTokens.Entity still points at the cached org")
-	}
-	if got != bound {
-		t.Error("AccessTokens.Entity does not point at the bound copy")
-	}
-}
-
 // referenceFields is the set of exported reference-typed fields (slice, map,
 // pointer, interface) reachable on Organization at the top level, including
 // through its embedded mixins. Every one is shared by a shallow struct copy and
@@ -226,7 +178,6 @@ func TestBind_RebindsAccessTokenBackReference(t *testing.T) {
 var referenceFields = []string{
 	"Admins",        // cloned
 	"CryptoDeposit", // cloned (a map of value structs, so a shallow map clone is a full copy)
-	"Entity",        // rebound via AccessTokens.Init
 	"Integrations",  // cloned ([]Integration; transient, decoded from Integrations_)
 	"Moderators",    // cloned
 	"Owners",        // cloned

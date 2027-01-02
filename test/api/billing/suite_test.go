@@ -29,11 +29,10 @@ func Test(t *testing.T) {
 }
 
 var (
-	ctx         ae.Context
-	db          *datastore.Datastore
-	org         *organization.Organization
-	cl          *zipclient.Client
-	accessToken string
+	ctx ae.Context
+	db  *datastore.Datastore
+	org *organization.Organization
+	cl  *zipclient.Client
 )
 
 // Setup test context
@@ -46,10 +45,7 @@ var _ = BeforeSuite(func() {
 
 	// Run default fixtures to setup organization
 	org = fixtures.Organization(c).(*organization.Organization)
-	tok, _ := org.GetTokenByName("test-secret-key")
 	org.MustUpdate()
-
-	accessToken = tok.String
 
 	// Save namespaced db
 	db = datastore.New(org.Namespaced(ctx))

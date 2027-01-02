@@ -6,14 +6,14 @@ import { storefrontHeaders } from "./token.ts"
 
 const env = (e: Record<string, string>) => e as unknown as NodeJS.ProcessEnv
 
-test("no storefront token means no Authorization header at all", () => {
+test("no publishable key means no header at all", () => {
   assert.equal(storefrontHeaders(env({})), null)
-  assert.equal(storefrontHeaders(env({ HANZO_COMMERCE_STOREFRONT_TOKEN: "  " })), null)
+  assert.equal(storefrontHeaders(env({ HANZO_COMMERCE_PUBLISHABLE_KEY: "  " })), null)
 })
 
-test("the storefront token is sent as a bearer token", () => {
-  assert.deepEqual(storefrontHeaders(env({ HANZO_COMMERCE_STOREFRONT_TOKEN: "pub_123" })), {
-    authorization: "Bearer pub_123",
+test("the publishable key is sent in its own header", () => {
+  assert.deepEqual(storefrontHeaders(env({ HANZO_COMMERCE_PUBLISHABLE_KEY: "pk-1" })), {
+    "x-publishable-api-key": "pk-1",
   })
 })
 

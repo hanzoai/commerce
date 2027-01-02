@@ -10,7 +10,6 @@ import (
 	"hanzo.ai/commerce/config"
 	"hanzo.ai/commerce/datastore"
 	"hanzo.ai/commerce/log"
-	"hanzo.ai/commerce/middleware"
 	"hanzo.ai/commerce/models/mixin"
 	"hanzo.ai/commerce/models/organization"
 	"hanzo.ai/commerce/util/json/http"
@@ -114,8 +113,6 @@ func ListRoutes() zip.Handler {
 			}
 		}
 
-		token := middleware.GetAccessToken(c)
-
 		log.Debug("fixture organization id: %v", org.Id())
 
 		// Generate kind map
@@ -125,7 +122,6 @@ func ListRoutes() zip.Handler {
 			"orderEndpoint", orderEndpoint,
 			"organization", org,
 			"password", "suchtees",
-			"token", token,
 		)
 	}
 }

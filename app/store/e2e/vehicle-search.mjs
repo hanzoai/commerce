@@ -2,7 +2,7 @@
 /**
  * Vehicle-aware search against a BUILT store served by `hanzo serve out`
  * (BASE=http://127.0.0.1:3410; built with HANZO_COMMERCE_API_URL pointing at
- * e2e/stub.mjs and HANZO_COMMERCE_STOREFRONT_TOKEN=stub-token; the stub is a
+ * e2e/stub.mjs and HANZO_COMMERCE_PUBLISHABLE_KEY=pk-stub; the stub is a
  * fixture, its vehicles and parts are not real). SHOTS=<dir> also writes
  * screenshots at 1280 and 375 wide. A catalogue that does not answer is said,
  * never drawn as an empty one.

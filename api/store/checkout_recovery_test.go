@@ -21,6 +21,7 @@ import (
 	"hanzo.ai/commerce/payment/processor"
 	"hanzo.ai/commerce/payment/providers/stripe"
 	"hanzo.ai/commerce/util/permission"
+	"hanzo.ai/commerce/util/test/identity"
 )
 
 // The scheduled release is what recovers abandoned checkouts: many workers at once
@@ -201,10 +202,6 @@ func TestCustomerMail_WithheldUntilApproved(t *testing.T) {
 		asked = append(asked, ask{action, digest, key})
 		return org.Name == "carbon" && action == msgScope && approved[digest], nil
 	})
-	tok := f.env.carbon.AddToken("ops", permission.Admin)
-	if err := f.env.carbon.Update(); err != nil {
-		t.Fatal(err)
-	}
 
 	r := f.complete(f.shopper(1), `{"payment_method_id":"pm_card_visa"}`)
 	id := r.orderID()
@@ -217,7 +214,7 @@ func TestCustomerMail_WithheldUntilApproved(t *testing.T) {
 
 	// The tracking email waits too, and the response says so.
 	w := doJSONReq(f.cl, http.MethodPost, "/store/orders/"+id+"/tracking", "carbon.hanzo.app",
-		`{"tracking_number":"EZ1","carrier":"An Post"}`, map[string]string{"Authorization": "Bearer " + tok})
+		`{"tracking_number":"EZ1","carrier":"An Post"}`, identity.Headers("carbon", permission.Admin|permission.Test))
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"email_awaiting_approval":true`) || len(f.mails) != 0 {
 		t.Fatalf("tracking: %d %s mails=%v", w.Code, w.Body.String(), f.mails)
 	}

@@ -65,6 +65,10 @@ func Update(c *zip.Ctx) error {
 	}
 
 	keepPayment(ord, held)
+	// No caller can read or send these.
+	ord.Salesforce, ord.Type, ord.History = held.Salesforce, held.Type, held.History
+	ord.Adjustment, ord.Adjustments = held.Adjustment, held.Adjustments
+	ord.WalletPassphrase = held.WalletPassphrase
 
 	// Update order with information from datastore and tally
 	if err := ord.UpdateAndTally(nil); err != nil {

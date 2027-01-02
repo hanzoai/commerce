@@ -31,7 +31,7 @@ type TokenSale struct {
 
 	// SupportedPaymentTypes []payment.Type `json:"supportedPaymentTypes`
 
-	// Passphrase for the wallet accounts the order controls, never send to the client
+	// Opens the stored keys of this record's wallet.
 	WalletPassphrase string `json:"-"`
 }
 

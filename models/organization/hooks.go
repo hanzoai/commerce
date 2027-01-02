@@ -7,7 +7,6 @@ import (
 	"hanzo.ai/commerce/models/namespace"
 	"hanzo.ai/commerce/models/store"
 	"hanzo.ai/commerce/secret"
-	"hanzo.ai/commerce/util/rand"
 )
 
 const (
@@ -37,12 +36,6 @@ func (o *Organization) BeforeCreate() error {
 	}
 
 	o.Fees.Id = o.Id()
-	if o.SecretKey == nil {
-		o.SecretKey = []byte(rand.SecretKey())
-	}
-	// Generate Tokens
-	o.AddDefaultTokens()
-
 	return nil
 }
 

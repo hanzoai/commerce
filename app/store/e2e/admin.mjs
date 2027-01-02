@@ -6,7 +6,7 @@
 import { createHash, randomBytes } from "node:crypto"
 import { person } from "./accounts.mjs"
 
-export async function staff(cloud, id, { clientId, redirectUri }) {
+export async function staff(cloud, id, { clientId, redirectUri, root = "/v1/commerce" }) {
   const [org] = id.split("/")
   const { name, password } = person(id)
   const verifier = randomBytes(48).toString("base64url")
@@ -27,7 +27,7 @@ export async function staff(cloud, id, { clientId, redirectUri }) {
     }),
   }).then((r) => r.json())
   return (path, body) =>
-    fetch(`${cloud}/v1/commerce${path}`, {
+    fetch(`${cloud}${root}${path}`, {
       method: body ? "POST" : "GET",
       headers: { authorization: `Bearer ${access_token}`, ...(body && { "content-type": "application/json" }) },
       ...(body && { body: JSON.stringify(body) }),

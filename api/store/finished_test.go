@@ -14,6 +14,7 @@ import (
 	"hanzo.ai/commerce/payment/processor"
 	stripeprovider "hanzo.ai/commerce/payment/providers/stripe"
 	"hanzo.ai/commerce/util/permission"
+	"hanzo.ai/commerce/util/test/identity"
 )
 
 // A paid basket is finished, even where the record of that was lost.
@@ -142,10 +143,8 @@ func TestATestOrderCausesNoWork(t *testing.T) {
 		t.Fatalf("supplier events for a test order: %d", len(f.events))
 	}
 	car, _, _ := findOrgCart(f.env.ctx, f.env.carbon, id)
-	admin := f.env.carbon.AddToken("merchant", permission.Admin)
-	_ = f.env.carbon.Update()
 	w := doJSONReq(f.cl, http.MethodPost, "/store/orders/"+car.OrderId+"/tracking", "carbon.hanzo.app",
-		`{"tracking_number":"T1"}`, map[string]string{"Authorization": "Bearer " + admin})
+		`{"tracking_number":"T1"}`, identity.Headers("carbon", permission.Admin|permission.Test))
 	if w.Code != http.StatusConflict {
 		t.Fatalf("tracking: %d %s", w.Code, w.Body.String())
 	}

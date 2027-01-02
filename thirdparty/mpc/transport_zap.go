@@ -3,13 +3,20 @@ package mpc
 import (
 	"context"
 	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net"
+	"os"
 	"sync"
 
 	"lux.network/zap"
+	"zap-proto.io/go/transport"
 
+	"hanzo.ai/commerce/thirdparty/egress"
 	"hanzo.ai/commerce/util/zapwire"
 )
 
@@ -20,6 +27,9 @@ const (
 	opMPCKeygen uint16 = 0x0060
 	opMPCStatus uint16 = 0x0062
 )
+
+// mpcAudience is the audience mpcd requires of an IAM access token.
+const mpcAudience = "hanzo-mpc"
 
 // zapKeygenReq is the body of an OpMPCKeygen request.
 //
@@ -39,6 +49,7 @@ const (
 // in the util/zapwire frame, which is what this rail's own ZAP node has always
 // spoken. mpcd has to move to meet it either way.
 type zapKeygenReq struct {
+	Token    string `json:"token"`
 	OrgID    string `json:"org_id"`
 	WalletID string `json:"wallet_id"`
 }
@@ -66,6 +77,7 @@ type zapKeygenReq struct {
 type zapTransport struct {
 	addr   string
 	nodeID string
+	token  func(context.Context) (string, error)
 
 	mu     sync.Mutex
 	node   *zap.Node
@@ -73,7 +85,11 @@ type zapTransport struct {
 }
 
 func newZAPTransport(addr string) *zapTransport {
-	return &zapTransport{addr: addr, nodeID: "commerce-mpc-" + randomHex(8)}
+	return &zapTransport{
+		addr:   addr,
+		nodeID: "commerce-mpc-" + randomHex(8),
+		token:  egress.ServiceToken(mpcAudience),
+	}
 }
 
 // conn returns a connected node, dialling on first use and re-dialling once a
@@ -85,6 +101,10 @@ func (t *zapTransport) conn() (*zap.Node, string, error) {
 	defer t.mu.Unlock()
 
 	if t.node == nil {
+		tlsCfg, err := clientTLS(t.addr)
+		if err != nil {
+			return nil, "", err
+		}
 		// No Start(): a client has nothing to serve, and ConnectDirectID runs
 		// the receive loop for the connection it opens. Starting would bind a
 		// listening socket for no reason.
@@ -96,6 +116,7 @@ func (t *zapTransport) conn() (*zap.Node, string, error) {
 			NodeID:      t.nodeID,
 			ServiceType: "_mpc._tcp",
 			NoDiscovery: true,
+			TLS:         tlsCfg,
 		})
 	}
 	if t.peerID != "" && t.connected(t.peerID) {
@@ -126,6 +147,35 @@ func (t *zapTransport) forget() {
 	t.mu.Lock()
 	t.peerID = ""
 	t.mu.Unlock()
+}
+
+// clientTLS is the mutual TLS mpcd requires: the certificate, key and CA named by
+// HANZO_ZAP_TLS_CERT, HANZO_ZAP_TLS_KEY and HANZO_ZAP_TLS_CA. The server's
+// certificate is checked against HANZO_ZAP_TLS_SERVER_NAME, else the dialled host.
+func clientTLS(addr string) (*tls.Config, error) {
+	cert, err := tls.LoadX509KeyPair(os.Getenv("HANZO_ZAP_TLS_CERT"), os.Getenv("HANZO_ZAP_TLS_KEY"))
+	if err != nil {
+		return nil, fmt.Errorf("mpc: HANZO_ZAP_TLS_CERT and HANZO_ZAP_TLS_KEY: %w", err)
+	}
+	ca, err := os.ReadFile(os.Getenv("HANZO_ZAP_TLS_CA"))
+	if err != nil {
+		return nil, fmt.Errorf("mpc: HANZO_ZAP_TLS_CA: %w", err)
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(ca) {
+		return nil, errors.New("mpc: HANZO_ZAP_TLS_CA holds no certificate")
+	}
+	host := os.Getenv("HANZO_ZAP_TLS_SERVER_NAME")
+	if host == "" {
+		if host, _, err = net.SplitHostPort(addr); err != nil {
+			host = "localhost" // a unix socket path names no host
+		}
+	}
+	return transport.PurePQTLSConfig(&tls.Config{
+		Certificates: []tls.Certificate{cert},
+		RootCAs:      roots,
+		ServerName:   host,
+	}), nil
 }
 
 // call carries one opcode with a JSON body and returns the reply's payload.
@@ -163,7 +213,12 @@ func (t *zapTransport) Keygen(ctx context.Context, orgID string) ([]byte, error)
 	ctx, cancel := context.WithTimeout(ctx, keygenTimeout)
 	defer cancel()
 
+	token, err := t.token(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("mpc: service account token: %w", err)
+	}
 	body, err := json.Marshal(zapKeygenReq{
+		Token: token,
 		OrgID: orgID,
 		// 32 hex characters, the shape mpcd's own minting emits.
 		WalletID: randomHex(16),
@@ -177,7 +232,15 @@ func (t *zapTransport) Keygen(ctx context.Context, orgID string) ([]byte, error)
 // Health asks the fleet for its cluster status. Any answer at all means the
 // signer is reachable and serving; what it says is the dashboard's business.
 func (t *zapTransport) Health(ctx context.Context) error {
-	_, err := t.call(ctx, opMPCStatus, nil)
+	token, err := t.token(ctx)
+	if err != nil {
+		return fmt.Errorf("mpc: service account token: %w", err)
+	}
+	body, err := json.Marshal(map[string]string{"token": token})
+	if err != nil {
+		return err
+	}
+	_, err = t.call(ctx, opMPCStatus, body)
 	return err
 }
 

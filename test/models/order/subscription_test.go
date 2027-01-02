@@ -28,7 +28,6 @@ var _ = Describe("Order.Subscription", func() {
 			ord.Total = currency.Cents(rand.Int64())
 			ord.TokenSaleId = ""
 			ord.WalletId = ""
-			ord.WalletPassphrase = ""
 			ord.Mode = order.DefaultMode
 
 			ord.Subscriptions = make([]order.Subscription, 0)

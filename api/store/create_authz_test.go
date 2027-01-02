@@ -162,26 +162,3 @@ func TestOrgAdminVerdictNeverGrantsAdmin(t *testing.T) {
 		}
 	}
 }
-
-// The storefront's read key is minted by the shop's own admin, and by nobody
-// else in the shop: the storefront cannot show a catalogue without it.
-func TestStorefrontKey_TheShopsAdminMintsIt(t *testing.T) {
-	ctx := ae.NewContext()
-	defer ctx.Close()
-	cl := newStoreAPI(ctx)
-	mint := func(headers map[string]string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodPost, "/store/token", nil)
-		for k, v := range headers {
-			req.Header.Set(k, v)
-		}
-		return cl.Do(req)
-	}
-	member := map[string]string{"X-Org-Id": "acme", "X-User-Id": "user-acme-member"}
-	if w := mint(member); w.Code != http.StatusForbidden {
-		t.Fatalf("a member mints the key: %d %s", w.Code, w.Body.String())
-	}
-	admin := map[string]string{iammiddleware.HeaderUserIsOrgAdmin: "true", "X-Org-Id": "acme", "X-User-Id": "user-acme-owner"}
-	if w := mint(admin); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"token"`) {
-		t.Fatalf("the shop's admin mints the key: %d %s", w.Code, w.Body.String())
-	}
-}

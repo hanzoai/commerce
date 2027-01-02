@@ -14,7 +14,7 @@ type Client struct {
 }
 
 func New(ctx context.Context, accessToken string) *Client {
-	log.Debug("Creating Netlify client using AccessToken: '%s'", accessToken, ctx)
+	log.Debug("Creating Netlify client", ctx)
 
 	client := newOauthClient(ctx, accessToken)
 

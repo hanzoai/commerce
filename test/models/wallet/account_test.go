@@ -1,8 +1,6 @@
 package test
 
 import (
-	"strings"
-
 	"hanzo.ai/commerce/models/wallet"
 	"hanzo.ai/commerce/util/json"
 
@@ -10,77 +8,46 @@ import (
 )
 
 var _ = Describe("Account", func() {
-	var acc *wallet.Account
-	var password string
+	var stored wallet.Account
+	var id string
 
 	BeforeEach(func() {
-		_, acc, password = wallet.Fake(db)
+		stored = wallet.Account{Encrypted: "ciphertext", Salt: "pepper", PublicKey: "public", Name: "deposit", Address: "0xabc", Type: "ethereum"}
+		w := wallet.New(db)
+		w.Accounts = append(w.Accounts, stored)
+		w.MustCreate()
+		id = w.Id()
 	})
 
-	Context("Encrypt/Decrypt", func() {
-		It("should Encrypt/Decrypt properly", func() {
-			enc := acc.Encrypted
-			priv := acc.PrivateKey
+	load := func() *wallet.Wallet {
+		w := wallet.New(db)
+		Expect(w.GetById(id)).ToNot(HaveOccurred())
+		return w
+	}
 
-			acc.PrivateKey = ""
-
-			// Get the private key from the encrypted data
-			err := acc.Decrypt([]byte(password))
-			Expect(err).ToNot(HaveOccurred())
-			Expect(acc.PrivateKey).To(Equal(priv))
-
-			acc.Encrypted = ""
-
-			err = acc.Encrypt([]byte(password))
-			Expect(err).ToNot(HaveOccurred())
-
-			// Should have random IV block each encryption system
-			Expect(acc.Encrypted).ToNot(Equal(enc))
-
-			acc.PrivateKey = ""
-
-			err = acc.Decrypt([]byte(password))
-			Expect(err).ToNot(HaveOccurred())
-			Expect(acc.PrivateKey).To(Equal(priv))
-		})
-
-		It("should error with NoPrivateKeySetError", func() {
-			acc.PrivateKey = ""
-
-			err := acc.Encrypt([]byte(password))
-			Expect(err).To(Equal(wallet.ErrorNoPrivateKeySet))
-		})
-
-		It("should error with NoEncryptedKeyFound", func() {
-			acc.Encrypted = ""
-
-			err := acc.Decrypt([]byte(password))
-			Expect(err).To(Equal(wallet.ErrorNoEncryptedKeyFound))
-		})
-
-		It("should never serialize the privatekey", func() {
-			Expect(acc.PrivateKey).ToNot(Equal(""))
-			Expect(acc.Encrypted).ToNot(Equal(""))
-
-			a2 := wallet.Account{}
-			jsn := json.Encode(acc)
-
-			Expect(strings.Index(jsn, acc.PrivateKey)).To(Equal(-1))
-			Expect(strings.Index(jsn, acc.Encrypted)).ToNot(Equal(-1))
-
-			err := json.DecodeBytes([]byte(jsn), &a2)
-			Expect(err).ToNot(HaveOccurred())
-
-			Expect(a2.PrivateKey).To(Equal(""))
-			Expect(a2.Encrypted).To(Equal(acc.Encrypted))
-		})
+	It("keeps a stored row across load and save", func() {
+		load().MustUpdate()
+		Expect(load().Accounts).To(Equal([]wallet.Account{stored}))
 	})
 
-	Context("Delete", func() {
-		It("should work properly", func() {
-			Expect(acc.Deleted).To(Equal(false))
-			acc.Delete()
-			Expect(acc.Deleted).To(Equal(true))
-		})
+	It("leaves the key material out of a response", func() {
+		out := json.Encode(load())
+		Expect(out).To(ContainSubstring("0xabc"))
+		Expect(out).ToNot(ContainSubstring("ciphertext"))
+		Expect(out).ToNot(ContainSubstring("pepper"))
+	})
+
+	It("ignores key material in a request", func() {
+		w := load()
+		body := `{"accounts":[{"encrypted":"other","salt":"other","name":"deposit","address":"0xabc","type":"ethereum"}]}`
+		Expect(json.DecodeBytes([]byte(body), w)).ToNot(HaveOccurred())
+		w.MustUpdate()
+		Expect(load().Accounts[0].Encrypted).To(Equal("ciphertext"))
+		Expect(load().Accounts[0].Salt).To(Equal("pepper"))
+	})
+
+	It("marks an account deleted", func() {
+		stored.Delete()
+		Expect(stored.Deleted).To(BeTrue())
 	})
 })

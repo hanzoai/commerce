@@ -41,8 +41,6 @@ func Route(router *zip.Group, args ...zip.Handler) {
 
 	api.GET("/:organizationid/wallet", adminRequired, namespaced, wallet.Get)
 	api.GET("/:organizationid/wallet/account/:name", adminRequired, namespaced, wallet.GetAccount)
-	api.POST("/:organizationid/wallet/account", adminRequired, namespaced, wallet.CreateAccount)
-	api.POST("/:organizationid/wallet/send", adminRequired, namespaced, wallet.Send)
 
 	api.Route(router, args...)
 

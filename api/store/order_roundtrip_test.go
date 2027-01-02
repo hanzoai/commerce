@@ -10,6 +10,7 @@ import (
 	"hanzo.ai/commerce/models/payment"
 	"hanzo.ai/commerce/models/types/currency"
 	"hanzo.ai/commerce/models/types/fulfillment"
+	"hanzo.ai/commerce/util/test/identity"
 	"net/http"
 )
 
@@ -69,11 +70,7 @@ func TestCheckout_MerchantSeesPaymentAndFulfillment(t *testing.T) {
 	if p := pays[0]; p.Status != payment.Paid || p.Amount != o.Total || p.OrderId != id || !p.Captured || p.AmountRefunded != 0 {
 		t.Fatalf("payment: %+v", p)
 	}
-	tok := f.env.carbon.AddToken("ops", permission.Admin)
-	if err := f.env.carbon.Update(); err != nil {
-		t.Fatal(err)
-	}
-	h := map[string]string{"Authorization": "Bearer " + tok}
+	h := identity.Headers("carbon", permission.Admin|permission.Test)
 	w := doJSONReq(f.cl, http.MethodPost, "/store/orders/"+id+"/tracking", "carbon.hanzo.app",
 		`{"tracking_number":"EZ1","carrier":"An Post"}`, h)
 	if w.Code != 200 {

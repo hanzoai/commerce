@@ -4,9 +4,7 @@
 package fitment
 
 import (
-	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -21,11 +19,12 @@ import (
 	"hanzo.ai/commerce/models/product"
 	"hanzo.ai/commerce/models/vehicle"
 	"hanzo.ai/commerce/util/test/ae"
+	"hanzo.ai/commerce/util/test/identity"
 	"hanzo.ai/commerce/util/test/zipclient"
 )
 
 func TestPublicStorefrontFitmentReadsAndAuthBoundaries(t *testing.T) {
-	t.Cleanup(func() { middleware.SetPublicStorefrontResolver(nil) })
+	t.Cleanup(func() { middleware.SetPublishableKeyResolver(nil) })
 
 	ctx := ae.NewContext()
 	defer ctx.Close()
@@ -98,13 +97,7 @@ func TestPublicStorefrontFitmentReadsAndAuthBoundaries(t *testing.T) {
 		t.Fatalf("record hidden fitment: %v", err)
 	}
 
-	middleware.SetPublicStorefrontResolver(func(_ context.Context, host string) (*organization.Organization, error) {
-		if host == "carbon.hanzo.app" || host == "carbondistrict.ie" {
-			cp := *carbon
-			return &cp, nil
-		}
-		return nil, errors.New("unknown host")
-	})
+	middleware.SetPublishableKeyResolver(identity.Org)
 
 	cl := zipclient.New(ctx)
 	cl.Use(iammiddleware.IAMTokenRequired())
@@ -114,6 +107,7 @@ func TestPublicStorefrontFitmentReadsAndAuthBoundaries(t *testing.T) {
 	for _, p := range []string{"/vehicle", "/vehicle/" + v.Id()} {
 		req := httptest.NewRequest(http.MethodGet, p, nil)
 		req.Host = "carbon.hanzo.app"
+		req.Header.Set("x-publishable-api-key", identity.Key("carbon"))
 		w := cl.Do(req)
 		if w.Code != http.StatusOK {
 			t.Fatalf("anon GET %s = %d %s, want 200", p, w.Code, w.Body.String())
@@ -124,6 +118,7 @@ func TestPublicStorefrontFitmentReadsAndAuthBoundaries(t *testing.T) {
 	//    (used by live storefront) and excludes hidden products.
 	req := httptest.NewRequest(http.MethodGet, "/fitment/eligible?vehicle_id="+v.Id()+"&include_unknown=false", nil)
 	req.Host = "carbon.hanzo.app"
+	req.Header.Set("x-publishable-api-key", identity.Key("carbon"))
 	w := cl.Do(req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("anon GET /fitment/eligible = %d %s, want 200", w.Code, w.Body.String())
@@ -139,12 +134,14 @@ func TestPublicStorefrontFitmentReadsAndAuthBoundaries(t *testing.T) {
 	// 3. Unauthenticated GET /fitment/verdict works for published product and 404s hidden.
 	req = httptest.NewRequest(http.MethodGet, "/fitment/verdict?vehicle="+v.Id()+"&product="+pubProd.Slug, nil)
 	req.Host = "carbondistrict.ie"
+	req.Header.Set("x-publishable-api-key", identity.Key("carbon"))
 	w = cl.Do(req)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"verified"`) {
 		t.Fatalf("anon GET /fitment/verdict pub = %d %s", w.Code, w.Body.String())
 	}
 	req = httptest.NewRequest(http.MethodGet, "/fitment/verdict?vehicle="+v.Id()+"&product="+hiddenProd.Id(), nil)
 	req.Host = "carbondistrict.ie"
+	req.Header.Set("x-publishable-api-key", identity.Key("carbon"))
 	w = cl.Do(req)
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("anon GET /fitment/verdict hidden = %d %s, want 404", w.Code, w.Body.String())
@@ -154,6 +151,7 @@ func TestPublicStorefrontFitmentReadsAndAuthBoundaries(t *testing.T) {
 	//    (no merchant evidence sources, notes, recordedBy, or revisions).
 	req = httptest.NewRequest(http.MethodGet, "/fitment?productId="+pubProd.Id(), nil)
 	req.Host = "carbon.hanzo.app"
+	req.Header.Set("x-publishable-api-key", identity.Key("carbon"))
 	w = cl.Do(req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("anon GET /fitment = %d %s, want 200", w.Code, w.Body.String())
