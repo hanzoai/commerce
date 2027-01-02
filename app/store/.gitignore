@@ -50,12 +50,12 @@ node_modules
 .swc
 dump.rdb
 /test-results/
-/playwright-report/
+/hanzo-browser-report/
 /blob-report/
-/playwright/.cache/
+/hanzo-browser/.cache/
 /test-results/
-/playwright-report/
+/hanzo-browser-report/
 /blob-report/
-/playwright/.cache/
-/playwright/.auth
+/hanzo-browser/.cache/
+/hanzo-browser/.auth
 shots/
