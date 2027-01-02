@@ -130,6 +130,10 @@ The stored-token path in `middleware/accesstoken.go` goes when no caller holds
 one. First IAM publishable keys must be accepted on the storefront routes, and
 each holder moved to one or to an IAM service account.
 
+An IAM publishable key (`pk-`) is admitted to routes that ask for Published, in
+the key's organization. The host resolves it with IAM through
+`middleware.SetPublishableKeyResolver` (cloud: `cloud.OrgForKey`).
+
 ## Shopify sells: one owner per field
 
 A store with a Shopify source that reads (`ingest_only` or `bidirectional`) checks

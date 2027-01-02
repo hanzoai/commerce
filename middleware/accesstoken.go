@@ -180,6 +180,9 @@ func TokenRequired(masks ...bit.Mask) zip.Handler {
 		if accessToken == "" {
 			return http.Fail(c, 401, "No access token provided.", errors.New("No access token provided"))
 		}
+		if isPublishableKey(accessToken) {
+			return publishableKey(c, accessToken, permissions)
+		}
 
 		ctx := c.Context()
 		db := datastore.New(ctx)

@@ -29,7 +29,7 @@ const (
 )
 
 // mpcAudience is the audience mpcd requires of an IAM access token.
-const mpcAudience = "lux-mpc"
+const mpcAudience = "hanzo-mpc"
 
 // zapKeygenReq is the body of an OpMPCKeygen request.
 //

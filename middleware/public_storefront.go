@@ -203,6 +203,10 @@ func publicStorefrontGate(allowedMethod func(string) bool, localKey string, mask
 			accessToken = strings.TrimSpace(c.Header("x-publishable-api-key"))
 		}
 
+		if isPublishableKey(accessToken) {
+			return publishableKey(c, accessToken, permissions)
+		}
+
 		var tokenFailStatus int
 		var tokenFailMsg string
 		var tokenFailErr error
